@@ -1,0 +1,177 @@
+/**
+ * @file keening/src/tes4/record_registry.cpp
+ * @brief record registry.
+ */
+
+// keening/src/tes4/record_registry.cpp
+// TES4 fourCC → handler table. Single-pass dispatch into WorldData.
+#include "keening/tes4/record_registry.hpp"
+#include "keening/tes4/record_parser.hpp"
+
+namespace keening::tes4 {
+
+namespace {
+
+Tes4RecordRegistry build_tes4_registry() {
+    Tes4RecordRegistry reg;
+
+    auto add = [&](const char* type, auto fn) {
+        reg.add(type, [fn](const ESMRecord& rec, ParseContext& ctx) -> bool {
+            return fn(ctx.parser, rec, ctx.world);
+        });
+    };
+
+    // World
+    add("WRLD", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_worldspace(r, w.worldspaces);
+    });
+    add("CELL", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_cell(r, w.cells);
+    });
+    add("LAND", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_land(r, w.lands);
+    });
+    add("TXST", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_texture_set(r, w.texture_sets);
+    });
+    add("REGN", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_region(r, w.regions);
+    });
+
+    // Objects
+    add("STAT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_static(r, w.statics);
+    });
+    add("CONT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_container(r, w.containers);
+    });
+    add("DOOR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_door(r, w.doors);
+    });
+    add("ACTI", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_activator(r, w.activators);
+    });
+    add("LIGH", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_light(r, w.lights);
+    });
+
+    // Items
+    add("WEAP", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_weapon(r, w.weapons);
+    });
+    add("ARMO", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_armor(r, w.armors);
+    });
+    add("CLOT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_clothing(r, w.clothings);
+    });
+    add("BOOK", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_book(r, w.books);
+    });
+
+    // Game systems
+    add("GMST", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_gmst(r, w.gmst);
+    });
+    add("GLOB", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_global(r, w.globals);
+    });
+    add("SPEL", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_spell(r, w.spells);
+    });
+    add("ENCH", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_enchantment(r, w.enchantments);
+    });
+
+    // Extra items
+    add("ALCH", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_alchemy(r, w.alchemies);
+    });
+    add("INGR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_ingredient(r, w.ingredients);
+    });
+    add("MISC", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_misc(r, w.misc_items);
+    });
+
+    // Actors
+    add("NPC_", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_npc(r, w.npcs);
+    });
+    add("CREA", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_creature(r, w.creatures);
+    });
+    add("CLAS", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_class(r, w.classes);
+    });
+    add("RACE", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_race(r, w.races);
+    });
+    add("FACT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_faction(r, w.factions);
+    });
+    add("BSGN", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_birthsign(r, w.birthsigns);
+    });
+
+    // Skills / magic data
+    add("SKIL", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_skill(r, w.skills);
+    });
+    add("MGEF", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_magic_effect(r, w.magic_effects);
+    });
+
+    // Dialogue / quests
+    add("DIAL", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_dialogue(r, w.dialogues);
+    });
+    add("INFO", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_dialogue_info(r, w.dialogue_infos);
+    });
+    add("QUST", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_quest(r, w.quests);
+    });
+
+    // Scripts / audio / world extras
+    add("SCPT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_script(r, w.scripts);
+    });
+    add("SOUN", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_sound(r, w.sounds);
+    });
+    add("SNDG", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_sound_generator(r, w.sound_generators);
+    });
+    add("PGRD", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_pathgrid(r, w.pathgrids);
+    });
+    add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_ltex(r, w.ltex);
+    });
+
+    // Placed objects / actors (require CELL GRUP parent_form_id from ESMReader)
+    add("REFR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_refr(r, w);
+    });
+    add("ACHR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_achr(r, w);
+    });
+    add("ACRE", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_acre(r, w);
+    });
+    add("PACK", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_package(r, w.packages);
+    });
+
+    return reg;
+}
+
+} // namespace
+
+const Tes4RecordRegistry& tes4_record_registry() {
+    static const Tes4RecordRegistry reg = build_tes4_registry();
+    return reg;
+}
+
+} // namespace keening::tes4

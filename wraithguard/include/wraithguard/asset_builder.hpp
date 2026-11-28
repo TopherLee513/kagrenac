@@ -1,0 +1,46 @@
+/**
+ * @file wraithguard/include/wraithguard/asset_builder.hpp
+ * @brief asset builder.
+ */
+
+#pragma once
+
+#include "wraithguard/asset_input.hpp"
+#include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <string>
+#include <vector>
+#include <functional>
+
+namespace wraithguard {
+
+/** Godot-facing reconstruction of Sunder's engine-neutral asset data. */
+class AssetBuilder : public godot::RefCounted {
+    GDCLASS(AssetBuilder, godot::RefCounted)
+public:
+    AssetBuilder() = default;
+    ~AssetBuilder() override = default;
+
+    godot::Ref<godot::ArrayMesh> build_nif(const godot::String& path);
+    godot::Ref<godot::ArrayMesh> build_nif_bytes(const godot::PackedByteArray& bytes, const godot::String& name = "memory.nif");
+
+    /** Build a NIF mesh and resolve referenced textures through an in-memory loader.
+     * The callback receives a normalized TES asset path and returns encoded image bytes.
+     */
+    godot::Ref<godot::ArrayMesh> build_nif_bytes_with_textures(
+        const godot::PackedByteArray& bytes,
+        const godot::String& name,
+        const std::function<std::vector<uint8_t>(const std::string&)>& texture_loader);
+    godot::Ref<godot::ArrayMesh> build_scene_json(const godot::String& json_text);
+    godot::Ref<godot::ArrayMesh> build_scene_json_file(const godot::String& path);
+    godot::String last_error() const;
+
+protected:
+    static void _bind_methods();
+
+private:
+    std::string m_last_error;
+};
+
+} // namespace wraithguard

@@ -1,0 +1,64 @@
+# Kagrenac architecture
+
+Kagrenac separates Bethesda file formats from engine APIs. The current CMake graph is:
+
+```text
+ESM/ESP ──> Keening ──────────────┐
+                                  ├──> Godowind / Wraithguard ──> Godot
+BSA/NIF/images ──> Sunder ────────┘
+                    │
+                    └──> glTF / engine-neutral asset outputs
+```
+
+## Current components
+
+- **Keening** reads plugin containers and provides TES3 and developing TES4 record/world data. It preserves raw bytes for data it does not understand. It has no renderer or Godot dependency.
+- **Sunder** reads BSA and asset formats and converts supported data into scene, image, audio/video, terrain, and glTF forms. It does not own ESM semantics and has no Godot dependency.
+- **Wraithguard** is a Godot-bound resource, scene, and project builder. It uses godot-cpp and consumes Keening/Sunder results.
+- **Godowind** is the Godot GDExtension/runtime facade. Its streaming path mounts selected plugin masters and their archives and creates live Godot nodes.
+- **Vivec** orchestrates those libraries through the CLI/TUI and optional desktop Raylib GUI.
+
+Godowind and Wraithguard use the same configured Godot API. The default is Godot 4.3; build both and godot-cpp against that API if the project must open in Godot 4.3. `compatibility_minimum` describes a binary's compatibility; it cannot downgrade the binary.
+
+## Engine-neutral target architecture
+
+The project does not yet have a complete engine-neutral world runtime. Add it between Keening/Sunder and engine adapters before promising browser, Unity, or Unreal support:
+
+```text
+Keening + Sunder
+       │
+       v
+Portable GameData / AssetSource / WorldQuery API   (planned)
+       ├── Godot adapter: Wraithguard + Godowind
+       ├── Browser adapter: Emscripten + JavaScript/WebGL
+       ├── Unity adapter: C ABI + C# wrapper
+       └── Unreal adapter: C ABI or narrow C++ module
+```
+
+The portable API should return engine-free values: plugin/load-order metadata, cell records, references, scaled transforms, terrain height/color layers, and decoded mesh/material buffers. File access should go through a stream/provider interface so native files, browser-selected files, and browser storage can share resolution rules. Rendering, resource lifetime, input, and gameplay stay in adapters.
+
+Keep the current `tes3_to_godot` scale at the Godot boundary. The portable world API should expose TES3 units or one documented canonical unit and provide one conversion function per adapter; never bake Godot nodes or types into Keening/Sunder headers.
+
+## Web and other engines
+
+`morroweb` currently attempts an experimental Emscripten build of TES3 Keening/Sunder libraries only. It does not produce a world loader, browser UI, WebGL viewer, or game. The first useful browser milestone is to select local game files, parse one plugin, request one cell and terrain tile, and render simple geometry without a full asset conversion or full-install memory copy.
+
+Use a small stable C ABI for JS/Unity/Unreal if compiler/runtime boundaries require it. Keep STL types, exceptions, and ownership rules behind opaque handles and explicit buffer lifetimes. Engine-specific adapters can translate those buffers to Godot `ArrayMesh`, WebGL, Unity meshes, or Unreal assets. Do not build separate ESM/BSA parsers for each engine.
+
+## TES3 scripts and prior art
+
+[`tes4skyrim`](https://github.com/bryantmh/tes4skyrim) is a large conversion application, not a drop-in portable library. Its README describes a Morrowind conversion path that vendors an OpenMW dialogue/MWScript runtime in a separate module. The repository's own tools are described as MIT, but that OpenMW portion is GPL-3.0. It is useful for format/semantic research; adopting or linking its interpreter requires a deliberate license and distribution review. Its OBScript-to-Papyrus conversion work is not a Morrowind runtime implementation.
+
+For a portable TES3 script system, first decide whether Kagrenac needs to inspect/parse scripts, translate them, or execute them. Parsing `SCPT` records is much smaller than an interpreter compatible with Morrowind's commands, globals, timing, references, and event semantics. Prefer a documented parser and an independently testable interpreter API; evaluate OpenMW as a separate optional module if its license and dependency footprint fit.
+
+## Build dependency rules
+
+```text
+Vivec ──> Keening + Sunder (+ Wraithguard when enabled)
+Godowind ──> Wraithguard + Keening + Sunder + godot-cpp
+Wraithguard ──> Keening + Sunder + godot-cpp
+Keening -/-> Sunder, Godot, or renderer APIs
+Sunder  -/-> Keening, Godot, or renderer APIs
+```
+
+See [`BUILD.md`](BUILD.md) for the native, Termux, Android NDK, and experimental Emscripten configurations.

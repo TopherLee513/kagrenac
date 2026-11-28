@@ -1,0 +1,179 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 22,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_STANDARD": "20",
+        "BUILD_SHARED_LIBS": "OFF",
+        "KAGRENAC_USE_VENDORED": "ON",
+        "KAGRENAC_DEPS_DIR": "${sourceDir}/_deps",
+        "FETCHCONTENT_BASE_DIR": "${sourceDir}/build/${presetName}/_fetchcontent",
+        "GODOT_CPP_PATH": "${sourceDir}/_deps/godot-cpp-godot-4.3-stable",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app",
+        "KEENING_ENABLE_TES3": "ON",
+        "KEENING_ENABLE_TES4": "ON",
+        "GODOT_CPP_FETCH": "ON"
+      }
+    },
+    {
+      "name": "cli-termux",
+      "displayName": "CLI only (Termux host)",
+      "description": "Native Termux CLI build; no Godot binding, NDK cross-compile, or Raylib GUI.",
+      "inherits": "base",
+      "cacheVariables": {
+        "ENABLE_CLI": "ON",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_GODOT": "OFF",
+        "ENABLE_TESTS": "ON",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "OFF",
+        "SUNDER_USE_SYSTEM_FFMPEG": "ON",
+        "GODOT_CPP_TAG": "godot-4.3-stable",
+        "GODOTCPP_API_VERSION": "4.3",
+        "GODOT_CPP_FETCH": "ON"
+      }
+    },
+    {
+      "name": "cli-desktop",
+      "displayName": "Vivec CLI + GUI (desktop Linux/macOS)",
+      "description": "Keening + Sunder + Vivec CLI and optional Raylib desktop GUI. Prefer system packages.",
+      "inherits": "base",
+      "cacheVariables": {
+        "ENABLE_CLI": "ON",
+        "ENABLE_RAYLIB_GUI": "ON",
+        "ENABLE_GODOT": "OFF",
+        "ENABLE_TESTS": "ON",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "OFF",
+        "SUNDER_USE_SYSTEM_FFMPEG": "ON",
+        "GODOT_CPP_FETCH": "ON"
+      }
+    },
+    {
+      "name": "godot-desktop",
+      "displayName": "Godot editor/runtime (desktop)",
+      "description": "Desktop full stack with Godowind built against Godot 4.3 API; 4.3+ runtime target.",
+      "inherits": "base",
+      "cacheVariables": {
+        "ENABLE_CLI": "ON",
+        "ENABLE_GODOT": "ON",
+        "ENABLE_RAYLIB_GUI": "ON",
+        "ENABLE_TESTS": "ON",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "OFF",
+        "SUNDER_USE_SYSTEM_FFMPEG": "ON",
+        "GODOT_CPP_TAG": "godot-4.3-stable",
+        "GODOTCPP_API_VERSION": "4.3",
+        "KAGRENAC_GODOT_COMPATIBILITY_MINIMUM": "4.3",
+        "GODOT_CPP_OPTIMIZATION_LEVEL": "1",
+        "GODOT_CPP_FETCH": "ON"
+      }
+    },
+    {
+      "name": "godot-android",
+      "displayName": "Godowind GDExtension (Android NDK arm64)",
+      "description": "NDK cross-build for arm64-v8a. Requires ANDROID_NDK_ROOT; video transcoding and Raylib GUI are disabled.",
+      "inherits": "base",
+      "toolchainFile": "$env{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake",
+      "cacheVariables": {
+        "ENABLE_CLI": "ON",
+        "ENABLE_GODOT": "ON",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_TESTS": "OFF",
+        "SUNDER_BUILD_VIDEO": "OFF",
+        "SUNDER_EMBED_FFMPEG": "OFF",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
+        "ANDROID_ABI": "arm64-v8a",
+        "ANDROID_PLATFORM": "android-24",
+        "ANDROID_STL": "c++_static",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-arm64",
+        "GODOT_CPP_TAG": "godot-4.3-stable",
+        "GODOTCPP_API_VERSION": "4.3",
+        "KAGRENAC_GODOT_COMPATIBILITY_MINIMUM": "4.3",
+        "GODOT_CPP_OPTIMIZATION_LEVEL": "1",
+        "GODOT_CPP_FETCH": "ON"
+      }
+    },
+    {
+      "name": "morroweb",
+      "displayName": "Emscripten core libraries (experimental)",
+      "description": "Builds engine-neutral Keening/Sunder libraries only. Not a browser viewer or runnable web tool yet.",
+      "inherits": "base",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/embuild",
+      "cacheVariables": {
+        "ENABLE_CLI": "OFF",
+        "ENABLE_GODOT": "OFF",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_TESTS": "OFF",
+        "SUNDER_BUILD_VIDEO": "OFF",
+        "SUNDER_EMBED_FFMPEG": "OFF",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
+        "KEENING_ENABLE_TES3": "ON",
+        "KEENING_ENABLE_TES4": "OFF",
+        "GODOT_CPP_FETCH": "OFF"
+      }
+    },
+    {
+      "name": "cli-debug",
+      "displayName": "CLI Debug",
+      "inherits": "cli-desktop",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENABLE_TESTS": "ON",
+        "GODOT_CPP_FETCH": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "cli-termux",
+      "configurePreset": "cli-termux",
+      "jobs": 0
+    },
+    {
+      "name": "cli-desktop",
+      "configurePreset": "cli-desktop",
+      "jobs": 0
+    },
+    {
+      "name": "godot-desktop",
+      "configurePreset": "godot-desktop",
+      "jobs": 0
+    },
+    {
+      "name": "godot-android",
+      "configurePreset": "godot-android",
+      "jobs": 0
+    },
+    {
+      "name": "morroweb",
+      "configurePreset": "morroweb",
+      "jobs": 0
+    },
+    {
+      "name": "cli-debug",
+      "configurePreset": "cli-debug",
+      "jobs": 0
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "cli-desktop",
+      "configurePreset": "cli-desktop",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

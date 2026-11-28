@@ -1,0 +1,116 @@
+Vivec CLI Command Reference (0.2.1)
+
+Canonical names use underscores. Dashes are accepted: convert-nif == convert_nif.
+Wraithguard commands require ENABLE_GODOT + linked Wraithguard. Commands that are not implemented are reported explicitly by Vivec.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WORKSPACE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Command                                      Purpose
+─────────────────────────────────────────────────────────────────────────────────
+use <Data Files path>                        Set data_files_path, list plugins
+use <N|name>                                 Select working plugin (after path set)
+workspace-init [path]                        Initialize workspace (alias: init)
+set-export <path>                            Set export root
+status                                       Show workspace settings
+load-order                                   Show plugin load order
+masters [plugin]                             List plugin masters
+info [plugin]                                Plugin header / identity
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEENING (plugin / ESM)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Command                                      Purpose
+─────────────────────────────────────────────────────────────────────────────────
+dump <plugin> [type]                         Dump records
+stats <plugin>                               Record counts / statistics
+find <plugin> <pattern>                      Search records
+clean <plugin> [--output <path>]             Clean plugin (e.g. evil GMST)
+patch <plugin1> <plugin2> [--output]         Create patch plugin
+convert <plugin>                             Plugin conversion helper
+export-bin [plugin]                          Complete ESM/ESP → <plugin>.km/.kp
+validate <plugin>                            Validate plugin structure
+manifest <plugin>                            Write plugin manifest
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SUNDER (BSA / assets)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Command                                      Purpose
+─────────────────────────────────────────────────────────────────────────────────
+export-bsa [Optional.bsa]                    Extract BSA contents under export tree
+extract-meshes [Optional.bsa] [--convert]    Extract meshes (optional NIF→glTF)
+extract-textures [Optional.bsa]              Extract textures
+extract-all [Optional.bsa]                   Extract full BSA
+get-images [Optional.bsa]                    Stream textures+icons+bookart → PNG
+get-animations [Optional.bsa]                Stream .kf → .anim.gltf
+get-bsa / get-all [Optional.bsa]             Convert supported BSA assets in-memory; no raw extraction
+                                             (use extract-all/export-bsa when raw files are wanted)
+get-plugin-assets [Optional.plugin]          Index/import plugin-referenced assets
+                                             with BSA provenance
+                                             (optional --extract-raw, --folders list)
+extract-folder <folder> [Optional.bsa]       Any BSA root folder (icons, bookart, …)
+extract-folder <folder> [Optional.bsa]       Extract one BSA folder
+list-folder <folder> [Optional.bsa]          List BSA folder entries
+list-bsa [Optional.bsa]                      List BSA root folders / summary
+convert-nif <path>                           Single NIF → glTF
+convert-nif-batch                            Working plugin BSA + loose meshes → glTF
+convert-textures                             BSA raw/textures → textures/ (workspace default)
+clean-raw [--meshes|--textures|--all]        Delete raw/ after convert (keeps converted)
+convert-splash                               Splash screens → PNG
+convert-video / convert-videos               BIK → OGV (needs FFmpeg)
+get-bsa                                      Includes WAV/MP3/OGG sound assets
+export-assets                                Export asset bundle metadata
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WRAITHGUARD (optional, ENABLE_GODOT)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Command                                      Purpose
+─────────────────────────────────────────────────────────────────────────────────
+build-all [plugin]                           Full pipeline (Parse → stages)
+build                                        Alias → build-all
+build-world                                  Legacy alias → build-all
+export-tres [plugin]                         WorldData → .tres (no JSON required)
+export-json [plugin]                         JSON export stage
+export-terrain [plugin]                      Terrain stage
+export-scene [plugin]                        Scene stage (WIP)
+export-cells                                 Export cell data
+export-interior / export-exterior            Filtered cell export
+verify / doctor / list-missing-assets        Workspace diagnostics
+godot-project-init [path]                    Scaffold Godot project
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CACHE / UTILITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Command                                      Purpose
+─────────────────────────────────────────────────────────────────────────────────
+cache-status / cache-clear                   Workspace cache utilities
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+• Registry lives in vivec/src/main.cpp; aliases in vivec/include/vivec/command_aliases.hpp
+• Default BSA = working_plugin .bsa under data_files_path, else Morrowind.bsa
+• Quote paths with spaces: use "/path/to/Data Files"
+
+
+Image pipelines (working BSA; stream preferred):
+  get-textures / get-icons / get-bookart / get-images
+  extract-textures / extract-icons / extract-bookart
+  convert-textures / convert-icons / convert-bookart
+  DDS and TGA are both decoded (magic-sniffed) → PNG
+  Splash is loose Data Files/Splash → convert-splash
+
+get-meshes [Optional.bsa] [--glb] [--no-collision]  Stream NIF→glTF/GLB (+ optional *_col)
+get-animations [Optional.bsa]                Stream KF→.anim.gltf
+get-models [Optional.bsa]                    Run NIF + KF conversion together
+
+scan-assets [Optional.bsa] — scan loose Data Files or BSA assets by top-level folder and asset type
+get-sound [Optional.bsa] — copy BSA Sound entries without raw extraction
+copy-sound [Sound dir] — copy loose Data Files/Sound assets
+get-audio — copy loose Music + Sound assets

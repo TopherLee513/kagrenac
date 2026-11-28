@@ -1,0 +1,976 @@
+/**
+ * @file keening/src/tes4/record_parser.cpp
+ * @brief record parser.
+ */
+
+// keening/src/tes4/record_parser.cpp
+#include "keening/tes4/record_parser.hpp"
+#include "keening/tes4/record_registry.hpp"
+#include "keening/core/esm_reader.hpp"
+#include <algorithm>
+#include <cstring>
+#include <iostream>
+#include <filesystem>
+
+namespace fs = std::filesystem;
+
+namespace keening::tes4 {
+
+// ─── Helpers (static members) ─────────────────────────────────────────────
+
+std::string RecordParser::read_string(const SubRecord* sub) {
+    if (!sub) return {};
+    return sub->as_string();
+}
+
+std::string RecordParser::read_string_at_offset(const SubRecord* sub, size_t offset) {
+    if (!sub || offset >= sub->data.size()) return {};
+    size_t len = sub->data.size() - offset;
+    std::string result(reinterpret_cast<const char*>(sub->data.data() + offset), len);
+    while (!result.empty() && (result.back() == '\0' || static_cast<unsigned char>(result.back()) <= 32)) {
+        result.pop_back();
+    }
+    return result;
+}
+
+Vector3 RecordParser::read_vector3(const SubRecord* sub, size_t offset) {
+    Vector3 v{};
+    if (!sub || sub->data.size() < offset + 12) return v;
+    std::memcpy(&v.x, sub->data.data() + offset, 4);
+    std::memcpy(&v.y, sub->data.data() + offset + 4, 4);
+    std::memcpy(&v.z, sub->data.data() + offset + 8, 4);
+    return v;
+}
+
+float RecordParser::read_float(const SubRecord* sub, size_t offset) {
+    return read_value<float>(sub, offset);
+}
+
+int32_t RecordParser::read_int32(const SubRecord* sub, size_t offset) {
+    return read_value<int32_t>(sub, offset);
+}
+
+uint32_t RecordParser::read_uint32(const SubRecord* sub, size_t offset) {
+    return read_value<uint32_t>(sub, offset);
+}
+
+uint16_t RecordParser::read_uint16(const SubRecord* sub, size_t offset) {
+    return read_value<uint16_t>(sub, offset);
+}
+
+int16_t RecordParser::read_int16(const SubRecord* sub, size_t offset) {
+    return read_value<int16_t>(sub, offset);
+}
+
+uint8_t RecordParser::read_uint8(const SubRecord* sub, size_t offset) {
+    return read_value<uint8_t>(sub, offset);
+}
+
+FormID RecordParser::read_formid(const SubRecord* sub, size_t offset) {
+    return read_uint32(sub, offset);
+}
+
+// ─── PARSER IMPLEMENTATION ─────────────────────────────────────────────────
+
+
+bool RecordParser::parse_full_reference(const SubRecord& ref_sub, CellReference& ref) {
+    // Parse a REFR (object reference) subrecord
+    ref.object_id = ref_sub.type;
+    ref.raw_data = ref_sub.data;
+    
+    // Try to parse position from DATA subrecord within REFR
+    // This is a simplified version - full REFR parsing requires more work
+    return true;
+}
+
+bool RecordParser::ingest_worldspace(const ESMRecord& rec, std::vector<WorldspaceRecord>& out) {
+        WorldspaceRecord w;
+        w.form_id = rec.form_id;
+        w.editor_id = rec.get_string("EDID");
+        w.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("WRLD")) {
+            if (data->data.size() >= 16) {
+                w.flags = read_uint32(data, 0);
+                w.world_offset.x = read_float(data, 4);
+                w.world_offset.y = read_float(data, 8);
+                w.world_offset.z = read_float(data, 12);
+            }
+        }
+        
+        if (const auto* pwr = rec.find("PWRD")) {
+            if (pwr->data.size() >= 12) {
+                w.parent_worldspace = read_string(pwr);
+                w.parent_offset = read_vector3(pwr, 0);
+            }
+        }
+        
+        // Collect child cells
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "CHIL") {
+                FormID child = read_formid(&sub, 0);
+                w.cell_ids.push_back(child);
+            }
+        }
+        
+        out.push_back(std::move(w));
+    return true;
+}
+
+bool RecordParser::parse_worldspaces(const ESMReader& reader, std::vector<WorldspaceRecord>& out) {
+    for (const auto* r : reader.records_of_type("WRLD")) {
+        ingest_worldspace(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& out) {
+        CellRecord c;
+        c.form_id = rec.form_id;
+        c.editor_id = rec.get_string("EDID");
+        c.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("CELL")) {
+            if (data->data.size() >= 4) {
+                c.flags = read_uint32(data, 0);
+                c.is_interior = (c.flags & 0x01) != 0;
+                c.has_water = (c.flags & 0x02) != 0;
+                c.is_public = (c.flags & 0x04) != 0;
+                c.is_forced_landscape = (c.flags & 0x08) != 0;
+            }
+        }
+        
+        if (const auto* grid = rec.find("GRID")) {
+            if (grid->data.size() >= 4) {
+                c.grid_x = read_int16(grid, 0);
+                c.grid_y = read_int16(grid, 2);
+            }
+        }
+        
+        if (const auto* wrld = rec.find("WRLD")) {
+            c.worldspace_id = read_formid(wrld, 0);
+        }
+        
+        if (const auto* xcll = rec.find("XCLL")) {
+            if (xcll->data.size() >= 16) {
+                c.ambient_color = read_uint32(xcll, 0);
+                c.sunlight_color = read_uint32(xcll, 4);
+                c.fog_color = read_uint32(xcll, 8);
+                c.fog_density = read_float(xcll, 12);
+            }
+        }
+        
+        if (const auto* xcwt = rec.find("XCWT")) {
+            if (xcwt->data.size() >= 4) {
+                c.water_height = read_uint32(xcwt, 0);
+            }
+        }
+        
+        if (const auto* xwfl = rec.find("XWFL")) {
+            if (xwfl->data.size() >= 12) {
+                c.water_flow_x = read_float(xwfl, 0);
+                c.water_flow_y = read_float(xwfl, 4);
+                c.water_flow_scale = read_float(xwfl, 8);
+            }
+        }
+        
+        // Collect references
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "REFR") {
+                // Reference record - parse full references
+                CellReference ref;
+                if (parse_full_reference(sub, ref)) {
+                    c.references.push_back(ref);
+                }
+            } else if (sub.type == "ACHR") {
+                // Actor reference - store raw data for now
+                CellReference ref;
+                ref.object_id = "ACHR";
+                ref.raw_data = sub.data;
+                c.references.push_back(ref);
+            } else if (sub.type == "PGRE") {
+                // Pathgrid reference
+                c.pathgrid_ids.push_back(read_formid(&sub, 0));
+            }
+        }
+        
+        out.push_back(std::move(c));
+    return true;
+}
+
+bool RecordParser::parse_cells(const ESMReader& reader, std::vector<CellRecord>& out) {
+    for (const auto* r : reader.records_of_type("CELL")) {
+        ingest_cell(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_land(const ESMRecord& rec, std::vector<LandRecord>& out) {
+        LandRecord l;
+        l.form_id = rec.form_id;
+        
+        if (const auto* grid = rec.find("GRID")) {
+            if (grid->data.size() >= 4) {
+                l.grid_x = read_int16(grid, 0);
+                l.grid_y = read_int16(grid, 2);
+            }
+        }
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 8) {
+                l.flags = read_uint32(data, 0);
+                l.texture_count = read_uint32(data, 4);
+            }
+        }
+        
+        if (const auto* vhgt = rec.find("VHGT")) {
+            // Oblivion: 33x33 heightmap (1089 samples)
+            if (vhgt->data.size() >= 4 + 33 * 33 * 2) {
+                l.height_offset = read_float(vhgt, 0);
+                l.has_heights = true;
+                l.heightmap.resize(33 * 33);
+                
+                // Read int16 heights (Oblivion uses int16 offsets)
+                for (int i = 0; i < 33 * 33; ++i) {
+                    int16_t h = read_int16(vhgt, 4 + i * 2);
+                    l.heightmap[i] = l.height_offset + (h / 8.0f);
+                }
+            }
+        }
+        
+        if (const auto* vnml = rec.find("VNML")) {
+            // Oblivion: 33x33 normals (1089 samples, 3 bytes each)
+            if (vnml->data.size() >= 33 * 33 * 3) {
+                l.has_normals = true;
+                l.normals.resize(33 * 33 * 3);
+                std::memcpy(l.normals.data(), vnml->data.data(), 33 * 33 * 3);
+            }
+        }
+        
+        if (const auto* vtex = rec.find("VTEX")) {
+            // Oblivion: 33x33 texture indices (1089 samples, 2 bytes each)
+            if (vtex->data.size() >= 33 * 33 * 2) {
+                l.has_textures = true;
+                l.textures.resize(33 * 33);
+                std::memcpy(l.textures.data(), vtex->data.data(), 33 * 33 * 2);
+            }
+        }
+        
+        if (const auto* vclr = rec.find("VCLR")) {
+            // Vertex colors (optional)
+            l.has_colors = true;
+            l.colors.assign(vclr->data.begin(), vclr->data.end());
+        }
+        
+        out.push_back(std::move(l));
+    return true;
+}
+
+bool RecordParser::parse_lands(const ESMReader& reader, std::vector<LandRecord>& out) {
+    for (const auto* r : reader.records_of_type("LAND")) {
+        ingest_land(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_texture_set(const ESMRecord& rec, std::vector<TextureSetRecord>& out) {
+        TextureSetRecord t;
+        t.form_id = rec.form_id;
+        t.editor_id = rec.get_string("EDID");
+        t.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 8) {
+                t.flags = read_uint32(data, 0);
+                t.has_textures = read_uint32(data, 4);
+            }
+        }
+        
+        // Collect texture paths (TX00 through TX07)
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "TX00" || sub.type == "TX01" || sub.type == "TX02" ||
+                sub.type == "TX03" || sub.type == "TX04" || sub.type == "TX05" ||
+                sub.type == "TX06" || sub.type == "TX07") {
+                t.texture_paths.push_back(read_string(&sub));
+            }
+        }
+        
+        out.push_back(std::move(t));
+    return true;
+}
+
+bool RecordParser::parse_texture_sets(const ESMReader& reader, std::vector<TextureSetRecord>& out) {
+    for (const auto* r : reader.records_of_type("TXST")) {
+        ingest_texture_set(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_region(const ESMRecord& rec, std::vector<RegionRecord>& out) {
+        RegionRecord r;
+        r.form_id = rec.form_id;
+        r.editor_id = rec.get_string("EDID");
+        r.display_name = rec.get_string("FULL");
+        
+        if (const auto* rcli = rec.find("RCLI")) {
+            if (rcli->data.size() >= 16) {
+                r.temperature = read_float(rcli, 0);
+                r.humidity = read_float(rcli, 4);
+                r.cloudiness = read_float(rcli, 8);
+                r.wind_speed = read_float(rcli, 12);
+            }
+        }
+        
+        if (const auto* wind = rec.find("WIND")) {
+            if (wind->data.size() >= 4) {
+                r.wind_direction = read_float(wind, 0);
+            }
+        }
+        
+        // Weather list
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "WTHR") {
+                r.weather_list.push_back(read_formid(&sub, 0));
+            }
+        }
+        
+        out.push_back(std::move(r));
+    return true;
+}
+
+bool RecordParser::parse_regions(const ESMReader& reader, std::vector<RegionRecord>& out) {
+    for (const auto* r : reader.records_of_type("REGN")) {
+        ingest_region(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_static(const ESMRecord& rec, std::vector<StaticRecord>& out) {
+        StaticRecord s;
+        s.form_id = rec.form_id;
+        s.editor_id = rec.get_string("EDID");
+        s.model_path = rec.get_string("MODL");
+        s.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 12) {
+                s.flags = read_uint32(data, 0);
+                s.mass = read_float(data, 4);
+                s.health = read_float(data, 8);
+            }
+        }
+        
+        out.push_back(std::move(s));
+    return true;
+}
+
+bool RecordParser::parse_statics(const ESMReader& reader, std::vector<StaticRecord>& out) {
+    for (const auto* r : reader.records_of_type("STAT")) {
+        ingest_static(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_container(const ESMRecord& rec, std::vector<ContainerRecord>& out) {
+        ContainerRecord c;
+        c.form_id = rec.form_id;
+        c.editor_id = rec.get_string("EDID");
+        c.model_path = rec.get_string("MODL");
+        c.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 12) {
+                c.flags = read_uint32(data, 0);
+                c.weight = read_float(data, 4);
+                c.capacity = read_uint32(data, 8);
+            }
+        }
+        
+        // Parse items (CNTO)
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "CNTO") {
+                if (sub.data.size() >= 8) {
+                    FormID item_id = read_formid(&sub, 0);
+                    int32_t count = read_int32(&sub, 4);
+                    c.items.push_back({item_id, count});
+                }
+            }
+        }
+        
+        out.push_back(std::move(c));
+    return true;
+}
+
+bool RecordParser::parse_containers(const ESMReader& reader, std::vector<ContainerRecord>& out) {
+    for (const auto* r : reader.records_of_type("CONT")) {
+        ingest_container(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_door(const ESMRecord& rec, std::vector<DoorRecord>& out) {
+        DoorRecord d;
+        d.form_id = rec.form_id;
+        d.editor_id = rec.get_string("EDID");
+        d.model_path = rec.get_string("MODL");
+        d.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 8) {
+                d.flags = read_uint32(data, 0);
+                d.open_delay = read_float(data, 4);
+            }
+        }
+        
+        if (const auto* dodt = rec.find("DODT")) {
+            if (dodt->data.size() >= 12) {
+                d.destination_position = read_vector3(dodt, 0);
+                d.destination_cell = read_formid(dodt, 12);
+            }
+        }
+        
+        if (const auto* lkid = rec.find("LKID")) d.lock_id = read_formid(lkid, 0);
+        if (const auto* knam = rec.find("KNAM")) d.key_id = read_formid(knam, 0);
+        if (const auto* tnam = rec.find("TNAM")) d.trap_id = read_formid(tnam, 0);
+        
+        out.push_back(std::move(d));
+    return true;
+}
+
+bool RecordParser::parse_doors(const ESMReader& reader, std::vector<DoorRecord>& out) {
+    for (const auto* r : reader.records_of_type("DOOR")) {
+        ingest_door(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_activator(const ESMRecord& rec, std::vector<ActivatorRecord>& out) {
+        ActivatorRecord a;
+        a.form_id = rec.form_id;
+        a.editor_id = rec.get_string("EDID");
+        a.model_path = rec.get_string("MODL");
+        a.display_name = rec.get_string("FULL");
+        
+        if (const auto* scpt = rec.find("SCPT")) a.script_id = read_formid(scpt, 0);
+        if (const auto* snam = rec.find("SNAM")) a.sound_id = read_formid(snam, 0);
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 4) {
+                a.flags = read_uint32(data, 0);
+            }
+        }
+        
+        out.push_back(std::move(a));
+    return true;
+}
+
+bool RecordParser::parse_activators(const ESMReader& reader, std::vector<ActivatorRecord>& out) {
+    for (const auto* r : reader.records_of_type("ACTI")) {
+        ingest_activator(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_light(const ESMRecord& rec, std::vector<LightRecord>& out) {
+        LightRecord l;
+        l.form_id = rec.form_id;
+        l.editor_id = rec.get_string("EDID");
+        l.model_path = rec.get_string("MODL");
+        l.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 24) {
+                l.flags = read_uint32(data, 0);
+                l.radius = read_float(data, 4);
+                l.color.r = read_uint8(data, 8) / 255.0f;
+                l.color.g = read_uint8(data, 9) / 255.0f;
+                l.color.b = read_uint8(data, 10) / 255.0f;
+                l.time = read_float(data, 12);
+                l.weight = read_float(data, 16);
+                l.value = read_float(data, 20);
+                l.light_type = read_uint32(data, 24);
+            }
+        }
+        
+        out.push_back(std::move(l));
+    return true;
+}
+
+bool RecordParser::parse_lights(const ESMReader& reader, std::vector<LightRecord>& out) {
+    for (const auto* r : reader.records_of_type("LIGH")) {
+        ingest_light(*r, out);
+    }
+    return true;
+}
+
+// ─── Items ──────────────────────────────────────────────────────────────────
+
+bool RecordParser::ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>& out) {
+        WeaponRecord w;
+        w.form_id = rec.form_id;
+        w.editor_id = rec.get_string("EDID");
+        w.model_path = rec.get_string("MODL");
+        w.display_name = rec.get_string("FULL");
+        w.icon_path = rec.get_string("ICON");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 24) {
+                w.weight = read_float(data, 0);
+                w.value = read_float(data, 4);
+                w.health = read_uint16(data, 8);
+                w.speed = read_uint16(data, 10);
+                w.reach = read_uint16(data, 12);
+                w.enchantment = read_uint16(data, 14);
+                w.min_damage = read_uint16(data, 16);
+                w.max_damage = read_uint16(data, 18);
+                w.flags = read_uint16(data, 20);
+                w.weapon_type = read_uint8(data, 22);
+                w.stagger = read_float(data, 24);
+                w.critical_multiplier = read_float(data, 28);
+            }
+        }
+        
+        if (const auto* enam = rec.find("ENAM")) w.enchantment_id = read_formid(enam, 0);
+        if (const auto* scpt = rec.find("SCPT")) w.script_id = read_formid(scpt, 0);
+        
+        if (const auto* crdt = rec.find("CRDT")) {
+            if (crdt->data.size() >= 4) {
+                w.critical_effect = read_formid(crdt, 0);
+            }
+        }
+        
+        out.push_back(std::move(w));
+    return true;
+}
+
+bool RecordParser::parse_weapons(const ESMReader& reader, std::vector<WeaponRecord>& out) {
+    for (const auto* r : reader.records_of_type("WEAP")) {
+        ingest_weapon(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& out) {
+        ArmorRecord a;
+        a.form_id = rec.form_id;
+        a.editor_id = rec.get_string("EDID");
+        a.model_path = rec.get_string("MODL");
+        a.display_name = rec.get_string("FULL");
+        a.icon_path = rec.get_string("ICON");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 20) {
+                a.weight = read_float(data, 0);
+                a.value = read_float(data, 4);
+                a.health = read_uint16(data, 8);
+                a.armor_value = read_uint16(data, 10);
+                a.enchantment = read_uint16(data, 12);
+                a.flags = read_uint16(data, 14);
+                a.body_part = read_uint8(data, 16);
+                a.armor_type = read_uint8(data, 17);
+                a.durability = read_float(data, 18);
+            }
+        }
+        
+        if (const auto* enam = rec.find("ENAM")) a.enchantment_id = read_formid(enam, 0);
+        if (const auto* scpt = rec.find("SCPT")) a.script_id = read_formid(scpt, 0);
+        
+        out.push_back(std::move(a));
+    return true;
+}
+
+bool RecordParser::parse_armors(const ESMReader& reader, std::vector<ArmorRecord>& out) {
+    for (const auto* r : reader.records_of_type("ARMO")) {
+        ingest_armor(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_clothing(const ESMRecord& rec, std::vector<ClothingRecord>& out) {
+        ClothingRecord c;
+        c.form_id = rec.form_id;
+        c.editor_id = rec.get_string("EDID");
+        c.model_path = rec.get_string("MODL");
+        c.display_name = rec.get_string("FULL");
+        c.icon_path = rec.get_string("ICON");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 12) {
+                c.weight = read_float(data, 0);
+                c.value = read_float(data, 4);
+                c.enchantment = read_uint16(data, 8);
+                c.flags = read_uint16(data, 10);
+                c.body_part = read_uint8(data, 12);
+                c.clothing_type = read_uint8(data, 13);
+            }
+        }
+        
+        if (const auto* enam = rec.find("ENAM")) c.enchantment_id = read_formid(enam, 0);
+        if (const auto* scpt = rec.find("SCPT")) c.script_id = read_formid(scpt, 0);
+        
+        out.push_back(std::move(c));
+    return true;
+}
+
+bool RecordParser::parse_clothings(const ESMReader& reader, std::vector<ClothingRecord>& out) {
+    for (const auto* r : reader.records_of_type("CLOT")) {
+        ingest_clothing(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_book(const ESMRecord& rec, std::vector<BookRecord>& out) {
+        BookRecord b;
+        b.form_id = rec.form_id;
+        b.editor_id = rec.get_string("EDID");
+        b.model_path = rec.get_string("MODL");
+        b.display_name = rec.get_string("FULL");
+        b.icon_path = rec.get_string("ICON");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 16) {
+                b.weight = read_float(data, 0);
+                b.value = read_float(data, 4);
+                b.flags = read_uint32(data, 8);
+                b.skill_id = read_uint32(data, 12);
+                b.enchantment = read_uint32(data, 16);
+            }
+        }
+        
+        b.text = rec.get_string("DESC");
+        if (const auto* enam = rec.find("ENAM")) b.enchantment_id = read_formid(enam, 0);
+        if (const auto* scpt = rec.find("SCPT")) b.script_id = read_formid(scpt, 0);
+        
+        out.push_back(std::move(b));
+    return true;
+}
+
+bool RecordParser::parse_books(const ESMReader& reader, std::vector<BookRecord>& out) {
+    for (const auto* r : reader.records_of_type("BOOK")) {
+        ingest_book(*r, out);
+    }
+    return true;
+}
+
+// ─── GAME SYSTEMS ──────────────────────────────────────────────────────────
+
+bool RecordParser::ingest_gmst(const ESMRecord& rec, std::vector<GMSTRecord>& out) {
+        GMSTRecord g;
+        g.editor_id = rec.get_string("EDID");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 4) {
+                uint32_t type = read_uint32(data, 0);
+                if (type == 0) {
+                    g.type = GMSTRecord::String;
+                    g.string_value = read_string_at_offset(data, 4);
+                } else if (type == 1) {
+                    g.type = GMSTRecord::Integer;
+                    g.int_value = read_int32(data, 4);
+                } else if (type == 2) {
+                    g.type = GMSTRecord::Float;
+                    g.float_value = read_float(data, 4);
+                }
+            }
+        }
+        
+        out.push_back(std::move(g));
+    return true;
+}
+
+bool RecordParser::parse_gmst(const ESMReader& reader, std::vector<GMSTRecord>& out) {
+    for (const auto* r : reader.records_of_type("GMST")) {
+        ingest_gmst(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_global(const ESMRecord& rec, std::vector<GlobalRecord>& out) {
+        GlobalRecord g;
+        g.form_id = rec.form_id;
+        g.editor_id = rec.get_string("EDID");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 4) {
+                g.value = read_float(data, 0);
+            }
+        }
+        
+        out.push_back(std::move(g));
+    return true;
+}
+
+bool RecordParser::parse_globals(const ESMReader& reader, std::vector<GlobalRecord>& out) {
+    for (const auto* r : reader.records_of_type("GLOB")) {
+        ingest_global(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_spell(const ESMRecord& rec, std::vector<SpellRecord>& out) {
+        SpellRecord s;
+        s.form_id = rec.form_id;
+        s.editor_id = rec.get_string("EDID");
+        s.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 16) {
+                s.type = read_int32(data, 0);
+                s.cost = read_int32(data, 4);
+                s.flags = read_int32(data, 8);
+                s.level = read_uint32(data, 12);
+            }
+        }
+        
+        // Parse effects (EFIT subrecords)
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "EFIT") {
+                if (sub.data.size() >= 24) {
+                    SpellEffect e;
+                    e.effect_id = read_uint32(&sub, 0);
+                    e.magnitude = read_int32(&sub, 4);
+                    e.area = read_int32(&sub, 8);
+                    e.duration = read_int32(&sub, 12);
+                    e.range = read_int32(&sub, 16);
+                    e.flags = read_uint32(&sub, 20);
+                    s.effects.push_back(e);
+                }
+            }
+        }
+        
+        out.push_back(std::move(s));
+    return true;
+}
+
+bool RecordParser::parse_spells(const ESMReader& reader, std::vector<SpellRecord>& out) {
+    for (const auto* r : reader.records_of_type("SPEL")) {
+        ingest_spell(*r, out);
+    }
+    return true;
+}
+
+bool RecordParser::ingest_enchantment(const ESMRecord& rec, std::vector<EnchantmentRecord>& out) {
+        EnchantmentRecord e;
+        e.form_id = rec.form_id;
+        e.editor_id = rec.get_string("EDID");
+        e.display_name = rec.get_string("FULL");
+        
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 24) {
+                e.type = read_int32(data, 0);
+                e.cost = read_int32(data, 4);
+                e.charge = read_int32(data, 8);
+                e.max_charge = read_int32(data, 12);
+                e.flags = read_int32(data, 16);
+                e.auto_calc = read_int32(data, 20);
+            }
+        }
+        
+        // Parse effects (EFIT subrecords)
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "EFIT") {
+                if (sub.data.size() >= 24) {
+                    SpellEffect eff;
+                    eff.effect_id = read_uint32(&sub, 0);
+                    eff.magnitude = read_int32(&sub, 4);
+                    eff.area = read_int32(&sub, 8);
+                    eff.duration = read_int32(&sub, 12);
+                    eff.range = read_int32(&sub, 16);
+                    eff.flags = read_uint32(&sub, 20);
+                    e.effects.push_back(eff);
+                }
+            }
+        }
+        
+        out.push_back(std::move(e));
+    return true;
+}
+
+bool RecordParser::parse_enchantments(const ESMReader& reader, std::vector<EnchantmentRecord>& out) {
+    for (const auto* r : reader.records_of_type("ENCH")) {
+        ingest_enchantment(*r, out);
+    }
+    return true;
+}
+
+// ─── LTEX Atlas ─────────────────────────────────────────────────────────────
+
+LtexAtlas RecordParser::generate_ltex_atlas(
+    const std::vector<LtexRecord>& ltex_records,
+    const std::string& output_dir,
+    int max_atlas_size,
+    std::function<void(float, const std::string&)> progress) {
+    
+    LtexAtlas atlas;
+    atlas.name = "oblivion_terrain_atlas";
+    atlas.width = 0;
+    atlas.height = 0;
+    atlas.output_path = fs::path(output_dir) / "terrain_atlas.png";
+    
+    if (progress) progress(0.0f, "Building LTEX atlas...");
+    
+    // Sort by form ID
+    std::vector<const LtexRecord*> sorted;
+    for (const auto& ltex : ltex_records) {
+        sorted.push_back(&ltex);
+    }
+    std::sort(sorted.begin(), sorted.end(), 
+        [](const LtexRecord* a, const LtexRecord* b) {
+            return a->form_id < b->form_id;
+        });
+    
+    // Simple packing algorithm
+    int entries_per_row = 8;
+    int texture_size = 256;
+    
+    for (size_t i = 0; i < sorted.size(); ++i) {
+        const auto* ltex = sorted[i];
+        LtexAtlasEntry entry;
+        entry.ltex_id = ltex->form_id;
+        entry.texture_path = ltex->texture_path;
+        entry.index = static_cast<int32_t>(i);
+        
+        int row = static_cast<int>(i / entries_per_row);
+        int col = static_cast<int>(i % entries_per_row);
+        entry.atlas_x = col * texture_size;
+        entry.atlas_y = row * texture_size;
+        entry.atlas_width = texture_size;
+        entry.atlas_height = texture_size;
+        
+        atlas.entries.push_back(entry);
+        
+        if (progress) {
+            float p = static_cast<float>(i) / sorted.size() * 0.8f + 0.1f;
+            progress(p, "Processing " + ltex->editor_id);
+        }
+    }
+    
+    int rows = (static_cast<int>(sorted.size()) + entries_per_row - 1) / entries_per_row;
+    atlas.width = entries_per_row * texture_size;
+    atlas.height = rows * texture_size;
+    
+    if (atlas.width > max_atlas_size) {
+        atlas.width = max_atlas_size;
+        entries_per_row = max_atlas_size / texture_size;
+        atlas.height = ((static_cast<int>(sorted.size()) + entries_per_row - 1) / entries_per_row) * texture_size;
+    }
+    
+    if (progress) progress(0.95f, "Atlas generated: " + std::to_string(atlas.width) + "x" + std::to_string(atlas.height));
+    
+    // Atlas metadata remains in memory; JSON is reserved for settings/configuration.
+
+    if (progress) progress(1.0f, "LTEX atlas complete");
+    
+    return atlas;
+}
+
+// ─── parse_all ─────────────────────────────────────────────────────────────
+
+bool RecordParser::parse_all(const std::string& plugin_path, WorldData& world) {
+    ESMReader reader;
+    if (!reader.load(plugin_path)) {
+        std::cerr << "[TES4 RecordParser] load failed: " << reader.last_error() << "\n";
+        return false;
+    }
+    return parse_all(reader, world);
+}
+
+bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
+    world = WorldData{};
+    ParseContext ctx{world, *this};
+    const auto& registry = tes4_record_registry();
+    bool ok = registry.dispatch_all(reader.get_records(), ctx);
+
+    // Keep explicit coverage information for real-world Oblivion plugins.
+    // Unknown record types are intentionally not treated as parse failures: the
+    // format-agnostic ESMReader still retains their raw records losslessly.
+    world.unhandled_type_counts.clear();
+    for (const auto& [type, count] : reader.get_type_counts()) {
+        if (type != "GRUP" && !registry.has(type))
+            world.unhandled_type_counts[type] = count;
+    }
+
+    build_indexes(world);
+
+    world.total_records = reader.get_records().size();
+    world.version = static_cast<uint32_t>(reader.get_hedr().version);
+    world.author = reader.get_hedr().author;
+    world.description = reader.get_hedr().description;
+
+    for (const auto& master : reader.get_hedr().masters) {
+        world.masters.push_back(master.name);
+    }
+
+    world.total_objects = world.statics.size() + world.containers.size() +
+                          world.doors.size() + world.activators.size() + world.lights.size();
+    world.total_items = world.weapons.size() + world.armors.size() +
+                        world.clothings.size() + world.books.size() +
+                        world.alchemies.size() + world.ingredients.size() +
+                        world.misc_items.size();
+    world.total_characters = world.npcs.size() + world.creatures.size();
+    return ok;
+}
+
+void RecordParser::build_indexes(WorldData& world) {
+    world.worldspaces_by_id.clear();
+    world.cells_by_id.clear();
+    world.cells_by_editor_id.clear();
+    world.lands_by_grid.clear();
+    world.statics_by_id.clear();
+    world.npcs_by_id.clear();
+    world.weapons_by_id.clear();
+    world.armors_by_id.clear();
+    world.creatures_by_id.clear();
+    world.containers_by_id.clear();
+    world.doors_by_id.clear();
+    world.scripts_by_id.clear();
+    world.packages_by_id.clear();
+    
+    for (auto& ws : world.worldspaces) {
+        world.worldspaces_by_id[ws.form_id] = &ws;
+    }
+    
+    for (auto& cell : world.cells) {
+        world.cells_by_id[cell.form_id] = &cell;
+        if (!cell.editor_id.empty()) {
+            world.cells_by_editor_id[cell.editor_id] = &cell;
+        }
+    }
+    
+    for (auto& land : world.lands) {
+        world.lands_by_grid[land.grid_key()] = &land;
+    }
+    
+    for (auto& s : world.statics) {
+        world.statics_by_id[s.form_id] = &s;
+    }
+    
+    for (auto& w : world.weapons) {
+        world.weapons_by_id[w.form_id] = &w;
+    }
+    
+    for (auto& a : world.armors) {
+        world.armors_by_id[a.form_id] = &a;
+    }
+    
+    for (auto& c : world.creatures) {
+        world.creatures_by_id[c.form_id] = &c;
+    }
+    
+    for (auto& c : world.containers) {
+        world.containers_by_id[c.form_id] = &c;
+    }
+    
+    for (auto& d : world.doors) {
+        world.doors_by_id[d.form_id] = &d;
+    }
+    
+    for (auto& s : world.scripts) {
+        world.scripts_by_id[s.form_id] = &s;
+    }
+    for (auto& p : world.packages) {
+        if (p.form_id) world.packages_by_id[p.form_id] = &p;
+    }
+}
+
+} // namespace keening::tes4

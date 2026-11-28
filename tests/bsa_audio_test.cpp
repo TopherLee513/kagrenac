@@ -1,0 +1,161 @@
+/**
+ * @file tests/bsa_audio_test.cpp
+ * @brief Regression test for TES3 BSA audio discovery and extraction.
+ */
+
+#include <sunder/bsa_reader.hpp>
+
+#include <cassert>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+static uint64_t tes3_hash(std::string path) {
+    for (char& c : path) {
+        if (c == '/') c = '\\';
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    const unsigned full_len = static_cast<unsigned>(path.size());
+    const unsigned half_len = full_len >> 1;
+    unsigned sum = 0, off = 0, i = 0;
+    for (; i < half_len; ++i) {
+        const unsigned temp = static_cast<unsigned>(static_cast<unsigned char>(path[i])) << (off & 0x1Fu);
+        sum ^= temp;
+        off += 8;
+    }
+    const uint32_t h1 = sum;
+    sum = 0;
+    off = 0;
+    for (; i < full_len; ++i) {
+        const unsigned temp = static_cast<unsigned>(static_cast<unsigned char>(path[i])) << (off & 0x1Fu);
+        sum ^= temp;
+        const unsigned n = temp & 0x1Fu;
+        if (n != 0) sum = (sum << (32u - n)) | (sum >> n);
+        off += 8;
+    }
+    return (static_cast<uint64_t>(sum) << 32) | h1;
+}
+
+static void write_test_bsa(const fs::path& path) {
+    struct Entry { std::string name; std::vector<uint8_t> data; };
+    const std::vector<Entry> entries = {
+        {"Sound\\Fx\\test.wav", {'W','A','V'}},
+        {"Music\\test.mp3", {'M','P','3'}},
+    };
+
+    std::string names;
+    std::vector<uint32_t> name_offsets;
+    for (const auto& entry : entries) {
+        name_offsets.push_back(static_cast<uint32_t>(names.size()));
+        names += entry.name;
+        names.push_back('\0');
+    }
+
+    const uint32_t count = static_cast<uint32_t>(entries.size());
+    const uint32_t hash_offset = 12u * count + static_cast<uint32_t>(names.size());
+    std::vector<uint8_t> bytes;
+    auto append_u32 = [&](uint32_t value) {
+        for (unsigned i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>((value >> (i * 8)) & 0xffu));
+    };
+    auto append_u64 = [&](uint64_t value) {
+        for (unsigned i = 0; i < 8; ++i) bytes.push_back(static_cast<uint8_t>((value >> (i * 8)) & 0xffu));
+    };
+
+    append_u32(0x100u);
+    append_u32(hash_offset);
+    append_u32(count);
+
+    uint32_t relative_offset = 0;
+    for (const auto& entry : entries) {
+        append_u32(static_cast<uint32_t>(entry.data.size()));
+        append_u32(relative_offset);
+        relative_offset += static_cast<uint32_t>(entry.data.size());
+    }
+    for (const auto offset : name_offsets) append_u32(offset);
+    bytes.insert(bytes.end(), names.begin(), names.end());
+    for (const auto& entry : entries) append_u64(tes3_hash(entry.name));
+    for (const auto& entry : entries) bytes.insert(bytes.end(), entry.data.begin(), entry.data.end());
+
+    std::ofstream out(path, std::ios::binary);
+    assert(out);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    assert(out);
+}
+
+static void append_u32(std::vector<uint8_t>& bytes, uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>((value >> (i * 8)) & 0xffu));
+}
+static void append_u64(std::vector<uint8_t>& bytes, uint64_t value) {
+    for (unsigned i = 0; i < 8; ++i) bytes.push_back(static_cast<uint8_t>((value >> (i * 8)) & 0xffu));
+}
+
+static const std::vector<uint8_t> tes4_payload = {'O','B','L','A','U','D','I','O'};
+
+static void write_test_tes4_bsa(const fs::path& path) {
+    const std::string folder = "Sound";
+    const std::string filename = "Test.wav";
+    const uint32_t archive_offset = 36u + 16u + 16u + 1u + static_cast<uint32_t>(folder.size()) +
+                                    static_cast<uint32_t>(filename.size() + 1);
+    std::vector<uint8_t> bytes;
+    bytes.insert(bytes.end(), {'B','S','A','\0'});
+    append_u32(bytes, 103);
+    append_u32(bytes, archive_offset);
+    append_u32(bytes, 0);
+    append_u32(bytes, 1);
+    append_u32(bytes, 1);
+    append_u32(bytes, 1u + static_cast<uint32_t>(folder.size()));
+    append_u32(bytes, static_cast<uint32_t>(filename.size() + 1));
+    append_u32(bytes, 0);
+    append_u64(bytes, 0);
+    append_u32(bytes, 1);
+    append_u32(bytes, 52);
+    append_u64(bytes, 0);
+    append_u32(bytes, static_cast<uint32_t>(tes4_payload.size()));
+    append_u32(bytes, archive_offset);
+    bytes.push_back(static_cast<uint8_t>(folder.size()));
+    bytes.insert(bytes.end(), folder.begin(), folder.end());
+    bytes.insert(bytes.end(), filename.begin(), filename.end());
+    bytes.push_back('\0');
+    bytes.insert(bytes.end(), tes4_payload.begin(), tes4_payload.end());
+    std::ofstream out(path, std::ios::binary);
+    assert(out);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    assert(out);
+}
+
+int main() {
+    const fs::path root = fs::temp_directory_path() / "kagrenac_bsa_audio_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root, ec);
+    const fs::path bsa = root / "Test.bsa";
+    write_test_bsa(bsa);
+
+    const sunder::BSAInfo info = sunder::BSAScanner::scan(bsa.string());
+    assert(info.type == sunder::BSAType::TES3);
+    assert(info.files.size() == 2);
+    assert(info.file_index.count("sound\\fx\\test.wav") == 1);
+    assert(info.file_index.count("music\\test.mp3") == 1);
+
+    const auto sound = sunder::BSAScanner::extract(bsa.string(), "Sound\\Fx\\test.wav");
+    const auto music = sunder::BSAScanner::extract(bsa.string(), "Music\\test.mp3");
+    assert(sound == std::vector<uint8_t>({'W','A','V'}));
+    assert(music == std::vector<uint8_t>({'M','P','3'}));
+
+    const fs::path tes4_bsa = root / "Oblivion - Test.bsa";
+    write_test_tes4_bsa(tes4_bsa);
+    const sunder::BSAInfo tes4 = sunder::BSAScanner::scan(tes4_bsa.string());
+    assert(tes4.type == sunder::BSAType::TES4);
+    assert(tes4.version == 103);
+    assert(tes4.files.size() == 1);
+    assert(tes4.file_index.count("sound/test.wav") == 1);
+    const auto tes4_sound = sunder::BSAScanner::extract(tes4_bsa.string(), "Sound\\Test.wav");
+    assert(tes4_sound == tes4_payload);
+
+    fs::remove_all(root, ec);
+    return 0;
+}

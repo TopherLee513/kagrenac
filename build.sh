@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Kagrenac build driver. Configure/build/install output is always captured in
+# build-logs/latest.log and a timestamped companion log.
+set -euo pipefail
+
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
+
+# Desktop vs Termux/Android — embedded FFmpeg prebuilt is arm64 Android only.
+_IS_ANDROID=0
+if [[ -n "${TERMUX_VERSION:-}" ]] || [[ "${ANDROID_ROOT:-}" == /system ]] || \
+   [[ -d /data/data/com.termux/files/usr ]]; then
+    _IS_ANDROID=1
+fi
+
+BUILD_TYPE="${BUILD_TYPE:-Release}"
+BUILD_DIR="${BUILD_DIR:-build}"
+INSTALL_PREFIX_OVERRIDE="${INSTALL_PREFIX:-}"
+INSTALL_PREFIX="${INSTALL_PREFIX:-$ROOT/_app}"
+ENABLE_GODOT="${ENABLE_GODOT:-ON}"
+ENABLE_CLI="${ENABLE_CLI:-ON}"
+ENABLE_TESTS="${ENABLE_TESTS:-ON}"
+SUNDER_BUILD_VIDEO="${SUNDER_BUILD_VIDEO:-ON}"
+KEENING_ENABLE_TES3="${KEENING_ENABLE_TES3:-ON}"
+KEENING_ENABLE_TES4="${KEENING_ENABLE_TES4:-ON}"
+KAGRENAC_BUILD_DOCS="${KAGRENAC_BUILD_DOCS:-ON}"
+GODOT_CPP_FETCH="${GODOT_CPP_FETCH:-ON}"
+GODOT_CPP_TAG="${GODOT_CPP_TAG:-${GODOT_CPP_GIT_TAG:-godot-4.3-stable}}"
+GODOT_CPP_PATH="${GODOT_CPP_PATH:-$ROOT/_deps/godot-cpp-$GODOT_CPP_TAG}"
+FETCHCONTENT_BASE_DIR="${FETCHCONTENT_BASE_DIR:-$BUILD_DIR/_fetchcontent}"
+GODOTCPP_API_VERSION="${GODOTCPP_API_VERSION:-}"
+KAGRENAC_GODOT_COMPATIBILITY_MINIMUM="${KAGRENAC_GODOT_COMPATIBILITY_MINIMUM:-}"
+GODOT_CPP_OPTIMIZATION_LEVEL="${GODOT_CPP_OPTIMIZATION_LEVEL:-1}"
+if [[ -z "${ENABLE_RAYLIB_GUI:-}" ]]; then
+    if [[ "$_IS_ANDROID" -eq 1 ]]; then
+        ENABLE_RAYLIB_GUI=OFF
+    else
+        ENABLE_RAYLIB_GUI=ON
+    fi
+fi
+if [[ -z "${SUNDER_EMBED_FFMPEG:-}" ]]; then
+    if [[ "$_IS_ANDROID" -eq 1 ]]; then
+        SUNDER_EMBED_FFMPEG=ON
+    else
+        SUNDER_EMBED_FFMPEG=OFF
+    fi
+fi
+SUNDER_USE_SYSTEM_FFMPEG="${SUNDER_USE_SYSTEM_FFMPEG:-ON}"
+SILENCE_GODOT_CPP_WARNINGS="${SILENCE_GODOT_CPP_WARNINGS:-ON}"
+JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+VERBOSE_BUILD="${VERBOSE_BUILD:-OFF}"
+PRESET=""
+
+# Explicit preset mode. This keeps cross-compilation policy in CMakePresets.json
+# instead of duplicating it in this shell script.
+if [[ "${1:-}" == "--preset" ]]; then
+    PRESET="${2:-}"
+    if [[ -z "$PRESET" ]]; then
+        echo "Usage: ./build.sh --preset <name>" >&2
+        exit 2
+    fi
+    shift 2
+fi
+
+LOG_DIR="${BUILD_LOG_DIR:-$ROOT/build-logs}"
+mkdir -p "$LOG_DIR"
+STAMP="$(date '+%Y%m%d-%H%M%S')"
+LOG_FILE="$LOG_DIR/kagrenac-build-$STAMP.log"
+LATEST_LOG="$LOG_DIR/latest.log"
+exec > >(tee "$LOG_FILE" "$LATEST_LOG") 2>&1
+
+finish() {
+    local rc=$?
+    printf '\n===== KAGRENAC BUILD EXIT =====\n'
+    printf 'exit_code=%s\n' "$rc"
+    printf 'log=%s\n' "$LOG_FILE"
+    printf 'latest_log=%s\n' "$LATEST_LOG"
+    if [[ $rc -ne 0 ]]; then
+        printf '\n===== LAST COMPILER ERRORS =====\n'
+        grep -E '(^| )(error:|fatal error:|undefined reference|ld: error|collect2: error|file in wrong format)' "$LOG_FILE" | tail -100 || true
+    fi
+    exit "$rc"
+}
+trap finish EXIT
+
+echo "╔══════════════════════════════════════════════════╗"
+echo "║           Kagrenac — build                      ║"
+echo "╚══════════════════════════════════════════════════╝"
+if [[ -n "$PRESET" ]]; then
+    echo "  PRESET=$PRESET  JOBS=$JOBS"
+    echo "  CMake dependency directory: $ROOT/_deps"
+else
+    echo "  BUILD_TYPE=$BUILD_TYPE  BUILD_DIR=$BUILD_DIR  JOBS=$JOBS"
+    echo "  ENABLE_CLI=$ENABLE_CLI  ENABLE_GODOT=$ENABLE_GODOT"
+    echo "  ENABLE_RAYLIB_GUI=$ENABLE_RAYLIB_GUI  ENABLE_TESTS=$ENABLE_TESTS"
+    echo "  SUNDER_BUILD_VIDEO=$SUNDER_BUILD_VIDEO  EMBED_FFMPEG=$SUNDER_EMBED_FFMPEG"
+    echo "  GODOT_CPP_TAG=$GODOT_CPP_TAG"
+    echo "  CMake dependency directory: $ROOT/_deps"
+    if [[ "$_IS_ANDROID" -eq 1 ]]; then
+        echo "  Host: Android/Termux"
+    else
+        echo "  Host: desktop (system ffmpeg for video)"
+    fi
+fi
+echo "  Godot-cpp warnings: $SILENCE_GODOT_CPP_WARNINGS (godot-cpp only)"
+echo "  Build log: $LOG_FILE"
+
+export CMAKE_BUILD_PARALLEL_LEVEL="$JOBS"
+
+if [[ -n "$PRESET" ]]; then
+    cmake --preset "$PRESET"
+    if [[ "$VERBOSE_BUILD" == "ON" || "$VERBOSE_BUILD" == "1" || "$VERBOSE_BUILD" == "TRUE" ]]; then
+        cmake --build --preset "$PRESET" --parallel "$JOBS" --verbose
+    else
+        cmake --build --preset "$PRESET" --parallel "$JOBS"
+    fi
+    if [[ -n "$INSTALL_PREFIX_OVERRIDE" ]]; then
+        cmake --install "build/$PRESET" --prefix "$INSTALL_PREFIX_OVERRIDE"
+    else
+        cmake --install "build/$PRESET"
+    fi
+else
+    GENERATOR="${CMAKE_GENERATOR:-}"
+    if [[ -z "$GENERATOR" ]]; then
+        if command -v ninja >/dev/null 2>&1; then
+            GENERATOR="Ninja"
+        else
+            GENERATOR="Unix Makefiles"
+        fi
+    fi
+    echo "  CMake generator: $GENERATOR"
+
+    cmake -S . -B "$BUILD_DIR" -G "$GENERATOR" \
+        -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+        -DENABLE_CLI="$ENABLE_CLI" \
+        -DENABLE_GODOT="$ENABLE_GODOT" \
+        -DENABLE_RAYLIB_GUI="$ENABLE_RAYLIB_GUI" \
+        -DENABLE_TESTS="$ENABLE_TESTS" \
+        -DKEENING_ENABLE_TES3="$KEENING_ENABLE_TES3" \
+        -DKEENING_ENABLE_TES4="$KEENING_ENABLE_TES4" \
+        -DKAGRENAC_BUILD_DOCS="$KAGRENAC_BUILD_DOCS" \
+        -DSUNDER_BUILD_VIDEO="$SUNDER_BUILD_VIDEO" \
+        -DSUNDER_EMBED_FFMPEG="$SUNDER_EMBED_FFMPEG" \
+        -DSUNDER_USE_SYSTEM_FFMPEG="$SUNDER_USE_SYSTEM_FFMPEG" \
+        -DGODOT_CPP_TAG="$GODOT_CPP_TAG" \
+        -DGODOT_CPP_PATH="$GODOT_CPP_PATH" \
+        -DGODOT_CPP_FETCH="$GODOT_CPP_FETCH" \
+        -DGODOTCPP_API_VERSION="$GODOTCPP_API_VERSION" \
+        -DKAGRENAC_GODOT_COMPATIBILITY_MINIMUM="$KAGRENAC_GODOT_COMPATIBILITY_MINIMUM" \
+        -DGODOT_CPP_OPTIMIZATION_LEVEL="$GODOT_CPP_OPTIMIZATION_LEVEL" \
+        -DSILENCE_GODOT_CPP_WARNINGS="$SILENCE_GODOT_CPP_WARNINGS" \
+        -DKAGRENAC_DEPS_DIR="$ROOT/_deps" \
+        -DFETCHCONTENT_BASE_DIR="$FETCHCONTENT_BASE_DIR" \
+        -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
+
+    if [[ "$VERBOSE_BUILD" == "ON" || "$VERBOSE_BUILD" == "1" || "$VERBOSE_BUILD" == "TRUE" ]]; then
+        cmake --build "$BUILD_DIR" --parallel "$JOBS" --verbose
+    else
+        cmake --build "$BUILD_DIR" --parallel "$JOBS"
+    fi
+    cmake --install "$BUILD_DIR" --prefix "$INSTALL_PREFIX"
+fi
+
+echo ""
+echo "✅ Build complete"
+echo "   Log: $LOG_FILE"
+echo "   Latest: $LATEST_LOG"

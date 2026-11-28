@@ -1,0 +1,428 @@
+/**
+ * @file sunder/src/bsa_reader.cpp
+ * @brief bsa reader.
+ */
+
+// sunder/src/bsa_reader.cpp
+// Correct TES3 BSA (UESP / Ghostwheel), verified on Tribunal.bsa
+
+#include "sunder/bsa_reader.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <fstream>
+#include <zlib.h>
+
+namespace sunder {
+
+namespace {
+
+constexpr uint32_t TES3_VERSION = 0x00000100u;
+constexpr uint32_t TES3_HEADER_SIZE = 12u;
+
+uint32_t read_u32(std::ifstream& f) {
+    uint32_t v = 0;
+    f.read(reinterpret_cast<char*>(&v), 4);
+    return v;
+}
+
+} // namespace
+
+namespace tes3 {
+
+std::string TES3BSAParser::normalize_path(const std::string& path) {
+    std::string p = path;
+    std::replace(p.begin(), p.end(), '/', '\\');
+    for (char& c : p)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    while (!p.empty() && p[0] == '\\')
+        p.erase(0, 1);
+    return p;
+}
+
+uint64_t TES3BSAParser::hash_path(const std::string& path) {
+    const std::string name = normalize_path(path);
+    if (name.empty())
+        return 0;
+    const unsigned full_len = static_cast<unsigned>(name.size());
+    const unsigned half_len = full_len >> 1;
+    unsigned sum = 0, off = 0, i = 0;
+    for (; i < half_len; ++i) {
+        const unsigned temp =
+            (static_cast<unsigned>(static_cast<unsigned char>(name[i])) << (off & 0x1Fu));
+        sum ^= temp;
+        off += 8;
+    }
+    const uint32_t hash1 = sum;
+    sum = 0;
+    off = 0;
+    for (; i < full_len; ++i) {
+        const unsigned temp =
+            (static_cast<unsigned>(static_cast<unsigned char>(name[i])) << (off & 0x1Fu));
+        sum ^= temp;
+        const unsigned n = temp & 0x1Fu;
+        if (n != 0)
+            sum = (sum << (32u - n)) | (sum >> n);
+        off += 8;
+    }
+    const uint32_t hash2 = sum;
+    return (static_cast<uint64_t>(hash2) << 32) | static_cast<uint64_t>(hash1);
+}
+
+} // namespace tes3
+
+BSAType BSATypeDetector::detect_type(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file.is_open())
+        return BSAType::Unknown;
+    char magic[4] = {};
+    file.read(magic, 4);
+    if (!file)
+        return BSAType::Unknown;
+    if (magic[0] == 'B' && magic[1] == 'S' && magic[2] == 'A' && magic[3] == '\0')
+        return BSAType::TES4;
+    uint32_t version = 0;
+    std::memcpy(&version, magic, 4);
+    if (version == TES3_VERSION)
+        return BSAType::TES3;
+    return BSAType::Unknown;
+}
+
+BSAType BSATypeDetector::detect_type(const std::vector<uint8_t>& data) {
+    if (data.size() < 4)
+        return BSAType::Unknown;
+    if (data[0] == 'B' && data[1] == 'S' && data[2] == 'A' && data[3] == '\0')
+        return BSAType::TES4;
+    uint32_t version = 0;
+    std::memcpy(&version, data.data(), 4);
+    if (version == TES3_VERSION)
+        return BSAType::TES3;
+    return BSAType::Unknown;
+}
+
+namespace tes3 {
+
+bool TES3BSAParser::parse_file(const std::string& path, BSAInfo& info) {
+    info = BSAInfo{};
+    info.path = path;
+    info.type = BSAType::TES3;
+
+    std::ifstream f(path, std::ios::binary);
+    if (!f.is_open()) {
+        info.error = "Cannot open: " + path;
+        return false;
+    }
+    f.seekg(0, std::ios::end);
+    const auto file_size = static_cast<uint64_t>(f.tellg());
+    f.seekg(0);
+
+    const uint32_t version = read_u32(f);
+    const uint32_t hash_offset = read_u32(f);
+    const uint32_t file_count = read_u32(f);
+    if (!f) {
+        info.error = "Truncated TES3 header";
+        return false;
+    }
+    if (version != TES3_VERSION) {
+        info.error = "Not TES3 BSA (expected version 0x100)";
+        info.type = BSAType::Unknown;
+        return false;
+    }
+    if (file_count == 0 || file_count > 2000000u) {
+        info.error = "Invalid TES3 file count";
+        return false;
+    }
+
+    info.version = version;
+    info.num_files = file_count;
+
+    const uint32_t name_offs_pos = TES3_HEADER_SIZE + 8u * file_count;
+    const uint32_t names_pos = name_offs_pos + 4u * file_count;
+    const uint32_t hashes_pos = TES3_HEADER_SIZE + hash_offset;
+    if (hashes_pos <= names_pos || hashes_pos + 8ull * file_count > file_size) {
+        info.error = "Invalid TES3 hashOffset / layout";
+        return false;
+    }
+    const uint32_t data_start = hashes_pos + 8u * file_count;
+
+    std::vector<uint32_t> sizes(file_count), rel_offs(file_count), name_offs(file_count);
+    f.seekg(TES3_HEADER_SIZE);
+    for (uint32_t i = 0; i < file_count; ++i) {
+        sizes[i] = read_u32(f);
+        rel_offs[i] = read_u32(f);
+    }
+    f.seekg(name_offs_pos);
+    for (uint32_t i = 0; i < file_count; ++i)
+        name_offs[i] = read_u32(f);
+
+    const uint32_t names_len = hashes_pos - names_pos;
+    std::vector<char> names_blob(names_len);
+    f.seekg(names_pos);
+    f.read(names_blob.data(), static_cast<std::streamsize>(names_len));
+    if (!f) {
+        info.error = "Truncated TES3 name table";
+        return false;
+    }
+
+    f.seekg(hashes_pos);
+    std::vector<uint64_t> hashes(file_count);
+    for (uint32_t i = 0; i < file_count; ++i) {
+        const uint32_t h1 = read_u32(f);
+        const uint32_t h2 = read_u32(f);
+        hashes[i] = (static_cast<uint64_t>(h2) << 32) | h1;
+    }
+
+    info.files.resize(file_count);
+    for (uint32_t i = 0; i < file_count; ++i) {
+        BSAFileEntry& e = info.files[i];
+        e.size = sizes[i];
+        e.compressed_size = sizes[i];
+        e.compressed = false;
+        e.offset = data_start + rel_offs[i];
+        e.hash = hashes[i];
+        if (e.offset + static_cast<uint64_t>(e.size) > file_size) {
+            info.error = "TES3 entry past EOF at index " + std::to_string(i);
+            return false;
+        }
+        const uint32_t no = name_offs[i];
+        if (no >= names_len) {
+            info.error = "Bad name offset at index " + std::to_string(i);
+            return false;
+        }
+        const char* start = names_blob.data() + no;
+        const char* end = static_cast<const char*>(std::memchr(start, '\0', names_len - no));
+        if (!end) {
+            info.error = "Unterminated name at index " + std::to_string(i);
+            return false;
+        }
+        e.name.assign(start, end);
+        const std::string key = normalize_path(e.name);
+        info.file_index[key] = i;
+        info.hash_index[e.hash] = i;
+    }
+    return true;
+}
+
+bool TES3BSAParser::extract_file(const BSAInfo& info, const std::string& archive_path,
+                                 const std::string& filename, std::vector<uint8_t>& output) {
+    output.clear();
+    if (info.type != BSAType::TES3 || info.files.empty())
+        return false;
+    const std::string key = normalize_path(filename);
+    uint32_t idx = 0;
+    auto it = info.file_index.find(key);
+    if (it != info.file_index.end()) {
+        idx = it->second;
+    } else {
+        auto hit = info.hash_index.find(hash_path(key));
+        if (hit == info.hash_index.end())
+            return false;
+        idx = hit->second;
+    }
+    const BSAFileEntry& e = info.files[idx];
+    std::ifstream f(archive_path, std::ios::binary);
+    if (!f.is_open())
+        return false;
+    f.seekg(e.offset);
+    output.resize(e.size);
+    if (e.size > 0) {
+        f.read(reinterpret_cast<char*>(output.data()), static_cast<std::streamsize>(e.size));
+        if (!f) {
+            output.clear();
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace tes3
+
+bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
+    info = BSAInfo{};
+    info.path = path;
+    info.type = BSAType::TES4;
+
+    std::ifstream f(path, std::ios::binary);
+    if (!f) { info.error = "Cannot open: " + path; return false; }
+    f.seekg(0, std::ios::end);
+    const uint64_t file_size = static_cast<uint64_t>(f.tellg());
+    f.seekg(0);
+
+    char magic[4] = {};
+    uint32_t version=0, offset=0, flags=0, folders=0, files=0, folder_names_len=0, file_names_len=0, file_flags=0;
+    f.read(magic,4);
+    if (!f.read(reinterpret_cast<char*>(&version),4) ||
+        !f.read(reinterpret_cast<char*>(&offset),4) ||
+        !f.read(reinterpret_cast<char*>(&flags),4) ||
+        !f.read(reinterpret_cast<char*>(&folders),4) ||
+        !f.read(reinterpret_cast<char*>(&files),4) ||
+        !f.read(reinterpret_cast<char*>(&folder_names_len),4) ||
+        !f.read(reinterpret_cast<char*>(&file_names_len),4) ||
+        !f.read(reinterpret_cast<char*>(&file_flags),4)) {
+        info.error = "Truncated TES4 BSA header"; return false;
+    }
+    if (std::memcmp(magic,"BSA\0",4)!=0 || (version!=103u && version!=104u)) {
+        info.error = "Unsupported TES4 BSA version (expected 103 or 104)"; return false;
+    }
+    if (folders==0 || folders>1000000u || files>5000000u) { info.error="Invalid TES4 BSA counts"; return false; }
+    if (offset < 36u || offset > file_size) { info.error="Invalid TES4 BSA archive offset"; return false; }
+
+    struct FolderRec { uint64_t hash; uint32_t count; uint32_t off; };
+    struct FileRec { uint64_t hash; uint32_t size; uint32_t off; };
+    std::vector<FolderRec> fr(folders);
+    std::vector<FileRec> rr(files);
+    for (auto& x:fr) if(!f.read(reinterpret_cast<char*>(&x.hash),8)||!f.read(reinterpret_cast<char*>(&x.count),4)||!f.read(reinterpret_cast<char*>(&x.off),4)){info.error="Truncated folder records";return false;}
+    for (auto& x:rr) if(!f.read(reinterpret_cast<char*>(&x.hash),8)||!f.read(reinterpret_cast<char*>(&x.size),4)||!f.read(reinterpret_cast<char*>(&x.off),4)){info.error="Truncated file records";return false;}
+
+    std::vector<std::string> folder_names;
+    folder_names.reserve(folders);
+    for(uint32_t i=0;i<folders;++i){
+        uint8_t n=0; if(!f.read(reinterpret_cast<char*>(&n),1)){info.error="Truncated folder name table";return false;}
+        if(n==0){info.error="Invalid folder name length";return false;}
+        std::string name(n,'\0'); if(!f.read(name.data(),n)){info.error="Truncated folder name";return false;}
+        if(!name.empty()&&name.back()=='\0') name.pop_back();
+        folder_names.push_back(std::move(name));
+    }
+    std::vector<std::string> file_names;
+    file_names.reserve(files);
+    std::string all_names(file_names_len,'\0');
+    if(file_names_len && !f.read(all_names.data(), file_names_len)){info.error="Truncated file name table";return false;}
+    size_t np=0;
+    while(np<all_names.size() && file_names.size()<files){
+        size_t q=all_names.find('\0',np);
+        if(q==std::string::npos){info.error="Unterminated TES4 BSA file name";return false;}
+        file_names.push_back(all_names.substr(np,q-np)); np=q+1;
+    }
+    if(file_names.size()!=files){info.error="TES4 BSA file-name count mismatch";return false;}
+
+    info.version=version; info.flags=flags; info.num_files=files; info.files.resize(files);
+    uint32_t file_index=0;
+    for(uint32_t fi=0;fi<folders;++fi){
+        for(uint32_t j=0;j<fr[fi].count;++j){
+            if(file_index>=files){info.error="Folder file count exceeds archive file count";return false;}
+            auto& e=info.files[file_index]; const auto& rr0=rr[file_index];
+            std::string folder=folder_names[fi];
+            std::replace(folder.begin(),folder.end(),'\\','/');
+            std::string name=folder.empty()?file_names[file_index]:folder+"/"+file_names[file_index];
+            std::replace(name.begin(),name.end(),'\\','/');
+            for(char& c:name)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            e.name=name; e.hash=rr0.hash; e.offset=rr0.off;
+            const bool explicit_compressed=(rr0.size&0x80000000u)!=0;
+            e.size=rr0.size&0x7fffffffu;
+            e.compressed=explicit_compressed ? true : ((flags&0x4u)!=0);
+            e.compressed_size=0;
+            info.file_index[name]=file_index; info.hash_index[e.hash]=file_index;
+            ++file_index;
+        }
+    }
+    // Determine on-disk payload spans. TES4 BSA file records carry the uncompressed
+    // size; compressed payload lengths are the gap to the next payload offset.
+    std::vector<uint32_t> order(files); for(uint32_t i=0;i<files;++i)order[i]=i;
+    std::sort(order.begin(),order.end(),[&](uint32_t a,uint32_t b){return info.files[a].offset<info.files[b].offset;});
+    for(size_t i=0;i<order.size();++i){
+        auto& e=info.files[order[i]];
+        const uint64_t next=(i+1<order.size())?info.files[order[i+1]].offset:file_size;
+        if(e.offset>=file_size || next<e.offset || next>file_size){info.error="TES4 BSA file payload outside archive";return false;}
+        e.compressed_size=static_cast<uint32_t>(next-e.offset);
+        if(!e.compressed && e.compressed_size<e.size) { info.error="TES4 BSA uncompressed payload truncated"; return false; }
+    }
+    return true;
+}
+
+bool TES4BSAParser::extract_file(const BSAInfo& info, const std::string& archive_path,
+                                 const std::string& filename, std::vector<uint8_t>& output) {
+    output.clear();
+    auto normalize=[](std::string s){
+        std::replace(s.begin(),s.end(),'\\','/');
+        for(char& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        while(!s.empty()&&s.front()=='/')s.erase(s.begin());
+        return s;
+    };
+    const std::string key=normalize(filename);
+    auto it=info.file_index.find(key);
+    uint32_t idx=0;
+    if(it!=info.file_index.end()) idx=it->second;
+    else { auto hi=info.hash_index.find(tes3::TES3BSAParser::hash_path(key)); if(hi==info.hash_index.end()) return false; idx=hi->second; }
+    if(idx>=info.files.size()) return false;
+    const auto& e=info.files[idx];
+    std::ifstream f(archive_path,std::ios::binary); if(!f)return false;
+    f.seekg(e.offset); if(!f)return false;
+    std::vector<uint8_t> compressed(e.compressed_size);
+    if(!compressed.empty()&&!f.read(reinterpret_cast<char*>(compressed.data()),compressed.size()))return false;
+    if(!e.compressed){
+        output.assign(compressed.begin(),compressed.begin()+std::min<size_t>(e.size,compressed.size()));
+        return output.size()==e.size;
+    }
+    output.resize(e.size);
+    uLongf dest=e.size;
+    const int z=uncompress(output.data(),&dest,compressed.data(),compressed.size());
+    if(z!=Z_OK || dest!=e.size){output.clear();return false;}
+    return true;
+}
+
+std::string BSAScanner::strip_quotes(const std::string& s) {
+    if (s.size() >= 2 &&
+        ((s.front() == '"' && s.back() == '"') || (s.front() == '\'' && s.back() == '\'')))
+        return s.substr(1, s.size() - 2);
+    return s;
+}
+
+std::unique_ptr<BSAParser> BSAScanner::create_parser(BSAType type) {
+    switch (type) {
+        case BSAType::TES3: return std::make_unique<tes3::TES3BSAParser>();
+        case BSAType::TES4:
+        case BSAType::FO3:
+        case BSAType::FONV: return std::make_unique<TES4BSAParser>();
+        default: return nullptr;
+    }
+}
+
+BSAInfo BSAScanner::scan(const std::string& path) {
+    const std::string clean = strip_quotes(path);
+    BSAInfo info;
+    info.path = clean;
+    auto parser = create_parser(BSATypeDetector::detect_type(clean));
+    if (!parser) {
+        info.error = "Unknown BSA type: " + clean;
+        return info;
+    }
+    if (!parser->parse_file(clean, info) && info.error.empty())
+        info.error = "Failed to parse BSA: " + clean;
+    return info;
+}
+
+std::vector<uint8_t> BSAScanner::extract(const std::string& bsa_path, const std::string& file_path) {
+    const std::string clean = strip_quotes(bsa_path);
+    BSAInfo info = scan(clean);
+    if (info.num_files == 0)
+        return {};
+    auto parser = create_parser(info.type);
+    if (!parser)
+        return {};
+    std::vector<uint8_t> out;
+    parser->extract_file(info, clean, file_path, out);
+    return out;
+}
+
+bool BSAScanner::has_file(const std::string& bsa_path, const std::string& file_path) {
+    BSAInfo info = scan(strip_quotes(bsa_path));
+    if (info.num_files == 0)
+        return false;
+    const std::string key = tes3::TES3BSAParser::normalize_path(file_path);
+    if (info.file_index.count(key))
+        return true;
+    return info.hash_index.count(tes3::TES3BSAParser::hash_path(key)) != 0;
+}
+
+std::vector<std::string> BSAScanner::list_files(const std::string& path) {
+    BSAInfo info = scan(path);
+    std::vector<std::string> files;
+    files.reserve(info.files.size());
+    for (const auto& e : info.files)
+        if (!e.name.empty())
+            files.push_back(e.name);
+    return files;
+}
+
+} // namespace sunder

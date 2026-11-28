@@ -1,0 +1,77 @@
+#pragma once
+
+/** @file
+ * @brief Parser and glTF sidecar exporter for KF animation data.
+ */
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace sunder {
+
+struct KFKeyFloat {
+    float time = 0.0f;
+    float value = 0.0f;
+};
+
+struct KFKeyVec3 {
+    float time = 0.0f;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
+struct KFKeyQuat {
+    float time = 0.0f;
+    float w = 1.0f;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
+struct KFChannel {
+    std::string target_name;
+    std::vector<KFKeyVec3> translations;
+    std::vector<KFKeyQuat> rotations;
+    std::vector<KFKeyFloat> scales;
+};
+
+struct KFTextKey {
+    float time = 0.0f;
+    std::string text;
+};
+
+struct KFInfo {
+    std::string version;
+    uint32_t version_number = 0;
+    uint32_t num_blocks = 0;
+    std::string name;
+    std::vector<KFChannel> channels;
+    std::vector<KFTextKey> text_keys;
+    float start_time = 0.0f;
+    float stop_time = 0.0f;
+};
+
+class KFConverter {
+public:
+    KFConverter();
+    ~KFConverter();
+
+    bool parse(const std::vector<uint8_t>& data, KFInfo& info);
+    bool parse(const std::string& path, KFInfo& info);
+
+    /** Write a standalone glTF animation sidecar using the output basename. */
+    bool to_gltf(const KFInfo& info, const std::string& output_path);
+    bool convert_to_file(const std::vector<uint8_t>& data,
+                         const std::string& output_path);
+    bool convert_to_file(const std::string& path,
+                         const std::string& output_path);
+
+    const std::string& last_error() const noexcept { return last_error_; }
+
+private:
+    std::string last_error_;
+};
+
+} // namespace sunder

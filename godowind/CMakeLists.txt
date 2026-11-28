@@ -1,0 +1,187 @@
+# godowind/CMakeLists.txt
+# Single GDExtension shared library embedding Keening + Sunder + Wraithguard.
+project(godowind VERSION 0.1.69 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+if(NOT ENABLE_GODOT)
+    message(FATAL_ERROR "Godowind requires ENABLE_GODOT=ON")
+endif()
+
+set(GODOWIND_SOURCES
+    src/register_types.cpp
+    src/runtime.cpp
+    src/kagrenac_bridge.cpp
+    src/esm_plugin_resource.cpp
+    src/esm_record_list_resource.cpp
+    src/export_layout.cpp
+)
+
+add_library(godowind SHARED ${GODOWIND_SOURCES})
+
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind/godowind.gdextension.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
+    @ONLY
+)
+
+target_include_directories(godowind
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/wraithguard/include
+        ${CMAKE_SOURCE_DIR}/keening/include
+        ${CMAKE_SOURCE_DIR}/sunder/include
+)
+
+# Link the Wraithguard reconstruction layer; lower-level deps stay private so
+# Godot only loads libgodowind.*.so (no separate libkeening/libsunder).
+set(_GODOWIND_CORE_LIBS wraithguard)
+
+set(_GODOWIND_ANDROID FALSE)
+if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
+    set(_GODOWIND_ANDROID TRUE)
+endif()
+
+if(_GODOWIND_ANDROID)
+    # Force inclusion of archive members that GDScript might only call later.
+    target_link_libraries(godowind PRIVATE
+        -Wl,--whole-archive
+        ${_GODOWIND_CORE_LIBS}
+        -Wl,--no-whole-archive
+    )
+else()
+    target_link_libraries(godowind PUBLIC ${_GODOWIND_CORE_LIBS})
+endif()
+
+if(TARGET godot-cpp)
+    target_link_libraries(godowind PUBLIC godot-cpp)
+elseif(TARGET godot::cpp)
+    target_link_libraries(godowind PUBLIC godot::cpp)
+else()
+    message(FATAL_ERROR "Godowind requires the godot-cpp target")
+endif()
+
+if(TARGET nlohmann_json)
+    target_link_libraries(godowind PRIVATE nlohmann_json)
+elseif(TARGET nlohmann_json::nlohmann_json)
+    target_link_libraries(godowind PRIVATE nlohmann_json::nlohmann_json)
+endif()
+
+find_package(Threads REQUIRED)
+target_link_libraries(godowind PRIVATE Threads::Threads)
+
+# ---------------------------------------------------------------------------
+# zlib
+#
+# Godot's Android editor loads GDExtensions in a restricted linker namespace
+# that does NOT provide libz.so.1. If libgodowind is linked against the shared
+# Termux/host zlib, dlopen fails with:
+#   library "libz.so.1" not found
+#
+# On Android / Termux, prefer a static libz.a so zlib is folded into the .so
+# and no DT_NEEDED entry for libz.so.1 remains.
+# ---------------------------------------------------------------------------
+if(_GODOWIND_ANDROID)
+    set(_saved_suffixes "${CMAKE_FIND_LIBRARY_SUFFIXES}")
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+    find_library(GODOWIND_ZLIB_STATIC NAMES z zlib libz)
+    set(CMAKE_FIND_LIBRARY_SUFFIXES "${_saved_suffixes}")
+    # Termux / NDK common locations when find_library misses.
+    if(NOT GODOWIND_ZLIB_STATIC)
+        foreach(_zcand
+            "$ENV{PREFIX}/lib/libz.a"
+            "$ENV{HOME}/../usr/lib/libz.a"
+            "/data/data/com.termux/files/usr/lib/libz.a"
+            "${CMAKE_SYSROOT}/usr/lib/libz.a"
+            "${CMAKE_SYSROOT}/usr/lib/aarch64-linux-android/libz.a")
+            if(EXISTS "${_zcand}")
+                set(GODOWIND_ZLIB_STATIC "${_zcand}")
+                break()
+            endif()
+        endforeach()
+    endif()
+
+    if(GODOWIND_ZLIB_STATIC)
+        message(STATUS "Godowind: static zlib for Android GDExtension: ${GODOWIND_ZLIB_STATIC}")
+        target_link_libraries(godowind PRIVATE "${GODOWIND_ZLIB_STATIC}")
+        # Hide zlib symbols so we don't clash with any process-local z.
+        if(NOT MSVC AND NOT APPLE)
+            target_link_options(godowind PRIVATE "LINKER:--exclude-libs,libz.a")
+        endif()
+    else()
+        message(WARNING
+            "Godowind: libz.a not found — Android GDExtension may fail to load "
+            "(libz.so.1 not found). Install zlib static package, e.g. "
+            "Termux: pkg install zlib-static  or build with NDK sysroot libz.a")
+        if(TARGET ZLIB::ZLIB)
+            target_link_libraries(godowind PRIVATE ZLIB::ZLIB)
+        endif()
+    endif()
+else()
+    if(TARGET ZLIB::ZLIB)
+        target_link_libraries(godowind PRIVATE ZLIB::ZLIB)
+    endif()
+endif()
+
+if(NOT MSVC)
+    target_compile_options(godowind PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(_GODOWIND_ANDROID)
+    set_target_properties(godowind PROPERTIES
+        OUTPUT_NAME "godowind.android.arm64"
+    )
+endif()
+
+install(TARGETS godowind
+    LIBRARY DESTINATION lib
+    ARCHIVE DESTINATION lib
+    RUNTIME DESTINATION bin
+)
+install(DIRECTORY include/godowind
+    DESTINATION include
+    FILES_MATCHING
+        PATTERN "*.hpp"
+)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension" DESTINATION lib)
+install(DIRECTORY addons/godowind
+    DESTINATION share/godowind/addons
+    FILES_MATCHING
+        PATTERN "*.gd"
+        PATTERN "*.cfg"
+)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
+    DESTINATION share/godowind/addons/godowind)
+
+
+# Stage a fixed-name copy for Wraithguard pipeline deploy (avoids CMake
+# dependency cycle between wraithguard <-> godowind).
+if(NOT KAGRENAC_GODOWIND_STAGED)
+    set(KAGRENAC_GODOWIND_STAGED "${CMAKE_BINARY_DIR}/godowind/libgodowind_deploy.so")
+endif()
+add_custom_command(TARGET godowind POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/godowind"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${KAGRENAC_GODOWIND_ADDON_STAGED}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind"
+        "${KAGRENAC_GODOWIND_ADDON_STAGED}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
+        "${KAGRENAC_GODOWIND_ADDON_STAGED}/godowind.gdextension"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:godowind>"
+        "${KAGRENAC_GODOWIND_STAGED}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:godowind>"
+        "${CMAKE_BINARY_DIR}/godowind/$<TARGET_FILE_NAME:godowind>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:godowind>"
+        "${CMAKE_BINARY_DIR}/$<TARGET_FILE_NAME:godowind>"
+    COMMENT "Staging Godowind GDExtension for Vivec project install"
+)
+
+message(STATUS "Godowind: Godot-facing game/editor layer over Wraithguard")

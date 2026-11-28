@@ -1,0 +1,90 @@
+// keening/include/keening/core/esm_reader.hpp
+// Format-agnostic ESM/ESP container reader.
+// Produces raw ESMRecord / SubRecord views. Semantic decoding lives in game modules.
+#pragma once
+
+/** @file
+ * @brief Format-independent reader for TES3 and TES4-family plugin files.
+ */
+
+#include "keening/core/format.hpp"
+#include "keening/core/types.hpp"
+
+#include <cstdint>
+#include <fstream>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace keening {
+
+/**
+ * Independent ESM/ESP reader.
+ * One ESMReader handles container versions via probe → branch:
+ *   TES3 — full record path
+ *   TES4 — header + GRUP-aware walk + type counts
+ * Higher layers (RecordParser, WorldData) own meaning.
+ */
+class ESMReader {
+public:
+    ESMReader() = default;
+
+    /** Header only — TES3 HEDR/MAST or TES4 HEDR/CNAM/SNAM/MAST/DATA. */
+    bool load_header_only(const std::string& file_path);
+
+    /** All records (TES3) or GRUP-aware scan (TES4 type counts + optional bodies). */
+    bool load(const std::string& file_path);
+    bool load_types(const std::string& file_path, const std::set<std::string>& types);
+    bool load_type(const std::string& file_path, const std::string& type) {
+        return load_types(file_path, std::set<std::string>{type});
+    }
+
+    bool is_loaded() const { return m_loaded; }
+    bool is_master() const { return m_is_master; }
+    EsmFormat format() const { return m_format; }
+    GameId game_id() const { return m_game_id; }
+    const std::string& get_file_path() const { return m_file_path; }
+    const std::string& get_plugin_name() const { return m_plugin_name; }
+    const HEDRData& get_hedr() const { return m_hedr; }
+    /** The complete TES3 header record, including unknown header subrecords. */
+    const ESMRecord& get_header_record() const { return m_header_record; }
+    const std::vector<ESMRecord>& get_records() const { return m_records; }
+    const std::string& last_error() const { return m_error; }
+
+    std::vector<const ESMRecord*> records_of_type(const std::string& type) const;
+    const std::unordered_map<std::string, size_t>& get_type_counts() const { return m_type_counts; }
+    size_t count_of(const std::string& type) const;
+
+    void print_info() const;
+    void print_type_summary() const;
+    bool save_header_json(const std::string& output_path) const;
+
+private:
+    std::string m_file_path;
+    std::string m_plugin_name;
+    HEDRData m_hedr;
+    ESMRecord m_header_record;
+    std::vector<ESMRecord> m_records;
+    std::unordered_map<std::string, size_t> m_type_counts;
+    bool m_loaded = false;
+    bool m_is_master = false;
+    EsmFormat m_format = EsmFormat::Unknown;
+    GameId m_game_id = GameId::Unknown;
+    std::string m_error;
+
+    bool read_exact(std::ifstream& f, void* buf, size_t n);
+
+    // Container-level parsing (still format-specific, but produces only raw records)
+    bool parse_tes3_header_record(std::ifstream& f, uint32_t size);
+    bool parse_tes3_record_body(std::ifstream& f, ESMRecord& rec, uint32_t size);
+
+    bool parse_tes4_header_record(std::ifstream& f, uint32_t data_size);
+    bool parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_t data_size);
+
+    bool load_filtered(const std::string& file_path, const std::set<std::string>* filter);
+    bool walk_tes4(std::ifstream& f, const std::set<std::string>* filter, int depth,
+                  std::streamoff end_pos = -1, uint32_t parent_form_id = 0);
+};
+
+} // namespace keening

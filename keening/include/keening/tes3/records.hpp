@@ -1,0 +1,795 @@
+/**
+ * @file keening/include/keening/tes3/records.hpp
+ * @brief records.
+ */
+
+// keening/include/keening/tes3/records.hpp
+#pragma once
+
+/**
+ * Complete TES3 (Morrowind) record definitions - ALL record types supported
+ */
+
+#include "keening/tes3/types.hpp"
+#include <array>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace keening::tes3 {
+
+// ─── FORWARD DECLARATIONS ──────────────────────────────────────────────────
+struct WorldData;
+
+// ─── WORLD BUILDING ─────────────────────────────────────────────────────────
+
+struct LandRecord {
+    int32_t grid_x = 0;
+    int32_t grid_y = 0;
+    uint32_t flags = 0;
+    float height_offset = 0.0f;
+    std::vector<int8_t> heights;         // VHGT deltas
+    std::vector<int8_t> normals;         // VNML
+    std::vector<uint8_t> colors;         // VCLR
+    std::vector<uint16_t> texture_indices; // VTEX
+    std::vector<int8_t> world_map;       // WNAM
+    bool has_heights = false;
+    bool has_normals = false;
+    bool has_colors = false;
+    bool has_textures = false;
+    bool has_world_map = false;
+    std::vector<float> heightmap;        // Reconstructed absolute heights
+
+    std::string grid_key() const {
+        return std::to_string(grid_x) + "_" + std::to_string(grid_y);
+    }
+};
+
+struct CellReference {
+    uint32_t refr_index = 0;             // FRMR - object index
+    uint8_t master_index = 0;            // FRMR - parent/master index byte (TES3)
+    bool deleted = false;                 // DELE
+    bool blocked = false;                 // UNAM
+    uint32_t nam9 = 0;                    // NAM9 auxiliary value
+    float enchantment_charge_float = 0.0f; // XCHG
+    EditorID soul_id;                     // XSOL
+    EditorID object_id;                  // NAME - object being referenced
+    Vector3 position;                    // DATA - position in cell
+    Vector3 rotation;                    // DATA - rotation in cell
+    float scale = 1.0f;                 // XSCL - scale
+    bool has_scale = false;
+    uint32_t flags = 0;                 // FLAG - reference flags
+    EditorID owner;                     // ANAM/ONAM - owner faction or NPC
+    int32_t owner_rank = -1;            // RNAM - rank in faction
+    int32_t uses_remaining = 0;          // INTV
+    bool has_uses_remaining = false;
+    int32_t lock_level_fl_tv = 0;        // FLTV
+    bool has_lock_level_fl_tv = false;
+    EditorID global_variable;           // GNAM - global variable
+    EditorID script_id;                 // SCRI - script attached
+    EditorID sound_id;                  // SNAM - sound attached
+    std::vector<std::pair<EditorID, int32_t>> inventory; // NPCO - items in container
+    EditorID destination_cell;          // DNAM - teleport destination cell
+    Vector3 destination_position;       // DODT - teleport destination position
+    int32_t destination_grid_x = 0;     // CNDT
+    int32_t destination_grid_y = 0;
+    bool has_destination_grid = false;
+    EditorID lock_id;                   // LKID - lock ID
+    int32_t lock_level = 0;             // LKDT - lock level
+    EditorID trap_id;                   // TNAM - trap spell
+    EditorID key_id;                    // KNAM - key required
+    float health = 0.0f;                // HNAM - health of object
+    EditorID enchantment_id;            // ENAM - enchantment
+    int32_t enchantment_charge = 0;     // XNAM - enchantment charge
+    EditorID owner_faction;             // FNAM - owning faction
+    float owner_disposition = 0.0f;     // DNAM - disposition with owner
+};
+
+struct CellRecord {
+    EditorID editor_id;                 // NAME
+    uint32_t flags = 0;                 // DATA - cell flags
+    bool is_interior = true;
+    bool has_water = false;
+    bool illegal_to_sleep = false;
+    bool behave_like_exterior = false;
+    int32_t grid_x = 0;
+    int32_t grid_y = 0;
+    EditorID region;                    // RGNN - region name
+    uint32_t reference_count = 0;       // NAM0
+    uint32_t map_color = 0;              // NAM5
+    uint32_t nam9 = 0;                   // NAM9 when present
+    bool has_reference_count = false;
+    bool has_map_color = false;
+    float water_height = 0.0f;         // WHGT - water height
+    bool has_water_height = false;
+    uint32_t ambient_color = 0x404040;  // AMBI - ambient color
+    uint32_t sunlight_color = 0xFFFFFF; // AMBI - sunlight color
+    uint32_t fog_color = 0x808080;      // AMBI - fog color
+    float fog_density = 0.0f;          // AMBI - fog density
+    bool has_ambient = false;
+    std::vector<CellReference> references; // REFR records in this cell
+    std::vector<EditorID> dialogue_list; // DIAL - dialogues in this cell
+    
+    bool is_exterior() const { return !is_interior; }
+    std::string grid_key() const { 
+        return std::to_string(grid_x) + "_" + std::to_string(grid_y); 
+    }
+};
+
+struct LtexRecord {
+    EditorID editor_id;                 // NAME
+    int32_t index = -1;                 // INTV - texture index
+    TexturePath texture_path;           // DATA - texture file path
+};
+
+struct LtexAtlasEntry {
+    EditorID ltex_id;
+    TexturePath texture_path;
+    int32_t index = -1;
+    int32_t atlas_x = 0;
+    int32_t atlas_y = 0;
+    int32_t atlas_width = 0;
+    int32_t atlas_height = 0;
+};
+
+struct LtexAtlas {
+    std::string name;
+    int32_t width = 0;
+    int32_t height = 0;
+    std::vector<LtexAtlasEntry> entries;
+    std::string output_path;
+};
+
+struct RegionRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    std::vector<EditorID> weather_list; // SNAM - weather IDs
+    float climate_temperature = 0.0f;   // CNAM - climate data
+    float climate_humidity = 0.0f;
+    float climate_cloudiness = 0.0f;
+    std::string map_name;               // BNAM - map name / sleep creature in TES3
+    std::array<uint8_t, 8> weather_chances{}; // WEAT
+    bool has_weather_chances = false;
+    std::vector<std::string> sounds;    // SNAM - region sounds
+};
+
+struct PathGridRecord {
+    EditorID editor_id;                 // NAME
+    int32_t width = 0;                  // DATA - grid width
+    int32_t height = 0;                 // DATA - grid height
+    struct PathPoint {
+        Vector3 position;               // PGRP - position
+        uint32_t connections;           // PGRP - connection flags
+    };
+    std::vector<PathPoint> points;
+    std::vector<uint32_t> edges;        // PGRC - edge connections
+};
+
+// ─── OBJECTS ────────────────────────────────────────────────────────────────
+
+struct StaticRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FNAM
+    EditorID script_id;                 // SCRI - script
+};
+
+struct ContainerItem {
+    EditorID item_id;                   // NPCO - item reference
+    uint32_t count = 1;                 // NPCO - count
+    bool is_organic = false;            // Organic flag
+};
+
+struct ContainerRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    uint32_t flags = 0;                 // FLAG - container flags
+    float weight = 0.0f;                // CNDT - weight
+    uint32_t capacity = 0;              // DATA - capacity
+    uint32_t organic = 0;               // DATA - organic flag
+    EditorID script_id;                 // SCRI - script
+    std::vector<ContainerItem> items;   // NPCO - contained items
+};
+
+struct DoorRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    float open_delay = 0.0f;            // DATA - open delay
+    uint32_t flags = 0;                 // DATA - door flags
+    std::string teleport_destination;   // TNAM - teleport target
+    EditorID script_id;                 // SCRI - script
+    EditorID sound_open;                // SNAM - open sound
+    EditorID sound_close;               // SNAM - close sound
+    EditorID lock_id;                   // LKID - lock ID
+    int32_t lock_level = 0;             // LKDT - lock level
+    EditorID key_id;                    // KNAM - key required
+    EditorID trap_id;                   // TNAM - trap spell
+    EditorID destination_cell;          // DNAM - destination cell
+    Vector3 destination_position;       // DNAM - destination position
+};
+
+struct ActivatorRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    EditorID script_id;                 // SCRI - script
+    EditorID sound_id;                  // SNAM - sound
+    std::string display_name;           // FNAM
+};
+
+struct LightRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon texture
+    uint32_t flags = 0;                 // LHDT - flags
+    float radius = 0.0f;               // LHDT - light radius
+    Color3 color;                       // LHDT - light color
+    float time = 0.0f;                 // LHDT - time
+    float weight = 0.0f;               // LHDT - weight
+    float value = 0.0f;                // LHDT - value
+    EditorID script_id;                 // SCRI - script
+    EditorID sound_id;                  // SNAM - sound
+};
+
+// ─── ITEMS ──────────────────────────────────────────────────────────────────
+
+struct WeaponRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    TexturePath icon_path;              // ITEX - icon
+    float weight = 0.0f;               // WPDT - weight
+    float value = 0.0f;                // WPDT - value
+    uint16_t health = 0;               // WPDT - health
+    uint16_t speed = 0;                // WPDT - speed
+    uint16_t reach = 0;                // WPDT - reach
+    uint16_t enchantment = 0;          // WPDT - enchantment points
+    uint16_t chop_min = 0;             // WPDT - chop min damage
+    uint16_t chop_max = 0;             // WPDT - chop max damage
+    uint16_t slash_min = 0;            // WPDT - slash min damage
+    uint16_t slash_max = 0;            // WPDT - slash max damage
+    uint16_t thrust_min = 0;           // WPDT - thrust min damage
+    uint16_t thrust_max = 0;           // WPDT - thrust max damage
+    uint16_t flags = 0;                // WPDT - flags
+    EditorID enchantment_id;            // ENAM - enchantment
+    EditorID script_id;                 // SCRI - script
+    uint8_t weapon_type = 0;           // WPDT - weapon type
+    std::string display_name;           // FNAM
+    ModelPath projectile;               // PNAM - projectile model
+};
+
+struct ArmorRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    TexturePath icon_path;              // ITEX - icon
+    float weight = 0.0f;               // AODT - weight
+    float value = 0.0f;                // AODT - value
+    uint16_t health = 0;               // AODT - health
+    uint16_t armor_value = 0;          // AODT - armor rating
+    uint16_t enchantment = 0;          // AODT - enchantment points
+    uint16_t flags = 0;                // AODT - flags
+    EditorID enchantment_id;            // ENAM - enchantment
+    uint8_t body_part = 0;             // AODT - body part
+    uint8_t armor_type = 0;            // AODT - armor type
+    EditorID script_id;                 // SCRI - script
+    std::string display_name;           // FNAM
+};
+
+struct ClothingRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    TexturePath icon_path;              // ITEX - icon
+    float weight = 0.0f;               // CTDT - weight
+    float value = 0.0f;                // CTDT - value
+    uint16_t enchantment = 0;          // CTDT - enchantment points
+    uint16_t flags = 0;                // CTDT - flags
+    EditorID enchantment_id;            // ENAM - enchantment
+    EditorID script_id;                 // SCRI - script
+    std::string display_name;           // FNAM
+    uint8_t body_part = 0;             // CTDT - body part
+    uint8_t clothing_type = 0;         // CTDT - clothing type
+};
+
+struct BookRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    float weight = 0.0f;               // BKDT - weight
+    float value = 0.0f;                // BKDT - value
+    uint32_t flags = 0;                // BKDT - flags
+    uint32_t skill_id = 0;             // BKDT - skill
+    uint32_t enchantment = 0;          // BKDT - enchantment
+    EditorID enchantment_id;            // ENAM - enchantment
+    EditorID script_id;                 // SCRI - script
+    std::string text;                   // TEXT - book text
+    std::string display_name;           // FNAM
+};
+
+struct AlchemyEffect {
+    uint32_t effect_id = 0;             // ENAM - effect ID
+    uint8_t magnitude = 0;              // ENAM - effect magnitude
+    uint8_t area = 0;                  // ENAM - effect area
+    uint8_t duration = 0;              // ENAM - effect duration
+};
+
+struct AlchemyRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    float weight = 0.0f;               // ALDT - weight
+    float value = 0.0f;                // ALDT - value
+    uint32_t flags = 0;                // ALDT - flags
+    EditorID script_id;                 // SCRI - script
+    std::vector<AlchemyEffect> effects; // ENAM - effects
+    std::string display_name;           // FNAM
+};
+
+struct IngredientRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    float weight = 0.0f;               // IRDT - weight
+    float value = 0.0f;                // IRDT - value
+    uint32_t flags = 0;                // IRDT - flags
+    EditorID script_id;                 // SCRI - script
+    std::vector<AlchemyEffect> effects; // ENAM - effects
+    std::string display_name;           // FNAM
+};
+
+struct MiscRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    float weight = 0.0f;               // MCDT - weight
+    float value = 0.0f;                // MCDT - value
+    uint32_t flags = 0;                // MCDT - flags
+    EditorID script_id;                 // SCRI - script
+    std::string display_name;           // FNAM
+};
+
+struct KeyRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath texture_path;           // ITEX - icon
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint32_t flags = 0;                // DATA - flags
+    uint32_t key_id = 0;               // DATA - key ID
+    EditorID script_id;                 // SCRI - script
+    std::string display_name;           // FNAM
+};
+
+// ─── CHARACTERS ─────────────────────────────────────────────────────────────
+
+struct NPCAttributes {
+    int32_t level = 1;
+    int32_t health = 100;
+    int32_t magicka = 100;
+    int32_t fatigue = 100;
+    int32_t strength = 50;
+    int32_t intelligence = 50;
+    int32_t willpower = 50;
+    int32_t agility = 50;
+    int32_t speed = 50;
+    int32_t endurance = 50;
+    int32_t personality = 50;
+    int32_t luck = 50;
+    int32_t reputation = 0;
+    int32_t disposition = 0;
+    int32_t gold = 0;
+};
+
+struct AIPackage {
+    enum Type { 
+        Wander, Follow, Escort, Travel, Activate, 
+        Fight, Flee, Patrol, Stay, Door, Alert
+    };
+    Type type = Wander;
+    float distance = 0.0f;
+    float duration = 0.0f;
+    Vector3 target_position;
+    EditorID target_id;
+    uint32_t flags = 0;
+    float chance = 100.0f;
+};
+
+struct NPCRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    ModelPath model_path;               // MODL
+    NPCAttributes attributes;           // NPDT
+    std::array<int32_t, 27> skills = {}; // NPDT
+    uint32_t ai_flags = 0;             // AIDT
+    uint32_t ai_services = 0;          // AIDT
+    uint8_t ai_hello = 0;              // AIDT
+    uint8_t ai_unknown1 = 0;
+    uint8_t ai_unknown2 = 0;
+    uint8_t ai_unknown3 = 0;
+    std::vector<AIPackage> ai_packages; // AI_* subrecords
+    EditorID death_item;                // ANAM - death item
+    EditorID parent;                    // PNAM - parent
+    EditorID combat_style;              // CNAM - combat style
+    std::vector<std::pair<EditorID, int32_t>> inventory; // NPCO
+    std::vector<EditorID> spells;       // NPCS - spells
+    EditorID class_id;                  // CLAS - class
+    EditorID race_id;                   // RACE - race
+    EditorID faction_id;                // FACT - faction
+    int32_t faction_rank = -1;          // RNAM - faction rank
+    std::string hair_color;             // HCOL - hair color
+    std::string eye_color;              // ECOL - eye color
+    EditorID head_texture;              // HNAM - head texture
+    EditorID hair_texture;              // HNAM - hair texture
+};
+
+struct CreatureRecord : public NPCRecord {
+    float combat_reach = 0.0f;         // NPDT - reach
+    float combat_angle = 0.0f;         // NPDT - angle
+    uint32_t creature_flags = 0;       // FLAG - creature flags
+    uint32_t sound_flags = 0;          // FLAG - sound flags
+    std::vector<EditorID> spell_list;   // NPCS - spells
+    float scale = 1.0f;               // XSCL - scale
+    bool has_scale = false;
+    uint32_t soul = 0;                 // SOUL - soul value
+    uint32_t blood_type = 0;           // BLDT - blood type
+};
+
+struct ClassRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    std::string description;            // DESC
+    struct AttributeWeights {
+        int32_t strength = 1;
+        int32_t intelligence = 1;
+        int32_t willpower = 1;
+        int32_t agility = 1;
+        int32_t speed = 1;
+        int32_t endurance = 1;
+        int32_t personality = 1;
+        int32_t luck = 1;
+    };
+    AttributeWeights primary_attributes; // CLDT
+    AttributeWeights secondary_attributes;
+    uint32_t skill_count = 0;
+    std::vector<uint32_t> major_skills;  // CLDT - major skills
+    std::vector<uint32_t> minor_skills;  // CLDT - minor skills
+    std::vector<uint32_t> misc_skills;   // CLDT - misc skills
+    uint32_t flags = 0;                 // CLDT - class flags
+    uint32_t specialization = 0;        // CLDT - specialization
+    uint32_t playable = 0;              // CLDT - playable
+};
+
+struct RaceRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    std::string description;            // DESC
+    struct AttributeBonuses {
+        int32_t strength = 0;
+        int32_t intelligence = 0;
+        int32_t willpower = 0;
+        int32_t agility = 0;
+        int32_t speed = 0;
+        int32_t endurance = 0;
+        int32_t personality = 0;
+        int32_t luck = 0;
+    };
+    AttributeBonuses attribute_bonuses; // RACD
+    std::map<uint32_t, int32_t> skill_bonuses; // RACD - skill bonuses
+    std::string male_body;              // BNAM - male body
+    std::string female_body;            // BNAM - female body
+    std::string male_hair;              // MNAM - male hair
+    std::string female_hair;            // FNAM - female hair
+    std::vector<EditorID> powers;       // NPCS - racial powers
+};
+
+struct FactionRank {
+    std::string name;                   // RNAM - rank name
+    int32_t advancement = 0;            // RANK - advancement
+    std::vector<int32_t> attribute_requirements; // RANK - requirements
+    std::vector<int32_t> skill_requirements;     // RANK - requirements
+};
+
+struct FactionRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    std::vector<FactionRank> ranks;     // RNAM + RANK
+    int32_t flags = 0;                 // FADT
+    int32_t hidden = 0;                // FADT - hidden flag
+    std::map<EditorID, int32_t> faction_relations; // PNAM - relations
+    EditorID reaction_faction;          // RNAM - reaction faction
+    int32_t reaction_value = 0;         // RNAM - reaction value
+};
+
+struct BirthsignRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    std::string description;            // DESC
+    int32_t flags = 0;                 // DATA - flags
+    std::vector<EditorID> powers;       // NPCS - birthsign powers
+    std::vector<EditorID> spells;       // NPCS - spells
+    EditorID texture;                   // TNAM - texture
+};
+
+// ─── GAME SYSTEMS ──────────────────────────────────────────────────────────
+
+struct GMSTRecord {
+    EditorID editor_id;                 // NAME
+    enum Type { String, Integer, Float } type = String;
+    std::string string_value;           // STRV
+    int32_t int_value = 0;             // INTV
+    float float_value = 0.0f;          // FLTV
+};
+
+struct GlobalRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    float value = 0.0f;               // FLTV - global value
+    uint8_t type = 'f';                // Type: 'f', 'l', 's'
+};
+
+struct SkillRecord {
+    EditorID editor_id;                 // NAME
+    int32_t index = 0;                 // INDX
+    std::string description;            // DESC
+    int32_t specialization = 0;        // SKDT
+    int32_t attribute = 0;             // SKDT - governing attribute
+    float progress = 0.0f;             // SKDT - progress value
+};
+
+struct AttributeRecord {
+    EditorID editor_id;                 // NAME
+    std::string description;            // DESC
+    int32_t index = 0;                 // INDX
+    int32_t value = 0;                 // DATA - attribute value
+};
+
+struct MagicEffectRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    std::string description;            // DESC
+    int32_t index = 0;                 // INDX - effect index
+    int32_t flags = 0;                 // MEDT - effect flags
+    int32_t school = 0;                // MEDT - magic school
+    float base_cost = 0.0f;            // MEDT - base cost
+    int32_t red = 0;                   // MEDT
+    int32_t green = 0;                 // MEDT
+    int32_t blue = 0;                  // MEDT
+    float speed = 0.0f;                // MEDT
+    float size = 0.0f;                 // MEDT
+    float size_cap = 0.0f;             // MEDT
+    int32_t effect_name = 0;           // EFID - effect ID
+    int32_t icon_index = 0;            // ICON - icon index
+    std::string icon_path;              // ITEX
+    std::string particle_texture;       // PTEX - particle texture
+    std::string bolt_texture;           // BTEX - bolt texture
+    std::string hit_texture;            // HTEX - hit texture
+    std::string area_texture;           // ATEX - area texture
+    EditorID cast_sound;                // CSND
+    EditorID bolt_sound;                // BSND
+    EditorID hit_sound;                 // HSND
+    EditorID area_sound;                // ASND
+    EditorID casting_visual;            // CVFX
+    EditorID bolt_visual;               // BVFX
+    EditorID hit_visual;                // HVFX
+    EditorID area_visual;               // AVFX
+};
+
+struct SpellEffect {
+    int32_t effect_id = 0;             // ENCH/ENAM - effect ID
+    int32_t magnitude_min = 0;         // ENCH/ENAM - min magnitude
+    int32_t magnitude_max = 0;         // ENCH/ENAM - max magnitude
+    int32_t area = 0;                 // ENCH/ENAM - area
+    int32_t duration = 0;              // ENCH/ENAM - duration
+    uint32_t flags = 0;               // ENCH/ENAM - effect flags
+    int32_t range = 0;                // ENCH/ENAM - range type
+    int32_t skill_id = 0;             // ENCH/ENAM - skill
+    int32_t attribute_id = 0;         // ENCH/ENAM - attribute
+};
+
+struct SpellRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    int32_t type = 0;                  // SPDT - spell type
+    int32_t cost = 0;                  // SPDT - casting cost
+    int32_t flags = 0;                 // SPDT - spell flags
+    std::vector<SpellEffect> effects;   // ENCH/ENAM - spell effects
+    EditorID script_id;                 // SCRI - script
+};
+
+struct EnchantmentRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    std::vector<SpellEffect> effects;   // ENCH/ENAM - enchantment effects
+    int32_t type = 0;                  // ENDT - enchantment type
+    int32_t cost = 0;                  // ENDT - cost
+    int32_t flags = 0;                 // ENDT - flags
+    int32_t charge = 0;                // ENDT - charge
+    int32_t max_charge = 0;            // ENDT - max charge
+    int32_t auto_calc = 0;             // ENDT - auto-calculate
+};
+
+// ─── DIALOGUE ──────────────────────────────────────────────────────────────
+
+struct DialogueRecord {
+    EditorID editor_id;                 // NAME
+    int32_t type = 0;                  // DATA - dialogue type
+    EditorID topic_id;                  // DATA - topic ID
+    int32_t priority = 0;              // DATA - priority
+    std::vector<EditorID> info_ids;     // INFO - info record IDs
+};
+
+struct DialogueInfoRecord {
+    EditorID topic_id;                  // INAM - topic ID
+    EditorID speaker;                   // ANAM - speaker
+    EditorID previous_info;             // PNAM - previous info
+    uint32_t next_info = 0;            // NNAM - next info
+    std::string result_script;          // BNAM - result script
+    EditorID cell;                      // CNAM - cell
+    EditorID faction;                   // FNAM - faction
+    EditorID actor;                     // ONAM - actor
+    EditorID topic;                     // TNAM - topic
+    EditorID sound;                     // SNAM - sound
+    std::string response_text;          // NAME - response text
+    std::string previous_text;          // PNAM - previous text
+    int32_t flags = 0;                 // DATA - flags
+    int32_t type = 0;                  // DATA - type
+    float condition_value = 0.0f;      // DATA - condition value
+    int32_t condition_function = 0;    // DATA - condition function
+    std::vector<std::string> conditions; // QSTN - quest conditions
+    uint8_t quest_stage_flags = 0;       // QSTF
+    std::string quest_result;             // QSTR
+};
+
+struct JournalRecord {
+    int32_t index = 0;                 // DATA - journal index
+    std::string text;                   // NAME - journal text
+    EditorID sound;                     // SNAM - sound
+    std::string quest_name;             // INAM - quest name
+    std::string quest_text;             // QSTN - quest text
+    int32_t quest_index = 0;           // QSTI - quest index
+};
+
+struct QuestRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    int32_t flags = 0;                 // DATA - quest flags
+    int32_t priority = 0;              // DATA - priority
+    std::vector<JournalRecord> journals; // INFO - journal entries
+    std::string quest_text;             // QSTN - quest text
+};
+
+// ─── SCRIPTING ─────────────────────────────────────────────────────────────
+
+struct ScriptVariable {
+    std::string name;                   // SCVR - variable name
+    std::string type;                   // SCVR - variable type
+    float value = 0.0f;                // SCVR - value
+    int32_t index = 0;                 // SCVR - variable index
+};
+
+struct ScriptRecord {
+    EditorID editor_id;                 // SCHD - script name
+    uint32_t script_flags = 0;         // SCHD - flags
+    uint32_t script_type = 0;          // SCHD - type
+    uint32_t num_variables = 0;        // SCHD - variable count
+    uint32_t num_refs = 0;             // SCHD - reference count
+    std::vector<uint8_t> bytecode;     // SCDT - compiled bytecode
+    std::string source_code;           // SCTX - source code
+    std::vector<ScriptVariable> variables; // SCVR - variables
+    std::vector<EditorID> references;   // SCDT - references
+};
+
+// ─── AUDIO ─────────────────────────────────────────────────────────────────
+
+struct SoundRecord {
+    EditorID editor_id;                 // NAME
+    std::string display_name;           // FNAM
+    SoundPath sound_path;               // FNAM - sound file path
+    uint32_t flags = 0;                // DATA - sound flags
+    uint32_t max_distance = 0;         // DATA - max distance
+    uint32_t min_distance = 0;         // DATA - min distance
+    float volume = 1.0f;               // DATA - volume
+};
+
+struct SoundGeneratorRecord {
+    EditorID editor_id;                 // NAME
+    uint32_t type = 0;                 // DATA - generator type
+    uint32_t flags = 0;                // DATA - flags
+    EditorID sound_id;                  // SNAM - sound ID
+    EditorID creature_id;               // CNAM - creature ID
+    float volume = 1.0f;               // DATA - volume
+};
+
+// ─── EXTRA / SPECIALIZED ──────────────────────────────────────────────────
+
+struct ApparatusRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath icon_path;              // ITEX - icon
+    std::string display_name;           // FNAM
+    float weight = 0.0f;               // AADT - weight
+    float value = 0.0f;                // AADT - value
+    uint32_t type = 0;                 // AADT - apparatus type
+    float quality = 0.0f;              // AADT - quality
+    EditorID script_id;                 // SCRI - script
+};
+
+struct RepairItemRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath icon_path;              // ITEX - icon
+    std::string display_name;           // FNAM
+    float weight = 0.0f;               // RIDT - weight
+    float value = 0.0f;                // RIDT - value
+    uint32_t uses = 0;                 // RIDT - uses
+    float quality = 0.0f;              // RIDT - quality
+    EditorID script_id;                 // SCRI - script
+};
+
+struct LockpickRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath icon_path;              // ITEX - icon
+    std::string display_name;           // FNAM
+    float weight = 0.0f;               // LKDT - weight
+    float value = 0.0f;                // LKDT - value
+    uint32_t uses = 0;                 // LKDT - uses
+    float quality = 0.0f;              // LKDT - quality
+    EditorID script_id;                 // SCRI - script
+};
+
+struct ProbeRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    TexturePath icon_path;              // ITEX - icon
+    std::string display_name;           // FNAM
+    float weight = 0.0f;               // PBDT - weight
+    float value = 0.0f;                // PBDT - value
+    uint32_t uses = 0;                 // PBDT - uses
+    float quality = 0.0f;              // PBDT - quality
+    EditorID script_id;                 // SCRI - script
+};
+
+struct BodyPartRecord {
+    EditorID editor_id;                 // NAME
+    ModelPath model_path;               // MODL
+    std::string race_name;              // FNAM - race
+    uint8_t part = 0;                  // BYDT - body part
+    uint8_t vampire = 0;               // BYDT - vampire flag
+    uint8_t flags = 0;                 // BYDT - flags
+    uint8_t part_type = 0;             // BYDT - part type
+};
+
+struct LeveledItemRecord {
+    EditorID editor_id;                 // NAME
+    uint32_t flags = 0;                // DATA - flags
+    uint8_t chance_none = 0;           // NNAM - chance none
+    struct Entry {
+        uint16_t level = 0;            // INTV - level
+        EditorID item_id;              // INAM - item ID
+    };
+    std::vector<Entry> entries;         // INAM + INTV pairs
+};
+
+struct LeveledCreatureRecord {
+    EditorID editor_id;                 // NAME
+    uint32_t flags = 0;                // DATA - flags
+    uint8_t chance_none = 0;           // NNAM - chance none
+    struct Entry {
+        uint16_t level = 0;            // INTV - level
+        EditorID creature_id;           // CNAM - creature ID
+    };
+    std::vector<Entry> entries;         // CNAM + INTV pairs
+};
+
+struct StartScriptRecord {
+    EditorID editor_id;                 // DATA - script ID
+    std::string data;                   // NAME - script data
+    EditorID script_id;                 // NAME - script ID
+};
+
+// ─── WorldData is now in world_data.hpp ──────────────────────────────────
+
+} // namespace keening::tes3

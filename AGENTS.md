@@ -1,0 +1,31 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+Kagrenac is a C++20 toolchain organized into focused modules. `keening/` handles plugin parsing and world data; `sunder/` handles archives and asset conversion; `vivec/` provides the CLI/TUI; `wraithguard/` bridges data to Godot resources; and `godowind/` contains the optional Godot extension/runtime. Public headers live in each module's `include/`, with implementations in `src/`. Tests are in `tests/`; shared CMake dependency setup is in `cmake/`; project documentation is in `_docs/`. Godot demo/add-on content is under `_godot/` and `godowind/`.
+
+## Build, Test, and Development Commands
+
+- `./build.sh` configures and builds the default desktop setup.
+- `cmake -S . -B build -G Ninja` configures directly; add `-DENABLE_GODOT=OFF` for a CLI/library-only build.
+- `cmake --build build -j` compiles configured targets.
+- `ctest --test-dir build --output-on-failure` runs registered tests. Configure with `-DENABLE_TESTS=ON` (the default).
+- `cmake --build build --target docs` generates API documentation when Doxygen is available.
+
+See `_docs/BUILD.md` for platform-specific setup, especially Termux/Android FFmpeg options.
+
+## Coding Style & Naming Conventions
+
+Use the existing CMake style and C++20 conventions. Indent CMake with four spaces, as in the root `CMakeLists.txt`; follow neighboring C++ files for formatting. Use `PascalCase` for types, `snake_case` for functions and local variables, and `m_snake_case` for class state. Keep PIMPL pointers named `m_impl`. Godot bindings retain their script-facing names, and Godot-required `_bind_methods` keeps its leading underscore. Use module-matched namespaces and include paths (for example, `keening/...` and `sunder/...`). Keep engine-specific code in Wraithguard/Godowind; Keening and Sunder should remain engine-neutral. No repository-wide formatter or linter configuration was found, so avoid unrelated formatting changes.
+
+## Testing Guidelines
+
+Tests are standalone C++ executables registered through `tests/CMakeLists.txt` and run with CTest. Name test sources descriptively with a `_test.cpp` suffix and register them with a concise snake_case CTest name. Add coverage near the affected module and ensure conditional features are guarded consistently with their CMake options. There is no stated coverage threshold.
+
+## Commit & Pull Request Guidelines
+
+Git history is unavailable in this checkout, so no established commit-message pattern could be confirmed. Use a short imperative summary, optionally scoped by module (for example, `sunder: handle empty BSA entries`). Pull requests should explain the user-visible or architectural change, list build/test commands and results, link relevant issues, and include screenshots or sample output when changing Godot UI or exported assets.
+
+## Configuration & Generated Files
+
+Keep build output in `build/` and fetched dependencies in `_deps/`; do not commit generated binaries or local game data. Do not link Android FFmpeg libraries into desktop builds. Godot support may fetch `godot-cpp` when it is not present under `_deps/`.

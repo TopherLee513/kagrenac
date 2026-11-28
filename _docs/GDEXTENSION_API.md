@@ -1,0 +1,99 @@
+# Godot GDExtension API (Godowind)
+
+Kagrenac exposes native functionality to Godot 4 via **godot-cpp** and a single
+shared library (`godowind`), not via a full engine module.
+
+## Load path
+
+| File | Role |
+|------|------|
+| `godowind/src/register_types.cpp` | Init / ClassDB registration |
+| `godowind/addons/godowind/godowind.gdextension.in` | Canonical library map template |
+| `godowind/addons/godowind/` | Installable addon sources and native library target |
+
+```ini
+[configuration]
+entry_symbol = "godowind_init"
+compatibility_minimum = "4.3"
+```
+
+Godot loads the native library, calls `godowind_init`, which registers
+initializer/terminator at `MODULE_INITIALIZATION_LEVEL_SCENE`.
+
+## Registration pattern
+
+```cpp
+void initialize_godowind_module(ModuleInitializationLevel p_level) {
+    if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
+
+    // Optional native bridge setup
+    godowind::initialize_kagrenac_bridge();
+
+    ClassDB::register_class<godowind::EsmPluginResource>();
+    ClassDB::register_class<godowind::EsmRecordListResource>();
+    ClassDB::register_class<godowind::ExportLayout>();
+    ClassDB::register_class<godowind::GodowindRuntime>();
+    ClassDB::register_class<wraithguard::AssetBuilder>();
+}
+
+extern "C" {
+GDExtensionBool GDE_EXPORT godowind_init(
+    GDExtensionInterfaceGetProcAddress p_get_proc_address,
+    GDExtensionClassLibraryPtr p_library,
+    GDExtensionInitialization *r_initialization) {
+    godot::GDExtensionBinding::InitObject init_obj(
+        p_get_proc_address, p_library, r_initialization);
+    init_obj.register_initializer(initialize_godowind_module);
+    init_obj.register_terminator(uninitialize_godowind_module);
+    init_obj.set_minimum_library_initialization_level(
+        MODULE_INITIALIZATION_LEVEL_SCENE);
+    return init_obj.init();
+}
+}
+```
+
+## Class requirements (godot-cpp)
+
+1. Inherit a Godot type (`RefCounted`, `Node`, `Resource`, …).
+2. Use `GDCLASS(MyClass, Parent)`.
+3. Implement `static void _bind_methods()` and bind with `ClassDB::bind_method` /
+   `bind_static_method` / properties.
+4. Register with `ClassDB::register_class<MyClass>()` (or `GDREGISTER_CLASS`).
+
+## Registered types (current)
+
+| Class | Namespace | Intended role |
+|-------|-----------|----------------|
+| `EsmPluginResource` | godowind | Plugin document as Resource |
+| `EsmRecordListResource` | godowind | Record list resource |
+| `ExportLayout` | godowind | Export path helpers |
+| `GodowindRuntime` | godowind | Load-order, BSA, cell, and terrain streaming |
+| `AssetBuilder` | wraithguard | NIF / scene JSON → `ArrayMesh` |
+
+Keening and Sunder stay **engine-agnostic**. Wraithguard converts their outputs
+into Godot types; Godowind registers those types for the editor and exported games.
+
+## Editor vs runtime
+
+Same GDExtension binary:
+
+- **Editor plugin** (`addons/godowind/*.gd`) — bake/import UX.
+- **Exported game** — stream or load baked resources via the same classes.
+
+## Platform libraries
+
+The canonical addon template maps `linux` / `windows` / `macos` /
+`android.arm64` to binaries under `res://addons/godowind/bin/`. CMake generates
+the configured descriptor and stages the complete addon. Android builds output
+`libgodowind.android.arm64.so` (see `godowind/CMakeLists.txt`).
+
+## Build
+
+```bash
+cmake --preset godot-desktop   # or godot-android with ANDROID_NDK_ROOT set
+cmake --build --preset godot-desktop
+# Wraithguard/Vivec install the staged addon and native library into
+# <project>/addons/godowind/bin/ for Godot 4.3+
+```
+
+Uses `godot-cpp` from the configured dependency directory by default, pinned to `godot-4.3-stable`. Set `GODOT_CPP_TAG` and `KAGRENAC_GODOT_COMPATIBILITY_MINIMUM` together when targeting another minor version; an existing checkout can be supplied with `-DGODOT_CPP_PATH=...`.

@@ -1,0 +1,818 @@
+/**
+ * @file keening/include/keening/tes4/records.hpp
+ * @brief records.
+ */
+
+// keening/include/keening/tes4/records.hpp
+#pragma once
+
+/**
+ * Complete TES4 (Oblivion) record definitions
+ * Supports: Oblivion.esm, Shivering Isles, all official DLCs, and mods
+ */
+
+#include "keening/tes4/types.hpp"
+#include <array>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace keening::tes4 {
+
+// ─── FORWARD DECLARATIONS ──────────────────────────────────────────────────
+
+struct WorldData;
+
+// ─── BASE TYPES ─────────────────────────────────────────────────────────────
+
+// FormID is now just a typedef from types.hpp - no struct definition needed
+
+struct Vector3 {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
+struct Vector2 {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+struct Quaternion {
+    float w = 1.0f;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
+struct Color3 {
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+};
+
+struct Color4 {
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+    float a = 1.0f;
+};
+
+// ─── CELL REFERENCE ─────────────────────────────────────────────────────────
+
+struct CellReference {
+    std::string object_id;
+    Vector3 position;
+    Vector3 rotation;
+    float scale = 1.0f;
+    bool has_scale = false;
+    std::vector<uint8_t> raw_data;
+    FormID ref_form_id = 0;
+    FormID base_form_id = 0;
+};
+
+// ─── WORLD BUILDING ─────────────────────────────────────────────────────────
+
+struct WorldspaceRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;            // FULL
+    Vector3 world_offset;                // WRLD - world offset
+    uint32_t flags = 0;                  // WRLD - flags
+    std::string parent_worldspace;       // PWRD - parent worldspace
+    Vector3 parent_offset;               // PWRD - offset
+    std::vector<FormID> cell_ids;        // CHIL - child cells
+    std::vector<FormID> landscape_ids;   // LAND - landscape records
+    std::vector<FormID> object_ids;      // REFR - object references
+    bool is_dlc = false;
+    bool is_oblivion = false;
+    bool is_shivering_isles = false;
+};
+
+struct CellRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;            // FULL
+    uint32_t flags = 0;                  // CELL - flags
+    bool is_interior = true;
+    bool has_water = false;
+    bool is_public = false;
+    bool is_forced_landscape = false;
+    int16_t grid_x = 0;                  // GRID - cell grid
+    int16_t grid_y = 0;
+    FormID worldspace_id = 0;            // WRLD - parent worldspace
+    FormID region_id = 0;                // RGNN - region
+    uint32_t water_height = 0;           // XCWT - water height
+    uint32_t ambient_color = 0x404040;   // XCLL - ambient color
+    uint32_t sunlight_color = 0xFFFFFF;  // XCLL - sunlight color
+    uint32_t fog_color = 0x808080;       // XCLL - fog color
+    float fog_density = 0.0f;           // XCLL - fog density
+    std::vector<CellReference> references; // REFR - object references
+    std::vector<FormID> creature_ids;    // ACHR - actor references
+    std::vector<FormID> pathgrid_ids;    // PGRD - pathgrid references
+    std::vector<FormID> dialogue_ids;    // DIAL - dialogue references
+    float water_flow_x = 0.0f;          // XWFL - water flow
+    float water_flow_y = 0.0f;
+    float water_flow_scale = 0.0f;
+};
+
+struct LandRecord {
+    FormID form_id = 0;                  // FormID
+    int16_t grid_x = 0;                 // GRID - cell grid
+    int16_t grid_y = 0;
+    uint32_t flags = 0;                 // DATA - flags
+    float height_offset = 0.0f;         // VHGT - height offset
+    std::vector<float> heightmap;       // VHGT - 33x33 height samples
+    std::vector<uint8_t> normals;       // VNML - 33x33 normals
+    std::vector<uint16_t> textures;     // VTEX - 33x33 texture indices
+    std::vector<uint8_t> colors;        // VCLR - vertex colors
+    uint32_t texture_count = 0;         // data - texture count
+    bool has_heights = false;
+    bool has_normals = false;
+    bool has_textures = false;
+    bool has_colors = false;
+    
+    std::string grid_key() const {
+        return std::to_string(grid_x) + "_" + std::to_string(grid_y);
+    }
+};
+
+struct TextureSetRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;            // FULL
+    std::vector<std::string> texture_paths; // TXST - texture paths
+    uint32_t flags = 0;                 // DATA - flags
+    uint32_t has_textures = 0;          // DATA - texture count
+};
+
+struct RegionRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;            // FULL
+    std::vector<FormID> weather_list;   // WTHR - weather IDs
+    float temperature = 0.0f;           // RCLI - climate
+    float humidity = 0.0f;
+    float cloudiness = 0.0f;
+    float wind_speed = 0.0f;
+    float wind_direction = 0.0f;
+    std::string map_name;               // MAPN - map name
+    std::vector<std::string> sounds;    // SNDD - region sounds
+    std::vector<FormID> grass_list;     // GRAS - grass types
+    std::vector<FormID> tree_list;      // TREE - tree types
+};
+
+struct PathgridRecord {
+    FormID form_id = 0;                  // FormID
+    int16_t grid_x = 0;                 // GRID - cell grid
+    int16_t grid_y = 0;
+    int32_t width = 0;                  // DATA - grid width
+    int32_t height = 0;
+    struct PathPoint {
+        Vector3 position;               // PGRP - position
+        uint32_t connections;           // PGRP - connection flags
+        uint16_t flags = 0;
+    };
+    std::vector<PathPoint> points;
+    std::vector<uint32_t> edges;        // PGRC - edge connections
+};
+
+// ─── OBJECTS ────────────────────────────────────────────────────────────────
+
+struct StaticRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    uint32_t flags = 0;                 // DATA - flags
+    float mass = 0.0f;                  // DATA - mass
+    float health = 0.0f;               // DATA - health
+};
+
+struct ContainerRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    uint32_t flags = 0;                 // DATA - container flags
+    float weight = 0.0f;               // DATA - weight
+    uint32_t capacity = 0;              // DATA - capacity
+    std::vector<std::pair<FormID, int32_t>> items; // CNTO - items
+};
+
+struct DoorRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    uint32_t flags = 0;                 // DATA - door flags
+    float open_delay = 0.0f;            // DATA - open delay
+    FormID destination_cell = 0;        // DODT - destination cell
+    Vector3 destination_position;       // DODT - destination position
+    FormID lock_id = 0;                 // LKID - lock ID
+    int32_t lock_level = 0;             // LKDT - lock level
+    FormID key_id = 0;                  // KNAM - key required
+    FormID trap_id = 0;                 // TNAM - trap spell
+};
+
+struct ActivatorRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    uint32_t flags = 0;                 // DATA - flags
+    FormID script_id = 0;               // SCPT - script
+    FormID sound_id = 0;                // SNAM - sound
+};
+
+struct LightRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    uint32_t flags = 0;                 // DATA - flags
+    float radius = 0.0f;               // DATA - light radius
+    Color3 color;                       // DATA - light color
+    float time = 0.0f;                 // DATA - time
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint32_t light_type = 0;            // DATA - light type
+};
+
+// ─── ITEMS ──────────────────────────────────────────────────────────────────
+
+struct WeaponRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    TexturePath icon_path;              // ICON
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint16_t health = 0;               // DATA - health
+    uint16_t speed = 0;                // DATA - speed
+    uint16_t reach = 0;                // DATA - reach
+    uint16_t enchantment = 0;          // DATA - enchantment points
+    uint16_t min_damage = 0;           // DATA - min damage
+    uint16_t max_damage = 0;           // DATA - max damage
+    uint16_t flags = 0;                // DATA - flags
+    uint8_t weapon_type = 0;           // DATA - weapon type
+    float stagger = 0.0f;              // DATA - stagger
+    float critical_multiplier = 0.0f;  // DATA - critical multiplier
+    FormID enchantment_id = 0;          // ENAM - enchantment
+    FormID script_id = 0;               // SCPT - script
+    FormID critical_effect = 0;         // CRDT - critical effect
+    std::vector<FormID> attack_effects; // ATTK - attack effects
+};
+
+struct ArmorRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    TexturePath icon_path;              // ICON
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint16_t health = 0;               // DATA - health
+    uint16_t armor_value = 0;          // DATA - armor rating
+    uint16_t enchantment = 0;          // DATA - enchantment points
+    uint16_t flags = 0;                // DATA - flags
+    uint8_t body_part = 0;             // DATA - body part
+    uint8_t armor_type = 0;            // DATA - armor type
+    float durability = 0.0f;           // DATA - durability
+    FormID enchantment_id = 0;          // ENAM - enchantment
+    FormID script_id = 0;               // SCPT - script
+};
+
+struct ClothingRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    TexturePath icon_path;              // ICON
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint16_t enchantment = 0;          // DATA - enchantment points
+    uint16_t flags = 0;                // DATA - flags
+    uint8_t body_part = 0;             // DATA - body part
+    uint8_t clothing_type = 0;         // DATA - clothing type
+    FormID enchantment_id = 0;          // ENAM - enchantment
+    FormID script_id = 0;               // SCPT - script
+};
+
+struct BookRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    TexturePath icon_path;              // ICON
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint32_t flags = 0;                // DATA - flags
+    uint32_t skill_id = 0;             // DATA - skill
+    uint32_t enchantment = 0;          // DATA - enchantment
+    std::string text;                   // DESC - book text
+    FormID enchantment_id = 0;          // ENAM - enchantment
+    FormID script_id = 0;               // SCPT - script
+};
+
+struct AlchemyRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    TexturePath icon_path;              // ICON
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint32_t flags = 0;                // DATA - flags
+    uint32_t alchemy_type = 0;          // DATA - alchemy type
+    std::vector<std::pair<uint32_t, uint32_t>> effects; // EFCT - effects
+    FormID script_id = 0;               // SCPT - script
+};
+
+struct IngredientRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    TexturePath icon_path;              // ICON
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint32_t flags = 0;                // DATA - flags
+    std::vector<std::pair<uint32_t, uint32_t>> effects; // EFCT - effects
+    FormID script_id = 0;               // SCPT - script
+};
+
+struct MiscRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    ModelPath model_path;               // MODL
+    std::string display_name;           // FULL
+    TexturePath icon_path;              // ICON
+    float weight = 0.0f;               // DATA - weight
+    float value = 0.0f;                // DATA - value
+    uint32_t flags = 0;                // DATA - flags
+    FormID script_id = 0;               // SCPT - script
+};
+
+// ─── CHARACTERS ─────────────────────────────────────────────────────────────
+
+struct Attributes {
+    int32_t level = 1;
+    int32_t health = 100;
+    int32_t magicka = 100;
+    int32_t fatigue = 100;
+    int32_t strength = 50;
+    int32_t intelligence = 50;
+    int32_t willpower = 50;
+    int32_t agility = 50;
+    int32_t speed = 50;
+    int32_t endurance = 50;
+    int32_t personality = 50;
+    int32_t luck = 50;
+    int32_t reputation = 0;
+    int32_t disposition = 0;
+    int32_t gold = 0;
+};
+
+struct AIPackage {
+    enum Type { 
+        Wander, Follow, Escort, Travel, Activate, 
+        Fight, Flee, Patrol, Stay, Door, Alert,
+        Guard, Sleep, Idle
+    };
+    Type type = Wander;
+    float distance = 0.0f;
+    float duration = 0.0f;
+    Vector3 target_position;
+    FormID target_id = 0;
+    uint32_t flags = 0;
+    float chance = 100.0f;
+    uint32_t schedule = 0;
+};
+
+/** Top-level PACK record (AI package definition). */
+struct PackageRecord {
+    FormID form_id = 0;
+    std::string editor_id;              // EDID
+    uint32_t flags = 0;                 // PKDT flags
+    int32_t type = 0;                   // PKDT type (0=Find … 11=Cast magic, etc.)
+    // PLDT – location
+    int32_t location_type = 0;
+    FormID location_id = 0;
+    int32_t location_radius = 0;
+    // PSDT – schedule
+    int8_t schedule_month = -1;
+    int8_t schedule_day = -1;
+    int8_t schedule_date = 0;
+    int8_t schedule_time = 0;
+    int32_t schedule_duration = 0;
+    // PTDT – target
+    int32_t target_type = 0;
+    FormID target_id = 0;
+    int32_t target_count = 0;
+    std::vector<std::string> conditions; // CTDA (opaque for now)
+};
+
+struct NPCRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    ModelPath model_path;               // MODL
+    Attributes attributes;              // NPC_ - attributes
+    std::array<int32_t, 27> skills = {}; // NPC_ - skills
+    uint32_t ai_flags = 0;             // AIDT - AI flags
+    uint32_t ai_services = 0;          // AIDT - AI services
+    uint8_t ai_hello = 0;              // AIDT - AI hello
+    std::vector<AIPackage> ai_packages; // AI_* subrecords
+    FormID death_item = 0;              // ANAM - death item
+    FormID parent = 0;                  // PNAM - parent
+    FormID combat_style = 0;            // CNAM - combat style
+    std::vector<std::pair<FormID, int32_t>> inventory; // CNTO - inventory
+    std::vector<FormID> spells;         // SPEL - spells
+    FormID class_id = 0;                // CLAS - class
+    FormID race_id = 0;                 // RACE - race
+    FormID faction_id = 0;              // FACT - faction
+    int32_t faction_rank = -1;          // RNAM - faction rank
+    FormID head_texture = 0;            // HNAM - head texture
+    FormID hair_texture = 0;            // HNAM - hair texture
+    FormID eye_texture = 0;             // ENAM - eye texture
+    std::string voice_type;             // VTCK - voice type
+};
+
+struct CreatureRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    ModelPath model_path;               // MODL
+    Attributes attributes;              // CREA - attributes
+    uint32_t creature_flags = 0;        // DATA - creature flags
+    uint32_t sound_flags = 0;           // DATA - sound flags
+    uint32_t soul = 0;                 // SOUL - soul value
+    uint32_t blood_type = 0;           // BLDT - blood type
+    float scale = 1.0f;               // XSCL - scale
+    bool has_scale = false;
+    float combat_reach = 0.0f;         // NPDT - reach
+    float combat_angle = 0.0f;         // NPDT - angle
+    std::vector<FormID> spells;         // SPEL - spells
+    std::vector<FormID> inventory;      // CNTO - inventory
+    uint32_t damage_multiplier = 0;    // DATA - damage multiplier
+    uint32_t armor_value = 0;          // DATA - armor rating
+};
+
+struct ClassRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    std::string description;            // DESC
+    struct AttributeWeights {
+        int32_t strength = 1;
+        int32_t intelligence = 1;
+        int32_t willpower = 1;
+        int32_t agility = 1;
+        int32_t speed = 1;
+        int32_t endurance = 1;
+        int32_t personality = 1;
+        int32_t luck = 1;
+    };
+    AttributeWeights primary_attributes; // CLAS - primary attributes
+    AttributeWeights secondary_attributes;
+    uint32_t skill_count = 0;
+    std::vector<uint32_t> major_skills;  // CLAS - major skills
+    std::vector<uint32_t> minor_skills;  // CLAS - minor skills
+    std::vector<uint32_t> misc_skills;   // CLAS - misc skills
+    uint32_t flags = 0;                 // CLAS - class flags
+    uint32_t specialization = 0;        // CLAS - specialization
+    uint32_t playable = 0;              // CLAS - playable
+};
+
+struct RaceRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    std::string description;            // DESC
+    struct AttributeBonuses {
+        int32_t strength = 0;
+        int32_t intelligence = 0;
+        int32_t willpower = 0;
+        int32_t agility = 0;
+        int32_t speed = 0;
+        int32_t endurance = 0;
+        int32_t personality = 0;
+        int32_t luck = 0;
+    };
+    AttributeBonuses attribute_bonuses; // RACE - attribute bonuses
+    std::map<uint32_t, int32_t> skill_bonuses; // RACE - skill bonuses
+    std::string male_body;              // BNAM - male body
+    std::string female_body;            // BNAM - female body
+    std::string male_hair;              // MNAM - male hair
+    std::string female_hair;            // FNAM - female hair
+    std::vector<FormID> powers;         // SPEL - racial powers
+    std::vector<FormID> abilities;      // SPEL - racial abilities
+};
+
+struct FactionRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    std::vector<std::string> ranks;     // RNAM - rank names
+    int32_t flags = 0;                 // DATA - faction flags
+    int32_t hidden = 0;                // DATA - hidden flag
+    std::map<FormID, int32_t> relations; // RELA - faction relations
+};
+
+struct BirthsignRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    std::string description;            // DESC
+    int32_t flags = 0;                 // DATA - flags
+    std::vector<FormID> powers;         // SPEL - birthsign powers
+    std::vector<FormID> abilities;      // SPEL - abilities
+    TexturePath texture;                // TNAM - texture
+};
+
+// ─── GAME SYSTEMS ──────────────────────────────────────────────────────────
+
+struct GMSTRecord {
+    std::string editor_id;               // EDID
+    enum Type { String, Integer, Float } type = String;
+    std::string string_value;           // STRV
+    int32_t int_value = 0;             // INTV
+    float float_value = 0.0f;          // FLTV
+};
+
+struct GlobalRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    float value = 0.0f;               // DATA - global value
+    uint8_t type = 'f';                // Type: 'f', 'l', 's'
+};
+
+struct SkillRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string description;            // DESC
+    int32_t index = 0;                 // DATA - skill index
+    int32_t specialization = 0;        // DATA - specialization
+    int32_t attribute = 0;             // DATA - governing attribute
+    float progress = 0.0f;             // DATA - progress value
+};
+
+struct MagicEffectRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    std::string description;            // DESC
+    int32_t index = 0;                 // DATA - effect index
+    int32_t flags = 0;                 // DATA - effect flags
+    int32_t school = 0;                // DATA - magic school
+    int32_t base_cost = 0;             // DATA - base cost
+    int32_t associated_attribute = 0;   // DATA - associated attribute
+    int32_t associated_skill = 0;      // DATA - associated skill
+    float resistance = 0.0f;           // DATA - resistance
+    float duration = 0.0f;             // DATA - duration
+    float magnitude = 0.0f;            // DATA - magnitude
+    float area = 0.0f;                // DATA - area
+};
+
+struct SpellEffect {
+    uint32_t effect_id = 0;             // EFID - effect ID
+    int32_t magnitude = 0;             // DATA - magnitude
+    int32_t area = 0;                 // DATA - area
+    int32_t duration = 0;              // DATA - duration
+    uint32_t flags = 0;               // DATA - effect flags
+    int32_t range = 0;                // DATA - range type
+    int32_t skill_id = 0;             // DATA - skill
+    int32_t attribute_id = 0;         // DATA - attribute
+};
+
+struct SpellRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    int32_t type = 0;                  // DATA - spell type
+    int32_t cost = 0;                  // DATA - casting cost
+    int32_t flags = 0;                 // DATA - spell flags
+    std::vector<SpellEffect> effects;   // EFIT - spell effects
+    FormID script_id = 0;               // SCPT - script
+    uint32_t level = 0;                // DATA - spell level
+};
+
+struct EnchantmentRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    std::vector<SpellEffect> effects;   // EFIT - enchantment effects
+    int32_t type = 0;                  // DATA - enchantment type
+    int32_t cost = 0;                  // DATA - cost
+    int32_t flags = 0;                 // DATA - flags
+    int32_t charge = 0;                // DATA - charge
+    int32_t max_charge = 0;            // DATA - max charge
+    int32_t auto_calc = 0;             // DATA - auto-calculate
+};
+
+// ─── DIALOGUE ──────────────────────────────────────────────────────────────
+
+struct DialogueRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    int32_t type = 0;                  // DATA - dialogue type
+    FormID topic_id = 0;                // DATA - topic ID
+    int32_t priority = 0;              // DATA - priority
+    std::vector<FormID> info_ids;       // INFO - info record IDs
+    std::string display_name;           // FULL
+};
+
+struct DialogueInfoRecord {
+    FormID form_id = 0;                  // FormID
+    FormID topic_id = 0;                // TOPIC - topic ID
+    FormID previous_info = 0;           // PNAM - previous info
+    FormID next_info = 0;               // NNAM - next info
+    std::string result_script;          // SCPT - result script
+    FormID cell = 0;                    // CNAM - cell
+    FormID faction = 0;                 // FNAM - faction
+    FormID actor = 0;                   // ANAM - actor
+    FormID topic = 0;                   // TNAM - topic
+    FormID sound = 0;                   // SNAM - sound
+    std::string response_text;          // TRDT - response text
+    std::string previous_text;          // PNAM - previous text
+    int32_t flags = 0;                 // DATA - flags
+    int32_t type = 0;                  // DATA - type
+    float condition_value = 0.0f;      // DATA - condition value
+    int32_t condition_function = 0;    // DATA - condition function
+    std::vector<std::string> conditions; // CTDA - quest conditions
+};
+
+struct QuestRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    int32_t flags = 0;                 // DATA - quest flags
+    int32_t priority = 0;              // DATA - priority
+    std::vector<FormID> journal_entries; // JOUR - journal entries
+    std::string quest_text;             // QSTN - quest text
+    std::vector<FormID> objectives;     // QOBJ - objectives
+};
+
+// ─── SCRIPTING ─────────────────────────────────────────────────────────────
+
+struct ScriptRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    uint32_t script_flags = 0;         // DATA - script flags
+    uint32_t script_type = 0;          // DATA - type
+    uint32_t num_variables = 0;        // DATA - variable count
+    uint32_t num_refs = 0;             // DATA - reference count
+    std::vector<uint8_t> bytecode;     // SCDT - compiled bytecode
+    std::string source_code;           // SCTX - source code
+    std::vector<std::string> variables; // SCVR - variables
+    std::vector<FormID> references;     // SCDT - references
+};
+
+// ─── AUDIO ─────────────────────────────────────────────────────────────────
+
+struct SoundRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    std::string display_name;           // FULL
+    SoundPath sound_path;               // DATA - sound file path
+    uint32_t flags = 0;                // DATA - sound flags
+    uint32_t max_distance = 0;         // DATA - max distance
+    uint32_t min_distance = 0;         // DATA - min distance
+    float volume = 1.0f;               // DATA - volume
+    uint32_t sound_type = 0;           // DATA - sound type
+};
+
+struct SoundGeneratorRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    uint32_t type = 0;                 // DATA - generator type
+    uint32_t flags = 0;                // DATA - flags
+    FormID sound_id = 0;                // SNAM - sound ID
+    FormID creature_id = 0;             // CNAM - creature ID
+    float volume = 1.0f;               // DATA - volume
+};
+
+// ─── TERRAIN ────────────────────────────────────────────────────────────────
+
+struct LtexRecord {
+    FormID form_id = 0;                  // FormID
+    std::string editor_id;               // EDID
+    TexturePath texture_path;           // DATA - texture file path
+    uint32_t flags = 0;                // DATA - flags
+    uint32_t has_texture = 0;
+};
+
+struct LtexAtlasEntry {
+    FormID ltex_id = 0;                 // LTEX record ID
+    TexturePath texture_path;           // Path to texture file
+    int32_t index = -1;                // Texture index in atlas
+    int32_t atlas_x = 0;               // Position in atlas
+    int32_t atlas_y = 0;
+    int32_t atlas_width = 0;
+    int32_t atlas_height = 0;
+};
+
+struct LtexAtlas {
+    std::string name;
+    int32_t width = 0;
+    int32_t height = 0;
+    std::vector<LtexAtlasEntry> entries;
+    std::string output_path;
+};
+
+// ─── WORLD DATA ────────────────────────────────────────────────────────────
+
+struct WorldData {
+    // World Building
+    std::vector<WorldspaceRecord> worldspaces;
+    std::vector<CellRecord> cells;
+    std::vector<LandRecord> lands;
+    std::vector<TextureSetRecord> texture_sets;
+    std::vector<RegionRecord> regions;
+    std::vector<PathgridRecord> pathgrids;
+    std::vector<LtexRecord> ltex;
+    
+    // Objects
+    std::vector<StaticRecord> statics;
+    std::vector<ContainerRecord> containers;
+    std::vector<DoorRecord> doors;
+    std::vector<ActivatorRecord> activators;
+    std::vector<LightRecord> lights;
+    
+    // Items
+    std::vector<WeaponRecord> weapons;
+    std::vector<ArmorRecord> armors;
+    std::vector<ClothingRecord> clothings;
+    std::vector<BookRecord> books;
+    std::vector<AlchemyRecord> alchemies;
+    std::vector<IngredientRecord> ingredients;
+    std::vector<MiscRecord> misc_items;
+    
+    // Characters
+    std::vector<NPCRecord> npcs;
+    std::vector<CreatureRecord> creatures;
+    std::vector<ClassRecord> classes;
+    std::vector<RaceRecord> races;
+    std::vector<FactionRecord> factions;
+    std::vector<BirthsignRecord> birthsigns;
+    
+    // Game Systems
+    std::vector<GMSTRecord> gmst;
+    std::vector<GlobalRecord> globals;
+    std::vector<SkillRecord> skills;
+    std::vector<MagicEffectRecord> magic_effects;
+    std::vector<SpellRecord> spells;
+    std::vector<EnchantmentRecord> enchantments;
+    
+    // Dialogue
+    std::vector<DialogueRecord> dialogues;
+    std::vector<DialogueInfoRecord> dialogue_infos;
+    std::vector<QuestRecord> quests;
+    
+    // Scripting
+    std::vector<ScriptRecord> scripts;
+
+    // AI packages
+    std::vector<PackageRecord> packages;
+    
+    // Audio
+    std::vector<SoundRecord> sounds;
+    std::vector<SoundGeneratorRecord> sound_generators;
+    
+    // Lookup maps
+    std::map<FormID, WorldspaceRecord*> worldspaces_by_id;
+    std::map<FormID, CellRecord*> cells_by_id;
+    std::map<std::string, CellRecord*> cells_by_editor_id;
+    std::map<std::string, LandRecord*> lands_by_grid;
+    std::map<FormID, StaticRecord*> statics_by_id;
+    std::map<FormID, NPCRecord*> npcs_by_id;
+    std::map<FormID, WeaponRecord*> weapons_by_id;
+    std::map<FormID, ArmorRecord*> armors_by_id;
+    std::map<FormID, CreatureRecord*> creatures_by_id;
+    std::map<FormID, ContainerRecord*> containers_by_id;
+    std::map<FormID, DoorRecord*> doors_by_id;
+    std::map<FormID, ScriptRecord*> scripts_by_id;
+    std::map<FormID, PackageRecord*> packages_by_id;
+    
+    // Coverage / counts
+    size_t total_records = 0;
+    size_t total_objects = 0;
+    size_t total_items = 0;
+    size_t total_characters = 0;
+    // Record types seen in the source plugin that do not yet have a semantic
+    // handler. Raw ESMReader records remain available to callers, so these
+    // counters make TES4 coverage measurable without discarding data.
+    std::map<std::string, size_t> unhandled_type_counts;
+    
+    // Game version info
+    uint32_t version = 0;
+    std::string author;
+    std::string description;
+    std::vector<std::string> masters;
+};
+
+} // namespace keening::tes4

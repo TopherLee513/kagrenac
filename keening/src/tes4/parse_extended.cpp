@@ -1,0 +1,751 @@
+/**
+ * @file keening/src/tes4/parse_extended.cpp
+ * @brief parse extended.
+ */
+
+// keening/src/tes4/parse_extended.cpp
+// Additional TES4 ingest handlers (actors, items, dialogue, scripts, audio, …)
+#include "keening/tes4/record_parser.hpp"
+#include <algorithm>
+#include <cstring>
+
+namespace keening::tes4 {
+
+namespace {
+
+void read_cnto_pairs(const ESMRecord& rec, std::vector<std::pair<FormID, int32_t>>& out) {
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type != "CNTO" || sub.data.size() < 8) continue;
+        FormID id = RecordParser::read_formid(&sub, 0);
+        int32_t count = RecordParser::read_int32(&sub, 4);
+        out.emplace_back(id, count);
+    }
+}
+
+
+// Best-effort NPDT-style attribute block (Oblivion varies; take what fits).
+void read_attributes(const SubRecord* sub, Attributes& a) {
+    if (!sub || sub->data.size() < 4) return;
+    // Common layout: level, then stats as int32s where present
+    a.level = RecordParser::read_int32(sub, 0);
+    if (sub->data.size() >= 16) {
+        a.strength = RecordParser::read_int32(sub, 4);
+        a.intelligence = RecordParser::read_int32(sub, 8);
+        a.willpower = RecordParser::read_int32(sub, 12);
+    }
+    if (sub->data.size() >= 32) {
+        a.agility = RecordParser::read_int32(sub, 16);
+        a.speed = RecordParser::read_int32(sub, 20);
+        a.endurance = RecordParser::read_int32(sub, 24);
+        a.personality = RecordParser::read_int32(sub, 28);
+    }
+    if (sub->data.size() >= 52) {
+        a.luck = RecordParser::read_int32(sub, 32);
+        a.health = RecordParser::read_int32(sub, 36);
+        a.magicka = RecordParser::read_int32(sub, 40);
+        a.fatigue = RecordParser::read_int32(sub, 44);
+        a.gold = RecordParser::read_int32(sub, 48);
+    }
+}
+
+} // namespace
+
+// ─── Pathgrids / LTEX ───────────────────────────────────────────────────────
+
+bool RecordParser::ingest_pathgrid(const ESMRecord& rec, std::vector<PathgridRecord>& out) {
+    PathgridRecord p;
+    p.form_id = rec.form_id;
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 12) {
+            p.grid_x = read_int16(data, 0);
+            p.grid_y = read_int16(data, 2);
+            p.width = read_int32(data, 4);
+            p.height = read_int32(data, 8);
+        }
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "PGRP" && sub.data.size() >= 16) {
+            PathgridRecord::PathPoint pt;
+            pt.position = read_vector3(&sub, 0);
+            pt.connections = read_uint32(&sub, 12);
+            if (sub.data.size() >= 18) pt.flags = read_uint16(&sub, 16);
+            p.points.push_back(pt);
+        } else if (sub.type == "PGRC" && sub.data.size() >= 4) {
+            for (size_t off = 0; off + 4 <= sub.data.size(); off += 4)
+                p.edges.push_back(read_uint32(&sub, off));
+        }
+    }
+    out.push_back(std::move(p));
+    return true;
+}
+
+bool RecordParser::parse_pathgrids(const ESMReader& reader, std::vector<PathgridRecord>& out) {
+    for (const auto* r : reader.records_of_type("PGRD"))
+        ingest_pathgrid(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
+    LtexRecord l;
+    l.form_id = rec.form_id;
+    l.editor_id = rec.get_string("EDID");
+    l.texture_path = rec.get_string("ICON");
+    if (l.texture_path.empty())
+        l.texture_path = rec.get_string("HNAM");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 4) l.flags = read_uint32(data, 0);
+    }
+    l.has_texture = l.texture_path.empty() ? 0u : 1u;
+    out.push_back(std::move(l));
+    return true;
+}
+
+bool RecordParser::parse_ltex(const ESMReader& reader, std::vector<LtexRecord>& out) {
+    for (const auto* r : reader.records_of_type("LTEX"))
+        ingest_ltex(*r, out);
+    return true;
+}
+
+// ─── Extra items ────────────────────────────────────────────────────────────
+
+bool RecordParser::ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecord>& out) {
+    AlchemyRecord a;
+    a.form_id = rec.form_id;
+    a.editor_id = rec.get_string("EDID");
+    a.model_path = rec.get_string("MODL");
+    a.display_name = rec.get_string("FULL");
+    a.icon_path = rec.get_string("ICON");
+    if (const auto* scpt = rec.find("SCRI"))
+        a.script_id = read_formid(scpt, 0);
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 12) {
+            a.weight = read_float(data, 0);
+            a.value = static_cast<float>(read_int32(data, 4));
+            a.flags = read_uint32(data, 8);
+        }
+        if (data->data.size() >= 16)
+            a.alchemy_type = read_uint32(data, 12);
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "EFIT" && sub.data.size() >= 8)
+            a.effects.emplace_back(read_uint32(&sub, 0), read_uint32(&sub, 4));
+        else if (sub.type == "EFID" && sub.data.size() >= 4)
+            a.effects.emplace_back(read_uint32(&sub, 0), 0u);
+    }
+    out.push_back(std::move(a));
+    return true;
+}
+
+bool RecordParser::parse_alchemies(const ESMReader& reader, std::vector<AlchemyRecord>& out) {
+    for (const auto* r : reader.records_of_type("ALCH"))
+        ingest_alchemy(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_ingredient(const ESMRecord& rec, std::vector<IngredientRecord>& out) {
+    IngredientRecord a;
+    a.form_id = rec.form_id;
+    a.editor_id = rec.get_string("EDID");
+    a.model_path = rec.get_string("MODL");
+    a.display_name = rec.get_string("FULL");
+    a.icon_path = rec.get_string("ICON");
+    if (const auto* scpt = rec.find("SCRI"))
+        a.script_id = read_formid(scpt, 0);
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 8) {
+            a.weight = read_float(data, 0);
+            a.value = static_cast<float>(read_int32(data, 4));
+        }
+        if (data->data.size() >= 12)
+            a.flags = read_uint32(data, 8);
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "EFIT" && sub.data.size() >= 8)
+            a.effects.emplace_back(read_uint32(&sub, 0), read_uint32(&sub, 4));
+        else if (sub.type == "EFID" && sub.data.size() >= 4)
+            a.effects.emplace_back(read_uint32(&sub, 0), 0u);
+    }
+    out.push_back(std::move(a));
+    return true;
+}
+
+bool RecordParser::parse_ingredients(const ESMReader& reader, std::vector<IngredientRecord>& out) {
+    for (const auto* r : reader.records_of_type("INGR"))
+        ingest_ingredient(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_misc(const ESMRecord& rec, std::vector<MiscRecord>& out) {
+    MiscRecord m;
+    m.form_id = rec.form_id;
+    m.editor_id = rec.get_string("EDID");
+    m.model_path = rec.get_string("MODL");
+    m.display_name = rec.get_string("FULL");
+    m.icon_path = rec.get_string("ICON");
+    if (const auto* scpt = rec.find("SCRI"))
+        m.script_id = read_formid(scpt, 0);
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 12) {
+            m.weight = read_float(data, 0);
+            m.value = static_cast<float>(read_int32(data, 4));
+            m.flags = read_uint32(data, 8);
+        }
+    }
+    out.push_back(std::move(m));
+    return true;
+}
+
+bool RecordParser::parse_misc(const ESMReader& reader, std::vector<MiscRecord>& out) {
+    for (const auto* r : reader.records_of_type("MISC"))
+        ingest_misc(*r, out);
+    return true;
+}
+
+// ─── Actors / character defs ────────────────────────────────────────────────
+
+bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out) {
+    NPCRecord n;
+    n.form_id = rec.form_id;
+    n.editor_id = rec.get_string("EDID");
+    n.display_name = rec.get_string("FULL");
+    n.model_path = rec.get_string("MODL");
+    n.voice_type = rec.get_string("VTCK");
+
+    if (const auto* npdt = rec.find("NPDT"))
+        read_attributes(npdt, n.attributes);
+    if (const auto* aidt = rec.find("AIDT")) {
+        if (aidt->data.size() >= 8) {
+            n.ai_flags = read_uint32(aidt, 0);
+            n.ai_services = read_uint32(aidt, 4);
+        }
+        if (aidt->data.size() >= 9)
+            n.ai_hello = read_uint8(aidt, 8);
+    }
+    if (const auto* anam = rec.find("ANAM")) n.death_item = read_formid(anam, 0);
+    if (const auto* pnam = rec.find("PNAM")) n.parent = read_formid(pnam, 0);
+    if (const auto* cnam = rec.find("CNAM")) n.combat_style = read_formid(cnam, 0);
+    // Class / race often ACBS/DATA related; also NAM0 etc. Use common form-id subrecords:
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "RNAM" && sub.data.size() >= 4)
+            n.faction_rank = read_int32(&sub, 0);
+    }
+    // Skills: copy up to 27 int8/int32 from SNAM or similar if present
+    if (const auto* snam = rec.find("SNAM")) {
+        size_t nskills = std::min<size_t>(27, snam->data.size());
+        for (size_t i = 0; i < nskills; ++i)
+            n.skills[i] = static_cast<int32_t>(static_cast<int8_t>(snam->data[i]));
+    }
+
+    read_cnto_pairs(rec, n.inventory);
+    // SPEL subrecords on NPCs are formids
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "SPLO" && sub.data.size() >= 4)
+            n.spells.push_back(read_formid(&sub, 0));
+        else if (sub.type == "SPEL" && sub.data.size() >= 4)
+            n.spells.push_back(read_formid(&sub, 0));
+    }
+
+    out.push_back(std::move(n));
+    return true;
+}
+
+bool RecordParser::parse_npcs(const ESMReader& reader, std::vector<NPCRecord>& out) {
+    for (const auto* r : reader.records_of_type("NPC_"))
+        ingest_npc(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRecord>& out) {
+    CreatureRecord c;
+    c.form_id = rec.form_id;
+    c.editor_id = rec.get_string("EDID");
+    c.display_name = rec.get_string("FULL");
+    c.model_path = rec.get_string("MODL");
+
+    if (const auto* npdt = rec.find("NPDT"))
+        read_attributes(npdt, c.attributes);
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 8) {
+            c.creature_flags = read_uint32(data, 0);
+            c.sound_flags = read_uint32(data, 4);
+        }
+        if (data->data.size() >= 16) {
+            c.damage_multiplier = read_uint32(data, 8);
+            c.armor_value = read_uint32(data, 12);
+        }
+    }
+    if (const auto* soul = rec.find("SOUL"))
+        c.soul = read_uint32(soul, 0);
+    if (const auto* bldt = rec.find("BLDT"))
+        c.blood_type = read_uint32(bldt, 0);
+    if (const auto* xscl = rec.find("XSCL")) {
+        c.scale = read_float(xscl, 0);
+        c.has_scale = true;
+    }
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "CNTO" && sub.data.size() >= 4)
+            c.inventory.push_back(read_formid(&sub, 0));
+        else if ((sub.type == "SPLO" || sub.type == "SPEL") && sub.data.size() >= 4)
+            c.spells.push_back(read_formid(&sub, 0));
+    }
+
+    out.push_back(std::move(c));
+    return true;
+}
+
+bool RecordParser::parse_creatures(const ESMReader& reader, std::vector<CreatureRecord>& out) {
+    for (const auto* r : reader.records_of_type("CREA"))
+        ingest_creature(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_class(const ESMRecord& rec, std::vector<ClassRecord>& out) {
+    ClassRecord c;
+    c.form_id = rec.form_id;
+    c.editor_id = rec.get_string("EDID");
+    c.display_name = rec.get_string("FULL");
+    c.description = rec.get_string("DESC");
+    if (const auto* data = rec.find("DATA")) {
+        // Oblivion CLAS DATA is a packed blob; extract flags/specialization when present
+        if (data->data.size() >= 4) c.flags = read_uint32(data, 0);
+        if (data->data.size() >= 8) c.specialization = read_uint32(data, 4);
+        if (data->data.size() >= 12) c.playable = read_uint32(data, 8);
+        // Primary attributes often as 2× uint32 indices early in the blob — leave defaults if unsure
+    }
+    out.push_back(std::move(c));
+    return true;
+}
+
+bool RecordParser::parse_classes(const ESMReader& reader, std::vector<ClassRecord>& out) {
+    for (const auto* r : reader.records_of_type("CLAS"))
+        ingest_class(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& out) {
+    RaceRecord r;
+    r.form_id = rec.form_id;
+    r.editor_id = rec.get_string("EDID");
+    r.display_name = rec.get_string("FULL");
+    r.description = rec.get_string("DESC");
+    r.male_body = rec.get_string("BNAM");
+    r.female_body = rec.get_string("CNAM");
+    r.male_hair = rec.get_string("MNAM");
+    r.female_hair = rec.get_string("FNAM");
+    if (const auto* data = rec.find("DATA")) {
+        // Attribute bonuses: up to 8 int8/int32 — best effort
+        if (data->data.size() >= 8) {
+            r.attribute_bonuses.strength = static_cast<int32_t>(static_cast<int8_t>(data->data[0]));
+            r.attribute_bonuses.intelligence = static_cast<int32_t>(static_cast<int8_t>(data->data[1]));
+            r.attribute_bonuses.willpower = static_cast<int32_t>(static_cast<int8_t>(data->data[2]));
+            r.attribute_bonuses.agility = static_cast<int32_t>(static_cast<int8_t>(data->data[3]));
+            r.attribute_bonuses.speed = static_cast<int32_t>(static_cast<int8_t>(data->data[4]));
+            r.attribute_bonuses.endurance = static_cast<int32_t>(static_cast<int8_t>(data->data[5]));
+            r.attribute_bonuses.personality = static_cast<int32_t>(static_cast<int8_t>(data->data[6]));
+            r.attribute_bonuses.luck = static_cast<int32_t>(static_cast<int8_t>(data->data[7]));
+        }
+    }
+    for (const auto& sub : rec.subrecords) {
+        if ((sub.type == "SPLO" || sub.type == "SPEL") && sub.data.size() >= 4)
+            r.powers.push_back(read_formid(&sub, 0));
+    }
+    out.push_back(std::move(r));
+    return true;
+}
+
+bool RecordParser::parse_races(const ESMReader& reader, std::vector<RaceRecord>& out) {
+    for (const auto* r : reader.records_of_type("RACE"))
+        ingest_race(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_faction(const ESMRecord& rec, std::vector<FactionRecord>& out) {
+    FactionRecord f;
+    f.form_id = rec.form_id;
+    f.editor_id = rec.get_string("EDID");
+    f.display_name = rec.get_string("FULL");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 4) f.flags = read_int32(data, 0);
+        if (data->data.size() >= 8) f.hidden = read_int32(data, 4);
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "RNAM")
+            f.ranks.push_back(sub.as_string());
+        else if (sub.type == "XNAM" && sub.data.size() >= 8) {
+            FormID other = read_formid(&sub, 0);
+            int32_t rel = read_int32(&sub, 4);
+            f.relations[other] = rel;
+        }
+    }
+    out.push_back(std::move(f));
+    return true;
+}
+
+bool RecordParser::parse_factions(const ESMReader& reader, std::vector<FactionRecord>& out) {
+    for (const auto* r : reader.records_of_type("FACT"))
+        ingest_faction(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_birthsign(const ESMRecord& rec, std::vector<BirthsignRecord>& out) {
+    BirthsignRecord b;
+    b.form_id = rec.form_id;
+    b.editor_id = rec.get_string("EDID");
+    b.display_name = rec.get_string("FULL");
+    b.description = rec.get_string("DESC");
+    b.texture = rec.get_string("ICON");
+    if (b.texture.empty()) b.texture = rec.get_string("TNAM");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 4) b.flags = read_int32(data, 0);
+    }
+    for (const auto& sub : rec.subrecords) {
+        if ((sub.type == "SPLO" || sub.type == "SPEL") && sub.data.size() >= 4)
+            b.powers.push_back(read_formid(&sub, 0));
+    }
+    out.push_back(std::move(b));
+    return true;
+}
+
+bool RecordParser::parse_birthsigns(const ESMReader& reader, std::vector<BirthsignRecord>& out) {
+    for (const auto* r : reader.records_of_type("BSGN"))
+        ingest_birthsign(*r, out);
+    return true;
+}
+
+// ─── Skills / magic effects ─────────────────────────────────────────────────
+
+bool RecordParser::ingest_skill(const ESMRecord& rec, std::vector<SkillRecord>& out) {
+    SkillRecord s;
+    s.form_id = rec.form_id;
+    s.editor_id = rec.get_string("EDID");
+    s.description = rec.get_string("DESC");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 12) {
+            s.index = read_int32(data, 0);
+            s.attribute = read_int32(data, 4);
+            s.specialization = read_int32(data, 8);
+        }
+        if (data->data.size() >= 16)
+            s.progress = read_float(data, 12);
+    }
+    out.push_back(std::move(s));
+    return true;
+}
+
+bool RecordParser::parse_skills(const ESMReader& reader, std::vector<SkillRecord>& out) {
+    for (const auto* r : reader.records_of_type("SKIL"))
+        ingest_skill(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_magic_effect(const ESMRecord& rec, std::vector<MagicEffectRecord>& out) {
+    MagicEffectRecord m;
+    m.form_id = rec.form_id;
+    m.editor_id = rec.get_string("EDID");
+    m.display_name = rec.get_string("FULL");
+    m.description = rec.get_string("DESC");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 16) {
+            m.flags = read_int32(data, 0);
+            m.base_cost = read_int32(data, 4);
+            m.school = read_int32(data, 8);
+            m.associated_skill = read_int32(data, 12);
+        }
+        if (data->data.size() >= 24) {
+            m.associated_attribute = read_int32(data, 16);
+            m.index = read_int32(data, 20);
+        }
+    }
+    out.push_back(std::move(m));
+    return true;
+}
+
+bool RecordParser::parse_magic_effects(const ESMReader& reader, std::vector<MagicEffectRecord>& out) {
+    for (const auto* r : reader.records_of_type("MGEF"))
+        ingest_magic_effect(*r, out);
+    return true;
+}
+
+// ─── Dialogue / quests ──────────────────────────────────────────────────────
+
+bool RecordParser::ingest_dialogue(const ESMRecord& rec, std::vector<DialogueRecord>& out) {
+    DialogueRecord d;
+    d.form_id = rec.form_id;
+    d.editor_id = rec.get_string("EDID");
+    d.display_name = rec.get_string("FULL");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 1) d.type = static_cast<int32_t>(read_uint8(data, 0));
+        if (data->data.size() >= 4) d.priority = read_int32(data, 0);
+    }
+    out.push_back(std::move(d));
+    return true;
+}
+
+bool RecordParser::parse_dialogue(const ESMReader& reader, std::vector<DialogueRecord>& out) {
+    for (const auto* r : reader.records_of_type("DIAL"))
+        ingest_dialogue(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<DialogueInfoRecord>& out) {
+    DialogueInfoRecord i;
+    i.form_id = rec.form_id;
+    i.response_text = rec.get_string("NAM1");
+    if (i.response_text.empty()) i.response_text = rec.get_string("TRDT");
+    i.result_script = rec.get_string("SCTX");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 12) {
+            i.type = read_int32(data, 0);
+            i.flags = read_int32(data, 4);
+            i.condition_value = read_float(data, 8);
+        }
+    }
+    if (const auto* pnam = rec.find("PNAM")) i.previous_info = read_formid(pnam, 0);
+    if (const auto* nnam = rec.find("NNAM")) i.next_info = read_formid(nnam, 0);
+    if (const auto* anam = rec.find("ANAM")) i.actor = read_formid(anam, 0);
+    if (const auto* cnam = rec.find("CNAM")) i.cell = read_formid(cnam, 0);
+    if (const auto* fnam = rec.find("FNAM")) i.faction = read_formid(fnam, 0);
+    if (const auto* tnam = rec.find("TNAM")) i.topic = read_formid(tnam, 0);
+    if (const auto* snam = rec.find("SNAM")) i.sound = read_formid(snam, 0);
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "CTDA")
+            i.conditions.push_back(sub.as_string());
+    }
+    out.push_back(std::move(i));
+    return true;
+}
+
+bool RecordParser::parse_dialogue_infos(const ESMReader& reader, std::vector<DialogueInfoRecord>& out) {
+    for (const auto* r : reader.records_of_type("INFO"))
+        ingest_dialogue_info(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& out) {
+    QuestRecord q;
+    q.form_id = rec.form_id;
+    q.editor_id = rec.get_string("EDID");
+    q.display_name = rec.get_string("FULL");
+    q.quest_text = rec.get_string("NNAM");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 4) q.flags = read_int32(data, 0);
+        if (data->data.size() >= 8) q.priority = read_int32(data, 4);
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "QOBJ" && sub.data.size() >= 4)
+            q.objectives.push_back(read_formid(&sub, 0));
+        else if (sub.type == "INDX" && sub.data.size() >= 4)
+            q.journal_entries.push_back(read_uint32(&sub, 0));
+    }
+    out.push_back(std::move(q));
+    return true;
+}
+
+bool RecordParser::parse_quests(const ESMReader& reader, std::vector<QuestRecord>& out) {
+    for (const auto* r : reader.records_of_type("QUST"))
+        ingest_quest(*r, out);
+    return true;
+}
+
+// ─── Scripts / audio ────────────────────────────────────────────────────────
+
+bool RecordParser::ingest_script(const ESMRecord& rec, std::vector<ScriptRecord>& out) {
+    ScriptRecord s;
+    s.form_id = rec.form_id;
+    s.editor_id = rec.get_string("EDID");
+    s.source_code = rec.get_string("SCTX");
+    if (const auto* data = rec.find("SCHR")) {
+        // SCHR: 20+ bytes of header
+        if (data->data.size() >= 16) {
+            s.script_type = read_uint32(data, 4);
+            s.num_variables = read_uint32(data, 8);
+            s.script_flags = read_uint32(data, 12);
+        }
+    }
+    if (const auto* scdt = rec.find("SCDT"))
+        s.bytecode.assign(scdt->data.begin(), scdt->data.end());
+    if (const auto* scvr = rec.find("SCVR"))
+        s.variables.push_back(scvr->as_string());
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "SCVR")
+            s.variables.push_back(sub.as_string());
+    }
+    out.push_back(std::move(s));
+    return true;
+}
+
+bool RecordParser::parse_scripts(const ESMReader& reader, std::vector<ScriptRecord>& out) {
+    for (const auto* r : reader.records_of_type("SCPT"))
+        ingest_script(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_sound(const ESMRecord& rec, std::vector<SoundRecord>& out) {
+    SoundRecord s;
+    s.form_id = rec.form_id;
+    s.editor_id = rec.get_string("EDID");
+    s.display_name = rec.get_string("FULL");
+    s.sound_path = rec.get_string("FNAM");
+    if (const auto* data = rec.find("SNDX")) {
+        if (data->data.size() >= 8) {
+            s.min_distance = read_uint16(data, 0);
+            s.max_distance = read_uint16(data, 2);
+            s.flags = read_uint16(data, 6);
+        }
+    } else if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 8) {
+            s.min_distance = read_uint32(data, 0);
+            s.max_distance = read_uint32(data, 4);
+        }
+        if (data->data.size() >= 12)
+            s.volume = read_float(data, 8);
+        if (data->data.size() >= 16)
+            s.flags = read_uint32(data, 12);
+    }
+    out.push_back(std::move(s));
+    return true;
+}
+
+bool RecordParser::parse_sounds(const ESMReader& reader, std::vector<SoundRecord>& out) {
+    for (const auto* r : reader.records_of_type("SOUN"))
+        ingest_sound(*r, out);
+    return true;
+}
+
+bool RecordParser::ingest_sound_generator(const ESMRecord& rec, std::vector<SoundGeneratorRecord>& out) {
+    SoundGeneratorRecord g;
+    g.form_id = rec.form_id;
+    g.editor_id = rec.get_string("EDID");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 4) g.type = read_uint32(data, 0);
+        if (data->data.size() >= 8) g.flags = read_uint32(data, 4);
+    }
+    if (const auto* snam = rec.find("SNAM")) g.sound_id = read_formid(snam, 0);
+    if (const auto* cnam = rec.find("CNAM")) g.creature_id = read_formid(cnam, 0);
+    out.push_back(std::move(g));
+    return true;
+}
+
+bool RecordParser::parse_sound_generators(const ESMReader& reader, std::vector<SoundGeneratorRecord>& out) {
+    for (const auto* r : reader.records_of_type("SNDG"))
+        ingest_sound_generator(*r, out);
+    return true;
+}
+
+// ─── Placed references (REFR / ACHR / ACRE) ──────────────────────────────────
+
+namespace {
+
+CellRecord* find_cell(WorldData& world, FormID id) {
+    if (id == 0) return nullptr;
+    auto it = world.cells_by_id.find(id);
+    if (it != world.cells_by_id.end()) return it->second;
+    for (auto& c : world.cells) {
+        if (c.form_id == id) return &c;
+    }
+    return nullptr;
+}
+
+CellReference make_ref_from_record(const ESMRecord& rec) {
+    CellReference ref;
+    ref.ref_form_id = rec.form_id;
+
+    if (const auto* name = rec.find("NAME")) {
+        if (name->data.size() >= 4)
+            ref.base_form_id = RecordParser::read_formid(name, 0);
+    }
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 24) {
+            ref.position = RecordParser::read_vector3(data, 0);
+            ref.rotation = RecordParser::read_vector3(data, 12);
+        }
+    }
+    if (const auto* xscl = rec.find("XSCL")) {
+        ref.scale = RecordParser::read_float(xscl, 0);
+        ref.has_scale = true;
+    }
+    ref.object_id = rec.get_string("EDID");
+    if (ref.object_id.empty() && ref.base_form_id)
+        ref.object_id = std::to_string(ref.base_form_id);
+    return ref;
+}
+
+bool attach_ref(WorldData& world, const ESMRecord& rec) {
+    CellReference ref = make_ref_from_record(rec);
+    CellRecord* cell = find_cell(world, rec.parent_form_id);
+    if (cell) {
+        cell->references.push_back(std::move(ref));
+        if (rec.type == "ACHR" || rec.type == "ACRE")
+            cell->creature_ids.push_back(rec.form_id);
+    }
+    return true;
+}
+
+} // namespace
+
+bool RecordParser::ingest_refr(const ESMRecord& rec, WorldData& world) {
+    return attach_ref(world, rec);
+}
+
+bool RecordParser::ingest_achr(const ESMRecord& rec, WorldData& world) {
+    return attach_ref(world, rec);
+}
+
+bool RecordParser::ingest_acre(const ESMRecord& rec, WorldData& world) {
+    return attach_ref(world, rec);
+}
+
+bool RecordParser::ingest_package(const ESMRecord& rec, std::vector<PackageRecord>& out) {
+    PackageRecord p;
+    p.form_id = rec.form_id;
+    p.editor_id = rec.get_string("EDID");
+
+    if (const auto* pkdt = rec.find("PKDT")) {
+        // Oblivion: uint32 flags + int8 type + pad[3]
+        if (pkdt->data.size() >= 4)
+            p.flags = read_uint32(pkdt, 0);
+        if (pkdt->data.size() >= 5)
+            p.type = static_cast<int32_t>(static_cast<int8_t>(pkdt->data[4]));
+    }
+    if (const auto* pldt = rec.find("PLDT")) {
+        // type (i32), location formid/radius depending on type, radius
+        if (pldt->data.size() >= 4)
+            p.location_type = read_int32(pldt, 0);
+        if (pldt->data.size() >= 8)
+            p.location_id = read_formid(pldt, 4);
+        if (pldt->data.size() >= 12)
+            p.location_radius = read_int32(pldt, 8);
+    }
+    if (const auto* psdt = rec.find("PSDT")) {
+        // month, day of week, date, time, duration — layout varies; best-effort
+        if (psdt->data.size() >= 1) p.schedule_month = static_cast<int8_t>(psdt->data[0]);
+        if (psdt->data.size() >= 2) p.schedule_day = static_cast<int8_t>(psdt->data[1]);
+        if (psdt->data.size() >= 3) p.schedule_date = static_cast<int8_t>(psdt->data[2]);
+        if (psdt->data.size() >= 4) p.schedule_time = static_cast<int8_t>(psdt->data[3]);
+        if (psdt->data.size() >= 8) p.schedule_duration = read_int32(psdt, 4);
+    }
+    if (const auto* ptdt = rec.find("PTDT")) {
+        if (ptdt->data.size() >= 4)
+            p.target_type = read_int32(ptdt, 0);
+        if (ptdt->data.size() >= 8)
+            p.target_id = read_formid(ptdt, 4);
+        if (ptdt->data.size() >= 12)
+            p.target_count = read_int32(ptdt, 8);
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "CTDA")
+            p.conditions.push_back(sub.as_string());
+    }
+
+    out.push_back(std::move(p));
+    return true;
+}
+
+bool RecordParser::parse_packages(const ESMReader& reader, std::vector<PackageRecord>& out) {
+    for (const auto* r : reader.records_of_type("PACK"))
+        ingest_package(*r, out);
+    return true;
+}
+
+} // namespace keening::tes4

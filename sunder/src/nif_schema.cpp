@@ -1,0 +1,549 @@
+/**
+ * @file sunder/src/nif_schema.cpp
+ * @brief nif schema.
+ */
+
+#include "sunder/nif_schema.hpp"
+#include "sunder/nif_reader.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <functional>
+#include <sstream>
+#include <rapidxml/rapidxml.hpp>
+
+namespace sunder::nif {
+
+namespace {
+
+std::string trim(std::string s) {
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    return s;
+}
+
+
+} // namespace
+
+NifSchema& NifSchema::instance() {
+    static NifSchema s;
+    return s;
+}
+
+std::string default_nif_xml_path() {
+#ifdef KAGRENAC_NIF_XML
+    return std::string(KAGRENAC_NIF_XML);
+#else
+    // Common checkout layouts relative to cwd / binary
+    static const char* candidates[] = {
+        "third_party/nif.xml",
+        "../third_party/nif.xml",
+        "../../third_party/nif.xml",
+        "nif.xml",
+    };
+    for (const char* c : candidates) {
+        std::ifstream in(c);
+        if (in.good()) return c;
+    }
+    return "third_party/nif.xml";
+#endif
+}
+
+bool NifSchema::load(const std::string& path, std::string& error) {
+    // nif.xml is the process-wide format authority. Once the first schema has
+    // been accepted, silently replacing it would make different NIF/KF files
+    // in one process interpret the same block differently.
+    if (loaded_) {
+        if (path_ == path) return true;
+        error = "nif.xml schema already loaded for this process: " + path_;
+        return false;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        error = "cannot open nif.xml: " + path;
+        return false;
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    if (!parse_xml(ss.str(), error)) return false;
+    path_ = path;
+    loaded_ = true;
+    return true;
+}
+
+bool NifSchema::has_type(const std::string& name) const {
+    return types_.count(name) > 0;
+}
+
+uint32_t NifSchema::parse_version_token(const std::string& s) {
+    // Accept "4.0.0.2", "V4_0_0_2", "10.1.0.0", hex-ish empty → 0
+    if (s.empty()) return 0;
+    std::string t = s;
+    if (!t.empty() && (t[0] == 'V' || t[0] == 'v')) t.erase(0, 1);
+    for (char& c : t) if (c == '_') c = '.';
+    // strip non version tokens (versets etc.)
+    unsigned parts[4] = {0, 0, 0, 0};
+    int n = 0;
+    size_t i = 0;
+    while (i < t.size() && n < 4) {
+        if (!std::isdigit(static_cast<unsigned char>(t[i]))) { ++i; continue; }
+        unsigned v = 0;
+        while (i < t.size() && std::isdigit(static_cast<unsigned char>(t[i]))) {
+            v = v * 10 + (t[i] - '0');
+            ++i;
+        }
+        parts[n++] = v;
+        if (i < t.size() && t[i] == '.') ++i;
+    }
+    if (n == 0) return 0;
+    return (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+}
+
+bool NifSchema::version_in_range(uint32_t file_version, const std::string& since,
+                                 const std::string& until) const {
+    if (!since.empty()) {
+        uint32_t s = parse_version_token(since);
+        if (s != 0 && file_version < s) return false;
+    }
+    if (!until.empty()) {
+        uint32_t u = parse_version_token(until);
+        if (u != 0 && file_version > u) return false;
+    }
+    return true;
+}
+
+bool NifSchema::field_active(const SchemaField& f, uint32_t file_version) const {
+    if (!version_in_range(file_version, f.since, f.until)) return false;
+    // TES3 / pure NiStream: BSVER == 0. Drop fields that require Bethesda streams.
+    if (!f.vercond.empty()) {
+        const std::string& vc = f.vercond;
+        // Rough filters sufficient for Morrowind (4.0.0.2):
+        if (vc.find("#BSSTREAM#") != std::string::npos) return false;
+        if (vc.find("#BSVER#") != std::string::npos &&
+            (vc.find("#GT#") != std::string::npos || vc.find("#GTE#") != std::string::npos))
+            return false;
+        if (vc.find("#BS_GTE_") != std::string::npos || vc.find("#BS_GT_") != std::string::npos)
+            return false;
+    }
+    return true;
+}
+
+bool NifSchema::parse_xml(const std::string& xml, std::string& error) {
+    types_.clear();
+
+    auto add_basic = [&](const std::string& name, int size, bool is_bool = false) {
+        SchemaType t;
+        t.name = name;
+        t.kind = "basic";
+        t.fixed_size = size;
+        t.is_bool = is_bool;
+        t.is_integral = true;
+        types_[name] = t;
+    };
+    add_basic("uint64", 8); add_basic("int64", 8); add_basic("ulittle32", 4);
+    add_basic("uint", 4); add_basic("int", 4); add_basic("ushort", 2); add_basic("short", 2);
+    add_basic("char", 1); add_basic("sbyte", 1); add_basic("byte", 1); add_basic("normbyte", 1);
+    add_basic("BlockTypeIndex", 2); add_basic("FileVersion", 4); add_basic("float", 4); add_basic("hfloat", 2);
+    add_basic("Ptr", 4); add_basic("Ref", 4); add_basic("StringOffset", 4); add_basic("NiFixedString", 4);
+    SchemaType boolean; boolean.name = "bool"; boolean.kind = "basic"; boolean.fixed_size = -1;
+    boolean.is_bool = true; boolean.is_integral = true; types_["bool"] = boolean;
+
+    std::vector<char> buffer(xml.begin(), xml.end());
+    buffer.push_back('\0');
+    rapidxml::xml_document<> doc;
+    try {
+        doc.parse<rapidxml::parse_declaration_node | rapidxml::parse_comment_nodes>(buffer.data());
+    } catch (const rapidxml::parse_error& e) {
+        error = std::string("nif.xml parse error: ") + e.what();
+        return false;
+    }
+
+    const auto copy = [](const char* s) { return std::string(s ? s : ""); };
+    std::function<void(rapidxml::xml_node<>*)> visit = [&](rapidxml::xml_node<>* node) {
+        for (; node; node = node->next_sibling()) {
+            const std::string name = copy(node->name());
+            if (name == "basic" || name == "enum" || name == "bitflags" ||
+                name == "struct" || name == "compound" || name == "niobject") {
+                SchemaType t;
+                t.name = copy(node->first_attribute("name") ? node->first_attribute("name")->value() : "");
+                if (t.name.empty()) { visit(node->first_node()); continue; }
+                t.kind = (name == "niobject") ? "niobject" : name;
+                t.inherit = copy(node->first_attribute("inherit") ? node->first_attribute("inherit")->value() : "");
+                t.abstract = copy(node->first_attribute("abstract") ? node->first_attribute("abstract")->value() : "") == "true";
+                const std::string size = copy(node->first_attribute("size") ? node->first_attribute("size")->value() : "");
+                if (!size.empty()) { try { t.fixed_size = std::stoi(size); } catch (...) { t.fixed_size = -1; } }
+                t.storage = copy(node->first_attribute("storage") ? node->first_attribute("storage")->value() : "");
+                t.is_integral = name == "enum" || name == "bitflags";
+                if (name == "basic") {
+                    const std::string sz = copy(node->first_attribute("size") ? node->first_attribute("size")->value() : "");
+                    if (!sz.empty()) { try { t.fixed_size = std::stoi(sz); } catch (...) {} }
+                    t.is_bool = copy(node->first_attribute("boolean") ? node->first_attribute("boolean")->value() : "") == "true";
+                    t.is_integral = copy(node->first_attribute("integral") ? node->first_attribute("integral")->value() : "true") != "false";
+                }
+                for (auto* f = node->first_node("field"); f; f = f->next_sibling("field")) {
+                    SchemaField sf;
+                    auto av = [&](const char* key) -> std::string { auto* a = f->first_attribute(key); return a ? copy(a->value()) : std::string{}; };
+                    sf.name=av("name"); sf.type=av("type"); sf.tmpl=av("template"); sf.length=av("length");
+                    sf.width=av("width"); sf.cond=av("cond"); sf.since=av("since"); sf.until=av("until");
+                    sf.vercond=av("vercond"); sf.arg=av("arg"); t.fields.push_back(std::move(sf));
+                }
+                types_[t.name] = std::move(t);
+            }
+            visit(node->first_node());
+        }
+    };
+    visit(doc.first_node());
+
+    // The XML deliberately uses a variable-sized `string` basic type. Its
+    // wire representation is a uint32 byte count followed by UTF-8 bytes in
+    // TES3-era files, matching Reader::sized_string().
+    SchemaType string_type; string_type.name = "string"; string_type.kind = "basic"; string_type.fixed_size = -1;
+    types_["string"] = string_type;
+    SchemaType sized_string = string_type; sized_string.name = "SizedString"; types_["SizedString"] = sized_string;
+
+    if (types_.size() < 50) {
+        error = "nif.xml parse produced too few types — file corrupt or incomplete?";
+        return false;
+    }
+    return true;
+}
+int NifSchema::basic_size(const std::string& type_name, uint32_t file_version) const {
+    auto it = types_.find(type_name);
+    if (it == types_.end()) return -1;
+    const SchemaType& t = it->second;
+    if (t.is_bool || type_name == "bool") {
+        // nif.xml: 32-bit up to and including 4.0.0.2, 8-bit from 4.1.0.1 on
+        return (file_version <= 0x04000002u) ? 4 : 1;
+    }
+    if (t.kind == "enum" || t.kind == "bitflags") {
+        return basic_size(t.storage.empty() ? "uint" : t.storage, file_version);
+    }
+    if (t.fixed_size > 0) return t.fixed_size;
+    return -1;
+}
+
+std::vector<SchemaField> NifSchema::expanded_fields(const std::string& type_name,
+                                                    uint32_t file_version) const {
+    std::vector<SchemaField> out;
+    std::vector<std::string> chain;
+    std::string cur = type_name;
+    while (!cur.empty()) {
+        auto it = types_.find(cur);
+        if (it == types_.end()) break;
+        chain.push_back(cur);
+        cur = it->second.inherit;
+    }
+    std::reverse(chain.begin(), chain.end());
+    for (const auto& n : chain) {
+        auto it = types_.find(n);
+        if (it == types_.end()) continue;
+        for (const auto& f : it->second.fields) {
+            if (field_active(f, file_version))
+                out.push_back(f);
+        }
+    }
+    return out;
+}
+
+int64_t NifSchema::eval_length(const std::string& expr,
+                               const std::unordered_map<std::string, int64_t>& vars) const {
+    if (expr.empty()) return 1;
+    // Numeric literal
+    bool all_digit = !expr.empty();
+    for (char c : expr) if (!std::isdigit(static_cast<unsigned char>(c))) { all_digit = false; break; }
+    if (all_digit) return std::stoll(expr);
+
+    auto it = vars.find(expr);
+    if (it != vars.end()) return it->second;
+
+    // Case-insensitive field name match (nif.xml uses "Num Keys" etc.)
+    for (const auto& kv : vars) {
+        if (kv.first.size() == expr.size()) {
+            bool eq = true;
+            for (size_t i = 0; i < expr.size(); ++i) {
+                if (std::tolower(static_cast<unsigned char>(kv.first[i])) !=
+                    std::tolower(static_cast<unsigned char>(expr[i]))) { eq = false; break; }
+            }
+            if (eq) return kv.second;
+        }
+    }
+    return -1;
+}
+
+bool NifSchema::eval_cond(const std::string& cond,
+                          const std::unordered_map<std::string, int64_t>& vars) const {
+    if (cond.empty()) return true;
+    std::string c = trim(cond);
+
+    // Support: "Name", "Name != 0", "Name == N", "Name #GT# N", "Name #LT# N"
+    auto get_var = [&](const std::string& name) -> std::optional<int64_t> {
+        int64_t v = eval_length(name, vars);
+        if (v < 0 && vars.find(name) == vars.end()) return std::nullopt;
+        return v;
+    };
+
+    auto split_op = [&](const std::string& op) -> std::optional<std::pair<std::string, std::string>> {
+        size_t p = c.find(op);
+        if (p == std::string::npos) return std::nullopt;
+        return std::make_pair(trim(c.substr(0, p)), trim(c.substr(p + op.size())));
+    };
+
+    if (auto p = split_op(" #GT# ")) {
+        auto a = get_var(p->first);
+        int64_t b = eval_length(p->second, vars);
+        if (!a) return true; // unknown → keep field (OpenMW is stricter; we prefer not to under-read)
+        return *a > b;
+    }
+    if (auto p = split_op(" #GTE# ")) {
+        auto a = get_var(p->first);
+        int64_t b = eval_length(p->second, vars);
+        if (!a) return true;
+        return *a >= b;
+    }
+    if (auto p = split_op(" #LT# ")) {
+        auto a = get_var(p->first);
+        int64_t b = eval_length(p->second, vars);
+        if (!a) return true;
+        return *a < b;
+    }
+    if (auto p = split_op(" #LTE# ")) {
+        auto a = get_var(p->first);
+        int64_t b = eval_length(p->second, vars);
+        if (!a) return true;
+        return *a <= b;
+    }
+    if (auto p = split_op(" != ")) {
+        auto a = get_var(p->first);
+        int64_t b = eval_length(p->second, vars);
+        if (!a) return true;
+        return *a != b;
+    }
+    if (auto p = split_op(" == ")) {
+        auto a = get_var(p->first);
+        int64_t b = eval_length(p->second, vars);
+        if (!a) return true;
+        return *a == b;
+    }
+    // bare "Has Foo" style — treat as != 0 if known
+    auto a = get_var(c);
+    if (a) return *a != 0;
+    return true;
+}
+
+bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_version,
+                           std::unordered_map<std::string, int64_t>& vars,
+                           std::string& error) const {
+    if (!eval_cond(f.cond, vars)) return true;
+
+    std::string type = f.type;
+    if (type == "#T#" || type.empty()) type = f.tmpl.empty() ? type : f.tmpl;
+
+    int arg = 0;
+    if (!f.arg.empty()) {
+        int64_t av = eval_length(f.arg, vars);
+        if (av >= 0) arg = static_cast<int>(av);
+        else {
+            // arg may be literal interpolation type
+            try { arg = std::stoi(f.arg); } catch (...) { arg = 1; }
+        }
+    }
+
+    int64_t count = 1;
+    if (!f.length.empty()) {
+        count = eval_length(f.length, vars);
+        if (count < 0) {
+            error = "schema: unknown length '" + f.length + "' for field " + f.name;
+            return false;
+        }
+        if (count > 16 * 1024 * 1024) {
+            error = "schema: absurd length " + std::to_string(count) + " for " + f.name;
+            return false;
+        }
+    }
+    int64_t width = 1;
+    if (!f.width.empty()) {
+        width = eval_length(f.width, vars);
+        if (width < 0) {
+            error = "schema: unknown width '" + f.width + "' for field " + f.name;
+            return false;
+        }
+    }
+    const int64_t total = count * width;
+
+    // Record integral field values for later length/cond references
+    auto record_integral = [&](int64_t v) {
+        vars[f.name] = v;
+    };
+
+    for (int64_t i = 0; i < total; ++i) {
+        const int sz = basic_size(type, file_version);
+        if (sz > 0) {
+            // Capture value for uint/ushort/byte/bool used as counts
+            if (total == 1 && (type == "uint" || type == "ushort" || type == "byte" ||
+                               type == "int" || type == "short" || type == "bool" ||
+                               type == "Ref" || type == "Ptr")) {
+                if (sz == 4) {
+                    uint32_t v = 0;
+                    if (!r.u32(v)) { error = r.error(); return false; }
+                    record_integral(static_cast<int64_t>(v));
+                } else if (sz == 2) {
+                    uint16_t v = 0;
+                    if (!r.u16(v)) { error = r.error(); return false; }
+                    record_integral(static_cast<int64_t>(v));
+                } else if (sz == 1) {
+                    uint8_t v = 0;
+                    if (!r.u8(v)) { error = r.error(); return false; }
+                    record_integral(static_cast<int64_t>(v));
+                } else {
+                    if (!r.skip(static_cast<size_t>(sz))) { error = r.error(); return false; }
+                }
+            } else {
+                // Enum/bitflag fields are not merely opaque bytes: their values
+                // can be referenced by later schema conditions/arguments. This
+                // is especially important for NiKeyframeData::Interpolation,
+                // where the interpolation mode controls the per-key payload.
+                bool capture = false;
+                if (auto it_type = types_.find(type); it_type != types_.end()) {
+                    capture = (it_type->second.kind == "enum" ||
+                               it_type->second.kind == "bitflags");
+                }
+                if (capture && total == 1) {
+                    if (sz == 4) {
+                        uint32_t v = 0;
+                        if (!r.u32(v)) { error = r.error(); return false; }
+                        record_integral(static_cast<int64_t>(v));
+                    } else if (sz == 2) {
+                        uint16_t v = 0;
+                        if (!r.u16(v)) { error = r.error(); return false; }
+                        record_integral(static_cast<int64_t>(v));
+                    } else if (sz == 1) {
+                        uint8_t v = 0;
+                        if (!r.u8(v)) { error = r.error(); return false; }
+                        record_integral(static_cast<int64_t>(v));
+                    } else if (!r.skip(static_cast<size_t>(sz))) {
+                        error = r.error(); return false;
+                    }
+                } else if (!r.skip(static_cast<size_t>(sz))) {
+                    error = r.error(); return false;
+                }
+            }
+            continue;
+        }
+
+        // Nested type
+        if (!skip_type(r, type, file_version, f.tmpl, arg, vars, error))
+            return false;
+    }
+    return true;
+}
+
+bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file_version,
+                          const std::string& tmpl, int arg,
+                          std::unordered_map<std::string, int64_t>& vars,
+                          std::string& error) const {
+    std::string name = type_name;
+    if (name == "#T#") name = tmpl;
+    if (name.empty()) {
+        error = "schema: empty type";
+        return false;
+    }
+    if (name == "string" || name == "SizedString") {
+        std::string value;
+        if (!r.sized_string(value)) { error = r.error(); return false; }
+        return true;
+    }
+    if (name == "HeaderString" || name == "LineString") {
+        std::string value;
+        if (!r.line_string(value)) { error = r.error(); return false; }
+        return true;
+    }
+
+    // Special-case Key with arg=1 and template byte (NiVisData): Time float + Value byte
+    if (name == "Key") {
+        // Time
+        if (!r.skip(4)) { error = r.error(); return false; }
+        std::string val_type = tmpl.empty() ? "float" : tmpl;
+        if (arg == 1) {
+            int sz = basic_size(val_type, file_version);
+            if (sz < 0) sz = 4;
+            if (!r.skip(static_cast<size_t>(sz))) { error = r.error(); return false; }
+            return true;
+        }
+        // arg 2: + forward/back; arg 3: + TBC — rare in TES3 particle paths
+        int sz = basic_size(val_type, file_version);
+        if (sz < 0) sz = 4;
+        if (!r.skip(static_cast<size_t>(sz))) { error = r.error(); return false; }
+        if (arg == 2) {
+            if (!r.skip(static_cast<size_t>(sz * 2))) { error = r.error(); return false; }
+        } else if (arg == 3) {
+            if (!r.skip(12)) { error = r.error(); return false; } // TBC 3 floats
+        }
+        return true;
+    }
+
+    auto it = types_.find(name);
+    if (it == types_.end()) {
+        // Unknown type name — cannot skip safely
+        error = "schema: unknown type " + name;
+        return false;
+    }
+    const SchemaType& t = it->second;
+
+    if (t.kind == "basic" || t.kind == "enum" || t.kind == "bitflags") {
+        int sz = basic_size(name, file_version);
+        if (sz < 0) {
+            error = "schema: unsized basic " + name;
+            return false;
+        }
+        if (!r.skip(static_cast<size_t>(sz))) { error = r.error(); return false; }
+        return true;
+    }
+
+    // Fixed-size struct shortcut
+    if (t.fixed_size > 0 && t.fields.empty()) {
+        if (!r.skip(static_cast<size_t>(t.fixed_size))) { error = r.error(); return false; }
+        return true;
+    }
+
+    // Expand inheritance + active fields
+    auto fields = expanded_fields(name, file_version);
+    // Local vars for this compound (also inherit outer for template cases)
+    std::unordered_map<std::string, int64_t> local = vars;
+    if (arg != 0) local["#ARG#"] = arg;
+
+    for (const auto& f : fields) {
+        SchemaField ff = f;
+        if (ff.type == "#T#") ff.type = tmpl.empty() ? ff.tmpl : tmpl;
+        if (ff.tmpl == "#T#") ff.tmpl = tmpl;
+        if (!skip_field(r, ff, file_version, local, error)) {
+            if (error.find(name) == std::string::npos)
+                error = name + "." + ff.name + ": " + error;
+            return false;
+        }
+    }
+    // Propagate useful count vars upward
+    for (const auto& kv : local) {
+        if (kv.first.find("Num") != std::string::npos ||
+            kv.first.find("Has") != std::string::npos ||
+            kv.first.find("Count") != std::string::npos)
+            vars[kv.first] = kv.second;
+    }
+    return true;
+}
+
+bool NifSchema::skip_block(Reader& r, const std::string& type_name, uint32_t file_version,
+                           std::string& error) const {
+    if (!loaded_) {
+        error = "nif.xml schema not loaded";
+        return false;
+    }
+    if (!has_type(type_name)) {
+        error = "schema: type not in nif.xml: " + type_name;
+        return false;
+    }
+    std::unordered_map<std::string, int64_t> vars;
+    return skip_type(r, type_name, file_version, {}, 0, vars, error);
+}
+
+} // namespace sunder::nif
