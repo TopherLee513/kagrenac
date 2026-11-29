@@ -30,7 +30,7 @@ void EsmPluginResource::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_plugin_name", "value"), &EsmPluginResource::set_plugin_name);
     ClassDB::bind_method(D_METHOD("get_plugin_name"), &EsmPluginResource::get_plugin_name);
     ClassDB::bind_method(D_METHOD("set_file_path", "value"), &EsmPluginResource::set_file_path);
-    ClassDB::bind_method(D_METHOD("get_file_path"), &EsmPluginResource::get_file_path);
+    ClassDB::bind_method(D_METHOD("get_file_path"), &EsmPluginResource neutral::get_file_path);
     ClassDB::bind_method(D_METHOD("set_version", "value"), &EsmPluginResource::set_version);
     ClassDB::bind_method(D_METHOD("get_version"), &EsmPluginResource::get_version);
     ClassDB::bind_method(D_METHOD("set_author", "value"), &EsmPluginResource::set_author);
@@ -70,11 +70,11 @@ EsmPluginResource::~EsmPluginResource() = default;
 void EsmPluginResource::fill_from_reader(keening::ESMReader& reader, const godot::String& absolute_path, bool include_records) {
     m_plugin_name = godot::String(reader.get_plugin_name().c_str());
     m_file_path = absolute_path;
-    m_version = reader.get_hedr().m_version;
-    m_author = godot::String(reader.get_hedr().m_author.c_str());
-    m_description = godot::String(reader.get_hedr().m_description.c_str());
-    m_num_records = static_cast<int32_t>(reader.get_hedr().m_num_records);
-    m_is_master = reader.m_is_master();
+    m_version = reader.get_hedr().version;
+    m_author = godot::String(reader.get_hedr().author.c_str());
+    m_description = godot::String(reader.get_hedr().description.c_str());
+    m_num_records = static_cast<int32_t>(reader.get_hedr().num_records);
+    m_is_master = reader.is_master();
     m_masters = masters_to_array(reader.get_hedr());
     m_type_counts = type_counts_to_dict(reader.get_type_counts());
     if (include_records)
@@ -88,7 +88,7 @@ godot::Error EsmPluginResource::load_header(const godot::String& absolute_path) 
     keening::ESMReader reader;
     const std::string path(absolute_path.utf8().get_data());
     if (!reader.load_header_only(path)) {
-        m_last_error = godot::String(reader.m_last_error().c_str());
+        m_last_error = godot::String(reader.last_error().c_str());
         godot::UtilityFunctions::printerr("EsmPluginResource: ", m_last_error);
         return godot::ERR_FILE_CANT_OPEN;
     }
@@ -101,7 +101,7 @@ godot::Error EsmPluginResource::load_types(const godot::String& absolute_path, c
     const std::string path(absolute_path.utf8().get_data());
     auto type_set = packed_types_to_set(types);
     if (!reader.load_types(path, type_set)) {
-        m_last_error = godot::String(reader.m_last_error().c_str());
+        m_last_error = godot::String(reader.last_error().c_str());
         godot::UtilityFunctions::printerr("EsmPluginResource: ", m_last_error);
         return godot::ERR_FILE_CANT_OPEN;
     }
@@ -113,7 +113,7 @@ godot::Error EsmPluginResource::load_all(const godot::String& absolute_path) {
     keening::ESMReader reader;
     const std::string path(absolute_path.utf8().get_data());
     if (!reader.load(path)) {
-        m_last_error = godot::String(reader.m_last_error().c_str());
+        m_last_error = godot::String(reader.last_error().c_str());
         godot::UtilityFunctions::printerr("EsmPluginResource: ", m_last_error);
         return godot::ERR_FILE_CANT_OPEN;
     }
