@@ -30,7 +30,7 @@ void EsmPluginResource::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_plugin_name", "value"), &EsmPluginResource::set_plugin_name);
     ClassDB::bind_method(D_METHOD("get_plugin_name"), &EsmPluginResource::get_plugin_name);
     ClassDB::bind_method(D_METHOD("set_file_path", "value"), &EsmPluginResource::set_file_path);
-    ClassDB::bind_method(D_METHOD("get_file_path"), &EsmPluginResource neutral::get_file_path);
+    ClassDB::bind_method(D_METHOD("get_file_path"), &EsmPluginResource::get_file_path);
     ClassDB::bind_method(D_METHOD("set_version", "value"), &EsmPluginResource::set_version);
     ClassDB::bind_method(D_METHOD("get_version"), &EsmPluginResource::get_version);
     ClassDB::bind_method(D_METHOD("set_author", "value"), &EsmPluginResource::set_author);
