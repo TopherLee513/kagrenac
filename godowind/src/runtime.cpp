@@ -47,6 +47,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <cstring>
@@ -925,6 +926,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     int streamed = 0;
     godot::Vector3 center(0, 0, 0);
     int center_count = 0;
+    godot::Ref<wraithguard::AssetBuilder> builder;
+    builder.instantiate();
 
     for (const auto& ref : cell->references) {
         auto* mi = memnew(godot::MeshInstance3D);
@@ -951,34 +954,42 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         if (!modl.empty()) {
             mi->set_meta("modl", std_to_gd(modl));
             ++with_modl;
-            auto stream = open_asset_stream(modl);
-            std::vector<uint8_t> nif_bytes;
-            if (stream && stream->good()) nif_bytes = stream->read_all();
-            if (!nif_bytes.empty()) {
-                wraithguard::AssetBuilder builder;
-                godot::PackedByteArray gd_bytes;
-                gd_bytes.resize(static_cast<int64_t>(nif_bytes.size()));
-                std::memcpy(gd_bytes.ptrw(), nif_bytes.data(), nif_bytes.size());
-                auto mesh = builder.build_nif_bytes_with_textures(
-                    gd_bytes, godot::String(modl.c_str()),
-                    [this](const std::string& texture_path) {
-                        auto tex_stream = open_asset_stream(texture_path);
-                        return tex_stream && tex_stream->good() ? tex_stream->read_all() : std::vector<uint8_t>{};
-                    });
-                if (mesh.is_valid()) {
-                    mi->set_mesh(mesh);
-                    mi->set_meta("nif_decoded", true);
-                    ++streamed;
-                } else {
-                    mi->set_meta("nif_decode_error", builder.last_error());
+            const std::string mesh_key = lower_copy(modl);
+            if (const auto cached = nif_mesh_cache.find(mesh_key); cached != nif_mesh_cache.end()) {
+                mi->set_mesh(cached->second);
+                mi->set_meta("nif_decoded", true);
+                ++streamed;
+            } else if (builder.is_valid()) {
+                auto stream = open_asset_stream(modl);
+                std::vector<uint8_t> nif_bytes;
+                if (stream && stream->good()) nif_bytes = stream->read_all();
+                if (!nif_bytes.empty()) {
+                    godot::PackedByteArray gd_bytes;
+                    gd_bytes.resize(static_cast<int64_t>(nif_bytes.size()));
+                    std::memcpy(gd_bytes.ptrw(), nif_bytes.data(), nif_bytes.size());
+                    auto mesh = builder->build_nif_bytes_with_textures(
+                        gd_bytes, godot::String(modl.c_str()),
+                        [this](const std::string& texture_path) {
+                            auto tex_stream = open_asset_stream(texture_path);
+                            return tex_stream && tex_stream->good() ? tex_stream->read_all() : std::vector<uint8_t>{};
+                        });
+                    if (mesh.is_valid() && mesh->get_surface_count() > 0) {
+                        nif_mesh_cache.emplace(mesh_key, mesh);
+                        mi->set_mesh(mesh);
+                        mi->set_meta("nif_decoded", true);
+                        ++streamed;
+                    } else {
+                        mi->set_meta("nif_decode_error", builder->last_error());
+                    }
                 }
+                mi->set_meta("asset_streamed_in_memory", !nif_bytes.empty());
             }
-            mi->set_meta("asset_streamed_in_memory", !nif_bytes.empty());
         }
 
-        // Interior collision only. Exterior rocks and buildings are drawn for the
-        // flycam; a concave shape per reference stalls a whole town cell.
-        if (cell->is_interior && mi->get_mesh().is_valid() && mi->get_mesh()->get_surface_count() > 0) {
+        const bool teleports = ref.has_destination || !ref.destination_cell.empty() || ref.has_destination_grid;
+        // Interior meshes keep collision so the prison ship is walkable. Exterior
+        // rocks stay visual-only; teleport doors still get a body so Use can hit them.
+        if ((cell->is_interior || teleports) && mi->get_mesh().is_valid() && mi->get_mesh()->get_surface_count() > 0) {
             godot::PackedVector3Array faces = mi->get_mesh()->get_faces();
             if (!faces.is_empty()) {
                 auto* body = memnew(godot::StaticBody3D);
@@ -990,6 +1001,32 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 shape->set_faces(faces);
                 shape_node->set_shape(shape);
                 body->add_child(shape_node);
+                if (teleports) {
+                    bool dest_interior = !ref.destination_cell.empty();
+                    int dest_grid_x = ref.destination_grid_x;
+                    int dest_grid_y = ref.destination_grid_y;
+                    if (!ref.destination_cell.empty()) {
+                        if (const auto* dest = find_cell(ref.destination_cell)) {
+                            dest_interior = dest->is_interior;
+                            if (!dest->is_interior) {
+                                dest_grid_x = dest->grid_x;
+                                dest_grid_y = dest->grid_y;
+                            }
+                        }
+                    } else {
+                        dest_interior = false;
+                        if (!ref.has_destination_grid) {
+                            dest_grid_x = static_cast<int>(std::floor(ref.destination_position.x / sunder::tes3_cell_size));
+                            dest_grid_y = static_cast<int>(std::floor(ref.destination_position.y / sunder::tes3_cell_size));
+                        }
+                    }
+                    body->add_to_group("kagrenac_door");
+                    body->set_meta("kagrenac_dest_cell", std_to_gd(ref.destination_cell));
+                    body->set_meta("kagrenac_dest_pos", tes3_point_to_godot(ref.destination_position));
+                    body->set_meta("kagrenac_dest_interior", dest_interior);
+                    body->set_meta("kagrenac_dest_grid_x", dest_grid_x);
+                    body->set_meta("kagrenac_dest_grid_y", dest_grid_y);
+                }
                 root->add_child(body);
             }
         }
@@ -1438,6 +1475,65 @@ int GodowindRuntime::get_land_count() const {
 
 int GodowindRuntime::get_ltex_count() const {
     return static_cast<int>(m_world.ltex.size());
+}
+
+godot::PackedStringArray GodowindRuntime::list_intro_videos() const {
+    godot::PackedStringArray out;
+    if (m_data_files.empty()) return out;
+    const fs::path data(m_data_files);
+    const fs::path dirs[] = {
+        data / "Video",
+        data / "video",
+        data.parent_path() / "Video",
+        data.parent_path() / "video",
+    };
+    const char* names[] = {"bethesda logo.bik", "mw_intro.bik"};
+    for (const char* name : names) {
+        const std::string wanted = lower_copy(name);
+        bool found = false;
+        for (const fs::path& dir : dirs) {
+            std::error_code ec;
+            if (!fs::is_directory(dir, ec)) continue;
+            for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
+                if (!it->is_regular_file(ec)) continue;
+                if (lower_copy(it->path().filename().string()) != wanted) continue;
+                out.append(std_to_gd(it->path().string()));
+                found = true;
+                break;
+            }
+            if (found) break;
+        }
+    }
+    return out;
+}
+
+godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path) {
+    m_last_error.clear();
+    const fs::path input(gd_to_std(bik_path));
+    std::error_code ec;
+    if (!fs::is_regular_file(input, ec)) {
+        m_last_error = "Video not found: " + input.string();
+        return {};
+    }
+    const godot::String user_dir = godot::OS::get_singleton()->get_user_data_dir();
+    const fs::path cache = fs::path(gd_to_std(user_dir)) / "video";
+    fs::create_directories(cache, ec);
+    const fs::path output = cache / (input.stem().string() + ".ogv");
+    if (fs::is_regular_file(output, ec)) {
+        const auto in_time = fs::last_write_time(input, ec);
+        const auto out_time = fs::last_write_time(output, ec);
+        if (!ec && out_time >= in_time) return std_to_gd(output.string());
+    }
+    sunder::BikConverter converter;
+    if (!converter.is_available()) {
+        m_last_error = "ffmpeg was not found, so the intro cannot play";
+        return {};
+    }
+    if (!converter.convert_to_ogv(input.string(), output.string()) || !fs::is_regular_file(output, ec)) {
+        m_last_error = "Could not convert " + input.filename().string() + " to OGV";
+        return {};
+    }
+    return std_to_gd(output.string());
 }
 
 } // namespace godowind

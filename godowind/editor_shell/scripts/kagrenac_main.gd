@@ -26,6 +26,15 @@ var _yaw := 0.0
 var _pitch := -0.3
 var _fly_speed := 40.0
 var _flying := false
+var _on_foot := false
+var _playing_video := false
+var _video_queue: PackedStringArray = PackedStringArray()
+var _video_at := 0
+var player: CharacterBody3D
+var video_layer: CanvasLayer
+var video_player: VideoStreamPlayer
+var title_layer: CanvasLayer
+var hud: Label
 
 
 func _ready() -> void:
@@ -41,8 +50,12 @@ func _ready() -> void:
 	game_choice.item_selected.connect(_on_game_selected)
 	$Menu/Panel/Margin/VBox/InstallRow/Browse.pressed.connect(_browse_install)
 	$Menu/Panel/Margin/VBox/PluginRow/RefreshPlugins.pressed.connect(_refresh_plugins)
+	$Menu/Panel/Margin/VBox/ActionRow/Start.pressed.connect(_start_game)
 	$Menu/Panel/Margin/VBox/ActionRow/ShowTerrain.pressed.connect(_show_terrain)
 	$Menu/Panel/Margin/VBox/ActionRow/Exit.pressed.connect(_exit_game)
+	_build_player()
+	_build_video()
+	_build_title()
 	file_dialog.dir_selected.connect(_install_selected)
 	_settings = Loader.load_settings()
 	if str(_settings.get("morrowind_install", "")).is_empty() and not install_path.is_empty():
@@ -59,7 +72,7 @@ func _ready() -> void:
 	_refresh_plugins()
 	camera.far = 8000.0
 	_sync_look_from_camera()
-	status_label.text = "Pick an install, then show terrain. Hold right mouse to look. WASD moves, Q/E down/up, Shift is faster."
+	status_label.text = "Start loads the game, plays the intro, then opens the main menu. Show terrain still streams a land patch."
 
 
 func _select_game(id: String) -> void:
@@ -133,6 +146,260 @@ func _selected_plugins() -> PackedStringArray:
 	return selected
 
 
+func _start_game() -> void:
+	_capture()
+	var path := install_path_edit.text.strip_edges()
+	if path.is_empty():
+		status_label.text = "Select the game folder or its Data Files folder."
+		return
+	status_label.text = "Reading plugins the way the game does..."
+	await get_tree().process_frame
+	runtime.set_game_id(game_id)
+	runtime.set_data_files(path)
+	if game_id != "tes3":
+		status_label.text = "The intro and New Game path are Morrowind for now."
+		return
+	if not runtime.load_terrain_data(_selected_plugins()):
+		status_label.text = runtime.get_last_error()
+		return
+	var sources: PackedStringArray = runtime.list_intro_videos()
+	var ready := PackedStringArray()
+	for source in sources:
+		status_label.text = "Preparing %s" % source.get_file()
+		await get_tree().process_frame
+		var ogv := str(runtime.convert_bik_to_ogv(source))
+		if ogv.is_empty():
+			status_label.text = runtime.get_last_error()
+			await get_tree().process_frame
+			continue
+		ready.append(ogv)
+	if ready.is_empty():
+		_show_title_menu()
+		return
+	_play_videos(ready)
+
+
+func _play_videos(paths: PackedStringArray) -> void:
+	_video_queue = paths
+	_video_at = 0
+	_playing_video = true
+	menu.visible = false
+	title_layer.visible = false
+	video_layer.visible = true
+	_play_video_at(0)
+
+
+func _play_video_at(index: int) -> void:
+	if index >= _video_queue.size():
+		_finish_videos()
+		return
+	_video_at = index
+	var stream := VideoStreamTheora.new()
+	stream.file = _video_queue[index]
+	video_player.stream = stream
+	video_player.play()
+
+
+func _finish_videos() -> void:
+	_playing_video = false
+	video_player.stop()
+	video_layer.visible = false
+	_show_title_menu()
+
+
+func _skip_video() -> void:
+	if not _playing_video:
+		return
+	_playing_video = false
+	video_player.stop()
+	_playing_video = true
+	_play_video_at(_video_at + 1)
+
+
+func _show_title_menu() -> void:
+	menu.visible = false
+	video_layer.visible = false
+	title_layer.visible = true
+	_on_foot = false
+
+
+func _new_game() -> void:
+	title_layer.visible = false
+	hud.text = "Loading the Imperial Prison Ship..."
+	hud.visible = true
+	await get_tree().process_frame
+	runtime.unload_cells()
+	runtime.unload_terrain()
+	var cell := runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
+	if cell == null:
+		hud.visible = false
+		title_layer.visible = true
+		status_label.text = runtime.get_last_error()
+		menu.visible = true
+		return
+	_set_interior_mood(true)
+	var origin: Vector3 = cell.get_meta("kagrenac_center", Vector3.ZERO)
+	_begin_walk(origin)
+
+
+func _enter_door(body: Object) -> void:
+	var cell_name := str(body.get_meta("kagrenac_dest_cell"))
+	var pos: Vector3 = body.get_meta("kagrenac_dest_pos")
+	var interior := bool(body.get_meta("kagrenac_dest_interior"))
+	var gx := int(body.get_meta("kagrenac_dest_grid_x"))
+	var gy := int(body.get_meta("kagrenac_dest_grid_y"))
+	hud.text = "Loading..."
+	await get_tree().process_frame
+	runtime.unload_cells()
+	runtime.unload_terrain()
+	if interior:
+		if cell_name.is_empty():
+			hud.text = "That door has no destination."
+			return
+		var cell := runtime.load_cell_into(cell_name, $World/Cells)
+		if cell == null:
+			hud.text = runtime.get_last_error()
+			return
+		_set_interior_mood(true)
+		_begin_walk(pos)
+		return
+	var count := runtime.load_terrain_region(gx, gy, 1, terrain)
+	if count <= 0:
+		hud.text = runtime.get_last_error()
+		return
+	_set_interior_mood(false)
+	_begin_walk(pos)
+
+
+func _try_use() -> void:
+	if not _on_foot:
+		return
+	var origin := camera.global_position
+	var target := origin - camera.global_transform.basis.z * 2.4
+	var query := PhysicsRayQueryParameters3D.create(origin, target)
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var collider: Object = hit.collider
+	if collider != null and collider.has_meta("kagrenac_dest_pos"):
+		_enter_door(collider)
+
+
+func _set_interior_mood(interior: bool) -> void:
+	var env: Environment = $World/Environment.environment
+	if interior:
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.02, 0.018, 0.016)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.42, 0.36, 0.3)
+		env.ambient_light_energy = 0.55
+	else:
+		env.background_mode = Environment.BG_SKY
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = 1.0
+
+
+func _begin_walk(pos: Vector3) -> void:
+	_on_foot = true
+	_flying = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu.visible = false
+	title_layer.visible = false
+	var kept := camera.global_transform
+	camera.reparent(player)
+	camera.position = Vector3(0, 1.45, 0)
+	camera.rotation = Vector3(_pitch, 0, 0)
+	player.collision_layer = 1
+	player.collision_mask = 1
+	player.velocity = Vector3.ZERO
+	player.global_position = pos + Vector3(0, 0.25, 0)
+	player.rotation = Vector3(0, kept.basis.get_euler().y, 0)
+	_yaw = player.rotation.y
+	hud.visible = true
+	hud.text = "Right mouse looks. WASD walks, Shift runs, Space jumps, F uses a door."
+
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.name = "Player"
+	player.collision_layer = 0
+	player.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.7
+	shape.shape = capsule
+	shape.position = Vector3(0, 0.85, 0)
+	player.add_child(shape)
+	$World.add_child(player)
+
+
+func _build_video() -> void:
+	video_layer = CanvasLayer.new()
+	video_layer.visible = false
+	video_layer.layer = 20
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0, 0, 0, 1)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	video_player = VideoStreamPlayer.new()
+	video_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	video_player.expand = true
+	video_player.finished.connect(_skip_video)
+	var skip := Label.new()
+	skip.text = "Click, Enter, or Esc skips"
+	skip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skip.offset_top = -36
+	video_layer.add_child(backdrop)
+	video_layer.add_child(video_player)
+	video_layer.add_child(skip)
+	add_child(video_layer)
+
+
+func _build_title() -> void:
+	title_layer = CanvasLayer.new()
+	title_layer.visible = false
+	title_layer.layer = 15
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.03, 0.025, 0.02, 0.92)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.offset_left = -160
+	box.offset_top = -80
+	box.offset_right = 160
+	box.offset_bottom = 80
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 14)
+	var heading := Label.new()
+	heading.text = "Morrowind"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var new_game := Button.new()
+	new_game.text = "New Game"
+	new_game.pressed.connect(_new_game)
+	var back := Button.new()
+	back.text = "Return"
+	back.pressed.connect(func() -> void:
+		title_layer.visible = false
+		menu.visible = true
+	)
+	box.add_child(heading)
+	box.add_child(new_game)
+	box.add_child(back)
+	title_layer.add_child(backdrop)
+	title_layer.add_child(box)
+	add_child(title_layer)
+	hud = Label.new()
+	hud.visible = false
+	hud.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hud.offset_top = -40
+	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hud_layer := CanvasLayer.new()
+	hud_layer.layer = 10
+	hud_layer.add_child(hud)
+	add_child(hud_layer)
+
+
 func _show_terrain() -> void:
 	_capture()
 	var path := install_path_edit.text.strip_edges()
@@ -155,8 +422,16 @@ func _show_terrain() -> void:
 		return
 	Loader.frame_camera(camera, terrain)
 	camera.far = 8000.0
+	_on_foot = false
+	_flying = false
+	if camera.get_parent() != $World:
+		var kept := camera.global_transform
+		camera.reparent($World)
+		camera.global_transform = kept
+	_set_interior_mood(false)
 	_sync_look_from_camera()
 	menu.visible = true
+	hud.visible = false
 	status_label.text = "Terrain tiles: %d. Hold right mouse to look. WASD moves, Q/E down/up, Shift is faster. %s" % [count, runtime.get_status()]
 
 
@@ -166,6 +441,20 @@ func _sync_look_from_camera() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _playing_video and event.is_pressed():
+		var skip := false
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			skip = true
+		elif event is InputEventKey and event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE, KEY_KP_ENTER]:
+			skip = true
+		if skip:
+			_skip_video()
+			get_viewport().set_input_as_handled()
+		return
+	if _on_foot and event is InputEventKey and event.pressed and event.keycode == KEY_F and not event.echo:
+		_try_use()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		_flying = event.pressed
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if event.pressed else Input.MOUSE_MODE_VISIBLE
@@ -175,16 +464,61 @@ func _unhandled_input(event: InputEvent) -> void:
 			_fly_speed = minf(_fly_speed * 1.15, 500.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_fly_speed = maxf(_fly_speed / 1.15, 4.0)
-	elif event is InputEventMouseMotion and _flying:
+	elif event is InputEventMouseMotion and (_flying or (_on_foot and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)):
 		_yaw -= event.relative.x * 0.003
 		_pitch = clampf(_pitch - event.relative.y * 0.003, -1.45, 1.45)
-		camera.global_rotation = Vector3(_pitch, _yaw, 0.0)
+		if _on_foot:
+			player.rotation = Vector3(0, _yaw, 0)
+			camera.rotation = Vector3(_pitch, 0, 0)
+		else:
+			camera.global_rotation = Vector3(_pitch, _yaw, 0.0)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and _flying:
 		_flying = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _physics_process(delta: float) -> void:
+	if not _on_foot:
+		return
+	var cam_basis := camera.global_transform.basis
+	var forward := Vector3(-cam_basis.z.x, 0, -cam_basis.z.z)
+	var right := Vector3(cam_basis.x.x, 0, cam_basis.x.z)
+	if forward.length_squared() > 0.0001:
+		forward = forward.normalized()
+	if right.length_squared() > 0.0001:
+		right = right.normalized()
+	var wish := Vector3.ZERO
+	if Input.is_physical_key_pressed(KEY_W):
+		wish += forward
+	if Input.is_physical_key_pressed(KEY_S):
+		wish -= forward
+	if Input.is_physical_key_pressed(KEY_A):
+		wish -= right
+	if Input.is_physical_key_pressed(KEY_D):
+		wish += right
+	var speed := 3.4 * (1.7 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
+	var vel := player.velocity
+	if wish.length_squared() > 0.0001:
+		wish = wish.normalized() * speed
+		vel.x = wish.x
+		vel.z = wish.z
+	else:
+		vel.x = move_toward(vel.x, 0.0, speed * 8.0 * delta)
+		vel.z = move_toward(vel.z, 0.0, speed * 8.0 * delta)
+	if player.is_on_floor():
+		if Input.is_physical_key_pressed(KEY_SPACE):
+			vel.y = 4.2
+		elif vel.y < 0.0:
+			vel.y = -0.2
+	else:
+		vel.y -= 16.0 * delta
+	player.velocity = vel
+	player.move_and_slide()
+
+
 func _process(delta: float) -> void:
+	if _on_foot or _playing_video:
+		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit:
 		return
