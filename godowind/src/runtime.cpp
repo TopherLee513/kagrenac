@@ -787,14 +787,29 @@ std::string GodowindRuntime::find_loose_asset(const std::string& asset_path) con
         if (fs::is_regular_file(candidate, ec)) return candidate.string();
     }
 
-    // Android/Linux paths are case-sensitive while Bethesda paths are not.
-    // Match the complete relative path first, then the basename as a last
-    // resort. Never select an unrelated file merely because its basename is
-    // similar when a full logical path exists.
-    for (fs::recursive_directory_iterator it(m_data_files, ec), end; it != end && !ec; it.increment(ec)) {
-        if (!it->is_regular_file(ec)) continue;
-        const std::string rel = lower_copy(it->path().lexically_relative(m_data_files).generic_string());
-        if (rel == wanted || rel.ends_with("/" + wanted)) return it->path().string();
+    // One case-insensitive index for the whole Data Files tree. Building it on
+    // every missed texture made cell loads look frozen.
+    struct LooseIndex {
+        std::string root;
+        std::map<std::string, std::string> by_rel;
+    };
+    static LooseIndex index;
+    if (index.root != m_data_files) {
+        index = {};
+        index.root = m_data_files;
+        for (fs::recursive_directory_iterator it(m_data_files, fs::directory_options::skip_permission_denied, ec), end;
+             it != end && !ec; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            const std::string rel = lower_copy(it->path().lexically_relative(m_data_files).generic_string());
+            index.by_rel.emplace(rel, it->path().string());
+        }
+    }
+    if (const auto it = index.by_rel.find(wanted); it != index.by_rel.end()) return it->second;
+    const std::string suffix = "/" + wanted;
+    for (const auto& entry : index.by_rel) {
+        if (entry.first.size() >= suffix.size()
+            && entry.first.compare(entry.first.size() - suffix.size(), suffix.size(), suffix) == 0)
+            return entry.second;
     }
     return {};
 }
