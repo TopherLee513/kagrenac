@@ -22,34 +22,22 @@ bool TerrainProcessor::decompress_vhgt(
     float height_scale) {
     
     const size_t need = static_cast<size_t>(SAMPLE_SIZE) * SAMPLE_SIZE;
+    if (heights.size() < need) return false;
     output.resize(need);
-    
-    // VHGT data can be 65*65 deltas or 1 + 65*65 deltas
-    size_t src_offset = (heights.size() >= need + 1) ? 1 : 0;
-    size_t dst = 0;
-    
-    float row_start = offset;
-    
+
+    // 65*65 signed deltas. Columns accumulate across the row. The first column
+    // of each row accumulates from the first column of the previous row.
+    float row = offset;
     for (int y = 0; y < SAMPLE_SIZE; ++y) {
-        float h = row_start;
+        const size_t row_index = static_cast<size_t>(y * SAMPLE_SIZE);
+        row += static_cast<float>(heights[row_index]);
+        float h = row;
         for (int x = 0; x < SAMPLE_SIZE; ++x) {
-            if (x == 0 && y == 0) {
-                h = offset;
-            } else if (x == 0) {
-                // First of row: delta from first of previous row
-                if (src_offset >= heights.size()) return false;
-                h = row_start + static_cast<float>(heights[src_offset++]);
-                row_start = h;
-            } else {
-                if (src_offset >= heights.size()) return false;
-                h = h + static_cast<float>(heights[src_offset++]);
-            }
-            output[dst++] = h * height_scale;
+            if (x > 0) h += static_cast<float>(heights[row_index + static_cast<size_t>(x)]);
+            output[row_index + static_cast<size_t>(x)] = h * height_scale;
         }
-        if (y == 0) row_start = output[0];
     }
-    
-    return dst == need;
+    return true;
 }
 
 bool TerrainProcessor::decompress_normals(

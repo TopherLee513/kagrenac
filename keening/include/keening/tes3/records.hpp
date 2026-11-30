@@ -73,6 +73,8 @@ struct CellReference {
     std::vector<std::pair<EditorID, int32_t>> inventory; // NPCO - items in container
     EditorID destination_cell;          // DNAM - teleport destination cell
     Vector3 destination_position;       // DODT - teleport destination position
+    Vector3 destination_rotation;       // DODT - teleport destination rotation
+    bool has_destination = false;       // DODT present
     int32_t destination_grid_x = 0;     // CNDT
     int32_t destination_grid_y = 0;
     bool has_destination_grid = false;

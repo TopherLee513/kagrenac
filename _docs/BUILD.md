@@ -50,7 +50,9 @@ cmake --build build/godot-44 --target godowind -j2
 
 Do not lower only `compatibility_minimum`: it does not change the GDExtension interface used by the binary. Use a fresh build directory when changing API versions. For an offline build, set `-DGODOT_CPP_PATH=/path/to/matching/godot-cpp -DGODOT_CPP_FETCH=OFF`.
 
-The Android preset installs the extension and descriptor as library artifacts. Copy the arm64 library and descriptor into `addons/godowind/` in the target Godot project before opening/exporting it. Android video conversion is disabled for this preset; its FFmpeg prebuilt is a shared library and is not yet packaged as a self-contained Godot extension dependency.
+A desktop `godowind` build also copies the editor shell and `libgodowind.so` into `./_godot`. Open that folder in Godot 4.3+, or copy `addons/godowind`, `scenes/`, and `scripts/` into another Godowind project. The main scene streams Morrowind LAND and LTEX; Oblivion only stores its install path so far.
+
+The Android preset installs the extension, `libffmpeg.so`, and the descriptor. Copy `libgodowind.android.arm64.so` and `libffmpeg.so` into `addons/godowind/bin/` before opening the project in the Android Godot editor. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
 
 ## Emscripten core build
 

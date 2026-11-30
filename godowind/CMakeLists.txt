@@ -84,6 +84,9 @@ target_link_libraries(godowind PRIVATE Threads::Threads)
 #
 # On Android / Termux, prefer a static libz.a so zlib is folded into the .so
 # and no DT_NEEDED entry for libz.so.1 remains.
+# FFmpeg is bundled beside this extension as libffmpeg.so for .bik conversion.
+# Do not depend on Termux's libav*. The Termux CLI uses the ffmpeg package
+# and does not ship that library.
 # ---------------------------------------------------------------------------
 if(_GODOWIND_ANDROID)
     set(_saved_suffixes "${CMAKE_FIND_LIBRARY_SUFFIXES}")
@@ -134,7 +137,24 @@ endif()
 if(_GODOWIND_ANDROID)
     set_target_properties(godowind PROPERTIES
         OUTPUT_NAME "godowind.android.arm64"
+        BUILD_RPATH "\$ORIGIN"
+        INSTALL_RPATH "\$ORIGIN"
     )
+    if(SUNDER_EMBED_FFMPEG AND KAGRENAC_FFMPEG_RUNTIME_LIBRARY
+            AND EXISTS "${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}")
+        add_custom_command(TARGET godowind POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}"
+                "$<TARGET_FILE_DIR:godowind>/libffmpeg.so"
+            COMMENT "Bundling libffmpeg.so next to the Android GDExtension"
+        )
+        install(FILES "${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}"
+            DESTINATION lib
+            RENAME libffmpeg.so)
+        install(FILES "${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}"
+            DESTINATION share/godowind/addons/godowind/bin
+            RENAME libffmpeg.so)
+    endif()
 endif()
 
 install(TARGETS godowind
@@ -183,5 +203,18 @@ add_custom_command(TARGET godowind POST_BUILD
         "${CMAKE_BINARY_DIR}/$<TARGET_FILE_NAME:godowind>"
     COMMENT "Staging Godowind GDExtension for Vivec project install"
 )
+
+if(NOT _GODOWIND_ANDROID)
+    add_custom_command(TARGET godowind POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+            -DDEST=${CMAKE_SOURCE_DIR}/_godot
+            -DSHELL=${CMAKE_CURRENT_SOURCE_DIR}/editor_shell
+            -DADDON=${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind
+            -DGDEXTENSION=${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension
+            -DLIBRARY=$<TARGET_FILE:godowind>
+            -P ${CMAKE_SOURCE_DIR}/cmake/stage_godot_project.cmake
+        COMMENT "Installing Godowind editor project into ${CMAKE_SOURCE_DIR}/_godot"
+    )
+endif()
 
 message(STATUS "Godowind: Godot-facing game/editor layer over Wraithguard")

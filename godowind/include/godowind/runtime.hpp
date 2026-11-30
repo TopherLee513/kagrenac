@@ -5,14 +5,19 @@
  * Loads Morrowind Data Files via Keening + Sunder and builds live Godot
  * node trees through Wraithguard-oriented streaming (no bake required).
  *
- * Typical GDScript flow:
+ * Typical GDScript flow for a Morrowind terrain backdrop:
  * @code
  *   var rt := GodowindRuntime.new()
  *   add_child(rt)
- *   rt.set_data_files("/storage/.../Morrowind/Data Files")
- *   rt.load_game()
- *   var cell := rt.load_cell("Seyda Neen, Census and Excise Office")
+ *   rt.set_game_id("tes3")
+ *   rt.set_data_files("/path/to/Morrowind/Data Files")
+ *   rt.load_terrain_data(PackedStringArray(["Morrowind.esm", "Bloodmoon.esm"]))
+ *   rt.load_terrain_region(-2, -9, 1, $World/Terrain)
  * @endcode
+ *
+ * `tes4`, `fo3`, and `fnv` are accepted game ids so later games can share this
+ * node. Their terrain streaming is not implemented yet and reports that
+ * directly instead of parsing those plugins as Morrowind.
  */
 #pragma once
 
@@ -47,11 +52,26 @@ public:
     void set_data_files(const godot::String& path);
     godot::String get_data_files() const;
 
+    /**
+     * Active game: `tes3` (Morrowind), `tes4` (Oblivion), `fo3`, or `fnv`.
+     * Aliases `morrowind` and `oblivion` are normalized.
+     */
+    void set_game_id(const godot::String& game_id);
+    godot::String get_game_id() const;
+
     /** Scan *.esm / *.esp under Data Files (Morrowind→Tribunal→Bloodmoon first). */
     godot::PackedStringArray scan_plugins() const;
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
+
+    /**
+     * Morrowind terrain load. Parses LAND and LTEX only, slots LTEX by INTV so
+     * Bloodmoon can override or extend Morrowind, and mounts the matching BSAs.
+     * An empty selection loads Morrowind.esm and Bloodmoon.esm when present.
+     * TES4-family game ids return a not-yet error and do not parse the plugin.
+     */
+    bool load_terrain_data(const godot::PackedStringArray& selected_plugins = {});
 
     /**
      * Parse one plugin into the in-memory WorldData (Keening).
@@ -85,25 +105,53 @@ public:
     /** Stream the terrain tile for an exterior grid into a Node3D. */
     godot::Node3D* load_terrain(int grid_x, int grid_y, godot::Node3D* parent = nullptr);
 
+    /**
+     * Stream a square of LAND tiles around a grid cell. Radius 1 is a 3×3.
+     * Radius is clamped to 0..8. Missing cells are skipped. Each tile keeps a
+     * static body so the mesh can be walked later.
+     * Replaces terrain nodes previously created by this runtime.
+     * @return number of tiles actually built.
+     */
+    int load_terrain_region(int grid_x, int grid_y, int radius = 1, godot::Node3D* parent = nullptr);
+
+    /** Remove terrain tiles created by load_terrain() or load_terrain_region(). */
+    void unload_terrain();
+
     /** Return the effective model path for a TES3 object definition. */
     godot::String resolve_model(const godot::String& object_id) const;
 
     /** Clear previously loaded cell roots named "Cell_*". */
     void unload_cells();
 
+    /**
+     * Intro movies Morrowind plays before the main menu, in order:
+     * the company logo, then the game intro. Paths point at the install's
+     * .bik files. Missing files are omitted.
+     */
+    godot::PackedStringArray list_intro_videos() const;
+
+    /**
+     * Convert one .bik to a cached .ogv Godot can play. Returns the .ogv path,
+     * or empty when ffmpeg or the source is unavailable.
+     */
+    godot::String convert_bik_to_ogv(const godot::String& bik_path);
+
     bool is_ready() const;
     godot::String get_last_error() const;
     godot::String get_status() const;
 
-    /** Number of cells / statics currently in WorldData. */
+    /** Number of cells / statics / lands / land textures currently in WorldData. */
     int get_cell_count() const;
     int get_static_count() const;
+    int get_land_count() const;
+    int get_ltex_count() const;
 
 protected:
     static void _bind_methods();
 
 private:
     std::string m_data_files;
+    std::string m_game_id = "tes3";
     std::string m_last_error;
     std::string m_bsa_path;
     std::vector<std::unique_ptr<sunder::BsaArchive>> m_bsas;
@@ -112,6 +160,9 @@ private:
     keening::tes3::WorldData m_world;
     bool m_world_loaded = false;
     std::vector<godot::Node3D*> m_loaded_roots;
+    std::vector<godot::Node3D*> m_terrain_roots;
+
+    bool prepare_load_order(const godot::PackedStringArray& selected_plugins, bool prefer_terrain_masters);
 
     const keening::tes3::CellRecord* find_cell(const std::string& id) const;
     const keening::tes3::LightRecord* find_light(const std::string& id) const;

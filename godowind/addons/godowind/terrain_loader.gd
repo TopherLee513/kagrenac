@@ -1,0 +1,101 @@
+extends RefCounted
+
+## Shared Morrowind/Oblivion menu settings and terrain-camera helper.
+## The running scene and the editor dock both use user://godowind.cfg.
+
+const CONFIG_PATH := "user://godowind.cfg"
+
+
+static func normalize_game_id(game_id: String) -> String:
+	var id := game_id.strip_edges().to_lower()
+	if id == "morrowind" or id.is_empty():
+		return "tes3"
+	if id == "oblivion":
+		return "tes4"
+	if id == "fallout3" or id == "fallout 3":
+		return "fo3"
+	if id == "falloutnv" or id == "new vegas" or id == "newvegas":
+		return "fnv"
+	return id
+
+
+static func install_key(game_id: String) -> String:
+	return "oblivion_install" if normalize_game_id(game_id) == "tes4" else "morrowind_install"
+
+
+static func load_settings() -> Dictionary:
+	var data := {
+		"game_id": "tes3",
+		"morrowind_install": "",
+		"oblivion_install": "",
+		"plugins": PackedStringArray(),
+		"grid_x": -2,
+		"grid_y": -9,
+		"radius": 1,
+	}
+	var cfg := ConfigFile.new()
+	if cfg.load(CONFIG_PATH) != OK:
+		return data
+	data["game_id"] = normalize_game_id(str(cfg.get_value("game", "active", "tes3")))
+	data["morrowind_install"] = str(cfg.get_value("game", "morrowind_install", ""))
+	data["oblivion_install"] = str(cfg.get_value("game", "oblivion_install", ""))
+	var plugins: Variant = cfg.get_value("game", "selected_plugins", PackedStringArray())
+	if plugins is PackedStringArray:
+		data["plugins"] = plugins
+	data["grid_x"] = int(cfg.get_value("game", "grid_x", -2))
+	data["grid_y"] = int(cfg.get_value("game", "grid_y", -9))
+	data["radius"] = int(cfg.get_value("game", "radius", 1))
+	return data
+
+
+static func save_settings(data: Dictionary) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(CONFIG_PATH)
+	cfg.set_value("game", "active", normalize_game_id(str(data.get("game_id", "tes3"))))
+	cfg.set_value("game", "morrowind_install", str(data.get("morrowind_install", "")))
+	cfg.set_value("game", "oblivion_install", str(data.get("oblivion_install", "")))
+	cfg.set_value("game", "selected_plugins", data.get("plugins", PackedStringArray()))
+	cfg.set_value("game", "grid_x", int(data.get("grid_x", -2)))
+	cfg.set_value("game", "grid_y", int(data.get("grid_y", -9)))
+	cfg.set_value("game", "radius", int(data.get("radius", 1)))
+	cfg.save(CONFIG_PATH)
+
+
+static func install_path_for(data: Dictionary) -> String:
+	var key := install_key(str(data.get("game_id", "tes3")))
+	return str(data.get(key, ""))
+
+
+static func preferred_plugins(game_id: String, scanned: PackedStringArray) -> PackedStringArray:
+	var names := PackedStringArray(["Oblivion.esm"])
+	if normalize_game_id(game_id) != "tes4":
+		names = PackedStringArray(["Morrowind.esm", "Bloodmoon.esm"])
+	var out := PackedStringArray()
+	for wanted in names:
+		for plugin in scanned:
+			if plugin.to_lower() == wanted.to_lower():
+				out.append(plugin)
+	return out
+
+
+static func frame_camera(camera: Camera3D, terrain: Node3D) -> void:
+	var box := AABB()
+	var found := false
+	for child in terrain.get_children():
+		var mesh_node := child.get_node_or_null("LAND") as MeshInstance3D
+		if mesh_node == null or mesh_node.mesh == null:
+			continue
+		var part := mesh_node.get_aabb()
+		part.position += mesh_node.global_position
+		if not found:
+			box = part
+			found = true
+		else:
+			box = box.merge(part)
+	if not found:
+		return
+	var center := box.get_center()
+	var lift := maxf(box.size.y, 8.0) + 30.0
+	var back := maxf(box.size.z, 20.0) * 0.65
+	camera.global_position = center + Vector3(0.0, lift, back)
+	camera.look_at(center, Vector3.UP)

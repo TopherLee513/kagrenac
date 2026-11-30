@@ -39,8 +39,11 @@ if [[ -z "${ENABLE_RAYLIB_GUI:-}" ]]; then
         ENABLE_RAYLIB_GUI=ON
     fi
 fi
+# Termux CLI (`--preset cli-termux`, or ENABLE_GODOT=OFF) uses `pkg install ffmpeg`.
+# A Termux build of the GDExtension bundles libffmpeg.so so the Android Godot
+# editor can convert .bik without seeing Termux's libraries.
 if [[ -z "${SUNDER_EMBED_FFMPEG:-}" ]]; then
-    if [[ "$_IS_ANDROID" -eq 1 ]]; then
+    if [[ "$_IS_ANDROID" -eq 1 && "${ENABLE_GODOT}" == "ON" ]]; then
         SUNDER_EMBED_FFMPEG=ON
     else
         SUNDER_EMBED_FFMPEG=OFF

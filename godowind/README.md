@@ -8,6 +8,14 @@ The canonical installable Godot addon is
 project installation. Native libraries are installed in the addon `bin/`
 directory by the build or project-deployment step.
 
+The desktop build also installs a runnable editor project at `./_godot`
+from [`editor_shell/`](editor_shell/). Open it in Godot 4.3+ and press F5.
+Show terrain reads LAND and LTEX from the selected Morrowind plugins
+(Morrowind.esm and Bloodmoon.esm by default) and leaves the menu up.
+Copy `addons/godowind` plus `scenes/` and `scripts/` into another project
+when `_godot` is only a staging folder. Oblivion can be selected and its
+path is saved; TES4 terrain streaming is not implemented yet.
+
 ## Godot API compatibility
 
 The default binding is `godot-cpp` `godot-4.3-stable`, with extension minimum 4.3. Build the C++ extension, Wraithguard, and godot-cpp against the same API. Changing only `compatibility_minimum` does not change a compiled binary's interface. A 4.3-built extension can be used with later Godot 4.x minor versions; an extension built against a newer API cannot be loaded by Godot 4.3.

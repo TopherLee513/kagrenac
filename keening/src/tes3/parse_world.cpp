@@ -24,7 +24,7 @@ void RecordParser::parse_full_reference(const ESMRecord& rec, CellReference& ref
         else if (sub.type == "SCRI") ref.script_id=sub.as_string();
         else if (sub.type == "SNAM") ref.sound_id=sub.as_string();
         else if (sub.type == "NPCO" && sub.data.size() >= 5) { int32_t count=read_int32(&sub,0); std::string id(reinterpret_cast<const char*>(sub.data.data()+4),sub.data.size()-4); id=id.c_str(); ref.inventory.emplace_back(std::move(id),count); }
-        else if (sub.type == "DODT" && sub.data.size() >= 24) ref.destination_position=read_vector3(&sub,0);
+        else if (sub.type == "DODT" && sub.data.size() >= 24) { ref.destination_position=read_vector3(&sub,0); ref.destination_rotation=read_vector3(&sub,12); ref.has_destination=true; }
         else if (sub.type == "DNAM") ref.destination_cell=sub.as_string();
         else if (sub.type == "CNDT" && sub.data.size() >= 8) { ref.destination_grid_x=read_int32(&sub,0); ref.destination_grid_y=read_int32(&sub,4); ref.has_destination_grid=true; }
         else if (sub.type == "LKID") ref.lock_id=sub.as_string();
@@ -65,7 +65,7 @@ void RecordParser::parse_cell_references(const ESMRecord& rec, CellRecord& cell)
         else if (sub.type == "SCRI") cur.script_id=sub.as_string();
         else if (sub.type == "SNAM") cur.sound_id=sub.as_string();
         else if (sub.type == "NPCO" && sub.data.size() >= 5) { int32_t count=read_int32(&sub,0); std::string id(reinterpret_cast<const char*>(sub.data.data()+4),sub.data.size()-4); id=id.c_str(); cur.inventory.emplace_back(std::move(id),count); }
-        else if (sub.type == "DODT" && sub.data.size() >= 24) cur.destination_position=read_vector3(&sub,0);
+        else if (sub.type == "DODT" && sub.data.size() >= 24) { cur.destination_position=read_vector3(&sub,0); cur.destination_rotation=read_vector3(&sub,12); cur.has_destination=true; }
         else if (sub.type == "DNAM") cur.destination_cell=sub.as_string();
         else if (sub.type == "CNDT" && sub.data.size() >= 8) { cur.destination_grid_x=read_int32(&sub,0); cur.destination_grid_y=read_int32(&sub,4); cur.has_destination_grid=true; }
         else if (sub.type == "LKID") cur.lock_id=sub.as_string();
@@ -103,19 +103,17 @@ bool RecordParser::ingest_land(const ESMRecord& rec, std::vector<LandRecord>& ou
                 land.heights.assign(vhgt->data.begin() + 4, vhgt->data.begin() + 4 + 65 * 65);
                 land.has_heights = true;
                 land.heightmap.resize(65 * 65);
+                // Each sample is a signed delta. Columns accumulate across the row.
+                // The first column of a row accumulates from the first column of the
+                // previous row, starting at height_offset. Morrowind then scales by 8.
+                float row = land.height_offset;
                 for (int y = 0; y < 65; ++y) {
-                    float row_start = 0.f;
-                    float x_val = 0.f;
+                    row += static_cast<float>(land.heights[static_cast<size_t>(y * 65)]);
+                    float h = row;
                     for (int x = 0; x < 65; ++x) {
-                        int8_t delta = land.heights[static_cast<size_t>(y * 65 + x)];
-                        if (x == 0) {
-                            if (y == 0) x_val = land.height_offset + static_cast<float>(delta);
-                            else x_val = row_start + static_cast<float>(delta);
-                            row_start = x_val;
-                        } else {
-                            x_val += static_cast<float>(delta);
-                        }
-                        land.heightmap[static_cast<size_t>(y * 65 + x)] = x_val * 8.0f;
+                        if (x > 0)
+                            h += static_cast<float>(land.heights[static_cast<size_t>(y * 65 + x)]);
+                        land.heightmap[static_cast<size_t>(y * 65 + x)] = h * 8.0f;
                     }
                 }
             }

@@ -87,28 +87,35 @@ if(TARGET rapidxml)
     target_link_libraries(sunder PUBLIC rapidxml)
 endif()
 
-# ─── FFmpeg (embedded static preferred) ───────────────────────────────────
+# ─── FFmpeg ───────────────────────────────────────────────────────────────
+# The Android GDExtension bundles libffmpeg.so so .bik conversion works inside
+# the Godot editor, which cannot see Termux's binaries or libraries. A Termux
+# CLI build leaves that library out and runs the ffmpeg package instead.
+# When both are enabled, conversion prefers the executable and falls back to
+# the bundled library.
 if(SUNDER_BUILD_VIDEO)
+    set(_SUNDER_HAVE_FFMPEG FALSE)
     if(SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
-        target_link_libraries(sunder PRIVATE ffmpeg_static)
-        target_compile_definitions(sunder PRIVATE SUNDER_EMBED_FFMPEG=1)
+        target_link_libraries(sunder PUBLIC ffmpeg_static)
+        target_compile_definitions(sunder PUBLIC SUNDER_EMBED_FFMPEG=1)
         if(FFMPEG_HAS_THEORA)
-            target_compile_definitions(sunder PRIVATE FFMPEG_HAS_THEORA=1)
+            target_compile_definitions(sunder PUBLIC FFMPEG_HAS_THEORA=1)
         endif()
-        message(STATUS "Sunder: embedding static FFmpeg from _deps")
-    elseif(SUNDER_USE_SYSTEM_FFMPEG)
+        set(_SUNDER_HAVE_FFMPEG TRUE)
+        message(STATUS "Sunder: bundling Android FFmpeg for the GDExtension")
+    endif()
+    if(SUNDER_USE_SYSTEM_FFMPEG)
         find_program(FFMPEG_EXECUTABLE ffmpeg)
         if(FFMPEG_EXECUTABLE)
             target_compile_definitions(sunder PRIVATE SUNDER_USE_FFMPEG_EXECUTABLE=1)
             target_compile_definitions(sunder PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
-            message(STATUS "Sunder: system ffmpeg executable fallback: ${FFMPEG_EXECUTABLE}")
-        else()
-            message(WARNING "Sunder: no embedded FFmpeg target and no system ffmpeg — BIK convert will fail at runtime")
-            target_compile_definitions(sunder PRIVATE SUNDER_NO_VIDEO=1)
+            set(_SUNDER_HAVE_FFMPEG TRUE)
+            message(STATUS "Sunder: system ffmpeg executable: ${FFMPEG_EXECUTABLE}")
         endif()
-    else()
+    endif()
+    if(NOT _SUNDER_HAVE_FFMPEG)
         target_compile_definitions(sunder PRIVATE SUNDER_NO_VIDEO=1)
-        message(WARNING "Sunder: video conversion disabled")
+        message(WARNING "Sunder: no bundled or system FFmpeg — BIK convert will fail at runtime")
     endif()
 endif()
 

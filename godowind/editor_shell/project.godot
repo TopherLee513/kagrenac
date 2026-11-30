@@ -1,0 +1,30 @@
+; Godowind editor project. The godot-desktop build copies this tree to ./_godot.
+
+config_version=5
+
+[application]
+
+config/name="Godowind"
+config/description="Kagrenac runtime. Morrowind LAND and LTEX stream in behind the menu."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.04, 0.035, 0.03, 1)
+boot_splash/show_image=true
+boot_splash/image="res://splash.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godowind/plugin.cfg")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

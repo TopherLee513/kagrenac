@@ -9,8 +9,10 @@
 #include "sunder/bsa_reader.hpp"
 #include "sunder/bik_converter.hpp"
 
-#include <fstream>
+#include <algorithm>
 #include <cstring>
+#include <fstream>
+#include <memory>
 #include <vector>
 
 namespace sunder {
@@ -124,12 +126,23 @@ public:
     }
     
     bool has_file(const std::string& internal_path) const override {
-        return BSAScanner::has_file(path_, internal_path);
+        const std::string key = tes3::TES3BSAParser::normalize_path(internal_path);
+        if (info_.file_index.count(key)) return true;
+        std::string slash = key;
+        std::replace(slash.begin(), slash.end(), '\\', '/');
+        if (info_.file_index.count(slash)) return true;
+        return info_.hash_index.count(tes3::TES3BSAParser::hash_path(key)) != 0;
     }
     
     ByteStreamPtr open_entry(const std::string& internal_path) override {
-        auto data = BSAScanner::extract(path_, internal_path);
-        if (data.empty())
+        // Use the directory captured by open(). Rescanning the archive for
+        // every texture re-reads the whole BSA header.
+        std::vector<uint8_t> data;
+        std::unique_ptr<BSAParser> parser;
+        if (info_.type == BSAType::TES3) parser = std::make_unique<tes3::TES3BSAParser>();
+        else if (info_.type == BSAType::TES4 || info_.type == BSAType::FO3 || info_.type == BSAType::FONV)
+            parser = std::make_unique<TES4BSAParser>();
+        if (!parser || !parser->extract_file(info_, path_, internal_path, data) || data.empty())
             return nullptr;
         return std::make_unique<MemoryByteStream>(std::move(data));
     }

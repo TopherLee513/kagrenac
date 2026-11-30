@@ -746,13 +746,21 @@ struct Pipeline::Impl {
         gd.close();
         if (!gd) { error = "Failed writing Godowind GDExtension descriptor"; return false; }
 
-        if (!addon_source.empty()) {
-            for (const auto& name : {"plugin.cfg", "godowind-plugin.gd", "smoke_runtime.gd"}) {
-                fs::copy_file(addon_source / name, addons / name,
-                              fs::copy_options::overwrite_existing, ec);
-                if (ec && fs::is_regular_file(addon_source / name, ec)) {
-                    error = "Cannot install canonical Godowind addon file " + std::string(name)
-                          + ": " + ec.message();
+        if (!addon_source.empty() && fs::is_directory(addon_source)) {
+            std::error_code walk_ec;
+            for (auto it = fs::recursive_directory_iterator(addon_source, walk_ec);
+                 it != fs::recursive_directory_iterator(); it.increment(walk_ec)) {
+                if (walk_ec || !it->is_regular_file(walk_ec)) continue;
+                const fs::path rel = fs::relative(it->path(), addon_source, walk_ec);
+                if (walk_ec) continue;
+                const std::string generic = rel.generic_string();
+                if (generic.size() >= 3 && generic.ends_with(".in")) continue;
+                if (generic.rfind("bin/", 0) == 0) continue;
+                const fs::path dest = addons / rel;
+                fs::create_directories(dest.parent_path(), ec);
+                fs::copy_file(it->path(), dest, fs::copy_options::overwrite_existing, ec);
+                if (ec) {
+                    error = "Cannot install Godowind addon file " + generic + ": " + ec.message();
                     return false;
                 }
                 ec.clear();
