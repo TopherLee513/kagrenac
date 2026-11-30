@@ -15,6 +15,7 @@
 #include <functional>
 #include <limits>
 #include <sstream>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace sunder::nif {
@@ -1295,48 +1296,66 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
         dst.name = g.name;
         dst.positions = g.positions; dst.normals = g.normals; dst.uvs = g.uvs;
         dst.colors = g.colors; dst.indices = g.indices; dst.skin = g.skin;
-        if (!g.properties.empty()) {
-            int32_t material_index = -1;
-            std::string base_texture;
-            for (int32_t property : g.properties) {
-                if (property < 0 || static_cast<size_t>(property) >= document_->blocks().size()) continue;
-                const auto& type = document_->blocks()[static_cast<size_t>(property)].type;
-                if (type == "NiMaterialProperty" && static_cast<size_t>(property) < material_by_block_.size()) {
-                    material_index = material_by_block_[static_cast<size_t>(property)];
-                } else if (type == "NiTexturingProperty" || type == "NiMultiTextureProperty") {
-                    auto ti_it = base_texture_by_property_.find(static_cast<uint32_t>(property));
-                    if (ti_it != base_texture_by_property_.end()) {
-                        const int32_t block = ti_it->second;
-                        if (block >= 0 && static_cast<size_t>(block) < texture_by_block_.size()) {
-                            const int32_t ti = texture_by_block_[static_cast<size_t>(block)];
-                            if (ti >= 0 && static_cast<size_t>(ti) < textures_.size())
-                                base_texture = textures_[static_cast<size_t>(ti)].path;
-                        }
-                    }
-                }
-            }
-            if (material_index >= 0 && static_cast<size_t>(material_index) < out.materials.size()) {
-                dst.material = material_index;
-                if (!base_texture.empty())
-                    out.materials[static_cast<size_t>(material_index)].base_color_texture = base_texture;
-            } else if (!base_texture.empty()) {
-                sunder::scene::Material mat;
-                mat.base_color_texture = base_texture;
-                out.materials.push_back(std::move(mat));
-                dst.material = static_cast<int32_t>(out.materials.size() - 1);
-            }
-        }
         out.meshes.push_back(std::move(dst));
     }
+    // NiMaterialProperty and NiTexturingProperty hang off the shape node, not
+    // the geometry data. A shared data block can also be used by two shapes
+    // with different textures, so the material is chosen per node.
+    std::unordered_map<std::string, int32_t> material_cache;
+    auto material_for_node = [&](const Node& node) -> int32_t {
+        int32_t material_index = -1;
+        std::string base_texture;
+        for (int32_t property : node.properties) {
+            if (property < 0 || static_cast<size_t>(property) >= document_->blocks().size()) continue;
+            const auto& type = document_->blocks()[static_cast<size_t>(property)].type;
+            if (type == "NiMaterialProperty" && static_cast<size_t>(property) < material_by_block_.size()) {
+                material_index = material_by_block_[static_cast<size_t>(property)];
+            } else if (type == "NiTexturingProperty" || type == "NiMultiTextureProperty") {
+                auto ti_it = base_texture_by_property_.find(static_cast<uint32_t>(property));
+                if (ti_it == base_texture_by_property_.end()) continue;
+                const int32_t block = ti_it->second;
+                if (block >= 0 && static_cast<size_t>(block) < texture_by_block_.size()) {
+                    const int32_t ti = texture_by_block_[static_cast<size_t>(block)];
+                    if (ti >= 0 && static_cast<size_t>(ti) < textures_.size())
+                        base_texture = textures_[static_cast<size_t>(ti)].path;
+                }
+            }
+        }
+        if (material_index < 0 && base_texture.empty()) return -1;
+        const std::string key = std::to_string(material_index) + "\n" + base_texture;
+        const auto cached = material_cache.find(key);
+        if (cached != material_cache.end()) return cached->second;
+        sunder::scene::Material mat;
+        if (material_index >= 0 && static_cast<size_t>(material_index) < out.materials.size())
+            mat = out.materials[static_cast<size_t>(material_index)];
+        if (!base_texture.empty()) mat.base_color_texture = base_texture;
+        out.materials.push_back(std::move(mat));
+        const int32_t created = static_cast<int32_t>(out.materials.size() - 1);
+        material_cache.emplace(key, created);
+        return created;
+    };
     for (size_t i = 0; i < nodes_.size(); ++i) {
         const auto& n = nodes_[i];
         sunder::scene::Node dst;
         dst.name = n.name; std::copy(std::begin(n.translation), std::end(n.translation), std::begin(dst.translation));
         std::copy(std::begin(n.rotation), std::end(n.rotation), std::begin(dst.rotation)); dst.scale = n.scale;
         dst.children = n.children; dst.collision = n.collision;
+        dst.hidden = (n.flags & 1u) != 0;
         if (n.geometry_data >= 0 && static_cast<size_t>(n.geometry_data) < geometry_by_block_.size()) {
             const int32_t gi = geometry_by_block_[static_cast<size_t>(n.geometry_data)];
-            if (gi >= 0) dst.meshes.push_back(gi);
+            if (gi >= 0) {
+                int32_t mesh_index = gi;
+                const int32_t mat = material_for_node(n);
+                if (mat >= 0) {
+                    if (out.meshes[static_cast<size_t>(mesh_index)].material >= 0
+                        && out.meshes[static_cast<size_t>(mesh_index)].material != mat) {
+                        out.meshes.push_back(out.meshes[static_cast<size_t>(mesh_index)]);
+                        mesh_index = static_cast<int32_t>(out.meshes.size() - 1);
+                    }
+                    out.meshes[static_cast<size_t>(mesh_index)].material = mat;
+                }
+                dst.meshes.push_back(mesh_index);
+            }
         }
         out.nodes.push_back(std::move(dst));
     }

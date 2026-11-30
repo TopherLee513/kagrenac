@@ -44,6 +44,7 @@ struct Node {
     std::vector<std::int32_t> children;
     std::vector<std::int32_t> meshes;
     bool collision = false;
+    bool hidden = false;
 };
 
 struct Scene {

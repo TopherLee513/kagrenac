@@ -34,7 +34,15 @@ var player: CharacterBody3D
 var video_layer: CanvasLayer
 var video_player: VideoStreamPlayer
 var title_layer: CanvasLayer
+var menu_art: TextureRect
+var menu_player: VideoStreamPlayer
 var hud: Label
+var _video_done := Callable()
+var splash_layer: CanvasLayer
+var splash_art: TextureRect
+var splash_caption: Label
+var _splash_paths := PackedStringArray()
+var _splash_at := 0
 
 
 func _ready() -> void:
@@ -56,6 +64,7 @@ func _ready() -> void:
 	_build_player()
 	_build_video()
 	_build_title()
+	_build_splash()
 	file_dialog.dir_selected.connect(_install_selected)
 	_settings = Loader.load_settings()
 	if str(_settings.get("morrowind_install", "")).is_empty() and not install_path.is_empty():
@@ -159,32 +168,58 @@ func _start_game() -> void:
 	if game_id != "tes3":
 		status_label.text = "The intro and New Game path are Morrowind for now."
 		return
+	_splash_paths = PackedStringArray()
+	await _show_loading_screen("Loading")
 	if not runtime.load_terrain_data(_selected_plugins()):
+		_hide_loading_screen()
 		status_label.text = runtime.get_last_error()
 		return
-	var sources: PackedStringArray = runtime.list_intro_videos()
-	var ready := PackedStringArray()
-	for source in sources:
-		status_label.text = "Preparing %s" % source.get_file()
+	var art: Image = runtime.load_menu_background()
+	if art != null and not art.is_empty():
+		menu_art.texture = ImageTexture.create_from_image(art)
+	else:
+		menu_art.texture = null
+	menu_art.modulate.a = 0.0
+	var menu_bik := str(runtime.menu_video_path())
+	var menu_ogv := ""
+	if not menu_bik.is_empty():
+		status_label.text = "Preparing %s" % menu_bik.get_file()
 		await get_tree().process_frame
-		var ogv := str(runtime.convert_bik_to_ogv(source))
-		if ogv.is_empty():
+		menu_ogv = str(runtime.convert_bik_to_ogv(menu_bik))
+		if menu_ogv.is_empty():
 			status_label.text = runtime.get_last_error()
-			await get_tree().process_frame
-			continue
-		ready.append(ogv)
-	if ready.is_empty():
-		_show_title_menu()
+	menu.visible = false
+	_hide_loading_screen()
+	title_layer.visible = true
+	_on_foot = false
+	if menu_ogv.is_empty():
+		menu_player.stop()
+		menu_art.modulate.a = 1.0
 		return
-	_play_videos(ready)
+	var stream := VideoStreamTheora.new()
+	stream.file = menu_ogv
+	menu_player.stream = stream
+	menu_player.modulate.a = 1.0
+	menu_player.play()
 
 
-func _play_videos(paths: PackedStringArray) -> void:
+func _blend_menu_art() -> void:
+	if not title_layer.visible:
+		return
+	var blend := create_tween()
+	blend.set_parallel(true)
+	blend.tween_property(menu_player, "modulate:a", 0.0, 1.4)
+	blend.tween_property(menu_art, "modulate:a", 1.0, 1.4)
+
+
+func _play_videos(paths: PackedStringArray, done: Callable) -> void:
+	_video_done = done
 	_video_queue = paths
 	_video_at = 0
 	_playing_video = true
 	menu.visible = false
 	title_layer.visible = false
+	menu_player.stop()
 	video_layer.visible = true
 	_play_video_at(0)
 
@@ -204,7 +239,10 @@ func _finish_videos() -> void:
 	_playing_video = false
 	video_player.stop()
 	video_layer.visible = false
-	_show_title_menu()
+	var done := _video_done
+	_video_done = Callable()
+	if done.is_valid():
+		done.call()
 
 
 func _skip_video() -> void:
@@ -224,13 +262,33 @@ func _show_title_menu() -> void:
 
 
 func _new_game() -> void:
+	menu_player.stop()
 	title_layer.visible = false
-	hud.text = "Loading the Imperial Prison Ship..."
+	hud.text = "Preparing the intro..."
 	hud.visible = true
-	await get_tree().process_frame
+	var sources: PackedStringArray = runtime.list_intro_videos()
+	var ready := PackedStringArray()
+	for source in sources:
+		hud.text = "Preparing %s" % source.get_file()
+		await get_tree().process_frame
+		var ogv := str(runtime.convert_bik_to_ogv(source))
+		if ogv.is_empty():
+			continue
+		ready.append(ogv)
+	if ready.is_empty():
+		_load_prison()
+		return
+	_play_videos(ready, _load_prison)
+
+
+func _load_prison() -> void:
+	title_layer.visible = false
+	hud.visible = false
+	await _show_loading_screen("Loading")
 	runtime.unload_cells()
 	runtime.unload_terrain()
 	var cell := runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
+	_hide_loading_screen()
 	if cell == null:
 		hud.visible = false
 		title_layer.visible = true
@@ -248,23 +306,29 @@ func _enter_door(body: Object) -> void:
 	var interior := bool(body.get_meta("kagrenac_dest_interior"))
 	var gx := int(body.get_meta("kagrenac_dest_grid_x"))
 	var gy := int(body.get_meta("kagrenac_dest_grid_y"))
-	hud.text = "Loading..."
-	await get_tree().process_frame
+	hud.visible = false
+	await _show_loading_screen("Loading")
 	runtime.unload_cells()
 	runtime.unload_terrain()
 	if interior:
 		if cell_name.is_empty():
+			_hide_loading_screen()
+			hud.visible = true
 			hud.text = "That door has no destination."
 			return
 		var cell := runtime.load_cell_into(cell_name, $World/Cells)
+		_hide_loading_screen()
 		if cell == null:
+			hud.visible = true
 			hud.text = runtime.get_last_error()
 			return
 		_set_interior_mood(true)
 		_begin_walk(pos)
 		return
 	var count := runtime.load_terrain_region(gx, gy, 1, terrain)
+	_hide_loading_screen()
 	if count <= 0:
+		hud.visible = true
 		hud.text = runtime.get_last_error()
 		return
 	_set_interior_mood(false)
@@ -356,13 +420,80 @@ func _build_video() -> void:
 	add_child(video_layer)
 
 
+func _build_splash() -> void:
+	splash_layer = CanvasLayer.new()
+	splash_layer.visible = false
+	splash_layer.layer = 40
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0, 0, 0, 1)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	splash_art = TextureRect.new()
+	splash_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	splash_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	splash_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	splash_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var track := ColorRect.new()
+	track.color = Color(0.12, 0.09, 0.06, 1)
+	track.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	track.offset_left = -280
+	track.offset_right = 280
+	track.offset_top = -56
+	track.offset_bottom = -36
+	var fill := ColorRect.new()
+	fill.color = Color(0.75, 0.58, 0.28, 1)
+	fill.set_anchors_preset(Control.PRESET_FULL_RECT)
+	track.add_child(fill)
+	splash_caption = Label.new()
+	splash_caption.text = "Loading"
+	splash_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	splash_caption.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	splash_caption.offset_left = -200
+	splash_caption.offset_right = 200
+	splash_caption.offset_top = -32
+	splash_caption.offset_bottom = -8
+	splash_layer.add_child(backdrop)
+	splash_layer.add_child(splash_art)
+	splash_layer.add_child(track)
+	splash_layer.add_child(splash_caption)
+	add_child(splash_layer)
+
+
+func _show_loading_screen(caption: String) -> void:
+	if _splash_paths.is_empty():
+		_splash_paths = runtime.list_splash_images()
+	if not _splash_paths.is_empty():
+		var path := str(_splash_paths[_splash_at % _splash_paths.size()])
+		_splash_at += 1
+		var image: Image = runtime.load_splash_image(path)
+		if image != null and not image.is_empty():
+			splash_art.texture = ImageTexture.create_from_image(image)
+	splash_caption.text = caption
+	splash_layer.visible = true
+	await get_tree().process_frame
+
+
+func _hide_loading_screen() -> void:
+	splash_layer.visible = false
+
+
 func _build_title() -> void:
 	title_layer = CanvasLayer.new()
 	title_layer.visible = false
 	title_layer.layer = 15
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.03, 0.025, 0.02, 0.92)
+	backdrop.color = Color(0.03, 0.025, 0.02, 1)
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_art = TextureRect.new()
+	menu_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	menu_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	menu_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_art.modulate.a = 0.0
+	menu_player = VideoStreamPlayer.new()
+	menu_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_player.expand = true
+	menu_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_player.finished.connect(_blend_menu_art)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
 	box.offset_left = -160
@@ -380,6 +511,7 @@ func _build_title() -> void:
 	var back := Button.new()
 	back.text = "Return"
 	back.pressed.connect(func() -> void:
+		menu_player.stop()
 		title_layer.visible = false
 		menu.visible = true
 	)
@@ -387,6 +519,8 @@ func _build_title() -> void:
 	box.add_child(new_game)
 	box.add_child(back)
 	title_layer.add_child(backdrop)
+	title_layer.add_child(menu_art)
+	title_layer.add_child(menu_player)
 	title_layer.add_child(box)
 	add_child(title_layer)
 	hud = Label.new()

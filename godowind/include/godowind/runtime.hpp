@@ -21,6 +21,7 @@
  */
 #pragma once
 
+#include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -129,6 +130,18 @@ public:
      * .bik files. Missing files are omitted.
      */
     godot::PackedStringArray list_intro_videos() const;
+
+    /** Morrowind main-menu loop, Video/mw_menu.bik. Empty if the install has none. */
+    godot::String menu_video_path() const;
+
+    /** Still menu art, textures/menu_morrowind. Empty image if it is not in the archives. */
+    godot::Ref<godot::Image> load_menu_background();
+
+    /** Loose loading-screen art from the install's Splash folder. */
+    godot::PackedStringArray list_splash_images() const;
+
+    /** Decode one splash path from list_splash_images(). */
+    godot::Ref<godot::Image> load_splash_image(const godot::String& path);
 
     /**
      * Convert one .bik to a cached .ogv Godot can play. Returns the .ogv path,

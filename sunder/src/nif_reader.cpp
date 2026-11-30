@@ -142,9 +142,10 @@ bool Reader::color3(Color3& c) { return f32(c.r) && f32(c.g) && f32(c.b); }
 bool Reader::color4(Color4& c) { return f32(c.r) && f32(c.g) && f32(c.b) && f32(c.a); }
 
 bool Reader::matrix33(Matrix33& m) {
-    return f32(m.m11) && f32(m.m21) && f32(m.m31) &&
-           f32(m.m12) && f32(m.m22) && f32(m.m32) &&
-           f32(m.m13) && f32(m.m23) && f32(m.m33);
+    // NIF stores the rotation row by row. m12 is row 1, column 2.
+    return f32(m.m11) && f32(m.m12) && f32(m.m13) &&
+           f32(m.m21) && f32(m.m22) && f32(m.m23) &&
+           f32(m.m31) && f32(m.m32) && f32(m.m33);
 }
 
 bool Reader::transform(NiTransform& t) {

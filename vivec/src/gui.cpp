@@ -7,6 +7,7 @@
 #include <vivec/utils.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -22,6 +23,15 @@ Page page = Page::Workspace;
 std::string log_text = "Kagrenac / Vivec desktop GUI\nSelect a workspace or command.\n";
 std::string fields[4];
 int active_field = -1;
+bool browse_requested = false;
+
+struct PendingCommand {
+    CommandFunction command = nullptr;
+    std::vector<std::string> args;
+    std::string label;
+    bool refresh = false;
+};
+PendingCommand pending;
 
 class StreamCapture {
 public:
@@ -58,8 +68,43 @@ bool button(Rectangle rect, const char* label, bool selected = false) {
     return hover && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
 }
 
-void dispatch(const Action& action) {
-    run(action.command, action.args);
+void queue_command(CommandFunction command, std::vector<std::string> args, std::string label, bool refresh = false) {
+    pending.command = command;
+    pending.args = std::move(args);
+    pending.label = std::move(label);
+    pending.refresh = refresh;
+}
+
+void draw_loading(const std::string& label) {
+    BeginDrawing();
+    ClearBackground(Color{18, 21, 26, 255});
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Color{8, 10, 14, 230});
+    const std::string title = "Loading";
+    const int title_width = MeasureText(title.c_str(), 32);
+    DrawText(title.c_str(), (GetScreenWidth() - title_width) / 2, GetScreenHeight() / 2 - 36, 32, RAYWHITE);
+    const std::string detail = label.empty() ? "Working..." : label;
+    const int detail_width = MeasureText(detail.c_str(), 18);
+    DrawText(detail.c_str(), (GetScreenWidth() - detail_width) / 2, GetScreenHeight() / 2 + 12, 18, Color{190, 198, 208, 255});
+    EndDrawing();
+}
+
+std::string pick_directory() {
+    const char* commands[] = {
+        "zenity --file-selection --directory --title='Data Files' 2>/dev/null",
+        "kdialog --getexistingdirectory \"$HOME\" --title 'Data Files' 2>/dev/null",
+    };
+    for (const char* command : commands) {
+        FILE* pipe = popen(command, "r");
+        if (!pipe) continue;
+        std::string picked;
+        char buffer[1024];
+        while (std::fgets(buffer, sizeof(buffer), pipe)) picked += buffer;
+        const int status = pclose(pipe);
+        while (!picked.empty() && (picked.back() == '\n' || picked.back() == '\r')) picked.pop_back();
+        if (status == 0 && !picked.empty()) return picked;
+    }
+    log_text += "\nNo folder picker available. Install zenity or kdialog, or type the Data Files path.\n";
+    return {};
 }
 
 const std::vector<Action>& actions_for(Page selected) {
@@ -120,13 +165,12 @@ void update_input() {
     if (IsKeyPressed(KEY_BACKSPACE) && !fields[active_field].empty()) fields[active_field].pop_back();
     if (IsKeyPressed(KEY_ENTER)) {
         switch (active_field) {
-            case 0: run(cmd_workspace_use, {fields[0]}); break;
-            case 1: run(cmd_workspace_use, {fields[1]}); break;
-            case 2: run(cmd_set_export, {fields[2]}); break;
-            case 3: run(cmd_godot_project_init, {fields[3]}); break;
+            case 0: queue_command(cmd_workspace_use, {fields[0]}, "Opening Data Files", true); break;
+            case 1: queue_command(cmd_workspace_use, {fields[1]}, "Setting the working plugin", true); break;
+            case 2: queue_command(cmd_set_export, {fields[2]}, "Setting the export folder", true); break;
+            case 3: queue_command(cmd_godot_project_init, {fields[3]}, "Preparing the Godot project", true); break;
         }
         active_field = -1;
-        refresh_workspace();
     }
     if (IsKeyPressed(KEY_ESCAPE)) active_field = -1;
 }
@@ -136,7 +180,8 @@ void draw_workspace() {
     const int y_positions[] = {130, 240, 350, 460};
     for (int i = 0; i < 4; ++i) {
         DrawText(labels[i], 250, y_positions[i] - 26, 17, Color{190, 198, 208, 255});
-        Rectangle box{250.0f, static_cast<float>(y_positions[i]), 420.0f, 44.0f};
+        const float box_width = i == 0 ? 300.0f : 420.0f;
+        Rectangle box{250.0f, static_cast<float>(y_positions[i]), box_width, 44.0f};
         DrawRectangleRec(box, active_field == i ? Color{48, 56, 66, 255} : Color{30, 35, 41, 255});
         DrawRectangleLinesEx(box, 1.0f, active_field == i ? SKYBLUE : Color{74, 84, 96, 255});
         const std::string shown = fields[i].empty() ? "Click to enter path or plugin name" : fields[i];
@@ -144,6 +189,8 @@ void draw_workspace() {
         if (active_field == i) DrawText("Enter: save   Esc: cancel", 480, y_positions[i] + 50, 13, SKYBLUE);
         if (active_field < 0 && CheckCollisionPointRec(GetMousePosition(), box) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
             active_field = i;
+        if (i == 0 && button(Rectangle{560.0f, static_cast<float>(y_positions[i]), 110.0f, 44.0f}, "Browse"))
+            browse_requested = true;
     }
     DrawText("Edit a field, then press Enter. Workspace settings are shared with vivec and the TUI.",
              250, 570, 15, Color{170, 179, 190, 255});
@@ -182,6 +229,21 @@ int main() {
     const char* pages[] = {"Workspace", "Plugin", "Assets", "Media", "Godot project"};
 
     while (!WindowShouldClose()) {
+        if (pending.command) {
+            draw_loading(pending.label);
+            run(pending.command, pending.args);
+            if (pending.refresh) refresh_workspace();
+            pending = {};
+        }
+        if (browse_requested) {
+            browse_requested = false;
+            draw_loading("Choose the Data Files folder");
+            const std::string picked = pick_directory();
+            if (!picked.empty()) {
+                fields[0] = picked;
+                queue_command(cmd_workspace_use, {picked}, "Opening Data Files", true);
+            }
+        }
         update_input();
         BeginDrawing();
         ClearBackground(Color{18, 21, 26, 255});
@@ -205,7 +267,8 @@ int main() {
                 const int col = static_cast<int>(i % 2);
                 const int row = static_cast<int>(i / 2);
                 Rectangle rect{250.0f + col * 210.0f, 125.0f + row * 58.0f, 198.0f, 44.0f};
-                if (button(rect, actions[i].label)) dispatch(actions[i]);
+                if (button(rect, actions[i].label))
+                    queue_command(actions[i].command, actions[i].args, actions[i].label);
             }
         }
         draw_logs();

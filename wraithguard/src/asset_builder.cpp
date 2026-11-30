@@ -22,6 +22,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <cstring>
 #include <cctype>
+#include <map>
 #include <unordered_set>
 #include <functional>
 #include <algorithm>
@@ -44,22 +45,17 @@ static godot::Transform3D scene_node_transform(const sunder::scene::Node& n) {
                               godot::Vector3(n.translation[0], n.translation[1], n.translation[2]));
 }
 
-// NIF/TES3 coordinates are Z-up. Godot is Y-up. Convert the completed NIF
-// transform rather than trying to patch individual Euler angles. This also
-// preserves nested NIF node transforms.
-static godot::Transform3D nif_to_godot_transform(const godot::Transform3D& t) {
-    const godot::Basis c(
-        godot::Vector3(1, 0, 0),
-        godot::Vector3(0, 0, -1),
-        godot::Vector3(0, 1, 0));
-    const godot::Transform3D convert(c, godot::Vector3());
-    const godot::Transform3D inverse(c.inverse(), godot::Vector3());
-    return convert * t * inverse;
+// Hierarchy stays in NIF Z-up space. The finished point is then mapped the
+// same way reference positions are: (x, z, -y). Conjugating the node
+// transform and applying it to an unconverted vertex leaves identity nodes
+// on their side, which is why the prison hull never stood around the clutter.
+static godot::Vector3 nif_point_to_godot(const godot::Vector3& nif) {
+    return godot::Vector3(nif.x, nif.z, -nif.y) * sunder::tes3_to_godot;
 }
 
-
-static godot::Vector3 nif_to_godot_normal(const godot::Vector3& n) {
-    return godot::Vector3(n.x, n.z, -n.y).normalized();
+static godot::Vector3 nif_normal_to_godot(const godot::Vector3& nif) {
+    const godot::Vector3 n(nif.x, nif.z, -nif.y);
+    return n.length_squared() > 0.000001f ? n.normalized() : godot::Vector3(0.0f, 1.0f, 0.0f);
 }
 
 static std::string normalize_texture_key(std::string value) {
@@ -85,9 +81,15 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         const auto& src = scene.materials[i];
         godot::Ref<godot::StandardMaterial3D> mat;
         mat.instantiate();
-        mat->set_albedo(godot::Color(src.base_color[0], src.base_color[1], src.base_color[2], src.base_color[3]));
+        godot::Color albedo(src.base_color[0], src.base_color[1], src.base_color[2], src.base_color[3]);
+        if (!src.base_color_texture.empty() && albedo.r < 0.02f && albedo.g < 0.02f && albedo.b < 0.02f)
+            albedo = godot::Color(1, 1, 1, albedo.a);
+        mat->set_albedo(albedo);
         mat->set_metallic(src.metallic);
         mat->set_roughness(src.roughness);
+        // Interior walls are viewed from inside the hull. Morrowind does not
+        // cull those faces; culling them leaves only the loose props visible.
+        mat->set_cull_mode(godot::BaseMaterial3D::CULL_DISABLED);
         mat->set_emission(godot::Color(src.emissive[0], src.emissive[1], src.emissive[2], 1.0f));
         mat->set_emission_energy_multiplier(1.0f);
 
@@ -100,7 +102,9 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
                 std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
                 godot::Ref<godot::Image> image;
                 godot::Error e = godot::ERR_FILE_UNRECOGNIZED;
-                if (texture_key.ends_with(".dds")) {
+                const bool dds_bytes = bytes.size() >= 4
+                    && bytes[0] == 'D' && bytes[1] == 'D' && bytes[2] == 'S' && bytes[3] == ' ';
+                if (dds_bytes || texture_key.ends_with(".dds")) {
                     int width = 0, height = 0;
                     [[maybe_unused]] int channels = 0;
                     std::vector<uint8_t> rgba;
@@ -152,50 +156,88 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         return t;
     };
 
-    auto add_surface = [&](const sunder::scene::Mesh& src, const godot::Transform3D& local) {
-        if (src.positions.empty() || src.indices.empty()) return;
+    godot::PackedVector3Array collision_faces;
+    std::vector<int32_t> parent_of(scene.nodes.size(), -1);
+    for (size_t i = 0; i < scene.nodes.size(); ++i) {
+        for (int32_t child : scene.nodes[i].children) {
+            if (child >= 0 && static_cast<size_t>(child) < parent_of.size() && parent_of[static_cast<size_t>(child)] < 0)
+                parent_of[static_cast<size_t>(child)] = static_cast<int32_t>(i);
+        }
+    }
+    auto flag_here = [&](int32_t index, bool sunder::scene::Node::*flag) {
+        for (int32_t i = index; i >= 0 && static_cast<size_t>(i) < scene.nodes.size(); i = parent_of[static_cast<size_t>(i)]) {
+            if (scene.nodes[static_cast<size_t>(i)].*flag) return true;
+        }
+        return false;
+    };
+
+    // Godot 4 allows 256 surfaces on one mesh. A ship interior is hundreds of
+    // NiTriShapes, so shapes that share a material become one surface. Node
+    // transforms are already baked into the vertices.
+    struct SurfaceBatch {
         godot::PackedVector3Array vertices;
-        vertices.resize(static_cast<int>(src.positions.size() / 3));
-        for (int i = 0; i < vertices.size(); ++i) {
-            const godot::Vector3 p(src.positions[i*3], src.positions[i*3+1], src.positions[i*3+2]);
-            vertices.set(i, nif_to_godot_transform(local).xform(p) * sunder::tes3_to_godot);
-        }
         godot::PackedVector3Array normals;
-        if (src.normals.size() == src.positions.size()) {
-            normals.resize(vertices.size());
-            const godot::Basis normal_basis = nif_to_godot_transform(local).basis.inverse().transposed();
-            for (int i = 0; i < normals.size(); ++i) {
-                const godot::Vector3 n(src.normals[i*3], src.normals[i*3+1], src.normals[i*3+2]);
-                normals.set(i, nif_to_godot_normal(normal_basis.xform(n)));
-            }
-        }
         godot::PackedVector2Array uvs;
-        if (src.uvs.size() == static_cast<size_t>(vertices.size()) * 2u) {
-            uvs.resize(vertices.size());
-            for (int i = 0; i < uvs.size(); ++i) uvs.set(i, godot::Vector2(src.uvs[i*2], src.uvs[i*2+1]));
-        }
         godot::PackedInt32Array indices;
-        indices.resize(static_cast<int>(src.indices.size()));
-        for (int i = 0; i < indices.size(); ++i) indices.set(i, static_cast<int32_t>(src.indices[i]));
-        godot::Array arrays; arrays.resize(godot::Mesh::ARRAY_MAX);
-        arrays[godot::Mesh::ARRAY_VERTEX] = vertices;
-        if (!normals.is_empty()) arrays[godot::Mesh::ARRAY_NORMAL] = normals;
-        if (!uvs.is_empty()) arrays[godot::Mesh::ARRAY_TEX_UV] = uvs;
-        arrays[godot::Mesh::ARRAY_INDEX] = indices;
-        mesh->add_surface_from_arrays(godot::Mesh::PRIMITIVE_TRIANGLES, arrays);
-        const int surface = mesh->get_surface_count() - 1;
-        if (src.material >= 0 && static_cast<size_t>(src.material) < materials.size() && surface >= 0)
-            mesh->surface_set_material(surface, materials[static_cast<size_t>(src.material)]);
+    };
+    std::map<int, SurfaceBatch> batches;
+    constexpr int k_max_surfaces = 256;
+
+    auto add_surface = [&](const sunder::scene::Mesh& src, const godot::Transform3D& local, bool collision) {
+        if (src.positions.empty() || src.indices.empty()) return;
+        if (collision) {
+            for (size_t t = 0; t + 2 < src.indices.size(); t += 3) {
+                const uint32_t ids[3] = {src.indices[t], src.indices[t + 1], src.indices[t + 2]};
+                godot::Vector3 tri[3];
+                bool ok = true;
+                for (int k = 0; k < 3; ++k) {
+                    const size_t base = static_cast<size_t>(ids[k]) * 3u;
+                    if (base + 2 >= src.positions.size()) { ok = false; break; }
+                    tri[k] = nif_point_to_godot(local.xform(godot::Vector3(
+                        src.positions[base], src.positions[base + 1], src.positions[base + 2])));
+                }
+                if (!ok) continue;
+                for (int k = 0; k < 3; ++k) collision_faces.push_back(tri[k]);
+            }
+            return;
+        }
+        int key = src.material;
+        if (key < 0 || static_cast<size_t>(key) >= materials.size()) key = -1;
+        if (static_cast<int>(batches.size()) >= k_max_surfaces && !batches.count(key)) key = batches.begin()->first;
+        SurfaceBatch& batch = batches[key];
+        const int count = static_cast<int>(src.positions.size() / 3);
+        const int base = batch.vertices.size();
+        const bool src_normals = src.normals.size() == src.positions.size();
+        const bool src_uvs = src.uvs.size() == static_cast<size_t>(count) * 2u;
+        const godot::Basis normal_basis = local.basis.inverse().transposed();
+        for (int i = 0; i < count; ++i) {
+            const godot::Vector3 p(src.positions[i * 3], src.positions[i * 3 + 1], src.positions[i * 3 + 2]);
+            batch.vertices.push_back(nif_point_to_godot(local.xform(p)));
+            if (src_normals) {
+                const godot::Vector3 n(src.normals[i * 3], src.normals[i * 3 + 1], src.normals[i * 3 + 2]);
+                batch.normals.push_back(nif_normal_to_godot(normal_basis.xform(n)));
+            } else {
+                batch.normals.push_back(godot::Vector3(0, 1, 0));
+            }
+            if (src_uvs) batch.uvs.push_back(godot::Vector2(src.uvs[i * 2], src.uvs[i * 2 + 1]));
+            else batch.uvs.push_back(godot::Vector2());
+        }
+        for (uint32_t index : src.indices) {
+            if (static_cast<int>(index) < count) batch.indices.push_back(base + static_cast<int32_t>(index));
+        }
     };
 
     std::unordered_set<int32_t> referenced;
     for (size_t i = 0; i < scene.nodes.size(); ++i) {
         const auto& node = scene.nodes[i];
+        const bool collision = flag_here(static_cast<int32_t>(i), &sunder::scene::Node::collision);
+        const bool hidden = flag_here(static_cast<int32_t>(i), &sunder::scene::Node::hidden);
+        if (hidden && !collision) continue;
         const auto transform = global_for(static_cast<int32_t>(i));
         for (const auto mesh_index : node.meshes) {
             if (mesh_index >= 0 && static_cast<size_t>(mesh_index) < scene.meshes.size()) {
                 referenced.insert(mesh_index);
-                add_surface(scene.meshes[static_cast<size_t>(mesh_index)], transform);
+                add_surface(scene.meshes[static_cast<size_t>(mesh_index)], transform, collision);
             }
         }
     }
@@ -203,9 +245,38 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
     // it rather than silently producing an empty mesh.
     if (referenced.empty()) {
         const godot::Transform3D identity;
-        for (const auto& src : scene.meshes) add_surface(src, identity);
+        for (const auto& src : scene.meshes) add_surface(src, identity, false);
     }
-    if (mesh->get_surface_count() == 0) { error = "No valid mesh surfaces in Sunder scene"; return {}; }
+    godot::Ref<godot::StandardMaterial3D> untextured;
+    for (auto& entry : batches) {
+        SurfaceBatch& batch = entry.second;
+        if (batch.vertices.is_empty() || batch.indices.is_empty()) continue;
+        godot::Array arrays;
+        arrays.resize(godot::Mesh::ARRAY_MAX);
+        arrays[godot::Mesh::ARRAY_VERTEX] = batch.vertices;
+        arrays[godot::Mesh::ARRAY_NORMAL] = batch.normals;
+        arrays[godot::Mesh::ARRAY_TEX_UV] = batch.uvs;
+        arrays[godot::Mesh::ARRAY_INDEX] = batch.indices;
+        mesh->add_surface_from_arrays(godot::Mesh::PRIMITIVE_TRIANGLES, arrays);
+        const int surface = mesh->get_surface_count() - 1;
+        if (surface < 0) continue;
+        godot::Ref<godot::Material> surface_mat;
+        if (entry.first >= 0 && static_cast<size_t>(entry.first) < materials.size())
+            surface_mat = materials[static_cast<size_t>(entry.first)];
+        if (!surface_mat.is_valid()) {
+            if (!untextured.is_valid()) {
+                untextured.instantiate();
+                untextured->set_cull_mode(godot::BaseMaterial3D::CULL_DISABLED);
+            }
+            surface_mat = untextured;
+        }
+        mesh->surface_set_material(surface, surface_mat);
+    }
+    if (!collision_faces.is_empty()) mesh->set_meta("kagrenac_collision", collision_faces);
+    if (mesh->get_surface_count() == 0 && collision_faces.is_empty()) {
+        error = "No valid mesh surfaces in Sunder scene";
+        return {};
+    }
     return mesh;
 }
 

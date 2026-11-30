@@ -53,6 +53,7 @@
 #include <cstring>
 #include <array>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -121,6 +122,30 @@ godot::Vector3 tes3_point_to_godot(const keening::tes3::Vector3& p) {
     return godot::Vector3(p.x, p.z, -p.y) * sunder::tes3_to_godot;
 }
 
+// Morrowind turns an object around Z, then Y, then X, and each angle is
+// negated. That rotation lives in Z-up space, then moves into Godot with the
+// same axis change as the position.
+godot::Basis tes3_rotation_to_godot(const keening::tes3::Vector3& rotation) {
+    godot::Basis morrowind;
+    morrowind = morrowind.rotated(godot::Vector3(0, 0, 1), -rotation.z);
+    morrowind = morrowind.rotated(godot::Vector3(0, 1, 0), -rotation.y);
+    morrowind = morrowind.rotated(godot::Vector3(1, 0, 0), -rotation.x);
+    const godot::Basis to_godot(
+        godot::Vector3(1, 0, 0),
+        godot::Vector3(0, 0, -1),
+        godot::Vector3(0, 1, 0));
+    return to_godot * morrowind * to_godot.inverse();
+}
+
+godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mesh) {
+    if (!mesh.is_valid()) return {};
+    if (mesh->has_meta("kagrenac_collision")) {
+        godot::PackedVector3Array faces = mesh->get_meta("kagrenac_collision");
+        if (!faces.is_empty()) return faces;
+    }
+    return mesh->get_faces();
+}
+
 godot::Ref<godot::Shader> land_blend_shader() {
     static godot::Ref<godot::Shader> shader;
     if (shader.is_valid()) return shader;
@@ -170,6 +195,7 @@ godot::Ref<godot::Image> image_texture_from_bytes(const std::vector<uint8_t>& by
         godot::Error result = godot::ERR_FILE_UNRECOGNIZED;
         if (hint_low.ends_with(".png")) result = image->load_png_from_buffer(packed);
         else if (hint_low.ends_with(".jpg") || hint_low.ends_with(".jpeg")) result = image->load_jpg_from_buffer(packed);
+        else if (hint_low.ends_with(".bmp")) result = image->load_bmp_from_buffer(packed);
         else result = image->load_tga_from_buffer(packed);
         if (result != godot::OK && image->load_png_from_buffer(packed) != godot::OK) return {};
     }
@@ -220,6 +246,10 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("resolve_model", "object_id"), &GodowindRuntime::resolve_model);
     ClassDB::bind_method(D_METHOD("unload_cells"), &GodowindRuntime::unload_cells);
     ClassDB::bind_method(D_METHOD("list_intro_videos"), &GodowindRuntime::list_intro_videos);
+    ClassDB::bind_method(D_METHOD("menu_video_path"), &GodowindRuntime::menu_video_path);
+    ClassDB::bind_method(D_METHOD("load_menu_background"), &GodowindRuntime::load_menu_background);
+    ClassDB::bind_method(D_METHOD("list_splash_images"), &GodowindRuntime::list_splash_images);
+    ClassDB::bind_method(D_METHOD("load_splash_image", "path"), &GodowindRuntime::load_splash_image);
     ClassDB::bind_method(D_METHOD("convert_bik_to_ogv", "bik_path"), &GodowindRuntime::convert_bik_to_ogv);
 
     ClassDB::bind_method(D_METHOD("is_ready"), &GodowindRuntime::is_ready);
@@ -936,15 +966,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         mi->set_mesh(box);
 
         const float sx = ref.has_scale ? ref.scale : 1.0f;
-        // Morrowind: Z-up; Godot: Y-up. Preserve all three Euler rotation axes.
-        godot::Vector3 origin(ref.position.x, ref.position.z, -ref.position.y);
-        origin *= sunder::tes3_to_godot;
+        godot::Vector3 origin = tes3_point_to_godot(ref.position);
         center += origin;
         ++center_count;
-        godot::Basis basis;
-        basis = basis.rotated(godot::Vector3(1, 0, 0), ref.rotation.x);
-        basis = basis.rotated(godot::Vector3(0, 1, 0), -ref.rotation.z);
-        basis = basis.rotated(godot::Vector3(0, 0, 1), -ref.rotation.y);
+        godot::Basis basis = tes3_rotation_to_godot(ref.rotation);
         basis = basis.scaled(godot::Vector3(sx, sx, sx));
         godot::Transform3D xf(basis, origin);
         mi->set_transform(xf);
@@ -973,9 +998,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                             auto tex_stream = open_asset_stream(texture_path);
                             return tex_stream && tex_stream->good() ? tex_stream->read_all() : std::vector<uint8_t>{};
                         });
-                    if (mesh.is_valid() && mesh->get_surface_count() > 0) {
+                    if (mesh.is_valid() && (mesh->get_surface_count() > 0 || mesh->has_meta("kagrenac_collision"))) {
                         nif_mesh_cache.emplace(mesh_key, mesh);
-                        mi->set_mesh(mesh);
+                        if (mesh->get_surface_count() > 0) mi->set_mesh(mesh);
+                        else mi->set_meta("kagrenac_collision", mesh->get_meta("kagrenac_collision"));
                         mi->set_meta("nif_decoded", true);
                         ++streamed;
                     } else {
@@ -989,8 +1015,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const bool teleports = ref.has_destination || !ref.destination_cell.empty() || ref.has_destination_grid;
         // Interior meshes keep collision so the prison ship is walkable. Exterior
         // rocks stay visual-only; teleport doors still get a body so Use can hit them.
-        if ((cell->is_interior || teleports) && mi->get_mesh().is_valid() && mi->get_mesh()->get_surface_count() > 0) {
-            godot::PackedVector3Array faces = mi->get_mesh()->get_faces();
+        if (cell->is_interior || teleports) {
+            godot::PackedVector3Array faces;
+            if (mi->has_meta("kagrenac_collision")) faces = mi->get_meta("kagrenac_collision");
+            if (faces.is_empty()) faces = collision_faces_for(mi->get_mesh());
             if (!faces.is_empty()) {
                 auto* body = memnew(godot::StaticBody3D);
                 body->set_name(std_to_gd(n + "_Collision"));
@@ -1487,7 +1515,7 @@ godot::PackedStringArray GodowindRuntime::list_intro_videos() const {
         data.parent_path() / "Video",
         data.parent_path() / "video",
     };
-    const char* names[] = {"bethesda logo.bik", "mw_intro.bik"};
+    const char* names[] = {"mw_intro.bik"};
     for (const char* name : names) {
         const std::string wanted = lower_copy(name);
         bool found = false;
@@ -1505,6 +1533,87 @@ godot::PackedStringArray GodowindRuntime::list_intro_videos() const {
         }
     }
     return out;
+}
+
+godot::String GodowindRuntime::menu_video_path() const {
+    if (m_data_files.empty()) return {};
+    const fs::path data(m_data_files);
+    const fs::path dirs[] = {
+        data / "Video",
+        data / "video",
+        data.parent_path() / "Video",
+        data.parent_path() / "video",
+    };
+    for (const fs::path& dir : dirs) {
+        std::error_code ec;
+        if (!fs::is_directory(dir, ec)) continue;
+        for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            if (lower_copy(it->path().filename().string()) == "mw_menu.bik")
+                return std_to_gd(it->path().string());
+        }
+    }
+    return {};
+}
+
+godot::Ref<godot::Image> GodowindRuntime::load_menu_background() {
+    m_last_error.clear();
+    const char* names[] = {
+        "menu_morrowind.dds",
+        "menu_morrowind.tga",
+        "textures\\menu_morrowind.dds",
+        "textures\\menu_morrowind.tga",
+    };
+    for (const char* name : names) {
+        auto stream = open_asset_stream(name);
+        if (!stream || !stream->good()) continue;
+        const std::vector<uint8_t> bytes = stream->read_all();
+        godot::Ref<godot::Image> image = image_texture_from_bytes(bytes, name);
+        if (image.is_valid() && !image->is_empty()) return image;
+    }
+    m_last_error = "menu_morrowind was not found in the Morrowind archives";
+    return {};
+}
+
+godot::PackedStringArray GodowindRuntime::list_splash_images() const {
+    godot::PackedStringArray out;
+    if (m_data_files.empty()) return out;
+    const fs::path data(m_data_files);
+    const fs::path dirs[] = {
+        data / "Splash",
+        data / "splash",
+        data.parent_path() / "Splash",
+        data.parent_path() / "splash",
+    };
+    for (const fs::path& dir : dirs) {
+        std::error_code ec;
+        if (!fs::is_directory(dir, ec)) continue;
+        for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            const std::string ext = lower_copy(it->path().extension().string());
+            if (ext != ".tga" && ext != ".bmp" && ext != ".dds" && ext != ".png") continue;
+            out.append(std_to_gd(it->path().string()));
+        }
+        if (!out.is_empty()) break;
+    }
+    return out;
+}
+
+godot::Ref<godot::Image> GodowindRuntime::load_splash_image(const godot::String& path) {
+    m_last_error.clear();
+    const fs::path file(gd_to_std(path));
+    std::ifstream input(file, std::ios::binary);
+    if (!input) {
+        m_last_error = "Splash image was not found";
+        return {};
+    }
+    const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    godot::Ref<godot::Image> image = image_texture_from_bytes(bytes, file.string());
+    if (!image.is_valid() || image->is_empty()) {
+        m_last_error = "Splash image could not be decoded";
+        return {};
+    }
+    return image;
 }
 
 godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path) {
