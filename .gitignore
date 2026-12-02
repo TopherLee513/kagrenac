@@ -6,6 +6,7 @@
 /_app/
 /_install/
 /_godot/
+/_build_gd/
 /godot_exports/
 /dist/
 /release/
