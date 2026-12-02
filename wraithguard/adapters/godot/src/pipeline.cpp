@@ -1,3 +1,4 @@
+#include <wraithguard/core/model_assets.hpp>
 /**
  * @file wraithguard/src/pipeline.cpp
  * @brief pipeline.
@@ -60,11 +61,7 @@ struct Pipeline::Impl {
     }
 
     static std::string normalize_asset_path(std::string value) {
-        for (char& c : value) {
-            if (c == '\\') c = '/';
-            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        }
-        while (value.rfind("./", 0) == 0) value.erase(0, 2);
+        value = wraithguard::normalize_asset_path(value);
         if (value.rfind("textures/", 0) == 0) value.erase(0, 9);
         return value;
     }
@@ -93,11 +90,7 @@ struct Pipeline::Impl {
     }
 
     static std::string normalize_model_path(std::string value) {
-        for (char& c : value) {
-            if (c == '\\') c = '/';
-            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        }
-        while (value.rfind("./", 0) == 0) value.erase(0, 2);
+        value = wraithguard::normalize_asset_path(value);
         if (value.rfind("meshes/", 0) == 0) value.erase(0, 7);
         return value;
     }
@@ -162,19 +155,21 @@ struct Pipeline::Impl {
             }
         }
         if (load_order.empty()) {
-            std::set<std::string> emitted;
+            std::set<std::string> visited;
             std::function<void(const fs::path&)> append_chain = [&](const fs::path& path) {
+                const std::string filename = path.filename().string();
+                if (!visited.insert(lower(filename)).second) return;
                 keening::PluginDocument dep;
-                if (!dep.load(path.string())) return;
-                const std::string key = lower(fs::path(dep.name()).filename().string());
-                if (emitted.count(key)) return;
+                if (!dep.load(path.string())) {
+                    report.warnings.push_back("Cannot read plugin " + filename + ": " + dep.error());
+                    return;
+                }
                 for (const auto& master : dep.header().masters) {
                     fs::path master_path = fs::path(ctx.data_files_root) / fs::path(master.name).filename();
                     std::error_code ec;
                     if (fs::is_regular_file(master_path, ec)) append_chain(master_path);
                 }
-                if (emitted.insert(key).second)
-                    load_order.push_back(fs::path(dep.name()).filename().string());
+                load_order.push_back(filename);
             };
             if (!ctx.identity.plugin_path.empty())
                 append_chain(fs::path(ctx.identity.plugin_path));
@@ -239,6 +234,8 @@ struct Pipeline::Impl {
                 return false;
             }
             asset_resolver_loaded = true;
+            for (const auto& warning : asset_resolver.archive_errors())
+                report.warnings.push_back(warning);
             collect_referenced_models(load_order);
             bsa_archives = asset_resolver.archives();
             bsa_info_loaded = false;

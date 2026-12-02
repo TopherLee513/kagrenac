@@ -33,16 +33,15 @@ target_include_directories(vivec_core
 target_compile_definitions(vivec_core PRIVATE KAGRENAC_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
 
 # Required
-target_link_libraries(vivec_core PUBLIC keening sunder)
+target_link_libraries(vivec_core PUBLIC wraithguard_core)
 
 # ─── Thread Safety ────────────────────────────────────────────────────────
 find_package(Threads REQUIRED)
 target_link_libraries(vivec_core PUBLIC Threads::Threads)
 
 # Optional Godot export path
-if(TARGET wraithguard)
-    target_include_directories(vivec_core PRIVATE ${CMAKE_SOURCE_DIR}/wraithguard/include)
-    target_link_libraries(vivec_core PUBLIC wraithguard)
+if(TARGET wraithguard_godot)
+    target_link_libraries(vivec_core PRIVATE wraithguard_godot)
     target_compile_definitions(vivec_core PRIVATE VIVEC_HAS_WRAITHGUARD=1)
     if(TARGET godowind)
         target_compile_definitions(vivec_core PRIVATE
@@ -53,7 +52,7 @@ if(TARGET wraithguard)
     message(STATUS "Vivec: Wraithguard enabled (Godot export commands active)")
 else()
     target_compile_definitions(vivec_core PRIVATE VIVEC_HAS_WRAITHGUARD=0)
-    message(STATUS "Vivec: Wraithguard disabled — build-all/export-tres/export-cells unavailable")
+    message(STATUS "Vivec: Godot adapter disabled — build-all/export-tres/export-cells unavailable")
 endif()
 
 if(TARGET nlohmann_json)

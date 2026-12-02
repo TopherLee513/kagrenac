@@ -1,64 +1,34 @@
-# wraithguard/CMakeLists.txt
-project(wraithguard VERSION 1.1.0 LANGUAGES CXX)
+add_library(wraithguard_core src/model_assets.cpp)
+add_library(Kagrenac::wraithguard_core ALIAS wraithguard_core)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
-if(NOT ENABLE_GODOT)
-    message(FATAL_ERROR "Wraithguard requires ENABLE_GODOT=ON")
+target_compile_features(wraithguard_core PUBLIC cxx_std_20)
+target_include_directories(wraithguard_core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(wraithguard_core PUBLIC keening sunder)
+if(KEENING_ENABLE_TES3)
+    target_sources(wraithguard_core PRIVATE src/tes3_content.cpp)
 endif()
-
-# ─── Sources ──────────────────────────────────────────────────────────────
-set(WRAITHGUARD_SOURCES
-    src/pipeline.cpp
-    src/resource_writer.cpp
-    src/scene_builder.cpp
-    src/texture_resolver.cpp
-    src/asset_builder.cpp
-    src/nif_sidecar_importer.cpp
-)
-
-# ─── Library ──────────────────────────────────────────────────────────────
-add_library(wraithguard ${WRAITHGUARD_SOURCES})
-
-target_include_directories(wraithguard
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-target_link_libraries(wraithguard
-    PUBLIC
-        keening
-        sunder
-)
-
-# ─── Thread Safety ────────────────────────────────────────────────────────
-find_package(Threads REQUIRED)
-target_link_libraries(wraithguard PRIVATE Threads::Threads)
-
-if(TARGET godot-cpp)
-    target_link_libraries(wraithguard PRIVATE godot-cpp)
-elseif(TARGET godot::cpp)
-    target_link_libraries(wraithguard PRIVATE godot::cpp)
-else()
-    message(FATAL_ERROR "Wraithguard requires the godot-cpp target")
-endif()
-
 if(NOT MSVC)
-    target_compile_options(wraithguard PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(wraithguard_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-install(TARGETS wraithguard
-    LIBRARY DESTINATION lib
-    ARCHIVE DESTINATION lib
+install(TARGETS wraithguard_core
+    EXPORT KagrenacTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+install(FILES include/wraithguard/core/model_assets.hpp
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
+)
+if(KEENING_ENABLE_TES3)
+    install(FILES include/wraithguard/core/tes3_content.hpp
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
+    )
+endif()
 
-install(DIRECTORY include/wraithguard
-    DESTINATION include
-    FILES_MATCHING
-        PATTERN "*.hpp"
-        PATTERN "*.bak" EXCLUDE
-)
+if(ENABLE_GODOT)
+    add_subdirectory(adapters/godot)
+endif()

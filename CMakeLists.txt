@@ -17,7 +17,7 @@ include(GNUInstallDirs)
 include(CTest)
 
 option(ENABLE_CLI "Build Vivec CLI" ON)
-option(ENABLE_GODOT "Build Wraithguard and Godowind" ON)
+option(ENABLE_GODOT "Build the Wraithguard Godot adapter and Godowind" ON)
 option(ENABLE_TESTS "Build tests" ON)
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
     set(_KAGRENAC_RAYLIB_GUI_DEFAULT OFF)
@@ -68,6 +68,7 @@ include("${CMAKE_SOURCE_DIR}/cmake/KagrenacDependencies.cmake")
 # ---------------------------------------------------------------------------
 add_subdirectory(keening)
 add_subdirectory(sunder)
+add_subdirectory(wraithguard)
 
 if(ENABLE_GODOT)
     # Fixed staging path MUST be set before godowind so POST_BUILD can use it.
@@ -79,9 +80,8 @@ if(ENABLE_GODOT)
         CACHE PATH "Canonical Godowind Godot addon source directory")
     set(KAGRENAC_GODOWIND_ADDON_STAGED "${CMAKE_BINARY_DIR}/godowind/addons/godowind"
         CACHE PATH "Staged Godowind Godot addon directory")
-    add_subdirectory(wraithguard)
     add_subdirectory(godowind)
-    target_compile_definitions(wraithguard PRIVATE
+    target_compile_definitions(wraithguard_godot PRIVATE
         KAGRENAC_GODOWIND_LIBRARY_PATH="${KAGRENAC_GODOWIND_STAGED}"
         KAGRENAC_GODOWIND_ADDON_SOURCE="${KAGRENAC_GODOWIND_ADDON_SOURCE}"
         KAGRENAC_GODOWIND_ADDON_STAGED="${KAGRENAC_GODOWIND_ADDON_STAGED}"
@@ -105,7 +105,6 @@ endif()
 install(DIRECTORY keening/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(DIRECTORY sunder/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 if(ENABLE_GODOT)
-    install(DIRECTORY wraithguard/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
     install(DIRECTORY godowind/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 endif()
 
@@ -125,6 +124,7 @@ if(KAGRENAC_BUILD_DOCS)
             "${CMAKE_SOURCE_DIR}/keening/include \
              ${CMAKE_SOURCE_DIR}/sunder/include \
              ${CMAKE_SOURCE_DIR}/wraithguard/include \
+             ${CMAKE_SOURCE_DIR}/wraithguard/adapters/godot/include \
              ${CMAKE_SOURCE_DIR}/godowind/include \
              ${CMAKE_SOURCE_DIR}/vivec/include \
              ${CMAKE_SOURCE_DIR}/_docs")

@@ -88,7 +88,7 @@ finish() {
 trap finish EXIT
 
 echo "╔══════════════════════════════════════════════════╗"
-echo "║           Kagrenac — build                      ║"
+echo "║           Kagrenac — build                       ║"
 echo "╚══════════════════════════════════════════════════╝"
 if [[ -n "$PRESET" ]]; then
     echo "  PRESET=$PRESET  JOBS=$JOBS"

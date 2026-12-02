@@ -19,7 +19,7 @@
         "KAGRENAC_DEPS_DIR": "${sourceDir}/_deps",
         "FETCHCONTENT_BASE_DIR": "${sourceDir}/build/${presetName}/_fetchcontent",
         "GODOT_CPP_PATH": "${sourceDir}/_deps/godot-cpp-godot-4.3-stable",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}",
         "KEENING_ENABLE_TES3": "ON",
         "KEENING_ENABLE_TES4": "ON",
         "GODOT_CPP_FETCH": "ON"
@@ -125,6 +125,69 @@
       }
     },
     {
+      "name": "wiiu",
+      "displayName": "WiiU core libraries (experimental)",
+      "description": "Builds Wii U Keening/Sunder libraries only.",
+      "inherits": "base",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/WiiU.cmake",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "ENABLE_CLI": "OFF",
+        "ENABLE_GODOT": "OFF",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_TESTS": "OFF",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
+        "KEENING_ENABLE_TES3": "ON",
+        "KEENING_ENABLE_TES4": "OFF",
+        "GODOT_CPP_FETCH": "OFF",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
+      }
+    },
+    {
+      "name": "ps3",
+      "displayName": "PS3 core libraries (experimental)",
+      "description": "Builds PS3 Keening/Sunder libraries only.",
+      "inherits": "base",
+      "toolchainFile": "$env{PS3DEV}/ps3.toolchain.cmake",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "ENABLE_CLI": "OFF",
+        "ENABLE_GODOT": "OFF",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_TESTS": "OFF",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
+        "KEENING_ENABLE_TES3": "ON",
+        "KEENING_ENABLE_TES4": "OFF",
+        "GODOT_CPP_FETCH": "OFF",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
+      }
+    },
+    {
+      "name": "xbox",
+      "displayName": "XBOX core libraries (experimental)",
+      "description": "Builds XBOX Keening/Sunder libraries only.",
+      "inherits": "base",
+      "toolchainFile": "$env{NXDK}/share/toolchain-nxdk.cmake",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "ENABLE_CLI": "OFF",
+        "ENABLE_GODOT": "OFF",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_TESTS": "OFF",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
+        "KEENING_ENABLE_TES3": "ON",
+        "KEENING_ENABLE_TES4": "OFF",
+        "GODOT_CPP_FETCH": "OFF",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
+      }
+    },
+    {
       "name": "cli-debug",
       "displayName": "CLI Debug",
       "inherits": "cli-desktop",
@@ -139,27 +202,42 @@
     {
       "name": "cli-termux",
       "configurePreset": "cli-termux",
-      "jobs": 0
+      "jobs": 2
     },
     {
       "name": "cli-desktop",
       "configurePreset": "cli-desktop",
-      "jobs": 0
+      "jobs": 2
     },
     {
       "name": "godot-desktop",
       "configurePreset": "godot-desktop",
-      "jobs": 0
+      "jobs": 2
     },
     {
       "name": "godot-android",
       "configurePreset": "godot-android",
-      "jobs": 0
+      "jobs": 2
     },
     {
       "name": "morroweb",
       "configurePreset": "morroweb",
       "jobs": 0
+    },
+    {
+      "name": "wiiu",
+      "configurePreset": "wiiu",
+      "jobs": 2
+    },
+    {
+      "name": "ps3",
+      "configurePreset": "ps3",
+      "jobs": 2
+    },
+    {
+      "name": "xbox",
+      "configurePreset": "xbox",
+      "jobs": 2
     },
     {
       "name": "cli-debug",

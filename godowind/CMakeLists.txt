@@ -32,14 +32,13 @@ target_include_directories(godowind
         $<INSTALL_INTERFACE:include>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/wraithguard/include
         ${CMAKE_SOURCE_DIR}/keening/include
         ${CMAKE_SOURCE_DIR}/sunder/include
 )
 
 # Link the Wraithguard reconstruction layer; lower-level deps stay private so
 # Godot only loads libgodowind.*.so (no separate libkeening/libsunder).
-set(_GODOWIND_CORE_LIBS wraithguard)
+set(_GODOWIND_CORE_LIBS wraithguard_godot)
 
 set(_GODOWIND_ANDROID FALSE)
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
