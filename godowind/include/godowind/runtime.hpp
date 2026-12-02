@@ -21,6 +21,8 @@
  */
 #pragma once
 
+#include <wraithguard/core/tes3_content.hpp>
+
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/node.hpp>
@@ -171,6 +173,7 @@ private:
     std::string m_plugin_path;
     std::vector<std::string> m_plugin_load_order;
     keening::tes3::WorldData m_world;
+    wraithguard::tes3::ModelIndex m_model_index;
     bool m_world_loaded = false;
     std::vector<godot::Node3D*> m_loaded_roots;
     std::vector<godot::Node3D*> m_terrain_roots;

@@ -1,3 +1,5 @@
+#include <wraithguard/core/tes3_content.hpp>
+#include <wraithguard/tes3_transform.hpp>
 /**
  * @file wraithguard/src/scene_builder.cpp
  * @brief scene builder.
@@ -159,22 +161,8 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
     size_t meshes_resolved = 0;
     size_t meshes_missing = 0;
 
-    // Build one effective object->MODL index for every TES3 definition class.
-    // CELL references are not limited to STAT records.
-    std::unordered_map<std::string, std::string> model_by_id;
-    auto add_models = [&](const auto& values) {
-        for (const auto& value : values) {
-            if (!value.editor_id.empty() && !value.model_path.empty())
-                model_by_id[value.editor_id] = value.model_path;
-        }
-    };
-    add_models(world.statics); add_models(world.containers); add_models(world.doors);
-    add_models(world.activators); add_models(world.lights); add_models(world.weapons);
-    add_models(world.armors); add_models(world.clothings); add_models(world.books);
-    add_models(world.alchemies); add_models(world.ingredients); add_models(world.misc_items);
-    add_models(world.keys); add_models(world.apparatuses); add_models(world.repair_items);
-    add_models(world.lockpicks); add_models(world.probes); add_models(world.body_parts);
-    add_models(world.npcs); add_models(world.creatures);
+    tes3::ModelIndex model_index;
+    model_index.rebuild(world);
 
     for (const auto& cell : world.cells) {
             if (!m_impl->cell_wanted(cell)) continue;
@@ -219,16 +207,13 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
                 std::string label = ref.object_id.empty() ? child : std::string(ref.object_id);
                 for (char& c : label) if (c == '/' || c == '\\' || c == '"' || c == '%' || c == ':') c = '_';
 
-                std::string mesh_hint;
-                auto model_it = model_by_id.find(ref.object_id);
-                if (model_it != model_by_id.end()) {
-                    mesh_hint = model_it->second;
-                    for (char& c : mesh_hint) { if (c == '\\') c = '/'; c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
-                    if (mesh_hint.size() > 4 && mesh_hint.ends_with(".nif")) mesh_hint.replace(mesh_hint.size()-4,4,".gltf");
+                std::string mesh_hint = normalize_asset_path(model_index.model_path(ref.object_id));
+                if (!mesh_hint.empty()) {
+                    if (mesh_hint.ends_with(".nif")) mesh_hint.replace(mesh_hint.size() - 4, 4, ".gltf");
                     ++meshes_resolved;
                 } else ++meshes_missing;
 
-                const float sx = ref.has_scale ? ref.scale : 1.0f;
+                const auto placement = tes3::placement(ref);
                 fs::path gltf;
                 if (!mesh_hint.empty()) gltf = find_generated_mesh(m_impl->ctx, mesh_hint);
                 if (!gltf.empty() && fs::is_regular_file(gltf)) {
@@ -245,10 +230,14 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
                     scene << "[node name=\"" << label << "\" type=\"Node3D\" parent=\".\"]\n";
                     if (!mesh_hint.empty()) scene << "metadata/kagrenac_mesh = \"" << mesh_hint << "\"\n";
                 }
-                scene << "transform = Transform3D(" << sx << ", 0, 0, 0, " << sx << ", 0, 0, 0, " << sx << ", "
-                      << ref.position.x * sunder::tes3_to_godot << ", "
-                      << ref.position.z * sunder::tes3_to_godot << ", "
-                      << -ref.position.y * sunder::tes3_to_godot << ")\n\n";
+                const auto origin = tes3_point_to_godot(placement.position);
+                const auto basis = tes3_rotation_to_godot(placement.rotation);
+                scene << "transform = Transform3D(";
+                for (int axis = 0; axis < 3; ++axis) {
+                    const auto column = basis.get_column(axis) * placement.scale;
+                    scene << column.x << ", " << column.y << ", " << column.z << ", ";
+                }
+                scene << origin.x << ", " << origin.y << ", " << origin.z << ")\n\n";
             }
 
             ++cells_written;

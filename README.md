@@ -1,6 +1,6 @@
 # Kagrenac
 
-Kagrenac is a C++20 toolchain for Bethesda plugin and asset data, with a Godot runtime. Keening reads ESM/ESP records, Sunder handles BSA and media assets, Vivec provides CLI/TUI plus an optional Raylib desktop GUI, Wraithguard creates Godot resources, and Godowind streams data at runtime.
+Kagrenac is a C++20 toolchain for Bethesda plugin and asset data, with a Godot runtime. Keening reads ESM/ESP records, Sunder handles BSA and media assets, Vivec provides CLI/TUI plus an optional Raylib desktop GUI, Wraithguard prepares engine-neutral content and has an optional Godot adapter, and Godowind streams data at runtime.
 
 ## Morrowind workflow
 
@@ -35,8 +35,6 @@ Raylib is desktop-only in this tree. The Android GUI and browser world viewer ar
 
 GitHub Actions builds the Linux x86_64 CLI and Godowind extension on pushes, pull requests, and `v*` tags. The workflow caches the Godot 4.3 bindings and uploads a downloadable tarball artifact for 30 days. A tag build does not publish a GitHub Release automatically.
 
-## Engine-neutral direction
+## Engine-neutral architecture
 
-Keening and Sunder are the reusable format/asset libraries. Godot-specific code belongs in Wraithguard and Godowind. A portable world-runtime API and thin Godot, WebAssembly, Unity, or Unreal adapters are future work; do not add engine headers to Keening or Sunder. No Bethesda game assets are included.
-
-See [_docs/README.md](_docs/README.md) for architecture, build notes, and format documentation.
+Keening and Sunder are reusable format and asset libraries. The Wraithguard core combines their data for portable consumers. The Wraithguard Godot adapter handles Godot resource conversion, and Godowind hosts the runtime. See the [Wraithguard architecture and build guide](wraithguard/README.md). No Bethesda game assets are included.

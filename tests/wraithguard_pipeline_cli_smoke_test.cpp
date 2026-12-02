@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -54,8 +55,10 @@ int main() {
     context.identity.plugin_path = "Smoke.esm";
     pipeline.set_context(context);
 
-    const bool ok = pipeline.run({wraithguard::Stage::Parse, wraithguard::Stage::Tres});
-    assert(ok);
+    if (!pipeline.run({wraithguard::Stage::Parse, wraithguard::Stage::Tres})) {
+        std::cerr << pipeline.error() << '\n';
+        return 1;
+    }
     assert(fs::exists(root / "export" / "tes3" / "data_files" / "Smoke.esm" / "_world_summary.json"));
 
     fs::remove_all(root);

@@ -8,7 +8,7 @@ Kagrenac uses CMake 3.22+, C++20, and Ninja (Make also works). Keep build trees 
 - Godot: Godot 4.3 and the matching `godot-cpp` `godot-4.3-stable` source. A 4.3-built extension can target later Godot 4.x minor releases; the reverse is not compatible with the 4.3 editor. Build the bindings, Wraithguard, and Godowind against the same API.
 - Termux: `pkg install cmake clang ninja zlib`. `cli-termux` does not require Godot or Raylib. For a Godowind extension, use the Android NDK preset instead of treating a Termux host build as an NDK cross-build.
 - Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset targets arm64-v8a and disables video conversion and Raylib.
-- Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support. The current target builds TES3 Keening/Sunder libraries only; it does not produce a browser application, Godot Web extension, or Vivec executable.
+- Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support. The current target builds the TES3 Keening, Sunder, and Wraithguard core libraries; it does not produce a browser application, Godot Web extension, or Vivec executable.
 
 Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources and `godot-cpp-build-<tag>-<system>-<processor>` outputs keep API/platform builds separate. FetchContent state and normal build outputs live under `build/<preset>/`. Do not place game assets in either tree or commit them.
 
@@ -60,7 +60,7 @@ The Android preset installs the extension, `libffmpeg.so`, and the descriptor. C
 ./embuild.sh
 ```
 
-This invokes `emcmake` and installs static libraries under `_wasm/`. It is an experimental portability check for the format libraries, not a playable browser build. The next web milestone is an engine-neutral cell/terrain query API with a small JavaScript/WebGL viewer.
+This invokes `emcmake` and installs static libraries under `_wasm/`. It is an experimental portability check for the format libraries, not a playable browser build. See the [Wraithguard guide](../wraithguard/README.md) for the portable content API and remaining browser work.
 
 ## API documentation
 

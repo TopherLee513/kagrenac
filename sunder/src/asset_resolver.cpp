@@ -31,6 +31,7 @@ bool AssetResolver::build(const fs::path& data_files_root,
     archive_by_name_.clear();
     loose_files_.clear();
     error_.clear();
+    archive_errors_.clear();
 
     if (!fs::is_directory(data_root_)) {
         error_ = "Data Files directory does not exist: " + data_root_.string();
@@ -43,7 +44,9 @@ bool AssetResolver::build(const fs::path& data_files_root,
         if (!it->is_regular_file(ec) || ec) continue;
         const fs::path rel = fs::relative(it->path(), data_root_, ec);
         if (ec) continue;
-        loose_files_[normalize(rel.generic_string())] = fs::absolute(it->path());
+        const auto path = fs::absolute(it->path());
+        auto [entry, inserted] = loose_files_.try_emplace(normalize(rel.generic_string()), path);
+        if (!inserted && path < entry->second) entry->second = path;
     }
 
     std::vector<fs::path> bsa_paths;
@@ -55,11 +58,17 @@ bool AssetResolver::build(const fs::path& data_files_root,
         if (ext == ".bsa") bsa_paths.push_back(entry.path());
     }
     std::sort(bsa_paths.begin(), bsa_paths.end(), [](const fs::path& a, const fs::path& b) {
-        return AssetResolver::normalize(a.filename().string()) < AssetResolver::normalize(b.filename().string());
+        const auto a_key = AssetResolver::normalize(a.filename().string());
+        const auto b_key = AssetResolver::normalize(b.filename().string());
+        return a_key == b_key ? a < b : a_key < b_key;
     });
     for (const auto& path : bsa_paths) {
         BSAInfo info = BSAScanner::scan(path.string());
-        if (info.files.empty() || !info.error.empty()) continue;
+        if (!info.error.empty()) {
+            archive_errors_.push_back("Cannot open archive " + path.string() + ": " + info.error);
+            continue;
+        }
+        if (info.files.empty()) continue;
         archive_by_name_[normalize(path.filename().string())] = archives_.size();
         archives_.push_back(std::move(info));
     }

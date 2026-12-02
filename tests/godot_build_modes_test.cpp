@@ -1,10 +1,14 @@
 #include <wraithguard/pipeline.hpp>
+#include <wraithguard/tes3_transform.hpp>
+#include <sunder/world_scale.hpp>
 
 #include <cassert>
+#include <numbers>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -18,10 +22,13 @@ static void make_tes3(const fs::path& path) {
     std::uint32_t type = 0;
     std::memcpy(hedr.data(), &version, 4);
     std::memcpy(hedr.data() + 4, &type, 4);
+    hedr[296] = 1; // Record count.
     std::ofstream out(path, std::ios::binary);
     out.write("TES3", 4); u32(out, 308); u32(out, 0); u32(out, 0);
     out.write("HEDR", 4); u32(out, 300);
     out.write(reinterpret_cast<const char*>(hedr.data()), 300);
+    out.write("STAT", 4); u32(out, 16); u32(out, 0); u32(out, 0);
+    out.write("NAME", 4); u32(out, 8); out.write("Fixture", 8);
 }
 
 static wraithguard::ConversionContext context(const fs::path& data, const fs::path& project,
@@ -38,6 +45,12 @@ static wraithguard::ConversionContext context(const fs::path& data, const fs::pa
 }
 
 int main() {
+    const auto point = wraithguard::tes3_point_to_godot({1.0f, 2.0f, 3.0f});
+    assert(point.is_equal_approx(godot::Vector3(1.0f, 3.0f, -2.0f) * sunder::tes3_to_godot));
+    const auto basis = wraithguard::tes3_rotation_to_godot({0.0f, 0.0f, std::numbers::pi_v<float> / 2});
+    const auto rotated = basis.xform(godot::Vector3(1.0f, 0.0f, 0.0f));
+    assert((rotated - godot::Vector3(0.0f, 0.0f, 1.0f)).length() < 0.0001f);
+
     const fs::path root = fs::temp_directory_path() / "kagrenac-godot-build-modes";
     fs::remove_all(root);
     fs::create_directories(root / "Data Files");
@@ -48,7 +61,10 @@ int main() {
         const fs::path project = root / "stream";
         wraithguard::Pipeline p;
         p.set_context(context(root / "Data Files", project, wraithguard::BuildMode::GodotStream));
-        assert(p.run());
+        if (!p.run()) {
+            std::cerr << p.error() << '\n';
+            return 1;
+        }
         assert(fs::is_regular_file(project / "project.godot"));
         assert(fs::is_regular_file(project / "addons/godowind/godowind.gdextension"));
         assert(fs::is_directory(project / "addons/godowind/bin"));
@@ -60,19 +76,21 @@ int main() {
         assert(!fs::exists(project / "scenes/world.tscn"));
     }
 
-    // Baked mode gets the canonical plugin binary and aggregate resources, but
-    // never a .tres named after each individual record.
-    {
-        const fs::path project = root / "baked";
+    // Baked and hybrid projects emit canonical plugin binaries and aggregate resources.
+    for (auto mode : {wraithguard::BuildMode::GodotProject, wraithguard::BuildMode::GodotHybrid}) {
+        const fs::path project = root / (mode == wraithguard::BuildMode::GodotProject ? "baked" : "hybrid");
         wraithguard::Pipeline p;
-        p.set_context(context(root / "Data Files", project, wraithguard::BuildMode::GodotProject));
-        assert(p.run());
+        p.set_context(context(root / "Data Files", project, mode));
+        if (!p.run()) {
+            std::cerr << p.error() << '\n';
+            return 1;
+        }
         const fs::path plugin_root = project / "tes3/data_files/Smoke.esm";
         assert(fs::is_regular_file(plugin_root / "Smoke.km"));
         assert(fs::is_regular_file(project / "addons/godowind/godowind.gdextension"));
         assert(fs::is_regular_file(project / "addons/godowind/bin/libgodowind.so") ||
                fs::is_regular_file(project / "addons/godowind/bin/libgodowind.android.arm64.so"));
-        assert(fs::is_directory(plugin_root / "resources"));
+        assert(fs::is_regular_file(plugin_root / "resources" / "STAT.tres"));
         assert(fs::is_regular_file(plugin_root / "Smoke.esm.header.json"));
         assert(!fs::exists(plugin_root / "records"));
         assert(!fs::exists(plugin_root / "terrain/combined"));

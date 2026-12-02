@@ -49,6 +49,8 @@ public:
     bool build(const std::filesystem::path& data_files_root,
                const std::vector<std::string>& plugin_load_order);
 
+    /** Archive mount failures from the last build that allowed fallback to other sources. */
+    const std::vector<std::string>& archive_errors() const noexcept { return archive_errors_; }
     const std::string& error() const noexcept { return error_; }
     const std::filesystem::path& data_files_root() const noexcept { return data_root_; }
     const std::vector<std::string>& load_order() const noexcept { return load_order_; }
@@ -68,6 +70,7 @@ private:
     std::unordered_map<std::string, std::filesystem::path> loose_files_;
     std::unordered_map<std::string, std::size_t> archive_by_name_;
     std::string error_;
+    std::vector<std::string> archive_errors_;
 
     static std::string normalize(const std::string& path);
 };

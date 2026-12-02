@@ -1,3 +1,4 @@
+#include <wraithguard/tes3_transform.hpp>
 /**
  * @file runtime.cpp
  * @brief GodowindRuntime — stream Data Files into live Godot nodes.
@@ -116,25 +117,6 @@ void clear_land_texture_cache() {
 
 void clear_nif_mesh_cache() {
     nif_mesh_cache.clear();
-}
-
-godot::Vector3 tes3_point_to_godot(const keening::tes3::Vector3& p) {
-    return godot::Vector3(p.x, p.z, -p.y) * sunder::tes3_to_godot;
-}
-
-// Morrowind turns an object around Z, then Y, then X, and each angle is
-// negated. That rotation lives in Z-up space, then moves into Godot with the
-// same axis change as the position.
-godot::Basis tes3_rotation_to_godot(const keening::tes3::Vector3& rotation) {
-    godot::Basis morrowind;
-    morrowind = morrowind.rotated(godot::Vector3(0, 0, 1), -rotation.z);
-    morrowind = morrowind.rotated(godot::Vector3(0, 1, 0), -rotation.y);
-    morrowind = morrowind.rotated(godot::Vector3(1, 0, 0), -rotation.x);
-    const godot::Basis to_godot(
-        godot::Vector3(1, 0, 0),
-        godot::Vector3(0, 0, -1),
-        godot::Vector3(0, 1, 0));
-    return to_godot * morrowind * to_godot.inverse();
 }
 
 godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mesh) {
@@ -355,6 +337,7 @@ bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
     // A direct plugin load is intentionally a fresh world. load_game() is the
     // load-order path and layers plugins into the same WorldData instance.
     m_world = keening::tes3::WorldData{};
+    m_model_index = {};
     if (!parser.parse_all(reader, m_world)) {
         m_last_error = "RecordParser::parse_all failed";
         godot::UtilityFunctions::push_error(std_to_gd(m_last_error));
@@ -362,6 +345,7 @@ bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
     }
 
     m_plugin_path = path.string();
+    m_model_index.rebuild(m_world);
     m_world_loaded = true;
     godot::UtilityFunctions::print(
         "GodowindRuntime: loaded ", plugin_filename,
@@ -493,6 +477,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_bsas.clear();
     m_bsa_path.clear();
     m_world = keening::tes3::WorldData{};
+    m_model_index = {};
     keening::tes3::RecordParser parser;
     int loaded = 0;
     for (const auto& name : m_plugin_load_order) {
@@ -511,6 +496,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     }
 
     mount_all_bsas();
+    m_model_index.rebuild(m_world);
     m_world_loaded = loaded > 0;
     godot::UtilityFunctions::print("GodowindRuntime: load order loaded plugins=", loaded,
         " cells=", static_cast<int64_t>(m_world.cells.size()),
@@ -541,6 +527,7 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
     clear_land_texture_cache();
     clear_nif_mesh_cache();
     m_world = keening::tes3::WorldData{};
+    m_model_index = {};
     keening::tes3::RecordParser parser;
     std::map<std::string, keening::tes3::LandRecord> merged_lands;
     std::map<std::string, keening::tes3::CellRecord> merged_cells;
@@ -641,6 +628,7 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
     for (auto& entry : merged_lights) m_world.lights.push_back(std::move(entry.second));
     keening::tes3::RecordParser::build_indexes(m_world);
     mount_all_bsas();
+    m_model_index.rebuild(m_world);
     m_world_loaded = loaded > 0 && !m_world.lands.empty();
     if (!m_world_loaded) {
         m_last_error = "Selected plugins did not contain LAND records";
@@ -732,23 +720,11 @@ godot::PackedStringArray GodowindRuntime::list_exterior_cells() const {
 }
 
 const keening::tes3::CellRecord* GodowindRuntime::find_cell(const std::string& id) const {
-    for (auto it = m_world.cells.rbegin(); it != m_world.cells.rend(); ++it) {
-        if (it->editor_id == id) return &*it;
-        if (it->is_exterior() && it->grid_key() == id) return &*it;
-    }
-    // Case-insensitive interior match, newest load-order definition first.
-    std::string low = lower_copy(id);
-    for (auto it = m_world.cells.rbegin(); it != m_world.cells.rend(); ++it) {
-        if (lower_copy(it->editor_id) == low) return &*it;
-    }
-    return nullptr;
+    return wraithguard::tes3::find_cell(m_world, id);
 }
 
 const keening::tes3::LightRecord* GodowindRuntime::find_light(const std::string& id) const {
-    for (auto it = m_world.lights.rbegin(); it != m_world.lights.rend(); ++it) {
-        if (it->editor_id == id || lower_copy(it->editor_id) == lower_copy(id)) return &*it;
-    }
-    return nullptr;
+    return wraithguard::tes3::find_light(m_world, id);
 }
 
 const keening::tes3::LandRecord* GodowindRuntime::find_land(int grid_x, int grid_y) const {
@@ -763,39 +739,7 @@ godot::String GodowindRuntime::resolve_model(const godot::String& object_id) con
 
 
 std::string GodowindRuntime::resolve_modl(const std::string& object_id) const {
-    auto lookup = [&](const auto& values) -> std::string {
-        // Later plugins override earlier definitions. parse_layer() retains all
-        // definitions for provenance, so runtime lookup must walk newest first.
-        for (auto it = values.rbegin(); it != values.rend(); ++it) {
-            if (it->editor_id == object_id && !it->model_path.empty()) return it->model_path;
-        }
-        const std::string wanted = lower_copy(object_id);
-        for (auto it = values.rbegin(); it != values.rend(); ++it) {
-            if (lower_copy(it->editor_id) == wanted && !it->model_path.empty()) return it->model_path;
-        }
-        return {};
-    };
-    if (auto v = lookup(m_world.statics); !v.empty()) return v;
-    if (auto v = lookup(m_world.containers); !v.empty()) return v;
-    if (auto v = lookup(m_world.doors); !v.empty()) return v;
-    if (auto v = lookup(m_world.activators); !v.empty()) return v;
-    if (auto v = lookup(m_world.lights); !v.empty()) return v;
-    if (auto v = lookup(m_world.weapons); !v.empty()) return v;
-    if (auto v = lookup(m_world.armors); !v.empty()) return v;
-    if (auto v = lookup(m_world.clothings); !v.empty()) return v;
-    if (auto v = lookup(m_world.books); !v.empty()) return v;
-    if (auto v = lookup(m_world.alchemies); !v.empty()) return v;
-    if (auto v = lookup(m_world.ingredients); !v.empty()) return v;
-    if (auto v = lookup(m_world.misc_items); !v.empty()) return v;
-    if (auto v = lookup(m_world.keys); !v.empty()) return v;
-    if (auto v = lookup(m_world.apparatuses); !v.empty()) return v;
-    if (auto v = lookup(m_world.repair_items); !v.empty()) return v;
-    if (auto v = lookup(m_world.lockpicks); !v.empty()) return v;
-    if (auto v = lookup(m_world.probes); !v.empty()) return v;
-    if (auto v = lookup(m_world.body_parts); !v.empty()) return v;
-    if (auto v = lookup(m_world.npcs); !v.empty()) return v;
-    if (auto v = lookup(m_world.creatures); !v.empty()) return v;
-    return {};
+    return m_model_index.model_path(object_id);
 }
 
 
@@ -845,52 +789,8 @@ std::string GodowindRuntime::find_loose_asset(const std::string& asset_path) con
     return {};
 }
 
-std::vector<std::string> asset_lookup_keys(const std::string& asset_path) {
-    std::string key = asset_path;
-    std::replace(key.begin(), key.end(), '/', '\\');
-    while (!key.empty() && key.front() == '\\') key.erase(key.begin());
-
-    std::vector<std::string> keys;
-    auto add = [&](std::string value) {
-        if (value.empty()) return;
-        if (std::find(keys.begin(), keys.end(), value) == keys.end())
-            keys.push_back(std::move(value));
-    };
-    add(key);
-
-    const std::string low = lower_copy(key);
-    const bool rooted = low.starts_with("meshes\\") || low.starts_with("textures\\")
-        || low.starts_with("sound\\") || low.starts_with("music\\") || low.starts_with("icons\\");
-    const bool image = low.ends_with(".dds") || low.ends_with(".tga") || low.ends_with(".bmp")
-        || low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".jpeg");
-    if (!rooted)
-        add((image ? "textures\\" : "meshes\\") + key);
-    if (image) {
-        const std::string filename = fs::path(key).filename().string();
-        if (!filename.empty() && filename != key)
-            add("textures\\" + filename);
-    }
-
-    const size_t rooted_count = keys.size();
-    for (size_t i = 0; i < rooted_count; ++i) {
-        const std::string path = keys[i];
-        const std::string path_low = lower_copy(path);
-        auto swap_ext = [&](const char* from, const char* to) {
-            const std::string suffix = from;
-            if (path_low.size() < suffix.size()) return;
-            if (path_low.compare(path_low.size() - suffix.size(), suffix.size(), suffix) != 0) return;
-            add(path.substr(0, path.size() - suffix.size()) + to);
-        };
-        swap_ext(".tga", ".dds");
-        swap_ext(".dds", ".tga");
-        swap_ext(".bmp", ".dds");
-        swap_ext(".bmp", ".tga");
-    }
-    return keys;
-}
-
 sunder::ByteStreamPtr GodowindRuntime::open_asset_stream(const std::string& asset_path) const {
-    const std::vector<std::string> keys = asset_lookup_keys(asset_path);
+    const std::vector<std::string> keys = wraithguard::asset_lookup_keys(asset_path);
 
     // Archives follow plugin load order: later plugin BSAs override masters.
     // Land textures are stored under textures/ and often as .dds while LTEX
@@ -965,12 +865,12 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         mi->set_name(std_to_gd(n));
         mi->set_mesh(box);
 
-        const float sx = ref.has_scale ? ref.scale : 1.0f;
-        godot::Vector3 origin = tes3_point_to_godot(ref.position);
+        const auto placement = wraithguard::tes3::placement(ref);
+        godot::Vector3 origin = wraithguard::tes3_point_to_godot(placement.position);
         center += origin;
         ++center_count;
-        godot::Basis basis = tes3_rotation_to_godot(ref.rotation);
-        basis = basis.scaled(godot::Vector3(sx, sx, sx));
+        godot::Basis basis = wraithguard::tes3_rotation_to_godot(placement.rotation);
+        basis = basis.scaled(godot::Vector3(placement.scale, placement.scale, placement.scale));
         godot::Transform3D xf(basis, origin);
         mi->set_transform(xf);
 
@@ -981,7 +881,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             ++with_modl;
             const std::string mesh_key = lower_copy(modl);
             if (const auto cached = nif_mesh_cache.find(mesh_key); cached != nif_mesh_cache.end()) {
-                mi->set_mesh(cached->second);
+                if (cached->second->get_surface_count() > 0) mi->set_mesh(cached->second);
+                else mi->set_meta("kagrenac_collision", cached->second->get_meta("kagrenac_collision"));
                 mi->set_meta("nif_decoded", true);
                 ++streamed;
             } else if (builder.is_valid()) {
@@ -1008,11 +909,12 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                         mi->set_meta("nif_decode_error", builder->last_error());
                     }
                 }
+                if (nif_bytes.empty()) mi->set_meta("nif_decode_error", std_to_gd("Missing or unreadable mesh: " + modl));
                 mi->set_meta("asset_streamed_in_memory", !nif_bytes.empty());
             }
         }
 
-        const bool teleports = ref.has_destination || !ref.destination_cell.empty() || ref.has_destination_grid;
+        const bool teleports = wraithguard::tes3::has_transition(ref);
         // Interior meshes keep collision so the prison ship is walkable. Exterior
         // rocks stay visual-only; teleport doors still get a body so Use can hit them.
         if (cell->is_interior || teleports) {
@@ -1044,13 +946,14 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     } else {
                         dest_interior = false;
                         if (!ref.has_destination_grid) {
-                            dest_grid_x = static_cast<int>(std::floor(ref.destination_position.x / sunder::tes3_cell_size));
-                            dest_grid_y = static_cast<int>(std::floor(ref.destination_position.y / sunder::tes3_cell_size));
+                            const auto [grid_x, grid_y] = wraithguard::tes3::exterior_grid(ref.destination_position);
+                            dest_grid_x = grid_x;
+                            dest_grid_y = grid_y;
                         }
                     }
                     body->add_to_group("kagrenac_door");
                     body->set_meta("kagrenac_dest_cell", std_to_gd(ref.destination_cell));
-                    body->set_meta("kagrenac_dest_pos", tes3_point_to_godot(ref.destination_position));
+                    body->set_meta("kagrenac_dest_pos", wraithguard::tes3_point_to_godot(ref.destination_position));
                     body->set_meta("kagrenac_dest_interior", dest_interior);
                     body->set_meta("kagrenac_dest_grid_x", dest_grid_x);
                     body->set_meta("kagrenac_dest_grid_y", dest_grid_y);

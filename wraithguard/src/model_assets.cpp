@@ -1,0 +1,109 @@
+#include <wraithguard/core/model_assets.hpp>
+
+#include <sunder/nif_converter.hpp>
+
+#include <algorithm>
+#include <set>
+
+namespace wraithguard {
+
+std::string normalize_asset_path(std::string_view path) {
+    std::string key(path);
+    for (char& c : key) {
+        if (c == '\\') c = '/';
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    }
+    const auto first = key.find_first_not_of('/');
+    if (first == std::string::npos) return {};
+    key.erase(0, first);
+    while (key.starts_with("./")) key.erase(0, 2);
+    return key;
+}
+
+std::vector<std::string> asset_lookup_keys(std::string_view path) {
+    const std::string key = normalize_asset_path(path);
+    if (key.empty()) return {};
+
+    std::vector<std::string> keys{key};
+    auto add = [&](std::string value) {
+        if (std::find(keys.begin(), keys.end(), value) == keys.end())
+            keys.push_back(std::move(value));
+    };
+    const bool rooted = key.starts_with("meshes/") || key.starts_with("textures/")
+        || key.starts_with("sound/") || key.starts_with("music/") || key.starts_with("icons/");
+    const bool image = key.ends_with(".dds") || key.ends_with(".tga") || key.ends_with(".bmp")
+        || key.ends_with(".png") || key.ends_with(".jpg") || key.ends_with(".jpeg");
+    if (!rooted) add((image ? "textures/" : "meshes/") + key);
+    const auto slash = key.rfind('/');
+    if (image && slash != std::string::npos) add("textures/" + key.substr(slash + 1));
+
+    const auto count = keys.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::string candidate = keys[i];
+        if (candidate.size() < 4) continue;
+        const auto stem = candidate.substr(0, candidate.size() - 4);
+        if (candidate.ends_with(".tga") || candidate.ends_with(".bmp")) add(stem + ".dds");
+        if (candidate.ends_with(".dds") || candidate.ends_with(".bmp")) add(stem + ".tga");
+    }
+    return keys;
+}
+
+static sunder::AssetResolution resolve_asset(const sunder::AssetResolver& resolver,
+                                             std::string_view path) {
+    for (const auto& key : asset_lookup_keys(path)) {
+        auto resolution = resolver.resolve(key);
+        if (resolution.found()) return resolution;
+    }
+    return resolver.resolve(std::string(path));
+}
+
+PreparedModel prepare_model(const sunder::AssetResolver& resolver, std::string_view model_path) {
+    PreparedModel result;
+    if (!normalize_asset_path(model_path).ends_with(".nif")) {
+        result.diagnostics.push_back({ContentIssue::UnsupportedFormat, std::string(model_path),
+                                      "Scene preparation requires a NIF model"});
+        return result;
+    }
+
+    result.source = resolve_asset(resolver, model_path);
+    if (!result.source.found()) {
+        result.diagnostics.push_back({ContentIssue::MissingAsset, std::string(model_path),
+                                      "Model is absent from mounted archives and loose files"});
+        return result;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!resolver.read(result.source.asset_path, bytes)) {
+        result.diagnostics.push_back({ContentIssue::AssetReadFailed, result.source.asset_path,
+                                      "Cannot read " + result.source.source()->path.string()});
+        return result;
+    }
+    sunder::NIFConverter converter;
+    result.decoded = converter.parse_scene(bytes, result.scene);
+    if (!result.decoded) {
+        result.diagnostics.push_back({ContentIssue::DecodeFailed, result.source.asset_path,
+                                      converter.last_error()});
+        return result;
+    }
+
+    std::set<std::string> paths;
+    for (const auto& texture : result.scene.textures) {
+        if (!texture.path.empty()) paths.insert(normalize_asset_path(texture.path));
+    }
+    for (const auto& material : result.scene.materials) {
+        for (const auto* texture : {&material.base_color_texture, &material.normal_texture,
+                                    &material.emissive_texture}) {
+            if (!texture->empty()) paths.insert(normalize_asset_path(*texture));
+        }
+    }
+    for (const auto& path : paths) {
+        auto texture = resolve_asset(resolver, path);
+        if (!texture.found()) {
+            result.diagnostics.push_back({ContentIssue::MissingAsset, path,
+                                          "Texture dependency of " + result.source.asset_path});
+        }
+        result.textures.push_back(std::move(texture));
+    }
+    return result;
+}
+
+} // namespace wraithguard
