@@ -279,18 +279,18 @@ func _new_game() -> void:
 	hud.text = "Preparing the intro..."
 	hud.visible = true
 	var sources: PackedStringArray = runtime.list_intro_videos()
-	var ready := PackedStringArray()
+	var prepared_videos := PackedStringArray()
 	for source in sources:
 		hud.text = "Preparing %s" % source.get_file()
 		await get_tree().process_frame
 		var ogv := str(runtime.convert_bik_to_ogv(source))
 		if ogv.is_empty():
 			continue
-		ready.append(ogv)
-	if ready.is_empty():
+		prepared_videos.append(ogv)
+	if prepared_videos.is_empty():
 		_load_prison()
 		return
-	_play_videos(ready, _load_prison)
+	_play_videos(prepared_videos, _load_prison)
 
 
 func _load_prison() -> void:
@@ -827,7 +827,9 @@ func _process(delta: float) -> void:
 	if not _in_interior and _on_foot:
 		var grid_x := floori(player.global_position.x / TES3_CELL_SIZE_METERS)
 		var grid_y := floori(-player.global_position.z / TES3_CELL_SIZE_METERS)
-		_update_day_night(delta, _active_terrain_cell(grid_x, grid_y))
+		var active_cell := _active_terrain_cell(grid_x, grid_y)
+		var cell_data = active_cell.get_meta("tes3_cell_data") if active_cell != null and active_cell.has_meta("tes3_cell_data") else null
+		_update_day_night(delta, cell_data)
 	if _on_foot or _playing_video:
 		return
 	var focus := get_viewport().gui_get_focus_owner()
