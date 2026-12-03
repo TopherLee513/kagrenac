@@ -1191,6 +1191,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     body->set_meta("kagrenac_dest_interior", dest_interior);
                     body->set_meta("kagrenac_dest_grid_x", dest_grid_x);
                     body->set_meta("kagrenac_dest_grid_y", dest_grid_y);
+                    body->set_meta("kagrenac_source_cell", std_to_gd(cell->editor_id));
+                    body->set_meta("kagrenac_door_object_id", std_to_gd(ref.object_id));
+                    body->set_meta("kagrenac_door_mesh", godot::Variant(static_cast<godot::Object*>(mi)));
                 }
                 root->add_child(body);
             }

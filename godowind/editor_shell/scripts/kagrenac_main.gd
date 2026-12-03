@@ -509,35 +509,100 @@ func _enter_door(body: Object) -> void:
 	var interior := bool(body.get_meta("kagrenac_dest_interior"))
 	var gx := int(body.get_meta("kagrenac_dest_grid_x"))
 	var gy := int(body.get_meta("kagrenac_dest_grid_y"))
+	var source_cell := str(body.get_meta("kagrenac_source_cell", ""))
+	if interior and cell_name.is_empty():
+		hud.visible = true
+		hud.text = "That door has no destination."
+		if is_instance_valid(body):
+			body.set_meta("kagrenac_door_busy", false)
+		return
+	_on_foot = false
+	player.active = false
 	hud.visible = false
 	await _show_loading_screen("Loading")
 	runtime.unload_cells()
 	runtime.unload_terrain()
 	if interior:
-		if cell_name.is_empty():
-			_hide_loading_screen()
-			hud.visible = true
-			hud.text = "That door has no destination."
-			return
 		var cell: Node3D = runtime.load_cell_into(cell_name, $World/Cells)
 		_hide_loading_screen()
 		if cell == null:
-			hud.visible = true
-			hud.text = runtime.get_last_error()
+			_restore_walk_after_door_error(runtime.get_last_error())
 			return
 		_attach_cell_data(cell)
 		_set_interior_mood(cell)
 		_begin_walk(pos)
+		_animate_destination_door_close(source_cell, pos)
 		return
 	var count: int = runtime.load_terrain_region(gx, gy, 1, terrain)
 	_hide_loading_screen()
 	if count <= 0:
-		hud.visible = true
-		hud.text = runtime.get_last_error()
+		_restore_walk_after_door_error(runtime.get_last_error())
 		return
 	_sync_terrain_cell_data()
 	_set_interior_mood(_active_terrain_cell(gx, gy))
 	_begin_walk(pos)
+
+
+func _restore_walk_after_door_error(message: String) -> void:
+	_on_foot = true
+	player.active = true
+	hud.visible = true
+	hud.text = message
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _animate_destination_door_close(source_cell: String, spawn_position: Vector3) -> void:
+	if source_cell.is_empty():
+		return
+	var nearest_door: Node3D
+	var nearest_mesh: Node3D
+	var nearest_distance := INF
+	for candidate in get_tree().get_nodes_in_group("kagrenac_door"):
+		if not is_instance_valid(candidate) or str(candidate.get_meta("kagrenac_dest_cell", "")).to_lower() != source_cell.to_lower():
+			continue
+		var candidate_mesh := candidate.get_meta("kagrenac_door_mesh") as Node3D
+		if candidate_mesh == null:
+			continue
+		var distance: float = candidate.global_position.distance_squared_to(spawn_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_door = candidate
+			nearest_mesh = candidate_mesh
+	if nearest_door == null:
+		return
+	var direction := -1.0 if nearest_mesh.to_local(player.global_position).x < 0.0 else 1.0
+	var closed_mesh_angle := nearest_mesh.rotation.y
+	var closed_door_angle := nearest_door.rotation.y
+	nearest_door.set_meta("kagrenac_door_busy", true)
+	nearest_mesh.rotation.y += direction * PI * 0.5
+	nearest_door.rotation.y += direction * PI * 0.5
+	var tween := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(nearest_mesh, "rotation:y", closed_mesh_angle, 0.35)
+	tween.parallel().tween_property(nearest_door, "rotation:y", closed_door_angle, 0.35)
+	tween.tween_callback(Callable(self, "_release_door").bind(nearest_door))
+
+
+func _release_door(door: Node3D) -> void:
+	if is_instance_valid(door):
+		door.set_meta("kagrenac_door_busy", false)
+
+
+func _animate_door_open(body: Object) -> void:
+	if bool(body.get_meta("kagrenac_door_busy", false)):
+		return
+	body.set_meta("kagrenac_door_busy", true)
+	var door := body as Node3D
+	var door_mesh := body.get_meta("kagrenac_door_mesh") as Node3D
+	if door == null or door_mesh == null:
+		_enter_door(body)
+		return
+	var direction := -1.0 if door_mesh.to_local(player.global_position).x < 0.0 else 1.0
+	var mesh_target := door_mesh.rotation.y + direction * PI * 0.5
+	var body_target := door.rotation.y + direction * PI * 0.5
+	var tween := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(door_mesh, "rotation:y", mesh_target, 0.45)
+	tween.parallel().tween_property(door, "rotation:y", body_target, 0.45)
+	tween.tween_callback(Callable(self, "_enter_door").bind(body))
 
 
 func _try_use() -> void:
@@ -551,7 +616,7 @@ func _try_use() -> void:
 		return
 	var collider: Object = hit.collider
 	if collider != null and collider.has_meta("kagrenac_dest_pos"):
-		_enter_door(collider)
+		_animate_door_open(collider)
 
 
 func _color_from_tes3(raw: int, fallback: Color) -> Color:

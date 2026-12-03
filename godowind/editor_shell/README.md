@@ -13,3 +13,5 @@ The plugin list reads headers without loading plugin records. Selecting an entry
 The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3` while the title menu appears. `mw_logo.bik` transitions into looping `mw_menu.bik`; New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. These BIK assets are converted by Sunder and cached as OGV for Godot playback. Load remains a placeholder; Options is functional.
 
 The title-menu Options panel exposes master volume, window resolution, fullscreen, and camera render distance. Save persists these values in the shared `user://godowind.cfg` used by the game shell and editor dock. Render distance is bounded to 500–20,000 metres; display-mode application is skipped by headless runs.
+
+Interior teleport doors retain their source cell, destination, and visual mesh association. Use swings the selected door open before transition, then the nearest reciprocal door swings closed after the destination cell loads.
