@@ -85,6 +85,12 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         if (!src.base_color_texture.empty() && albedo.r < 0.02f && albedo.g < 0.02f && albedo.b < 0.02f)
             albedo = godot::Color(1, 1, 1, albedo.a);
         mat->set_albedo(albedo);
+        if (src.alpha_mode == sunder::scene::AlphaMode::Mask) {
+            mat->set_transparency(godot::BaseMaterial3D::TRANSPARENCY_ALPHA_SCISSOR);
+            mat->set_alpha_scissor_threshold(src.alpha_cutoff);
+        } else if (src.alpha_mode == sunder::scene::AlphaMode::Blend || albedo.a < 0.999f) {
+            mat->set_transparency(godot::BaseMaterial3D::TRANSPARENCY_ALPHA);
+        }
         mat->set_metallic(src.metallic);
         mat->set_roughness(src.roughness);
         // Interior walls are viewed from inside the hull. Morrowind does not
@@ -232,12 +238,12 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         const auto& node = scene.nodes[i];
         const bool collision = flag_here(static_cast<int32_t>(i), &sunder::scene::Node::collision);
         const bool hidden = flag_here(static_cast<int32_t>(i), &sunder::scene::Node::hidden);
-        if (hidden && !collision) continue;
         const auto transform = global_for(static_cast<int32_t>(i));
         for (const auto mesh_index : node.meshes) {
             if (mesh_index >= 0 && static_cast<size_t>(mesh_index) < scene.meshes.size()) {
                 referenced.insert(mesh_index);
-                add_surface(scene.meshes[static_cast<size_t>(mesh_index)], transform, collision);
+                if (!hidden || collision)
+                    add_surface(scene.meshes[static_cast<size_t>(mesh_index)], transform, collision);
             }
         }
     }

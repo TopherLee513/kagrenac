@@ -511,6 +511,10 @@ bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file
     // Local vars for this compound (also inherit outer for template cases)
     std::unordered_map<std::string, int64_t> local = vars;
     if (arg != 0) local["#ARG#"] = arg;
+    // Num Rotation Keys can be zero, in which case Rotation Type is omitted.
+    // Seed its value so the conditional XYZ fields consume no bytes.
+    if (name == "NiKeyframeData" || name == "NiTransformData")
+        local["Rotation Type"] = 0;
 
     for (const auto& f : fields) {
         SchemaField ff = f;

@@ -103,6 +103,7 @@ private:
     static json door_to_json(const tes3::DoorRecord& r);
     static json activator_to_json(const tes3::ActivatorRecord& r);
     static json light_to_json(const tes3::LightRecord& r);
+    static bool light_from_json(const json& j, tes3::LightRecord& r);
     static json container_to_json(const tes3::ContainerRecord& r);
     static json ltex_to_json(const tes3::LtexRecord& r);
     static json region_to_json(const tes3::RegionRecord& r);

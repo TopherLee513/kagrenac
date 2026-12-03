@@ -1,26 +1,42 @@
 extends Node3D
 
+signal activator_used(object_id: String, script_id: String)
+
+const InspectionHud = preload("res://scripts/inspection_hud.gd")
+const Launcher = preload("res://scripts/launcher.gd")
+const TitleMenu = preload("res://scripts/title_menu.gd")
+const OptionsMenu = preload("res://scripts/options_menu.gd")
+const SPLASH_TEXTURE = preload("res://splash.png")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
+const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
+const PlayerController = preload("res://addons/godowind/tes3/player.gd")
+const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
+const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
+const TES3_PRISON_START_POSITION := Vector3(0.87155, 0.34291, 1.92885)
+const TES3_PRISON_START_YAW := 0.34906585
 
 @export_dir var install_path: String = "${DATA_FILES_PATH}"
 @export var game_id: String = "tes3"
 @export var center_x: int = -2
 @export var center_y: int = -9
 @export var radius: int = 1
+@export var debug_mode: bool = false
+@export_range(0.0, 24.0) var game_hour: float = 8.0
+@export_range(0.0, 240.0) var game_time_scale: float = 30.0
 
 @onready var terrain: Node3D = $World/Terrain
 @onready var camera: Camera3D = $World/Camera3D
-@onready var menu: Control = $Menu
-@onready var status_label: Label = $Menu/Panel/Margin/VBox/Status
-@onready var install_path_edit: LineEdit = $Menu/Panel/Margin/VBox/InstallRow/InstallPath
-@onready var plugin_list: ItemList = $Menu/Panel/Margin/VBox/PluginList
-@onready var game_choice: OptionButton = $Menu/Panel/Margin/VBox/GameRow/GameChoice
-@onready var grid_x_edit: LineEdit = $Menu/Panel/Margin/VBox/GridRow/GridX
-@onready var grid_y_edit: LineEdit = $Menu/Panel/Margin/VBox/GridRow/GridY
-@onready var radius_box: SpinBox = $Menu/Panel/Margin/VBox/GridRow/Radius
+@onready var menu: Launcher = $Menu
+@onready var status_label: Label = menu.status_label
+@onready var install_path_edit: LineEdit = menu.install_path_edit
+@onready var game_choice: OptionButton = menu.game_choice
+@onready var grid_x_edit: LineEdit = menu.grid_x_edit
+@onready var grid_y_edit: LineEdit = menu.grid_y_edit
+@onready var radius_box: SpinBox = menu.radius_box
 @onready var file_dialog: FileDialog = $InstallDialog
 
-var runtime: GodowindRuntime
+var runtime: Node3D
+var morrowind_ini
 var _settings := {}
 var _yaw := 0.0
 var _pitch := -0.3
@@ -30,40 +46,67 @@ var _on_foot := false
 var _playing_video := false
 var _video_queue: PackedStringArray = PackedStringArray()
 var _video_at := 0
-var player: CharacterBody3D
+var _menu_video_queue: PackedStringArray = PackedStringArray()
+var _menu_video_at := 0
+var _menu_loop_video_at := -1
+var player
 var video_layer: CanvasLayer
 var video_player: VideoStreamPlayer
 var title_layer: CanvasLayer
 var menu_art: TextureRect
 var menu_player: VideoStreamPlayer
+var title_status: Label
 var hud: Label
+var _inspection_hud: InspectionHud
+var debug_hud: Label
+var _hud_cell_key := ""
 var _video_done := Callable()
 var splash_layer: CanvasLayer
 var splash_art: TextureRect
 var splash_caption: Label
 var _splash_paths := PackedStringArray()
 var _splash_at := 0
+var _in_interior := true
+var _exterior_lighting := false
+var _streamed_grid := Vector2i(2147483647, 2147483647)
+var _streaming_grid := false
+var _light_effect_clock := 0.0
+var _debug_hud_clock := 0.0
+var _render_distance := 8000.0
+var _title_menu: TitleMenu
+var _options_menu: OptionsMenu
+var _options_layer: CanvasLayer
 
 
 func _ready() -> void:
 	if install_path.begins_with("${"):
 		install_path = ""
-	runtime = GodowindRuntime.new()
+	if not ClassDB.can_instantiate("GodowindRuntime"):
+		status_label.text = "Godowind extension unavailable. Check the editor output and reload the project."
+		push_error(status_label.text)
+		return
+	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
 	runtime.name = "GodowindRuntime"
 	add_child(runtime)
+	if runtime.has_signal("load_progress"):
+		runtime.load_progress.connect(_on_runtime_load_progress)
+	runtime.set_debug_mode(debug_mode)
 	game_choice.add_item("Morrowind", 0)
 	game_choice.set_item_metadata(0, "tes3")
 	game_choice.add_item("Oblivion", 1)
 	game_choice.set_item_metadata(1, "tes4")
 	game_choice.item_selected.connect(_on_game_selected)
-	$Menu/Panel/Margin/VBox/InstallRow/Browse.pressed.connect(_browse_install)
-	$Menu/Panel/Margin/VBox/PluginRow/RefreshPlugins.pressed.connect(_refresh_plugins)
-	$Menu/Panel/Margin/VBox/ActionRow/Start.pressed.connect(_start_game)
-	$Menu/Panel/Margin/VBox/ActionRow/ShowTerrain.pressed.connect(_show_terrain)
-	$Menu/Panel/Margin/VBox/ActionRow/Exit.pressed.connect(_exit_game)
+	menu.browse_button.pressed.connect(_browse_install)
+	menu.scan_button.pressed.connect(_rescan_plugins)
+	menu.start_button.pressed.connect(_start_game)
+	menu.preview_button.pressed.connect(_show_terrain)
+	menu.options_button.pressed.connect(_open_options)
+	menu.exit_button.pressed.connect(_exit_game)
 	_build_player()
 	_build_video()
 	_build_title()
+	_build_options()
+	_build_hud()
 	_build_splash()
 	file_dialog.dir_selected.connect(_install_selected)
 	_settings = Loader.load_settings()
@@ -74,14 +117,13 @@ func _ready() -> void:
 	center_x = int(_settings.get("grid_x", center_x))
 	center_y = int(_settings.get("grid_y", center_y))
 	radius = int(_settings.get("radius", radius))
+	_apply_saved_options()
 	grid_x_edit.text = str(center_x)
 	grid_y_edit.text = str(center_y)
 	radius_box.value = radius
 	install_path_edit.text = Loader.install_path_for(_settings)
 	_refresh_plugins()
-	camera.far = 8000.0
 	_sync_look_from_camera()
-	status_label.text = "Start loads the game, plays the intro, then opens the main menu. Show terrain still streams a land patch."
 
 
 func _select_game(id: String) -> void:
@@ -124,39 +166,58 @@ func _install_selected(path: String) -> void:
 	_refresh_plugins()
 
 
+func _rescan_plugins() -> void:
+	_capture()
+	_refresh_plugins()
+
+
 func _refresh_plugins() -> void:
-	plugin_list.clear()
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
+		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
 		status_label.text = "Choose the game folder or its Data Files folder."
 		return
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
-	var plugins := runtime.scan_plugins()
+	morrowind_ini = MorrowindIniResource.from_snapshot(runtime.read_morrowind_ini())
+	runtime.set_meta("tes3_morrowind_ini", morrowind_ini)
+	var plugins: PackedStringArray = runtime.scan_plugins()
+	var plugin_headers: Dictionary = {}
+	for header in runtime.inspect_plugin_headers():
+		plugin_headers[str(header.get("plugin_name", ""))] = header
+	var configured_order: PackedStringArray = morrowind_ini.get_game_file_order()
 	var saved: PackedStringArray = _settings.get("plugins", PackedStringArray())
-	var preferred := Loader.preferred_plugins(game_id, plugins)
-	var use_saved := not saved.is_empty()
+	var enabled := PackedStringArray()
 	for plugin in plugins:
-		var index := plugin_list.add_item(plugin)
-		if (use_saved and saved.has(plugin)) or (not use_saved and preferred.has(plugin)):
-			plugin_list.select(index, false)
+		if saved.has(plugin):
+			enabled.append(plugin)
+	if enabled.is_empty():
+		enabled = Loader.preferred_plugins(game_id, plugins)
+	var ordered := PackedStringArray()
+	for configured in configured_order:
+		for plugin in plugins:
+			if configured.nocasecmp_to(plugin) == 0 and not ordered.has(plugin):
+				ordered.append(plugin)
+				break
+	for plugin in plugins:
+		if not ordered.has(plugin):
+			ordered.append(plugin)
+	menu.populate_plugins(ordered, enabled, plugin_headers)
 	if plugins.is_empty():
-		status_label.text = "No plugins found. Select the game folder or its Data Files folder."
+		status_label.text = "No plugins found in the selected folder."
 	elif game_id == "tes3":
-		status_label.text = "Morrowind.esm and Bloodmoon.esm are selected when present. Tribunal is optional."
+		status_label.text = "%d plugin files found." % plugins.size()
 	else:
-		status_label.text = "Oblivion.esm is selected when present. Terrain streaming still requires Morrowind."
+		status_label.text = "Terrain preview and New Game require Morrowind."
 
 
 func _selected_plugins() -> PackedStringArray:
-	var selected := PackedStringArray()
-	for index in plugin_list.get_selected_items():
-		selected.append(plugin_list.get_item_text(index))
-	return selected
+	return menu.selected_plugins()
 
 
 func _start_game() -> void:
 	_capture()
+	title_status.text = ""
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
 		status_label.text = "Select the game folder or its Data Files folder."
@@ -168,48 +229,85 @@ func _start_game() -> void:
 	if game_id != "tes3":
 		status_label.text = "The intro and New Game path are Morrowind for now."
 		return
+	var logo_path := str(runtime.find_video_path("bethesda logo.bik"))
+	if not logo_path.is_empty():
+		status_label.text = "Preparing Bethesda logo..."
+		await get_tree().process_frame
+		var logo_ogv := str(runtime.convert_bik_to_ogv(logo_path))
+		if not logo_ogv.is_empty():
+			_play_videos(PackedStringArray([logo_ogv]), _open_title_menu_after_logo)
+			return
+		title_status.text = runtime.get_last_error()
+	await _open_title_menu_after_logo()
+
+
+func _open_title_menu_after_logo() -> void:
+	if not runtime.play_background_music("Music/Special/Morrowind Title.mp3"):
+		title_status.text = runtime.get_last_error()
+	await _load_title_menu()
+
+
+func _load_title_menu() -> void:
 	_splash_paths = PackedStringArray()
 	await _show_loading_screen("Loading")
 	if not runtime.load_terrain_data(_selected_plugins()):
 		_hide_loading_screen()
 		status_label.text = runtime.get_last_error()
+		menu.visible = true
 		return
 	var art: Image = runtime.load_menu_background()
 	if art != null and not art.is_empty():
 		menu_art.texture = ImageTexture.create_from_image(art)
 	else:
-		menu_art.texture = null
+		menu_art.texture = SPLASH_TEXTURE
 	menu_art.modulate.a = 0.0
-	var menu_bik := str(runtime.menu_video_path())
-	var menu_ogv := ""
-	if not menu_bik.is_empty():
-		status_label.text = "Preparing %s" % menu_bik.get_file()
+	var loop_video_path := str(runtime.menu_video_path())
+	var menu_sources := PackedStringArray([str(runtime.find_video_path("mw_logo.bik")), loop_video_path])
+	var prepared_menu_videos := PackedStringArray()
+	_menu_loop_video_at = -1
+	for source in menu_sources:
+		if source.is_empty():
+			continue
+		status_label.text = "Preparing %s" % source.get_file()
 		await get_tree().process_frame
-		menu_ogv = str(runtime.convert_bik_to_ogv(menu_bik))
-		if menu_ogv.is_empty():
-			status_label.text = runtime.get_last_error()
-	menu.visible = false
+		var ogv := str(runtime.convert_bik_to_ogv(source))
+		if not ogv.is_empty():
+			if source == loop_video_path:
+				_menu_loop_video_at = prepared_menu_videos.size()
+			prepared_menu_videos.append(ogv)
 	_hide_loading_screen()
-	title_layer.visible = true
-	_on_foot = false
-	if menu_ogv.is_empty():
+	_menu_video_queue = prepared_menu_videos
+	_menu_video_at = 0
+	_show_title_menu()
+	if prepared_menu_videos.is_empty():
+		_menu_video_queue.clear()
 		menu_player.stop()
 		menu_art.modulate.a = 1.0
 		return
+
+
+func _play_menu_video_at(index: int) -> void:
+	if not title_layer.visible or _menu_video_queue.is_empty():
+		return
+	_menu_video_at = clampi(index, 0, _menu_video_queue.size() - 1)
 	var stream := VideoStreamTheora.new()
-	stream.file = menu_ogv
+	stream.file = _menu_video_queue[_menu_video_at]
+	menu_player.stop()
 	menu_player.stream = stream
 	menu_player.modulate.a = 1.0
 	menu_player.play()
 
 
-func _blend_menu_art() -> void:
-	if not title_layer.visible:
+func _advance_menu_video() -> void:
+	if not title_layer.visible or _menu_video_queue.is_empty():
 		return
-	var blend := create_tween()
-	blend.set_parallel(true)
-	blend.tween_property(menu_player, "modulate:a", 0.0, 1.4)
-	blend.tween_property(menu_art, "modulate:a", 1.0, 1.4)
+	if _menu_video_at + 1 < _menu_video_queue.size():
+		_play_menu_video_at(_menu_video_at + 1)
+	elif _menu_video_at == _menu_loop_video_at:
+		_play_menu_video_at(_menu_video_at)
+	else:
+		menu_player.stop()
+		menu_art.modulate.a = 1.0
 
 
 func _play_videos(paths: PackedStringArray, done: Callable) -> void:
@@ -259,45 +357,149 @@ func _show_title_menu() -> void:
 	video_layer.visible = false
 	title_layer.visible = true
 	_on_foot = false
+	player.active = false
+	if not _menu_video_queue.is_empty():
+		_play_menu_video_at(_menu_video_at)
+	_options_menu.hide()
+	_title_menu.show()
+	_title_menu.focus_start()
+
+
+func _open_options() -> void:
+	if title_layer.visible:
+		_title_menu.hide()
+	else:
+		menu.process_mode = Node.PROCESS_MODE_DISABLED
+	_options_layer.show()
+	_options_menu.open(_settings)
+
+
+func _close_options() -> void:
+	_options_menu.hide()
+	_options_layer.hide()
+	if title_layer.visible:
+		_title_menu.show()
+		_title_menu.focus_options()
+	else:
+		menu.process_mode = Node.PROCESS_MODE_INHERIT
+		menu.options_button.grab_focus()
+
+
+func _save_options(values: Dictionary) -> void:
+	_settings.merge(values, true)
+	_apply_saved_options()
+	Loader.save_settings(_settings)
+
+
+func _apply_saved_options() -> void:
+	var volume := clampf(float(_settings.get("audio_volume", 1.0)), 0.0, 1.0)
+	_render_distance = clampf(float(_settings.get("render_distance", 8000.0)), 500.0, 20000.0)
+	if camera != null:
+		camera.far = _render_distance
+	if AudioServer.get_bus_count() > 0:
+		AudioServer.set_bus_mute(0, volume <= 0.0)
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	if Engine.is_editor_hint() or DisplayServer.get_name() == "headless":
+		return
+	var resolution := Vector2i(
+		int(_settings.get("display_width", 1280)),
+		int(_settings.get("display_height", 720))
+	)
+	if bool(_settings.get("fullscreen", false)):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(resolution)
+
+
+func _play_credits() -> void:
+	var credits_path := str(runtime.find_video_path("mw_credits.bik"))
+	if credits_path.is_empty():
+		title_status.text = "Credits video was not found in the installation."
+		return
+	title_status.text = "Preparing credits..."
+	await get_tree().process_frame
+	var credits_ogv := str(runtime.convert_bik_to_ogv(credits_path))
+	if credits_ogv.is_empty():
+		title_status.text = runtime.get_last_error()
+		return
+	runtime.stop_background_music()
+	_play_videos(PackedStringArray([credits_ogv]), _finish_credits)
+
+
+func _finish_credits() -> void:
+	if not runtime.play_background_music("Music/Special/Morrowind Title.mp3"):
+		title_status.text = runtime.get_last_error()
+	_show_title_menu()
 
 
 func _new_game() -> void:
 	menu_player.stop()
+	runtime.stop_background_music()
 	title_layer.visible = false
 	hud.text = "Preparing the intro..."
 	hud.visible = true
+	if runtime.has_method("start_cell_asset_prefetch"):
+		if not runtime.start_cell_asset_prefetch("Imperial Prison Ship"):
+			push_warning("Prison ship background prefetch could not start: " + runtime.get_last_error())
 	var sources: PackedStringArray = runtime.list_intro_videos()
-	var ready := PackedStringArray()
+	var prepared_videos := PackedStringArray()
 	for source in sources:
 		hud.text = "Preparing %s" % source.get_file()
 		await get_tree().process_frame
 		var ogv := str(runtime.convert_bik_to_ogv(source))
 		if ogv.is_empty():
 			continue
-		ready.append(ogv)
-	if ready.is_empty():
+		prepared_videos.append(ogv)
+	if prepared_videos.is_empty():
 		_load_prison()
 		return
-	_play_videos(ready, _load_prison)
+	_play_videos(prepared_videos, _load_prison)
 
 
 func _load_prison() -> void:
 	title_layer.visible = false
 	hud.visible = false
 	await _show_loading_screen("Loading")
+	while runtime.has_method("is_cell_asset_prefetch_running") and runtime.is_cell_asset_prefetch_running():
+		var prefetch_status: Dictionary = runtime.get_cell_asset_prefetch_status()
+		splash_caption.text = "Preparing prison ship assets  %d / %d\n%s" % [
+			int(prefetch_status.get("current", 0)), int(prefetch_status.get("total", 0)),
+			str(prefetch_status.get("item", ""))]
+		await get_tree().process_frame
+	if runtime.has_method("finish_cell_asset_prefetch"):
+		runtime.finish_cell_asset_prefetch()
+		var prefetch_error := str(runtime.get_cell_asset_prefetch_status().get("error", ""))
+		if not prefetch_error.is_empty():
+			push_warning("Cell asset prefetch encountered an error: " + prefetch_error)
 	runtime.unload_cells()
 	runtime.unload_terrain()
-	var cell := runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
-	_hide_loading_screen()
+	var cell: Node3D = runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
 	if cell == null:
+		_hide_loading_screen()
 		hud.visible = false
 		title_layer.visible = true
 		status_label.text = runtime.get_last_error()
 		menu.visible = true
 		return
-	_set_interior_mood(true)
-	var origin: Vector3 = cell.get_meta("kagrenac_center", Vector3.ZERO)
-	_begin_walk(origin)
+	var exit_grid := Vector2i(center_x, center_y)
+	for door in cell.find_children("*", "StaticBody3D", true, false):
+		if door.has_meta("kagrenac_dest_pos") and not bool(door.get_meta("kagrenac_dest_interior", true)):
+			exit_grid = Vector2i(int(door.get_meta("kagrenac_dest_grid_x", center_x)),
+				int(door.get_meta("kagrenac_dest_grid_y", center_y)))
+			break
+	splash_caption.text = "Loading exterior CELLs around %d, %d" % [exit_grid.x, exit_grid.y]
+	var exterior_tiles: int = runtime.load_terrain_region(exit_grid.x, exit_grid.y, 1, terrain)
+	if exterior_tiles > 0:
+		_sync_terrain_cell_data()
+	else:
+		push_warning("Prison ship exterior pre-load failed: " + runtime.get_last_error())
+	_hide_loading_screen()
+	runtime.play_background_music("Music/Explore/mx_explore_1.mp3")
+	_attach_cell_data(cell)
+	_set_interior_mood(cell)
+	_streamed_grid = exit_grid
+	_begin_walk(TES3_PRISON_START_POSITION, TES3_PRISON_START_YAW)
 
 
 func _enter_door(body: Object) -> void:
@@ -306,70 +508,228 @@ func _enter_door(body: Object) -> void:
 	var interior := bool(body.get_meta("kagrenac_dest_interior"))
 	var gx := int(body.get_meta("kagrenac_dest_grid_x"))
 	var gy := int(body.get_meta("kagrenac_dest_grid_y"))
+	var destination_yaw := float(body.get_meta("kagrenac_dest_yaw", _yaw))
+	if interior and cell_name.is_empty():
+		hud.visible = true
+		hud.text = "That door has no destination."
+		if is_instance_valid(body):
+			body.set_meta("kagrenac_door_busy", false)
+		return
+	var current := _current_cell_node()
+	if interior and current != null and cell_name.nocasecmp_to(str(current.get_meta("kagrenac_cell", ""))) == 0:
+		_begin_walk(pos, destination_yaw)
+		return
+	_on_foot = false
+	player.active = false
 	hud.visible = false
+	_inspection_hud.hide()
 	await _show_loading_screen("Loading")
-	runtime.unload_cells()
-	runtime.unload_terrain()
 	if interior:
-		if cell_name.is_empty():
-			_hide_loading_screen()
-			hud.visible = true
-			hud.text = "That door has no destination."
-			return
-		var cell := runtime.load_cell_into(cell_name, $World/Cells)
+		var cell: Node3D = runtime.load_cell_into(cell_name, $World/Cells)
 		_hide_loading_screen()
 		if cell == null:
-			hud.visible = true
-			hud.text = runtime.get_last_error()
+			_restore_walk_after_door_error(runtime.get_last_error())
 			return
-		_set_interior_mood(true)
-		_begin_walk(pos)
+		runtime.unload_cells(cell)
+		runtime.unload_terrain()
+		_attach_cell_data(cell)
+		_set_interior_mood(cell)
+		_begin_walk(pos, destination_yaw)
 		return
-	var count := runtime.load_terrain_region(gx, gy, 1, terrain)
+	var count: int = runtime.load_terrain_region(gx, gy, 1, terrain)
 	_hide_loading_screen()
 	if count <= 0:
-		hud.visible = true
-		hud.text = runtime.get_last_error()
+		_restore_walk_after_door_error(runtime.get_last_error())
 		return
-	_set_interior_mood(false)
-	_begin_walk(pos)
+	runtime.unload_cells()
+	_sync_terrain_cell_data()
+	_set_interior_mood(_active_terrain_cell(gx, gy))
+	_streamed_grid = Vector2i(gx, gy)
+	_begin_walk(pos, destination_yaw)
+
+
+func _restore_walk_after_door_error(message: String) -> void:
+	_on_foot = true
+	player.active = true
+	hud.visible = true
+	hud.text = message
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
+	_streaming_grid = true
+	await _show_loading_screen("Loading exterior cell %d, %d" % [grid_x, grid_y])
+	var count: int = runtime.load_terrain_region(grid_x, grid_y, 1, terrain)
+	_hide_loading_screen()
+	if count > 0:
+		_streamed_grid = Vector2i(grid_x, grid_y)
+		_sync_terrain_cell_data()
+		_set_interior_mood(_active_terrain_cell(grid_x, grid_y))
+	else:
+		push_warning("Exterior cell stream failed at %d,%d: %s" % [grid_x, grid_y, runtime.get_last_error()])
+	_streaming_grid = false
+
+
+func _current_exterior_grid() -> Vector2i:
+	return Vector2i(
+		floori(player.global_position.x / TES3_CELL_SIZE_METERS),
+		floori(-player.global_position.z / TES3_CELL_SIZE_METERS))
+
+
+func _look_target() -> CollisionObject3D:
+	var origin := camera.global_position
+	var target := origin - camera.global_transform.basis.z * 2.4
+	var query := PhysicsRayQueryParameters3D.create(origin, target, 3)
+	query.exclude = [player.get_rid()]
+	query.collide_with_areas = true
+	query.hit_back_faces = true
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.get("collider") as CollisionObject3D
+
+
+func _physics_process(_delta: float) -> void:
+	if _inspection_hud == null:
+		return
+	var walking := _on_foot and not _playing_video
+	var target := _look_target() if walking else null
+	var detail: Dictionary = target.get_meta("kagrenac_inspection", {}) if target != null else {}
+	var action := ""
+	if detail.get("locked", false):
+		action = "Locked"
+	elif detail.get("kind") == "door":
+		action = "E  Close" if target.get_meta("kagrenac_open", false) else "E  Open"
+	elif detail.get("kind") == "activator":
+		action = "E  Activate"
+	_inspection_hud.show_target(walking, detail, action)
 
 
 func _try_use() -> void:
 	if not _on_foot:
 		return
-	var origin := camera.global_position
-	var target := origin - camera.global_transform.basis.z * 2.4
-	var query := PhysicsRayQueryParameters3D.create(origin, target)
-	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
+	var target := _look_target()
+	if target == null or not target.has_meta("kagrenac_inspection"):
 		return
-	var collider: Object = hit.collider
-	if collider != null and collider.has_meta("kagrenac_dest_pos"):
-		_enter_door(collider)
+	var detail: Dictionary = target.get_meta("kagrenac_inspection")
+	if detail.get("locked", false):
+		return
+	if target.has_meta("kagrenac_dest_pos"):
+		_enter_door(target)
+	elif detail.get("kind") == "door":
+		_toggle_door(target)
+	elif detail.get("kind") == "activator":
+		activator_used.emit(str(detail["id"]), str(detail["script"]))
 
 
-func _set_interior_mood(interior: bool) -> void:
+func _toggle_door(body: Node3D) -> void:
+	if body.get_meta("kagrenac_door_busy", false):
+		return
+	var mesh := body.get_meta("kagrenac_door_mesh", null) as MeshInstance3D
+	if mesh == null:
+		return
+	var opening := not bool(body.get_meta("kagrenac_open", false))
+	var yaw := float(body.get_meta("kagrenac_closed_yaw", body.rotation.y))
+	if opening:
+		yaw += PI / 2.0
+	body.set_meta("kagrenac_open", opening)
+	body.set_meta("kagrenac_door_busy", true)
+	var tween := body.create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	tween.tween_property(body, "rotation:y", yaw, 0.35)
+	tween.tween_property(mesh, "rotation:y", yaw, 0.35)
+	tween.finished.connect(func() -> void: body.set_meta("kagrenac_door_busy", false))
+
+
+func _attach_cell_data(cell: Node3D):
+	return CellManager.attach_cell_data(cell)
+
+
+func _sync_terrain_cell_data() -> void:
+	for tile in terrain.get_children():
+		if tile is Node3D and tile.has_meta("tes3_cell_flags"):
+			_attach_cell_data(tile)
+			for child in tile.get_children():
+				if child is Node3D and child.has_meta("kagrenac_cell"):
+					_attach_cell_data(child)
+
+
+func _active_terrain_cell(grid_x: int = -999999, grid_y: int = -999999) -> Node3D:
+	for tile in terrain.get_children():
+		if tile is Node3D and tile.has_meta("tes3_cell_data") and int(tile.get_meta("kagrenac_grid_x", -999999)) == grid_x and int(tile.get_meta("kagrenac_grid_y", -999999)) == grid_y:
+			return tile
+		if tile is Node3D:
+			for child in tile.get_children():
+				if child is Node3D and child.has_meta("tes3_cell_data") and int(child.get_meta("kagrenac_grid_x", -999999)) == grid_x and int(child.get_meta("kagrenac_grid_y", -999999)) == grid_y:
+					return child
+	for tile in terrain.get_children():
+		if tile is Node3D and tile.has_meta("tes3_cell_data"):
+			return tile
+		if tile is Node3D:
+			for child in tile.get_children():
+				if child is Node3D and child.has_meta("tes3_cell_data"):
+					return child
+	return null
+
+
+func _set_interior_mood(cell: Node3D) -> void:
 	var env: Environment = $World/Environment.environment
-	if interior:
-		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color(0.02, 0.018, 0.016)
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(0.42, 0.36, 0.3)
-		env.ambient_light_energy = 0.55
-	else:
+	_in_interior = cell == null or bool(cell.get_meta("kagrenac_interior", true))
+	var cell_data = cell.get_meta("tes3_cell_data") if cell != null and cell.has_meta("tes3_cell_data") else null
+	var sun: DirectionalLight3D = $World/Sun
+	_exterior_lighting = not _in_interior or (cell_data != null and cell_data.behave_like_exterior)
+	if _exterior_lighting:
 		env.background_mode = Environment.BG_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 1.0
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		env.fog_enabled = false
+		sun.show()
+		sun.rotation_degrees.y = -35.0
+		sun.shadow_enabled = true
+		_update_day_night(0.0)
+		return
+
+	var has_ambient: bool = cell_data != null and cell_data.has_ambient
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.02, 0.018, 0.016)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.ambient_light_color = cell_data.ambient_color if has_ambient else Color(0.25, 0.25, 0.25)
+	env.ambient_light_energy = 1.0
+	env.fog_enabled = has_ambient and cell_data.fog_density > 0.0
+	if env.fog_enabled:
+		env.fog_light_color = cell_data.fog_color
+		env.fog_density = clampf(cell_data.fog_density, 0.0, 1.0) * 0.02
+	sun.visible = has_ambient and cell_data.sunlight_color != Color.BLACK
+	sun.light_color = cell_data.sunlight_color if has_ambient else Color.BLACK
+	sun.light_energy = 1.0
+	sun.rotation_degrees = Vector3(-32.0, -52.0, 0.0)
+	sun.shadow_enabled = false
 
 
-func _begin_walk(pos: Vector3) -> void:
+func _update_day_night(delta: float) -> void:
+	if not _exterior_lighting:
+		return
+	if delta > 0.0 and runtime != null:
+		var time_scale: float = maxf(0.0, runtime.get_gmst_float("fTimeScale", game_time_scale))
+		game_hour = fposmod(game_hour + delta * time_scale / 3600.0, 24.0)
+	var daylight := clampf(sin((game_hour - 6.0) * TAU / 24.0), 0.0, 1.0)
+	var sun: DirectionalLight3D = $World/Sun
+	sun.rotation_degrees.x = -90.0 * sin((game_hour - 6.0) * TAU / 24.0)
+	sun.light_energy = 0.035 + daylight * 1.25
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	var env: Environment = $World/Environment.environment
+	env.ambient_light_energy = 0.12 + daylight * 0.82
+	var sky := env.sky.sky_material as ProceduralSkyMaterial if env.sky != null else null
+	if sky != null:
+		sky.sky_top_color = Color(0.012, 0.018, 0.055).lerp(Color(0.24, 0.43, 0.78), daylight)
+		sky.sky_horizon_color = Color(0.025, 0.025, 0.045).lerp(Color(0.78, 0.72, 0.62), daylight)
+
+
+func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	_on_foot = true
 	_flying = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	player.sneaking = false
+	player.active = true
 	menu.visible = false
 	title_layer.visible = false
-	var kept := camera.global_transform
 	camera.reparent(player)
 	camera.position = Vector3(0, 1.45, 0)
 	camera.rotation = Vector3(_pitch, 0, 0)
@@ -377,15 +737,17 @@ func _begin_walk(pos: Vector3) -> void:
 	player.collision_mask = 1
 	player.velocity = Vector3.ZERO
 	player.global_position = pos + Vector3(0, 0.25, 0)
-	player.rotation = Vector3(0, kept.basis.get_euler().y, 0)
+	player.rotation = Vector3(0, yaw, 0)
 	_yaw = player.rotation.y
 	hud.visible = true
-	hud.text = "Right mouse looks. WASD walks, Shift runs, Space jumps, F uses a door."
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_update_cell_hud()
 
 
 func _build_player() -> void:
-	player = CharacterBody3D.new()
+	player = PlayerController.new()
 	player.name = "Player"
+	player.configure(runtime, camera)
 	player.collision_layer = 0
 	player.collision_mask = 0
 	var shape := CollisionShape3D.new()
@@ -446,11 +808,17 @@ func _build_splash() -> void:
 	splash_caption = Label.new()
 	splash_caption.text = "Loading"
 	splash_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	splash_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	splash_caption.add_theme_font_size_override("font_size", 18)
+	splash_caption.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	splash_caption.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
+	splash_caption.add_theme_constant_override("shadow_offset_x", 2)
+	splash_caption.add_theme_constant_override("shadow_offset_y", 2)
 	splash_caption.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	splash_caption.offset_left = -200
-	splash_caption.offset_right = 200
-	splash_caption.offset_top = -32
-	splash_caption.offset_bottom = -8
+	splash_caption.offset_left = -500
+	splash_caption.offset_right = 500
+	splash_caption.offset_top = -110
+	splash_caption.offset_bottom = -62
 	splash_layer.add_child(backdrop)
 	splash_layer.add_child(splash_art)
 	splash_layer.add_child(track)
@@ -488,50 +856,146 @@ func _build_title() -> void:
 	menu_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	menu_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	menu_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_art.modulate.a = 0.0
+	menu_art.texture = SPLASH_TEXTURE
 	menu_player = VideoStreamPlayer.new()
 	menu_player.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu_player.expand = true
 	menu_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_player.finished.connect(_blend_menu_art)
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.offset_left = -160
-	box.offset_top = -80
-	box.offset_right = 160
-	box.offset_bottom = 80
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 14)
-	var heading := Label.new()
-	heading.text = "Morrowind"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var new_game := Button.new()
-	new_game.text = "New Game"
-	new_game.pressed.connect(_new_game)
-	var back := Button.new()
-	back.text = "Return"
-	back.pressed.connect(func() -> void:
+	menu_player.finished.connect(_advance_menu_video)
+	_title_menu = TitleMenu.new()
+	_title_menu.new_game_requested.connect(_new_game)
+	_title_menu.options_requested.connect(_open_options)
+	_title_menu.credits_requested.connect(_play_credits)
+	_title_menu.return_requested.connect(func() -> void:
 		menu_player.stop()
-		title_layer.visible = false
-		menu.visible = true
+		title_layer.hide()
+		menu.set_preview(false)
+		menu.show()
+		menu.start_button.grab_focus()
 	)
-	box.add_child(heading)
-	box.add_child(new_game)
-	box.add_child(back)
 	title_layer.add_child(backdrop)
 	title_layer.add_child(menu_art)
 	title_layer.add_child(menu_player)
-	title_layer.add_child(box)
+	title_layer.add_child(_title_menu)
 	add_child(title_layer)
+	title_status = _title_menu.status
+
+
+func _build_options() -> void:
+	_options_layer = CanvasLayer.new()
+	_options_layer.layer = 16
+	_options_layer.hide()
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.018, 0.014, 0.73)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_options_layer.add_child(shade)
+	_options_menu = OptionsMenu.new()
+	_options_menu.save_requested.connect(_save_options)
+	_options_menu.back_requested.connect(_close_options)
+	_options_layer.add_child(_options_menu)
+	add_child(_options_layer)
+
+
+func _build_hud() -> void:
 	hud = Label.new()
+	hud.name = "CellHud"
 	hud.visible = false
-	hud.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hud.offset_top = -40
-	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	hud.offset_left = 18
+	hud.offset_top = 14
+	hud.offset_right = 560
+	hud.offset_bottom = 48
+	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hud.add_theme_font_size_override("font_size", 18)
+	hud.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	hud.add_theme_constant_override("shadow_offset_x", 2)
+	hud.add_theme_constant_override("shadow_offset_y", 2)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	debug_hud = Label.new()
+	debug_hud.name = "DebugHud"
+	debug_hud.visible = false
+	debug_hud.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	debug_hud.offset_left = -650
+	debug_hud.offset_top = 18
+	debug_hud.offset_right = -18
+	debug_hud.offset_bottom = 420
+	debug_hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	debug_hud.add_theme_font_size_override("font_size", 14)
+	debug_hud.add_theme_color_override("font_color", Color(0.82, 1.0, 0.84))
+	debug_hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
+	debug_hud.add_theme_constant_override("shadow_offset_x", 2)
+	debug_hud.add_theme_constant_override("shadow_offset_y", 2)
+	debug_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hud_layer := CanvasLayer.new()
 	hud_layer.layer = 10
 	hud_layer.add_child(hud)
+	hud_layer.add_child(debug_hud)
 	add_child(hud_layer)
+	_inspection_hud = InspectionHud.new()
+	add_child(_inspection_hud)
+
+
+func _on_runtime_load_progress(phase: String, item: String, current: int, total: int) -> void:
+	if splash_caption == null or not splash_layer.visible:
+		return
+	splash_caption.text = "%s  %d / %d\n%s" % [phase, current, total, item]
+
+
+func _current_cell_node() -> Node3D:
+	if _in_interior:
+		for cell in $World/Cells.get_children():
+			if cell is Node3D and cell.has_meta("kagrenac_cell"):
+				return cell
+		return null
+	if not _on_foot:
+		return _active_terrain_cell(int(grid_x_edit.text), int(grid_y_edit.text))
+	var grid := _current_exterior_grid()
+	return _active_terrain_cell(grid.x, grid.y)
+
+
+func _update_cell_hud() -> void:
+	if not is_instance_valid(hud):
+		return
+	var cell := _current_cell_node() if _on_foot or not terrain.get_children().is_empty() else null
+	debug_hud.visible = debug_mode and cell != null and not title_layer.visible and not _playing_video
+	if _on_foot:
+		var cell_key := "Resolving cell…"
+		if cell != null:
+			cell_key = str(cell.get_meta("kagrenac_cell", cell.name))
+			if not _in_interior:
+				cell_key += " (%d, %d)" % [
+					int(cell.get_meta("kagrenac_grid_x", 0)), int(cell.get_meta("kagrenac_grid_y", 0))]
+		if cell_key != _hud_cell_key:
+			_hud_cell_key = cell_key
+			hud.text = cell_key
+	if debug_hud.visible:
+		_debug_hud_clock -= get_process_delta_time()
+		if _debug_hud_clock <= 0.0:
+			_debug_hud_clock = 0.5
+			debug_hud.text = _build_debug_hud(cell)
+
+
+func _build_debug_hud(cell: Node3D) -> String:
+	var lines := PackedStringArray([
+		"Debug HUD · F3 to hide",
+		"CELL: %s  |  Position: %s" % [str(cell.get_meta("kagrenac_cell", cell.name)), (player.global_position if _on_foot else camera.global_position)],
+	])
+	var diagnostics := PackedStringArray()
+	for root_node in [$World/Cells, terrain]:
+		for cell_root in root_node.find_children("*", "Node3D", true, false):
+			if not cell_root.has_meta("kagrenac_missing_assets"):
+				continue
+			for entry in cell_root.get_meta("kagrenac_missing_assets", PackedStringArray()):
+				var message := "%s: %s" % [str(cell_root.get_meta("kagrenac_cell", cell_root.name)), str(entry)]
+				if not diagnostics.has(message):
+					diagnostics.append(message)
+	lines.append("Missing assets: %d" % diagnostics.size())
+	for index in mini(diagnostics.size(), 16):
+		lines.append("  " + diagnostics[index])
+	if diagnostics.size() > 16:
+		lines.append("  ... and %d more; see Godot Output" % (diagnostics.size() - 16))
+	return "\n".join(lines)
 
 
 func _show_terrain() -> void:
@@ -550,23 +1014,28 @@ func _show_terrain() -> void:
 	var gx := int(grid_x_edit.text)
 	var gy := int(grid_y_edit.text)
 	var span := int(radius_box.value)
-	var count := runtime.load_terrain_region(gx, gy, span, terrain)
+	await _show_loading_screen("Loading exterior cells")
+	var count: int = runtime.load_terrain_region(gx, gy, span, terrain)
+	_hide_loading_screen()
 	if count <= 0:
 		status_label.text = runtime.get_last_error()
 		return
+	_sync_terrain_cell_data()
 	Loader.frame_camera(camera, terrain)
-	camera.far = 8000.0
+	camera.far = _render_distance
 	_on_foot = false
+	player.active = false
 	_flying = false
 	if camera.get_parent() != $World:
 		var kept := camera.global_transform
 		camera.reparent($World)
 		camera.global_transform = kept
-	_set_interior_mood(false)
+	_set_interior_mood(_active_terrain_cell(gx, gy))
 	_sync_look_from_camera()
+	menu.set_preview(true)
 	menu.visible = true
 	hud.visible = false
-	status_label.text = "Terrain tiles: %d. Hold right mouse to look. WASD moves, Q/E down/up, Shift is faster. %s" % [count, runtime.get_status()]
+	status_label.text = "%d terrain tiles loaded. F3 toggles debug markers." % count
 
 
 func _sync_look_from_camera() -> void:
@@ -574,22 +1043,48 @@ func _sync_look_from_camera() -> void:
 	_pitch = camera.global_rotation.x
 
 
+func _input(event: InputEvent) -> void:
+	if _options_layer != null and _options_layer.visible and event.is_action_pressed("ui_cancel"):
+		_close_options()
+		get_viewport().set_input_as_handled()
+		return
+	if runtime != null and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		debug_mode = not debug_mode
+		runtime.set_debug_mode(debug_mode)
+		_debug_hud_clock = 0.0
+		_update_cell_hud()
+		get_viewport().set_input_as_handled()
+		return
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _options_layer != null and _options_layer.visible:
+		return
 	if _playing_video and event.is_pressed():
 		var skip := false
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			skip = true
-		elif event is InputEventKey and event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE, KEY_KP_ENTER]:
+		if event is InputEventMouseButton or event is InputEventKey or event is InputEventJoypadButton:
 			skip = true
 		if skip:
 			_skip_video()
 			get_viewport().set_input_as_handled()
 		return
-	if _on_foot and event is InputEventKey and event.pressed and event.keycode == KEY_F and not event.echo:
+	if _on_foot and event is InputEventKey and event.pressed and event.keycode in [KEY_E, KEY_F] and not event.echo:
 		_try_use()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+	if _on_foot and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_CTRL:
+		player.sneaking = not player.sneaking
+		get_viewport().set_input_as_handled()
+		return
+	if _on_foot and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_viewport().set_input_as_handled()
+		return
+	if _on_foot and event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+		return
+	if not _on_foot and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		_flying = event.pressed
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if event.pressed else Input.MOUSE_MODE_VISIBLE
 		get_viewport().set_input_as_handled()
@@ -599,8 +1094,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_fly_speed = maxf(_fly_speed / 1.15, 4.0)
 	elif event is InputEventMouseMotion and (_flying or (_on_foot and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)):
-		_yaw -= event.relative.x * 0.003
-		_pitch = clampf(_pitch - event.relative.y * 0.003, -1.45, 1.45)
+		_yaw -= event.relative.x * 0.0025
+		_pitch = clampf(_pitch - event.relative.y * 0.0025, -1.45, 1.45)
 		if _on_foot:
 			player.rotation = Vector3(0, _yaw, 0)
 			camera.rotation = Vector3(_pitch, 0, 0)
@@ -611,47 +1106,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func _physics_process(delta: float) -> void:
-	if not _on_foot:
-		return
-	var cam_basis := camera.global_transform.basis
-	var forward := Vector3(-cam_basis.z.x, 0, -cam_basis.z.z)
-	var right := Vector3(cam_basis.x.x, 0, cam_basis.x.z)
-	if forward.length_squared() > 0.0001:
-		forward = forward.normalized()
-	if right.length_squared() > 0.0001:
-		right = right.normalized()
-	var wish := Vector3.ZERO
-	if Input.is_physical_key_pressed(KEY_W):
-		wish += forward
-	if Input.is_physical_key_pressed(KEY_S):
-		wish -= forward
-	if Input.is_physical_key_pressed(KEY_A):
-		wish -= right
-	if Input.is_physical_key_pressed(KEY_D):
-		wish += right
-	var speed := 3.4 * (1.7 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
-	var vel := player.velocity
-	if wish.length_squared() > 0.0001:
-		wish = wish.normalized() * speed
-		vel.x = wish.x
-		vel.z = wish.z
-	else:
-		vel.x = move_toward(vel.x, 0.0, speed * 8.0 * delta)
-		vel.z = move_toward(vel.z, 0.0, speed * 8.0 * delta)
-	if player.is_on_floor():
-		if Input.is_physical_key_pressed(KEY_SPACE):
-			vel.y = 4.2
-		elif vel.y < 0.0:
-			vel.y = -0.2
-	else:
-		vel.y -= 16.0 * delta
-	player.velocity = vel
-	player.move_and_slide()
-
-
 func _process(delta: float) -> void:
-	if _on_foot or _playing_video:
+	_update_light_effects(delta)
+	_update_cell_hud()
+	if not _in_interior and _on_foot:
+		var grid := _current_exterior_grid()
+		var grid_x := grid.x
+		var grid_y := grid.y
+		if _streamed_grid != grid and not _streaming_grid:
+			_stream_exterior_grid(grid_x, grid_y)
+	if _on_foot:
+		_update_day_night(delta)
+	if _on_foot or _playing_video or (_options_layer != null and _options_layer.visible):
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit:
@@ -674,6 +1140,21 @@ func _process(delta: float) -> void:
 		return
 	var speed := _fly_speed * (4.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 	camera.global_position += wish.normalized() * speed * delta
+
+
+func _update_light_effects(delta: float) -> void:
+	_light_effect_clock += delta
+	for light in get_tree().get_nodes_in_group("kagrenac_animated_light"):
+		if not is_instance_valid(light) or not light is OmniLight3D:
+			continue
+		var flags := int(light.get_meta("tes3_light_flags", 0))
+		var speed := 3.5 if flags & (0x40 | 0x100) else 8.0
+		var phase := float(light.get_instance_id() % 997) * 0.017
+		var wave := _light_effect_clock * speed + phase
+		var variation := 0.86 + 0.14 * sin(wave)
+		if flags & (0x08 | 0x40):
+			variation = 0.9 + 0.06 * sin(wave) + 0.04 * sin(wave * 1.7)
+		light.light_energy = float(light.get_meta("tes3_light_base_energy", 1.0)) * variation
 
 
 func _exit_game() -> void:

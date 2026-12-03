@@ -4,6 +4,10 @@
 #include <keening/tes3/world_data.hpp>
 
 #include <unordered_map>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace wraithguard::tes3 {
 
@@ -12,6 +16,29 @@ struct Placement {
     keening::tes3::Vector3 position;
     keening::tes3::Vector3 rotation;
     float scale;
+};
+
+/**
+ * Portable interpretation of one placed object in a TES3 cell.
+ * The record pointers borrow from WorldData and remain valid until its vectors
+ * are modified. `model_path` is the record's requested mesh; when empty the
+ * target adapter should use the engine-neutral missing-mesh fallback.
+ */
+struct CellReferenceContent {
+    const keening::tes3::CellReference* reference = nullptr;
+    Placement object_placement;
+    std::string model_path;
+    const keening::tes3::LightRecord* light = nullptr;
+    const keening::tes3::SoundRecord* sound = nullptr;
+    bool has_transition = false;
+};
+
+inline constexpr std::string_view kMissingMeshFallbackPath = "meshes\\marker_error.nif";
+
+/** Portable cell view; its references borrow from the supplied WorldData. */
+struct CellContent {
+    const keening::tes3::CellRecord* cell = nullptr;
+    std::vector<CellReferenceContent> references;
 };
 
 Placement placement(const keening::tes3::CellReference& reference);
@@ -46,5 +73,10 @@ const keening::tes3::LightRecord* find_light(const keening::tes3::WorldData& wor
                                             std::string_view id);
 const keening::tes3::SoundRecord* find_sound(const keening::tes3::WorldData& world,
                                             std::string_view id);
+
+/** Resolve record-to-model/light/sound associations without creating engine objects. */
+CellContent resolve_cell_content(const keening::tes3::WorldData& world,
+                                 const ModelIndex& model_index,
+                                 const keening::tes3::CellRecord& cell);
 
 } // namespace wraithguard::tes3

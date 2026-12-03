@@ -2,6 +2,16 @@
 
 This tree is what `godot-desktop` stages into `./_godot`.
 
-Open `_godot` in Godot 4.3 or later, or copy `addons/godowind` plus `scenes/` and `scripts/` into an existing Godowind project. Enable the addon, press F5, choose the Morrowind folder, and use Show terrain.
+Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon, press F5, choose the Morrowind folder, and use Preview Terrain.
 
-The first slice reads LAND and LTEX from Morrowind.esm and Bloodmoon.esm and mounts the matching BSAs for land textures. The menu stays visible. Oblivion can store an install path; its terrain stream is not implemented yet. Sky, weather, and static meshes follow.
+Godowind streams Morrowind CELL/LAND/LTEX content from the selected load order, resolves model and audio assets through Sunder, and uses Keening's layered TES3 records for CELL lighting, doors, lights, GMST settings, and region metadata. F3 toggles hidden marker meshes. The runtime includes TES3-style first-person controls, exterior day/night lighting, CELL water planes, and spatial sound emitters. The Editor terrain dock and game runtime share the same Godowind extension. TES4/Fallout runtime loading and full weather simulation remain future work.
+
+The launcher shows `splash.png` behind the Game & Load Order and Plugin Info panels. Checkboxes control which plugins load. Selecting a filename updates Plugin Info independently, including its version, record count, author, description, and required masters. Keening uses `Morrowind.ini` to order selected files and loads required masters ahead of their dependents.
+
+The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3`. The main menu buttons appear directly over the game art or video. `mw_logo.bik` transitions into looping `mw_menu.bik`. New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. Sunder converts these BIK assets to OGV for playback.
+
+Options opens a separate panel from the launcher and main menu. It saves master volume, resolution, fullscreen, and render distance in `user://godowind.cfg`. Display-mode changes are skipped in headless runs.
+
+The menu uses MysticCards for headings and controls and DejaVu LGC Sans Mono for plugin filenames and metadata. The font files and matching licenses are in `fonts/`. The OpenMW font bundle also includes DemonicLetters and its license. [OpenMW font sources and licensing](https://github.com/OpenMW/openmw#font-licenses)
+
+Interior teleport doors retain their source cell, destination, and visual mesh association. Use swings the selected door open before transition, then the nearest reciprocal door swings closed after the destination cell loads.

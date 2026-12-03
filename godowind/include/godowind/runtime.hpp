@@ -23,15 +23,25 @@
 
 #include <wraithguard/core/tes3_content.hpp>
 
+#include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/classes/audio_stream_player.hpp>
 #include <godot_cpp/classes/image.hpp>
+#include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <keening/tes3/world_data.hpp>
 
+#include <map>
 #include <memory>
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -55,6 +65,9 @@ public:
     void set_data_files(const godot::String& path);
     godot::String get_data_files() const;
 
+    /** Parse the installation's Morrowind.ini with Keening and expose a Godot-safe snapshot. */
+    godot::Dictionary read_morrowind_ini() const;
+
     /**
      * Active game: `tes3` (Morrowind), `tes4` (Oblivion), `fo3`, or `fnv`.
      * Aliases `morrowind` and `oblivion` are normalized.
@@ -64,6 +77,8 @@ public:
 
     /** Scan *.esm / *.esp under Data Files (Morrowind→Tribunal→Bloodmoon first). */
     godot::PackedStringArray scan_plugins() const;
+    /** Read HEDR and master metadata for each plugin without loading its records. */
+    godot::Array inspect_plugin_headers() const;
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
@@ -88,6 +103,16 @@ public:
     /** Mount BSAs for the selected plugin load order, skipping unrelated archives. */
     bool mount_all_bsas();
 
+    /** Show editor marker meshes in streamed cells for debugging. */
+    void set_debug_mode(bool enabled);
+    bool get_debug_mode() const;
+
+    /** Look up a numeric TES3 game setting, falling back when it is absent. */
+    float get_gmst_float(const godot::String& setting_id, float fallback) const;
+    /** Play a supported music asset from loose files or mounted BSA archives. */
+    bool play_background_music(const godot::String& asset_path);
+    void stop_background_music();
+
     /** Interior cell editor ids. */
     godot::PackedStringArray list_interior_cells() const;
     /** Exterior keys "x_y". */
@@ -104,6 +129,17 @@ public:
 
     /** Stream a cell beneath an explicit world Node3D. */
     godot::Node3D* load_cell_into(const godot::String& cell_id, godot::Node3D* parent);
+
+    /**
+     * Prefetch a cell's unique NIF byte streams on a worker thread. The worker
+     * performs only filesystem/BSA reads; Godot objects are still created on
+     * the main thread by load_cell_into(). Call finish_cell_asset_prefetch()
+     * before loading the cell to join the worker and consume its byte cache.
+     */
+    bool start_cell_asset_prefetch(const godot::String& cell_id);
+    bool is_cell_asset_prefetch_running() const;
+    godot::Dictionary get_cell_asset_prefetch_status() const;
+    void finish_cell_asset_prefetch();
 
     /** Stream the terrain tile for an exterior grid into a Node3D. */
     godot::Node3D* load_terrain(int grid_x, int grid_y, godot::Node3D* parent = nullptr);
@@ -124,14 +160,13 @@ public:
     godot::String resolve_model(const godot::String& object_id) const;
 
     /** Clear previously loaded cell roots named "Cell_*". */
-    void unload_cells();
+    void unload_cells(godot::Node3D* keep = nullptr);
 
-    /**
-     * Intro movies Morrowind plays before the main menu, in order:
-     * the company logo, then the game intro. Paths point at the install's
-     * .bik files. Missing files are omitted.
-     */
+    /** The New Game intro movie, if installed. */
     godot::PackedStringArray list_intro_videos() const;
+
+    /** Find an installed Video file by name, matching case-insensitively. */
+    godot::String find_video_path(const godot::String& filename) const;
 
     /** Morrowind main-menu loop, Video/mw_menu.bik. Empty if the install has none. */
     godot::String menu_video_path() const;
@@ -175,8 +210,21 @@ private:
     keening::tes3::WorldData m_world;
     wraithguard::tes3::ModelIndex m_model_index;
     bool m_world_loaded = false;
+    bool m_debug_mode = false;
     std::vector<godot::Node3D*> m_loaded_roots;
     std::vector<godot::Node3D*> m_terrain_roots;
+    std::map<std::string, godot::Ref<godot::Image>> m_land_texture_cache;
+    std::map<std::string, godot::Ref<godot::ArrayMesh>> m_nif_mesh_cache;
+    godot::Ref<godot::Shader> m_land_shader;
+    godot::AudioStreamPlayer* m_music_player = nullptr;
+    std::thread m_cell_prefetch_thread;
+    std::atomic<bool> m_cell_prefetch_running{false};
+    std::atomic<int> m_cell_prefetch_current{0};
+    std::atomic<int> m_cell_prefetch_total{0};
+    mutable std::mutex m_cell_prefetch_mutex;
+    std::string m_cell_prefetch_item;
+    std::string m_cell_prefetch_error;
+    std::unordered_map<std::string, std::vector<uint8_t>> m_prefetched_asset_bytes;
 
     bool prepare_load_order(const godot::PackedStringArray& selected_plugins, bool prefer_terrain_masters);
 
@@ -184,6 +232,7 @@ private:
     const keening::tes3::LightRecord* find_light(const std::string& id) const;
     std::string resolve_modl(const std::string& object_id) const;
     sunder::ByteStreamPtr open_asset_stream(const std::string& asset_path) const;
+    std::vector<uint8_t> take_prefetched_asset_bytes(const std::string& asset_path);
     std::string find_loose_asset(const std::string& asset_path) const;
     const keening::tes3::LandRecord* find_land(int grid_x, int grid_y) const;
 };

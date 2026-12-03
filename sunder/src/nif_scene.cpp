@@ -352,7 +352,12 @@ static bool read_av_transform_and_properties(Reader& r, Node& node, uint32_t ver
             switch(bv_type){
                 case 0xFFFFFFFFu: break; // BASE_BV — empty
                 case 0: if(!r.skip(16)) {error=r.error();return false;} break; // sphere
-                case 1: if(!r.skip(60)) {error=r.error();return false;} break; // box
+                case 1:
+                    node.box_bounds.resize(15);
+                    for (float& component : node.box_bounds) {
+                        if (!r.f32(component)) { error = r.error(); return false; }
+                    }
+                    break;
                 case 2: if(!r.skip(32)) {error=r.error();return false;} break; // capsule
                 case 3: if(!r.skip(40)) {error=r.error();return false;} break; // lozenge
                 case 4: { // union
@@ -391,7 +396,7 @@ bool Scene::parse_node(uint32_t index, const std::string& type, Reader& r, std::
     n.children.resize(count); for(auto& c:n.children) if(!read_ref(r,c)){error=r.error();return false;}
     uint32_t effects=0; if(!r.u32(effects)||effects>MAX_ARRAY){error="invalid effect count";return false;}
     for(uint32_t i=0;i<effects;++i){int32_t x=-1;if(!read_ref(r,x)){error=r.error();return false;}}
-    if(type=="NiSwitchNode") { uint16_t flags=0; uint32_t active=0; if(!old&&!r.u16(flags)){error=r.error();return false;} if(!r.u32(active)){error=r.error();return false;} }
+    if(type=="NiSwitchNode" || type=="NiLODNode") { uint16_t flags=0; uint32_t active=0; if(document_->version() >= 0x0A010000u && !r.u16(flags)){error=r.error();return false;} if(!r.u32(active)){error=r.error();return false;} }
     if(type=="NiBillboardNode" && !old){ uint16_t mode=0; if(!r.u16(mode)){error=r.error();return false;} }
     if(type=="NiLODNode") {
         if(old){ if(!r.skip(12)) return false; uint32_t levels=0;if(!r.u32(levels)||levels>4096)return false; if(!r.skip(static_cast<size_t>(levels)*8))return false; }
@@ -784,7 +789,6 @@ bool Scene::parse_controller(uint32_t index, const std::string& type, Reader& r,
 bool Scene::skip_property(const std::string& type, Reader& r, std::string& error, bool old) {
     // All Ni*Property types derive from NiObjectNET
     if (!parse_object_net(r, nullptr, error)) return false;
-    if(type=="NiAlphaProperty"){uint16_t flags=0;uint8_t threshold=0;if(!r.u16(flags)||!r.u8(threshold)){error=r.error();return false;}return true;}
     if(type=="NiZBufferProperty"){uint16_t flags=0;if(!r.u16(flags)){error=r.error();return false;}if(document_->version()>=0x0401000Cu){uint32_t func=0;if(!r.u32(func)){error=r.error();return false;}}return true;}
     if(type=="NiVertexColorProperty"){uint16_t flags=0;uint32_t source=0,lighting=0;if(!r.u16(flags)||!r.u32(source)||!r.u32(lighting)){error=r.error();return false;}return true;}
     if(type=="NiShadeProperty"||type=="NiSpecularProperty"||type=="NiWireframeProperty"||type=="NiDitherProperty"){uint16_t flags=0;return r.u16(flags);}
@@ -792,7 +796,21 @@ bool Scene::skip_property(const std::string& type, Reader& r, std::string& error
     error="unsupported property block "+type;return false;
 }
 
+bool Scene::parse_alpha_property(uint32_t index, Reader& r, std::string& error) {
+    if (!parse_object_net(r, nullptr, error)) return false;
+    uint16_t flags = 0;
+    uint8_t threshold = 0;
+    if (!r.u16(flags) || !r.u8(threshold)) { error = r.error(); return false; }
+    // NIF flags: bit 0 enables blending; bit 9 enables alpha testing. Alpha
+    // testing takes precedence for cutout surfaces such as tree foliage.
+    const auto mode = (flags & (1u << 9)) != 0 ? sunder::scene::AlphaMode::Mask
+        : ((flags & 1u) != 0 ? sunder::scene::AlphaMode::Blend : sunder::scene::AlphaMode::Opaque);
+    alpha_by_property_[index] = {mode, static_cast<float>(threshold) / 255.0f};
+    return true;
+}
+
 bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reader& r, std::string& error) {
+    if (type == "NiAlphaProperty") return parse_alpha_property(index, r, error);
     if(is_node_type(type)) return parse_node(index,type,r,error,true);
     if(is_geometry_type(type)) return parse_geometry(index,type,r,error,true);
     if(is_geometry_data_type(type)) return parse_geometry_data(index,type,r,error,true);
@@ -1156,6 +1174,7 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
 
 
 bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader& r, std::string& error) {
+    if (type == "NiAlphaProperty") return parse_alpha_property(index, r, error);
     const bool old=false;
     if(is_node_type(type)) return parse_node(index,type,r,error,old);
     if(is_geometry_type(type)) return parse_geometry(index,type,r,error,old);
@@ -1305,10 +1324,18 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
     auto material_for_node = [&](const Node& node) -> int32_t {
         int32_t material_index = -1;
         std::string base_texture;
+        auto alpha_mode = sunder::scene::AlphaMode::Opaque;
+        float alpha_cutoff = 0.5f;
         for (int32_t property : node.properties) {
             if (property < 0 || static_cast<size_t>(property) >= document_->blocks().size()) continue;
             const auto& type = document_->blocks()[static_cast<size_t>(property)].type;
-            if (type == "NiMaterialProperty" && static_cast<size_t>(property) < material_by_block_.size()) {
+            if (type == "NiAlphaProperty") {
+                const auto alpha = alpha_by_property_.find(static_cast<uint32_t>(property));
+                if (alpha != alpha_by_property_.end()) {
+                    alpha_mode = alpha->second.first;
+                    alpha_cutoff = alpha->second.second;
+                }
+            } else if (type == "NiMaterialProperty" && static_cast<size_t>(property) < material_by_block_.size()) {
                 material_index = material_by_block_[static_cast<size_t>(property)];
             } else if (type == "NiTexturingProperty" || type == "NiMultiTextureProperty") {
                 auto ti_it = base_texture_by_property_.find(static_cast<uint32_t>(property));
@@ -1321,14 +1348,17 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
                 }
             }
         }
-        if (material_index < 0 && base_texture.empty()) return -1;
-        const std::string key = std::to_string(material_index) + "\n" + base_texture;
+        if (material_index < 0 && base_texture.empty() && alpha_mode == sunder::scene::AlphaMode::Opaque) return -1;
+        const std::string key = std::to_string(material_index) + "\n" + base_texture + "\n"
+            + std::to_string(static_cast<int>(alpha_mode)) + "\n" + std::to_string(alpha_cutoff);
         const auto cached = material_cache.find(key);
         if (cached != material_cache.end()) return cached->second;
         sunder::scene::Material mat;
         if (material_index >= 0 && static_cast<size_t>(material_index) < out.materials.size())
             mat = out.materials[static_cast<size_t>(material_index)];
         if (!base_texture.empty()) mat.base_color_texture = base_texture;
+        mat.alpha_mode = alpha_mode;
+        mat.alpha_cutoff = alpha_cutoff;
         out.materials.push_back(std::move(mat));
         const int32_t created = static_cast<int32_t>(out.materials.size() - 1);
         material_cache.emplace(key, created);
@@ -1339,7 +1369,11 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
         sunder::scene::Node dst;
         dst.name = n.name; std::copy(std::begin(n.translation), std::end(n.translation), std::begin(dst.translation));
         std::copy(std::begin(n.rotation), std::end(n.rotation), std::begin(dst.rotation)); dst.scale = n.scale;
-        dst.children = n.children; dst.collision = n.collision;
+        dst.children = n.children;
+        std::string name = n.name;
+        for (char& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        dst.collision = n.collision || name == "bounding box" || name == "collision"
+            || name.starts_with("collision") || name.starts_with("rootcollision");
         dst.hidden = (n.flags & 1u) != 0;
         if (n.geometry_data >= 0 && static_cast<size_t>(n.geometry_data) < geometry_by_block_.size()) {
             const int32_t gi = geometry_by_block_[static_cast<size_t>(n.geometry_data)];
@@ -1355,6 +1389,28 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
                     out.meshes[static_cast<size_t>(mesh_index)].material = mat;
                 }
                 dst.meshes.push_back(mesh_index);
+            }
+        }
+        if (name == "bounding box" && n.box_bounds.size() == 15 && dst.meshes.empty()) {
+            const auto& box = n.box_bounds;
+            if (std::all_of(box.begin(), box.end(), [](float v) { return std::isfinite(v); })
+                && box[12] > 0.0f && box[13] > 0.0f && box[14] > 0.0f) {
+                sunder::scene::Mesh bounds;
+                for (int corner = 0; corner < 8; ++corner) {
+                    for (int component = 0; component < 3; ++component) {
+                        float position = box[component];
+                        for (int axis = 0; axis < 3; ++axis) {
+                            const float sign = (corner & (1 << axis)) ? 1.0f : -1.0f;
+                            position += box[3 + axis * 3 + component] * box[12 + axis] * sign;
+                        }
+                        bounds.positions.push_back(position);
+                    }
+                }
+                bounds.indices = {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5,
+                                  0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6,
+                                  0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3};
+                dst.meshes.push_back(static_cast<int32_t>(out.meshes.size()));
+                out.meshes.push_back(std::move(bounds));
             }
         }
         out.nodes.push_back(std::move(dst));

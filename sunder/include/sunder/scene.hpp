@@ -12,12 +12,17 @@
 
 namespace sunder::scene {
 
+/** Portable material alpha behavior, independent of any rendering engine. */
+enum class AlphaMode : std::uint8_t { Opaque, Mask, Blend };
+
 struct Material {
     std::string name;
     float base_color[4] = {1,1,1,1};
     float emissive[3] = {0,0,0};
     float metallic = 0.0f;
     float roughness = 1.0f;
+    AlphaMode alpha_mode = AlphaMode::Opaque;
+    float alpha_cutoff = 0.5f;
     std::string base_color_texture;
     std::string normal_texture;
     std::string emissive_texture;

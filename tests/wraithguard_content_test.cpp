@@ -1,4 +1,6 @@
 #include <wraithguard/core/tes3_content.hpp>
+#include <keening/core/esm_writer.hpp>
+#include <keening/tes3/record_parser.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -30,10 +32,107 @@ static void write_source_texture(std::ostream& out, std::string_view path) {
     out.put(1); // Static texture.
 }
 
+static keening::SubRecord words(const std::string& type, std::initializer_list<uint32_t> values) {
+    keening::SubRecord sub;
+    sub.type = type;
+    for (uint32_t value : values) {
+        for (int shift = 0; shift < 32; shift += 8)
+            sub.data.push_back(static_cast<uint8_t>(value >> shift));
+    }
+    return sub;
+}
+
+static keening::SubRecord name(const std::string& type, std::string_view value) {
+    keening::SubRecord sub;
+    sub.type = type;
+    sub.data.assign(value.begin(), value.end());
+    sub.data.push_back(0);
+    return sub;
+}
+
+static bool check_cell_layers(const fs::path& fixture) {
+    keening::ESMRecord header;
+    header.type = "TES3";
+    header.subrecords.push_back(words("HEDR", {0x3fa66666}));
+    header.subrecords.front().data.resize(300);
+
+    keening::ESMRecord base;
+    base.type = "CELL";
+    base.subrecords = {
+        name("NAME", "Test Room"), words("DATA", {1, 0, 0}),
+        words("INTV", {42}), words("AMBI", {0x332211, 0, 0, 0}),
+        words("FRMR", {1}), name("NAME", "original"), words("INTV", {9}),
+        words("FRMR", {2}), name("NAME", "retained"), words("NAM9", {3}),
+        words("NAM0", {1}), words("FRMR", {3}), name("NAME", "deleted"),
+    };
+    keening::ESMRecord light;
+    light.type = "LIGH";
+    light.subrecords = {name("NAME", "lamp"), words("LHDT", {0, 5, 30, 256, 0x332211, 0})};
+
+    keening::ESMRecord outside;
+    outside.type = "CELL";
+    outside.subrecords = {
+        name("NAME", "Test District"), words("DATA", {0, 0, 0}),
+        words("FRMR", {4}), name("NAME", "moved"),
+    };
+
+    std::string error;
+    const auto master = fixture / "Cells.esm";
+    if (!keening::ESMWriter::write_tes3(master.string(), header, {base, light, outside}, error)) return false;
+    header.subrecords.push_back(name("MAST", "CELLS.ESM"));
+    header.subrecords.push_back(words("DATA", {0, 0}));
+
+    keening::ESMRecord layer;
+    layer.type = "CELL";
+    layer.subrecords = {
+        name("NAME", "test room"), words("DATA", {1, 0, 0}),
+        words("FRMR", {0x01000001}), name("NAME", "overridden"),
+        words("FRMR", {0x01000003}), words("DELE", {0}),
+        words("FRMR", {1}), name("NAME", "new"),
+    };
+    keening::ESMRecord move;
+    move.type = "CELL";
+    move.subrecords = {
+        name("NAME", "Test District"), words("DATA", {0, 0, 0}),
+        words("MVRF", {0x01000004}), words("CNDT", {1, 0}),
+        words("FRMR", {0x01000004}), name("NAME", "moved"),
+    };
+    keening::ESMRecord destination;
+    destination.type = "CELL";
+    destination.subrecords = {name("NAME", "Test District"), words("DATA", {0, 1, 0})};
+    const auto plugin = fixture / "Cells.esp";
+    if (!keening::ESMWriter::write_tes3(plugin.string(), header, {layer, move, destination}, error))
+        return false;
+
+    keening::tes3::WorldData result;
+    keening::tes3::RecordParser parser;
+    keening::ESMReader reader;
+    if (!reader.load(master.string()) || !parser.parse_all(reader, result)
+        || !reader.load(plugin.string()) || !parser.parse_layer(reader, result)) return false;
+    const auto* cell = wraithguard::tes3::find_cell(result, "TEST ROOM");
+    if (!cell || cell->references.size() != 3 || !cell->has_ambient
+        || cell->ambient_color != 0x332211 || !cell->has_water_height
+        || cell->water_height != 42 || cell->nam9 != 0) return false;
+    const auto* source = wraithguard::tes3::find_cell(result, "0_0");
+    const auto* target = wraithguard::tes3::find_cell(result, "1_0");
+    if (!source || !source->references.empty() || !target || target->references.size() != 1
+        || target->references.front().object_id != "moved"
+        || wraithguard::tes3::has_transition(target->references.front())) return false;
+    return cell->references[0].object_id == "overridden" && cell->references[0].master_index == 1
+        && cell->references[1].object_id == "retained" && cell->references[1].nam9 == 3
+        && cell->references[2].object_id == "new" && cell->references[2].master_index == 0
+        && result.lights.size() == 1 && result.lights[0].radius == 256
+        && result.lights[0].time == 30 && result.lights[0].value == 5;
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) return 1;
     const fs::path fixture = argv[1];
     fs::create_directories(fixture / "Meshes");
+    if (!check_cell_layers(fixture)) {
+        std::cerr << "Layered CELL references or TES3 lighting fields did not match the fixture\n";
+        return 24;
+    }
     {
         std::ofstream model(fixture / "Meshes" / "Example.NIF", std::ios::binary);
         model << "invalid test model bytes";
@@ -76,18 +175,34 @@ int main(int argc, char** argv) {
     cell.is_interior = false;
     cell.grid_x = -1;
     auto& reference = cell.references.emplace_back();
-    reference.object_id = "eXample";
+    reference.object_id = "eXample_64";
     reference.position.x = -1;
     reference.rotation.z = 1;
     reference.scale = 3;
     reference.has_destination_grid = true;
+    auto& light_record = world.lights.emplace_back();
+    light_record.editor_id = "Example";
+    light_record.sound_id = "ExampleLoop";
+    auto& sound_record = world.sounds.emplace_back();
+    sound_record.editor_id = "ExampleLoop";
+    sound_record.sound_path = "test.wav";
 
     wraithguard::tes3::ModelIndex index;
     index.rebuild(world);
     if (index.model_path(reference.object_id) != "Example.NIF") return 4;
+    if (wraithguard::tes3::find_light(world, reference.object_id) != &light_record) return 23;
     if (wraithguard::tes3::find_cell(world, "-1_0") != &cell) return 5;
     if (wraithguard::tes3::find_cell(world, "FIXTURE") != &cell) return 6;
     if (!wraithguard::tes3::has_transition(reference)) return 7;
+    const auto resolved_cell = wraithguard::tes3::resolve_cell_content(world, index, cell);
+    if (resolved_cell.cell != &cell || resolved_cell.references.size() != 1
+        || resolved_cell.references.front().reference != &reference
+        || resolved_cell.references.front().model_path != "Example.NIF"
+        || resolved_cell.references.front().object_placement.scale != 1.0f
+        || resolved_cell.references.front().object_placement.position.x != -1.0f
+        || resolved_cell.references.front().light != &light_record
+        || resolved_cell.references.front().sound != &sound_record
+        || !resolved_cell.references.front().has_transition) return 22;
     auto transform = wraithguard::tes3::placement(reference);
     if (transform.scale != 1 || transform.position.x != -1 || transform.rotation.z != 1) return 8;
     reference.has_scale = true;
@@ -123,6 +238,13 @@ int main(int argc, char** argv) {
         || dependencies.textures.back().found()) return 20;
     if (dependencies.diagnostics.size() != 1 || dependencies.diagnostics.front().subject != "missing.tga"
         || dependencies.diagnostics.front().issue != ContentIssue::MissingAsset) return 21;
+
+    reference.object_id = "Example_64";
+    override.model_path.clear();
+    index.rebuild(world);
+    if (!index.model_path(reference.object_id).empty()) return 24;
+    override.model_path = "Example.NIF";
+    index.rebuild(world);
 
     fs::remove(fixture / "Meshes" / "Dependencies.nif");
     fs::remove(fixture / "Textures" / "Ground.DDS");

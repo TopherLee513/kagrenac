@@ -9,6 +9,9 @@
 #include <algorithm>
 #include <cstring>
 #include <iostream>
+#include <iterator>
+#include <map>
+#include <unordered_map>
 #include <vector>
 #include <filesystem>
 
@@ -83,36 +86,133 @@ bool RecordParser::parse_all(const std::string& plugin_path, WorldData& world) {
 
 bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
     world = WorldData{};
-    world.raw_header_record = reader.get_header_record();
-    world.raw_records = reader.get_records();
-    world.header = reader.get_hedr();
-    last_dial_type = -1;
-    ParseContext ctx{world, *this};
-    bool ok = tes3_record_registry().dispatch_all(reader.get_records(), ctx);
+    return parse_layer(reader, world);
+}
 
-    build_indexes(world);
+static std::string plugin_key(const std::string& name) {
+    std::string key = fs::path(name).filename().string();
+    for (char& c : key) {
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    }
+    return key;
+}
 
-    world.total_objects = world.statics.size() + world.containers.size() +
-                          world.doors.size() + world.activators.size() + world.lights.size();
-    world.total_items = world.weapons.size() + world.armors.size() + world.clothings.size() +
-                        world.books.size() + world.alchemies.size() + world.ingredients.size() +
-                        world.misc_items.size() + world.keys.size();
-    world.total_characters = world.npcs.size() + world.creatures.size();
-    world.total_records = reader.get_records().size();
-    return ok;
+static std::string cell_key(const CellRecord& cell) {
+    if (cell.is_exterior()) return "#" + cell.grid_key();
+    std::string key = cell.editor_id;
+    for (char& c : key) {
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    }
+    return ":" + key;
+}
+
+static void apply_cell_reference(CellRecord& cell, CellReference reference) {
+    const auto existing = std::find_if(cell.references.begin(), cell.references.end(),
+        [&](const CellReference& candidate) {
+            return (candidate.refr_index & 0xffffffu) == (reference.refr_index & 0xffffffu)
+                && candidate.source_plugin == reference.source_plugin;
+        });
+    if (existing == cell.references.end()) {
+        if (!reference.deleted) cell.references.push_back(std::move(reference));
+    } else if (reference.deleted) {
+        cell.references.erase(existing);
+    } else {
+        *existing = std::move(reference);
+    }
+}
+
+static void merge_layer_cells(WorldData& world, size_t first, const ESMReader& reader) {
+    std::unordered_map<std::string, size_t> cells;
+    std::map<std::pair<std::string, uint32_t>, size_t> relocated;
+    const auto reference_key = [](const CellReference& reference) {
+        return std::pair{reference.source_plugin, reference.refr_index & 0xffffffu};
+    };
+    for (size_t i = 0; i < first; ++i) {
+        cells[cell_key(world.cells[i])] = i;
+        for (const auto& reference : world.cells[i].references) {
+            if (reference.moved_to_grid) relocated[reference_key(reference)] = i;
+        }
+    }
+    std::vector<std::string> masters;
+    for (const auto& sub : reader.get_header_record().subrecords) {
+        if (sub.type == "MAST") masters.push_back(plugin_key(sub.as_string()));
+    }
+    const auto plugin = plugin_key(reader.get_file_path());
+    std::vector<CellRecord> layer(std::make_move_iterator(world.cells.begin() + first),
+                                  std::make_move_iterator(world.cells.end()));
+    world.cells.resize(first);
+    for (auto& cell : layer) {
+        auto references = std::move(cell.references);
+        cell.references.clear();
+        const auto [entry, inserted] = cells.try_emplace(cell_key(cell), world.cells.size());
+        if (inserted) {
+            world.cells.push_back(std::move(cell));
+        } else {
+            auto& previous = world.cells[entry->second];
+            if (!cell.has_ambient) {
+                cell.has_ambient = previous.has_ambient;
+                cell.ambient_color = previous.ambient_color;
+                cell.sunlight_color = previous.sunlight_color;
+                cell.fog_color = previous.fog_color;
+                cell.fog_density = previous.fog_density;
+            }
+            if (!cell.has_water_height) {
+                cell.has_water_height = previous.has_water_height;
+                cell.water_height = previous.water_height;
+            }
+            if (cell.region.empty()) cell.region = previous.region;
+            cell.references = std::move(previous.references);
+            previous = std::move(cell);
+        }
+        const size_t source_cell = entry->second;
+        for (auto& reference : references) {
+            const size_t parent = reference.master_index;
+            reference.source_plugin = parent > 0 && parent <= masters.size()
+                ? masters[parent - 1] : plugin;
+            size_t current_cell = source_cell;
+            const auto key = reference_key(reference);
+            if (const auto location = relocated.find(key); location != relocated.end()) {
+                current_cell = location->second;
+                if (!reference.moved_to_grid && !reference.deleted) {
+                    const auto& current = world.cells[current_cell];
+                    reference.moved_to_grid = {current.grid_x, current.grid_y};
+                    apply_cell_reference(world.cells[current_cell], std::move(reference));
+                    continue;
+                }
+                relocated.erase(location);
+            }
+            if (reference.moved_to_grid && !reference.deleted) {
+                auto deletion = reference;
+                deletion.deleted = true;
+                apply_cell_reference(world.cells[current_cell], std::move(deletion));
+
+                CellRecord target;
+                target.is_interior = false;
+                target.grid_x = reference.moved_to_grid->first;
+                target.grid_y = reference.moved_to_grid->second;
+                target.editor_id = target.grid_key();
+                const auto [destination, created] = cells.try_emplace(cell_key(target), world.cells.size());
+                if (created) world.cells.push_back(std::move(target));
+                current_cell = destination->second;
+                relocated[key] = current_cell;
+            }
+            apply_cell_reference(world.cells[current_cell], std::move(reference));
+        }
+    }
 }
 
 bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
-    // Preserve the existing vectors and raw records. The resolver uses the
-    // resulting indexes' last definition for duplicate IDs, matching normal
-    // load-order override semantics without throwing away provenance.
+    // Retain the raw plugin records and merge the semantic CELL view.
     if (world.raw_header_record.type.empty()) {
         world.raw_header_record = reader.get_header_record();
+        world.header = reader.get_hedr();
     }
     world.raw_records.insert(world.raw_records.end(), reader.get_records().begin(), reader.get_records().end());
     last_dial_type = -1;
     ParseContext ctx{world, *this};
+    const size_t first_cell = world.cells.size();
     const bool ok = tes3_record_registry().dispatch_all(reader.get_records(), ctx);
+    merge_layer_cells(world, first_cell, reader);
     build_indexes(world);
     world.total_objects = world.statics.size() + world.containers.size() +
                           world.doors.size() + world.activators.size() + world.lights.size();

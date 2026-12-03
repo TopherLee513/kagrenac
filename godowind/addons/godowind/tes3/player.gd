@@ -1,0 +1,81 @@
+extends CharacterBody3D
+class_name TES3Player
+
+## TES3 player controller and portable actor-state snapshot.
+## Speeds are Godot metres per second; the adapter supplies TES3 GMST values.
+
+@export var attributes: Dictionary = {
+	"Strength": 40, "Intelligence": 40, "Willpower": 40, "Agility": 40,
+	"Speed": 40, "Endurance": 40, "Personality": 40, "Luck": 40,
+}
+@export var skills: Dictionary = {
+	"Block": 5, "Armorer": 5, "Medium Armor": 5, "Heavy Armor": 5,
+	"Blunt Weapon": 5, "Long Blade": 5, "Axe": 5, "Spear": 5,
+	"Athletics": 5, "Enchant": 5, "Destruction": 5, "Alteration": 5,
+	"Illusion": 5, "Conjuration": 5, "Mysticism": 5, "Restoration": 5,
+	"Alchemy": 5, "Unarmored": 5, "Security": 5, "Sneak": 5,
+	"Acrobatics": 5, "Light Armor": 5, "Short Blade": 5, "Marksman": 5,
+	"Mercantile": 5, "Speechcraft": 5, "Hand-to-hand": 5,
+}
+@export var level: int = 1
+@export var health: float = 30.0
+@export var magicka: float = 30.0
+@export var fatigue: float = 30.0
+@export var base_walk_speed: float = 3.0
+@export var jump_height: float = 1.5
+
+var game_runtime: Node
+var view_camera: Camera3D
+var active: bool = false
+var sneaking: bool = false
+
+
+func configure(runtime: Node, camera: Camera3D) -> void:
+	game_runtime = runtime
+	view_camera = camera
+
+
+func _physics_process(delta: float) -> void:
+	if not active or view_camera == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	var camera_basis := view_camera.global_transform.basis
+	var forward := Vector3(-camera_basis.z.x, 0.0, -camera_basis.z.z).normalized()
+	var right := Vector3(camera_basis.x.x, 0.0, camera_basis.x.z).normalized()
+	var wish := Vector3.ZERO
+	if Input.is_physical_key_pressed(KEY_W):
+		wish += forward
+	if Input.is_physical_key_pressed(KEY_S):
+		wish -= forward
+	if Input.is_physical_key_pressed(KEY_A):
+		wish -= right
+	if Input.is_physical_key_pressed(KEY_D):
+		wish += right
+
+	var speed := base_walk_speed
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		speed *= _gmst("fBaseRunMultiplier", 1.75)
+	if sneaking:
+		speed *= _gmst("fSneakSpeedMultiplier", 0.75)
+	var horizontal_speed := speed
+	if wish.length_squared() > 0.0001:
+		wish = wish.normalized() * speed
+		velocity.x = wish.x
+		velocity.z = wish.z
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, horizontal_speed * 5.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, horizontal_speed * 5.0 * delta)
+
+	if is_on_floor():
+		if Input.is_physical_key_pressed(KEY_SPACE):
+			velocity.y = sqrt(2.0 * 16.0 * jump_height * _gmst("fJumpMoveBase", 0.75))
+		elif velocity.y < 0.0:
+			velocity.y = -0.2
+	else:
+		velocity.y -= maxf(1.0, absf(_gmst("fGravity", 800.0)) / 69.99) * delta
+	move_and_slide()
+
+
+func _gmst(setting_name: String, fallback: float) -> float:
+	if game_runtime != null and game_runtime.has_method("get_gmst_float"):
+		return game_runtime.get_gmst_float(setting_name, fallback)
+	return fallback

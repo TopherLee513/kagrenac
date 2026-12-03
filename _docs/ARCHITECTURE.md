@@ -62,3 +62,8 @@ Sunder  -/-> Keening, Godot, or renderer APIs
 ```
 
 See [`BUILD.md`](BUILD.md) for the native, Termux, Android NDK, and experimental Emscripten configurations.
+## World generation and next modularization boundaries
+
+See [World generation and future modular builds](WORLD_GENERATION_AND_MODULAR_BUILDS.md)
+for the current Godowind record-to-scene flow, the Wraithguard adapter diagram,
+TES3 runtime limitations, and the recommended game/platform modularization order.

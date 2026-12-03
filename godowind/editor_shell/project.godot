@@ -5,7 +5,7 @@ config_version=5
 [application]
 
 config/name="Godowind"
-config/description="Kagrenac runtime. Morrowind LAND and LTEX stream in behind the menu."
+config/description="Kagrenac runtime. TES3 records and assets stream through Keening, Sunder, and Wraithguard."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.png"
@@ -19,6 +19,7 @@ boot_splash/use_filter=true
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/stretch/mode="canvas_items"
 
 [editor_plugins]
 

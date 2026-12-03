@@ -64,6 +64,7 @@ struct Node {
     uint32_t flags = 0;
     std::vector<int32_t> children;
     std::vector<int32_t> properties;
+    std::vector<float> box_bounds; // Center, three axes, half extents
     int32_t collision_object = -1;
     int32_t geometry_data = -1;
     int32_t skin_instance = -1;
@@ -152,6 +153,7 @@ private:
     std::vector<int32_t> texture_by_block_;
     std::vector<int32_t> skin_by_block_;
     std::map<uint32_t, int32_t> base_texture_by_property_;
+    std::map<uint32_t, std::pair<sunder::scene::AlphaMode, float>> alpha_by_property_;
     std::map<uint32_t, uint32_t> uv_set_by_property_;
 
     bool parse_block(uint32_t index, std::string& error);
@@ -164,6 +166,7 @@ private:
     bool parse_node(uint32_t index, const std::string& type, Reader& r, std::string& error, bool old_morrowind);
     bool parse_geometry(uint32_t index, const std::string& type, Reader& r, std::string& error, bool old_morrowind);
     bool parse_material(uint32_t index, Reader& r, std::string& error);
+    bool parse_alpha_property(uint32_t index, Reader& r, std::string& error);
     bool parse_texturing(uint32_t index, Reader& r, std::string& error, bool old_morrowind);
     bool parse_source_texture(uint32_t index, Reader& r, std::string& error, bool old_morrowind);
     bool parse_skin_data(uint32_t index, Reader& r, std::string& error, bool old_morrowind);

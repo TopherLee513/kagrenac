@@ -152,6 +152,10 @@ inline json RecordSerializer::to_json<tes3::ActivatorRecord>(const tes3::Activat
 template<>
 inline json RecordSerializer::to_json<tes3::LightRecord>(const tes3::LightRecord& r) { return light_to_json(r); }
 template<>
+inline bool RecordSerializer::from_json<tes3::LightRecord>(const json& j, tes3::LightRecord& r) {
+    return light_from_json(j, r);
+}
+template<>
 inline json RecordSerializer::to_json<tes3::ContainerRecord>(const tes3::ContainerRecord& r) { return container_to_json(r); }
 template<>
 inline json RecordSerializer::to_json<tes3::LtexRecord>(const tes3::LtexRecord& r) { return ltex_to_json(r); }
