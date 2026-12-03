@@ -9,3 +9,5 @@ Godowind streams Morrowind CELL/LAND/LTEX content from the selected load order, 
 The selected installation's `Morrowind.ini` is parsed by Keening. Godowind exposes a Godot-safe snapshot through `GodowindRuntime.read_morrowind_ini()` and the serializable `TES3MorrowindIni` resource; values remain strings for target-specific interpretation. The start screen reports the number of configured `Game Files` entries, and the runtime load-order resolver continues to use Keening's parsed order.
 
 The plugin list reads headers without loading plugin records. Selecting an entry displays its HEDR version, record count, author, description, and masters, including a readable error if Keening cannot parse that plugin header.
+
+The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3` while the title menu appears. `mw_logo.bik` transitions into looping `mw_menu.bik`; New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. These BIK assets are converted by Sunder and cached as OGV for Godot playback. Load and Options remain marked as not implemented.

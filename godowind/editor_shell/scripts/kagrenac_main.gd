@@ -39,12 +39,16 @@ var _on_foot := false
 var _playing_video := false
 var _video_queue: PackedStringArray = PackedStringArray()
 var _video_at := 0
+var _menu_video_queue: PackedStringArray = PackedStringArray()
+var _menu_video_at := 0
+var _menu_loop_video_at := -1
 var player
 var video_layer: CanvasLayer
 var video_player: VideoStreamPlayer
 var title_layer: CanvasLayer
 var menu_art: TextureRect
 var menu_player: VideoStreamPlayer
+var title_status: Label
 var hud: Label
 var _video_done := Callable()
 var splash_layer: CanvasLayer
@@ -209,6 +213,7 @@ func _show_plugin_header(index: int) -> void:
 
 func _start_game() -> void:
 	_capture()
+	title_status.text = ""
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
 		status_label.text = "Select the game folder or its Data Files folder."
@@ -220,11 +225,31 @@ func _start_game() -> void:
 	if game_id != "tes3":
 		status_label.text = "The intro and New Game path are Morrowind for now."
 		return
+	var logo_path := str(runtime.find_video_path("bethesda logo.bik"))
+	if not logo_path.is_empty():
+		status_label.text = "Preparing Bethesda logo..."
+		await get_tree().process_frame
+		var logo_ogv := str(runtime.convert_bik_to_ogv(logo_path))
+		if not logo_ogv.is_empty():
+			_play_videos(PackedStringArray([logo_ogv]), _open_title_menu_after_logo)
+			return
+		title_status.text = runtime.get_last_error()
+	await _open_title_menu_after_logo()
+
+
+func _open_title_menu_after_logo() -> void:
+	if not runtime.play_background_music("Music/Special/Morrowind Title.mp3"):
+		title_status.text = runtime.get_last_error()
+	await _load_title_menu()
+
+
+func _load_title_menu() -> void:
 	_splash_paths = PackedStringArray()
 	await _show_loading_screen("Loading")
 	if not runtime.load_terrain_data(_selected_plugins()):
 		_hide_loading_screen()
 		status_label.text = runtime.get_last_error()
+		menu.visible = true
 		return
 	var art: Image = runtime.load_menu_background()
 	if art != null and not art.is_empty():
@@ -232,37 +257,57 @@ func _start_game() -> void:
 	else:
 		menu_art.texture = null
 	menu_art.modulate.a = 0.0
-	var menu_bik := str(runtime.menu_video_path())
-	var menu_ogv := ""
-	if not menu_bik.is_empty():
-		status_label.text = "Preparing %s" % menu_bik.get_file()
+	var loop_video_path := str(runtime.menu_video_path())
+	var menu_sources := PackedStringArray([str(runtime.find_video_path("mw_logo.bik")), loop_video_path])
+	var prepared_menu_videos := PackedStringArray()
+	_menu_loop_video_at = -1
+	for source in menu_sources:
+		if source.is_empty():
+			continue
+		status_label.text = "Preparing %s" % source.get_file()
 		await get_tree().process_frame
-		menu_ogv = str(runtime.convert_bik_to_ogv(menu_bik))
-		if menu_ogv.is_empty():
-			status_label.text = runtime.get_last_error()
+		var ogv := str(runtime.convert_bik_to_ogv(source))
+		if not ogv.is_empty():
+			if source == loop_video_path:
+				_menu_loop_video_at = prepared_menu_videos.size()
+			prepared_menu_videos.append(ogv)
 	menu.visible = false
 	_hide_loading_screen()
 	title_layer.visible = true
 	_on_foot = false
 	player.active = false
-	if menu_ogv.is_empty():
+	if prepared_menu_videos.is_empty():
+		_menu_video_queue.clear()
 		menu_player.stop()
 		menu_art.modulate.a = 1.0
 		return
+	_menu_video_queue = prepared_menu_videos
+	_menu_video_at = 0
+	_play_menu_video_at(_menu_video_at)
+
+
+func _play_menu_video_at(index: int) -> void:
+	if not title_layer.visible or _menu_video_queue.is_empty():
+		return
+	_menu_video_at = clampi(index, 0, _menu_video_queue.size() - 1)
 	var stream := VideoStreamTheora.new()
-	stream.file = menu_ogv
+	stream.file = _menu_video_queue[_menu_video_at]
+	menu_player.stop()
 	menu_player.stream = stream
 	menu_player.modulate.a = 1.0
 	menu_player.play()
 
 
-func _blend_menu_art() -> void:
-	if not title_layer.visible:
+func _advance_menu_video() -> void:
+	if not title_layer.visible or _menu_video_queue.is_empty():
 		return
-	var blend := create_tween()
-	blend.set_parallel(true)
-	blend.tween_property(menu_player, "modulate:a", 0.0, 1.4)
-	blend.tween_property(menu_art, "modulate:a", 1.0, 1.4)
+	if _menu_video_at + 1 < _menu_video_queue.size():
+		_play_menu_video_at(_menu_video_at + 1)
+	elif _menu_video_at == _menu_loop_video_at:
+		_play_menu_video_at(_menu_video_at)
+	else:
+		menu_player.stop()
+		menu_art.modulate.a = 1.0
 
 
 func _play_videos(paths: PackedStringArray, done: Callable) -> void:
@@ -313,10 +358,34 @@ func _show_title_menu() -> void:
 	title_layer.visible = true
 	_on_foot = false
 	player.active = false
+	if not _menu_video_queue.is_empty():
+		_play_menu_video_at(_menu_video_at)
+
+
+func _play_credits() -> void:
+	var credits_path := str(runtime.find_video_path("mw_credits.bik"))
+	if credits_path.is_empty():
+		title_status.text = "Credits video was not found in the installation."
+		return
+	title_status.text = "Preparing credits..."
+	await get_tree().process_frame
+	var credits_ogv := str(runtime.convert_bik_to_ogv(credits_path))
+	if credits_ogv.is_empty():
+		title_status.text = runtime.get_last_error()
+		return
+	runtime.stop_background_music()
+	_play_videos(PackedStringArray([credits_ogv]), _finish_credits)
+
+
+func _finish_credits() -> void:
+	if not runtime.play_background_music("Music/Special/Morrowind Title.mp3"):
+		title_status.text = runtime.get_last_error()
+	_show_title_menu()
 
 
 func _new_game() -> void:
 	menu_player.stop()
+	runtime.stop_background_music()
 	title_layer.visible = false
 	hud.text = "Preparing the intro..."
 	hud.visible = true
@@ -684,22 +753,37 @@ func _build_title() -> void:
 	menu_player.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu_player.expand = true
 	menu_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_player.finished.connect(_blend_menu_art)
+	menu_player.finished.connect(_advance_menu_video)
 	var box := VBoxContainer.new()
+	box.name = "TitleMenu"
 	box.set_anchors_preset(Control.PRESET_CENTER)
 	box.offset_left = -160
-	box.offset_top = -80
+	box.offset_top = -185
 	box.offset_right = 160
-	box.offset_bottom = 80
+	box.offset_bottom = 185
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 14)
 	var heading := Label.new()
 	heading.text = "Morrowind"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var new_game := Button.new()
+	new_game.name = "NewGame"
 	new_game.text = "New Game"
 	new_game.pressed.connect(_new_game)
+	var load_game := Button.new()
+	load_game.name = "Load"
+	load_game.text = "Load"
+	load_game.pressed.connect(func() -> void: title_status.text = "Load Game is not implemented yet.")
+	var options := Button.new()
+	options.name = "Options"
+	options.text = "Options"
+	options.pressed.connect(func() -> void: title_status.text = "Options are not implemented yet.")
+	var credits := Button.new()
+	credits.name = "Credits"
+	credits.text = "Credits"
+	credits.pressed.connect(_play_credits)
 	var back := Button.new()
+	back.name = "Return"
 	back.text = "Return"
 	back.pressed.connect(func() -> void:
 		menu_player.stop()
@@ -708,7 +792,15 @@ func _build_title() -> void:
 	)
 	box.add_child(heading)
 	box.add_child(new_game)
+	box.add_child(load_game)
+	box.add_child(options)
+	box.add_child(credits)
 	box.add_child(back)
+	title_status = Label.new()
+	title_status.name = "TitleStatus"
+	title_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title_status)
 	title_layer.add_child(backdrop)
 	title_layer.add_child(menu_art)
 	title_layer.add_child(menu_player)
@@ -776,9 +868,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _playing_video and event.is_pressed():
 		var skip := false
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			skip = true
-		elif event is InputEventKey and event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE, KEY_KP_ENTER]:
+		if event is InputEventMouseButton or event is InputEventKey or event is InputEventJoypadButton:
 			skip = true
 		if skip:
 			_skip_video()

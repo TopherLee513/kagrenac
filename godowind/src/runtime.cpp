@@ -363,6 +363,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("resolve_model", "object_id"), &GodowindRuntime::resolve_model);
     ClassDB::bind_method(D_METHOD("unload_cells"), &GodowindRuntime::unload_cells);
     ClassDB::bind_method(D_METHOD("list_intro_videos"), &GodowindRuntime::list_intro_videos);
+    ClassDB::bind_method(D_METHOD("find_video_path", "filename"), &GodowindRuntime::find_video_path);
     ClassDB::bind_method(D_METHOD("menu_video_path"), &GodowindRuntime::menu_video_path);
     ClassDB::bind_method(D_METHOD("load_menu_background"), &GodowindRuntime::load_menu_background);
     ClassDB::bind_method(D_METHOD("list_splash_images"), &GodowindRuntime::list_splash_images);
@@ -1701,35 +1702,12 @@ int GodowindRuntime::get_ltex_count() const {
 
 godot::PackedStringArray GodowindRuntime::list_intro_videos() const {
     godot::PackedStringArray out;
-    if (m_data_files.empty()) return out;
-    const fs::path data(m_data_files);
-    const fs::path dirs[] = {
-        data / "Video",
-        data / "video",
-        data.parent_path() / "Video",
-        data.parent_path() / "video",
-    };
-    const char* names[] = {"mw_intro.bik"};
-    for (const char* name : names) {
-        const std::string wanted = lower_copy(name);
-        bool found = false;
-        for (const fs::path& dir : dirs) {
-            std::error_code ec;
-            if (!fs::is_directory(dir, ec)) continue;
-            for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
-                if (!it->is_regular_file(ec)) continue;
-                if (lower_copy(it->path().filename().string()) != wanted) continue;
-                out.append(std_to_gd(it->path().string()));
-                found = true;
-                break;
-            }
-            if (found) break;
-        }
-    }
+    const godot::String intro = find_video_path("mw_intro.bik");
+    if (!intro.is_empty()) out.push_back(intro);
     return out;
 }
 
-godot::String GodowindRuntime::menu_video_path() const {
+godot::String GodowindRuntime::find_video_path(const godot::String& filename) const {
     if (m_data_files.empty()) return {};
     const fs::path data(m_data_files);
     const fs::path dirs[] = {
@@ -1738,16 +1716,21 @@ godot::String GodowindRuntime::menu_video_path() const {
         data.parent_path() / "Video",
         data.parent_path() / "video",
     };
+    const std::string wanted = lower_copy(gd_to_std(filename));
     for (const fs::path& dir : dirs) {
         std::error_code ec;
         if (!fs::is_directory(dir, ec)) continue;
         for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
-            if (lower_copy(it->path().filename().string()) == "mw_menu.bik")
+            if (lower_copy(it->path().filename().string()) == wanted)
                 return std_to_gd(it->path().string());
         }
     }
     return {};
+}
+
+godot::String GodowindRuntime::menu_video_path() const {
+    return find_video_path("mw_menu.bik");
 }
 
 godot::Ref<godot::Image> GodowindRuntime::load_menu_background() {

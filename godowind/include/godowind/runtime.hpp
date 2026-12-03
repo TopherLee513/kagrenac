@@ -147,12 +147,11 @@ public:
     /** Clear previously loaded cell roots named "Cell_*". */
     void unload_cells();
 
-    /**
-     * Intro movies Morrowind plays before the main menu, in order:
-     * the company logo, then the game intro. Paths point at the install's
-     * .bik files. Missing files are omitted.
-     */
+    /** The New Game intro movie, if installed. */
     godot::PackedStringArray list_intro_videos() const;
+
+    /** Find an installed Video file by name, matching case-insensitively. */
+    godot::String find_video_path(const godot::String& filename) const;
 
     /** Morrowind main-menu loop, Video/mw_menu.bik. Empty if the install has none. */
     godot::String menu_video_path() const;
