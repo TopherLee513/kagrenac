@@ -108,6 +108,7 @@ bool RecordParser::ingest_light(const ESMRecord& rec, std::vector<LightRecord>& 
         l.model_path = rec.get_string("MODL");
         l.texture_path = rec.get_string("ITEX");
         l.script_id = rec.get_string("SCRI");
+        l.sound_id = rec.get_string("SNAM");
         if (const auto* lhdt = rec.find("LHDT")) {
             if (lhdt->data.size() >= 24) {
                 l.weight = read_float(lhdt, 0);

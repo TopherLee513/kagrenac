@@ -598,6 +598,29 @@ json RecordSerializer::light_to_json(const tes3::LightRecord& r) {
     return j;
 }
 
+bool RecordSerializer::light_from_json(const json& j, tes3::LightRecord& r) {
+    try {
+        r.editor_id = j.value("editor_id", "");
+        r.model_path = j.value("model_path", "");
+        r.texture_path = j.value("texture_path", "");
+        r.flags = j.value("flags", 0u);
+        r.radius = j.value("radius", 0.0f);
+        r.time = j.value("time", 0.0f);
+        r.weight = j.value("weight", 0.0f);
+        r.value = j.value("value", 0.0f);
+        r.script_id = j.value("script_id", "");
+        r.sound_id = j.value("sound_id", "");
+        if (j.contains("color") && j["color"].is_array() && j["color"].size() >= 3) {
+            r.color.r = j["color"][0].get<float>();
+            r.color.g = j["color"][1].get<float>();
+            r.color.b = j["color"][2].get<float>();
+        }
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 json RecordSerializer::container_to_json(const tes3::ContainerRecord& r) {
     json j;
     j["editor_id"] = r.editor_id;

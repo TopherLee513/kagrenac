@@ -16,6 +16,7 @@
 #include <godot_cpp/classes/concave_polygon_shape3d.hpp>
 #include <godot_cpp/classes/omni_light3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
+#include <godot_cpp/classes/sphere_mesh.hpp>
 #include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/audio_stream_wav.hpp>
 #include <godot_cpp/classes/audio_stream_mp3.hpp>
@@ -85,6 +86,30 @@ std::string gd_to_std(const godot::String& s) {
 
 godot::String std_to_gd(const std::string& s) {
     return godot::String::utf8(s.c_str());
+}
+
+godot::MeshInstance3D* make_debug_marker(const std::string& name,
+                                          const godot::Transform3D& transform,
+                                          const godot::Color& color,
+                                          const std::string& kind,
+                                          bool visible) {
+    auto* marker = memnew(godot::MeshInstance3D);
+    marker->set_name(std_to_gd(name));
+    marker->set_transform(transform);
+    marker->set_meta("kagrenac_marker", true);
+    marker->set_meta("kagrenac_marker_kind", std_to_gd(kind));
+    marker->set_visible(visible);
+    auto sphere = godot::Ref<godot::SphereMesh>();
+    sphere.instantiate();
+    sphere->set_radius(0.12);
+    sphere->set_height(0.24);
+    marker->set_mesh(sphere);
+    auto material = godot::Ref<godot::StandardMaterial3D>();
+    material.instantiate();
+    material->set_shading_mode(godot::BaseMaterial3D::SHADING_MODE_UNSHADED);
+    material->set_albedo(color);
+    marker->set_surface_override_material(0, material);
+    return marker;
 }
 
 std::string lower_copy(std::string s) {
@@ -814,8 +839,7 @@ bool GodowindRuntime::mount_all_bsas() {
 
 void GodowindRuntime::set_debug_mode(bool enabled) {
     m_debug_mode = enabled;
-    const auto* engine = godot::Engine::get_singleton();
-    const bool visible = enabled || (engine && engine->is_editor_hint());
+    const bool visible = enabled;
     std::function<void(godot::Node*)> update_markers = [&](godot::Node* node) {
         if (!node) return;
         if (node->has_meta("kagrenac_marker")) {
@@ -1021,6 +1045,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     int center_count = 0;
     godot::Ref<wraithguard::AssetBuilder> builder;
     builder.instantiate();
+    std::vector<godot::AudioStreamPlayer3D*> pending_emitters;
     std::set<std::string> environment_collision_ids;
     const auto include_collision_definitions = [&](const auto& definitions) {
         for (const auto& definition : definitions)
@@ -1032,13 +1057,14 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     include_collision_definitions(m_world.activators);
     include_collision_definitions(m_world.lights);
 
-    for (const auto& ref : cell->references) {
-        if (ref.deleted) continue;
+    const auto portable_cell = wraithguard::tes3::resolve_cell_content(m_world, m_model_index, *cell);
+    for (const auto& resolved_reference : portable_cell.references) {
+        const auto& ref = *resolved_reference.reference;
         auto* mi = memnew(godot::MeshInstance3D);
         std::string n = sanitize_node_name(ref.object_id.empty() ? "ref" : ref.object_id);
         mi->set_name(std_to_gd(n));
 
-        const auto placement = wraithguard::tes3::placement(ref);
+        const auto& placement = resolved_reference.object_placement;
         godot::Vector3 origin = wraithguard::tes3_point_to_godot(placement.position);
         center += origin;
         ++center_count;
@@ -1106,14 +1132,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         reference_data["owner_faction"] = std_to_gd(ref.owner_faction);
         reference_data["owner_disposition"] = ref.owner_disposition;
         mi->set_meta("tes3_reference_data", reference_data);
-        std::string modl = resolve_modl(ref.object_id);
+        std::string modl = resolved_reference.model_path;
         const std::string object_key = lower_copy(ref.object_id);
         const bool marker = object_key.find("marker") != std::string::npos ||
             lower_copy(modl).find("marker") != std::string::npos;
         if (marker) {
             mi->set_meta("kagrenac_marker", true);
-            const auto* engine = godot::Engine::get_singleton();
-            mi->set_visible(m_debug_mode || (engine && engine->is_editor_hint()));
+            mi->set_visible(m_debug_mode);
         }
         if (!modl.empty()) {
             mi->set_meta("modl", std_to_gd(modl));
@@ -1152,9 +1177,43 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 mi->set_meta("asset_streamed_in_memory", !nif_bytes.empty());
             }
         }
+        const bool unresolved_model = !mi->get_mesh().is_valid() && !marker;
+        if (unresolved_model &&
+            lower_copy(modl) != lower_copy(std::string(wraithguard::tes3::kMissingMeshFallbackPath))) {
+            // The original engine displays its built-in missing-mesh model. Keep
+            // the same visible diagnostic in streamed scenes, while retaining
+            // the requested model path and failure metadata for tools.
+            const std::string fallback_path(wraithguard::tes3::kMissingMeshFallbackPath);
+            godot::Ref<godot::ArrayMesh> fallback_mesh;
+            if (const auto cached = m_nif_mesh_cache.find(lower_copy(fallback_path));
+                cached != m_nif_mesh_cache.end()) {
+                fallback_mesh = cached->second;
+            } else {
+                auto stream = open_asset_stream(fallback_path);
+                std::vector<uint8_t> fallback_bytes;
+                if (stream && stream->good()) fallback_bytes = stream->read_all();
+                if (!fallback_bytes.empty() && builder.is_valid()) {
+                    godot::PackedByteArray gd_bytes;
+                    gd_bytes.resize(static_cast<int64_t>(fallback_bytes.size()));
+                    std::memcpy(gd_bytes.ptrw(), fallback_bytes.data(), fallback_bytes.size());
+                    fallback_mesh = builder->build_nif_bytes_with_textures(
+                        gd_bytes, std_to_gd(fallback_path),
+                        [this](const std::string& texture_path) {
+                            auto tex_stream = open_asset_stream(texture_path);
+                            return tex_stream && tex_stream->good()
+                                ? tex_stream->read_all() : std::vector<uint8_t>{};
+                        });
+                }
+            }
+            if (fallback_mesh.is_valid() && fallback_mesh->get_surface_count() > 0) {
+                m_nif_mesh_cache.emplace(lower_copy(fallback_path), fallback_mesh);
+                mi->set_mesh(fallback_mesh);
+                mi->set_meta("kagrenac_fallback_mesh", std_to_gd(fallback_path));
+                mi->set_visible(true);
+            }
+        }
         mi->set_meta("tes3_inventory_count", static_cast<int64_t>(ref.inventory.size()));
-        if (!mi->get_mesh().is_valid() && !marker) {
-            mi->set_visible(false);
+        if (unresolved_model) {
             mi->set_meta("kagrenac_missing_mesh", true);
             const std::string diagnostic = ref.object_id + (modl.empty()
                 ? " (no MODL record)"
@@ -1162,8 +1221,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             missing_assets.push_back(std_to_gd(diagnostic));
             missing_asset_diagnostics.insert(diagnostic);
         }
+        if (!mi->get_mesh().is_valid() && !marker) mi->set_visible(false);
 
-        const bool teleports = wraithguard::tes3::has_transition(ref);
+        const bool teleports = resolved_reference.has_transition;
         const bool is_environment_geometry = environment_collision_ids.contains(lower_copy(ref.object_id));
         // Interior geometry and placed exterior environment records need
         // collision. Dynamic actors/items remain visual-only; editor markers
@@ -1213,12 +1273,14 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     body->set_meta("kagrenac_source_cell", std_to_gd(cell->editor_id));
                     body->set_meta("kagrenac_door_object_id", std_to_gd(ref.object_id));
                     body->set_meta("kagrenac_door_mesh", godot::Variant(static_cast<godot::Object*>(mi)));
+                    root->add_child(make_debug_marker(n + "_DoorMarker", xf,
+                        godot::Color(0.2, 0.8, 1.0), "door", m_debug_mode));
                 }
                 root->add_child(body);
             }
         }
 
-        const auto* light_record = find_light(ref.object_id);
+        const auto* light_record = resolved_reference.light;
         if (light_record) {
             auto* node = memnew(godot::OmniLight3D);
             node->set_name(std_to_gd(n + "_Light"));
@@ -1227,6 +1289,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 sunder::to_godot(light_record->radius > 0.0f ? light_record->radius : 128.0f));
             node->set_color(godot::Color(light_record->color.r, light_record->color.g,
                                           light_record->color.b, 1.0f));
+            node->set_param(godot::Light3D::PARAM_ENERGY, 1.0f);
+            node->set_negative((light_record->flags & 0x04u) != 0);
+            node->set_visible((light_record->flags & 0x20u) == 0);
             node->set_meta("tes3_light_id", std_to_gd(light_record->editor_id));
             node->set_meta("tes3_light_time", light_record->time);
             node->set_meta("tes3_light_flags", static_cast<int64_t>(light_record->flags));
@@ -1234,44 +1299,51 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             node->set_meta("tes3_light_base_energy", 1.0f);
             node->set_meta("tes3_light_flicker",
                 (light_record->flags & (0x08u | 0x40u | 0x10u)) != 0);
+            node->set_meta("tes3_light_negative", (light_record->flags & 0x04u) != 0);
+            node->set_meta("tes3_light_off_by_default", (light_record->flags & 0x20u) != 0);
             if ((light_record->flags & (0x08u | 0x40u | 0x10u)) != 0)
                 node->add_to_group("kagrenac_flicker_light");
             root->add_child(node);
+            root->add_child(make_debug_marker(n + "_LightMarker", xf,
+                godot::Color(1.0, 0.85, 0.2), "light", m_debug_mode));
         }
 
-        const std::string& sound_id = !ref.sound_id.empty()
-            ? ref.sound_id
-            : (light_record ? light_record->sound_id : ref.sound_id);
-        if (!sound_id.empty()) {
-            auto sound = std::find_if(m_world.sounds.rbegin(), m_world.sounds.rend(), [&](const auto& item) {
-                return lower_copy(item.editor_id) == lower_copy(sound_id);
-            });
-            auto stream = sound == m_world.sounds.rend() ? sunder::ByteStreamPtr{} : open_asset_stream(sound->sound_path);
+        const auto* sound_record = resolved_reference.sound;
+        if (sound_record) {
+            const std::string& sound_id = sound_record->editor_id;
+            auto stream = open_asset_stream(sound_record->sound_path);
             if (stream && stream->good()) {
                 const auto bytes = stream->read_all();
                 const bool loop_sound = light_record && ref.sound_id.empty();
-                godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound->sound_path, loop_sound);
+                godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound_record->sound_path, loop_sound);
                 if (audio.is_valid()) {
                     auto* emitter = memnew(godot::AudioStreamPlayer3D);
                     emitter->set_name(std_to_gd(n + "_SoundEmitter"));
                     emitter->set_stream(audio);
                     emitter->set_transform(xf);
-                    if (sound->max_distance > 0)
-                        emitter->set_max_distance(sunder::to_godot(static_cast<float>(sound->max_distance)));
-                    if (sound->min_distance > 0)
-                        emitter->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(sound->min_distance))));
-                    if (sound->volume > 0.0f && sound->volume < 1.0f)
-                        emitter->set_volume_db(20.0f * std::log10(sound->volume));
+                    if (sound_record->max_distance > 0)
+                        emitter->set_max_distance(sunder::to_godot(static_cast<float>(sound_record->max_distance)));
+                    if (sound_record->min_distance > 0)
+                        emitter->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(sound_record->min_distance))));
+                    if (sound_record->volume > 0.0f && sound_record->volume < 1.0f)
+                        emitter->set_volume_db(20.0f * std::log10(sound_record->volume));
                     emitter->set_meta("tes3_sound_id", std_to_gd(sound_id));
-                    emitter->set_meta("tes3_sound_path", std_to_gd(sound->sound_path));
+                    emitter->set_meta("tes3_sound_path", std_to_gd(sound_record->sound_path));
                     root->add_child(emitter);
-                    emitter->play();
+                    pending_emitters.push_back(emitter);
+                    root->add_child(make_debug_marker(n + "_SoundMarker", xf,
+                        godot::Color(0.4, 1.0, 0.45), "sound", m_debug_mode));
                 } else {
-                    godot::UtilityFunctions::push_warning("GodowindRuntime: unsupported sound stream for ", std_to_gd(sound->sound_path));
+                    godot::UtilityFunctions::push_warning("GodowindRuntime: unsupported sound stream for ", std_to_gd(sound_record->sound_path));
                 }
             } else {
-                godot::UtilityFunctions::push_warning("GodowindRuntime: sound emitter has unresolved or missing sound ", std_to_gd(ref.sound_id));
+                godot::UtilityFunctions::push_warning("GodowindRuntime: sound emitter has unresolved or missing sound ", std_to_gd(sound_id));
             }
+        } else if (!ref.sound_id.empty() || (light_record && !light_record->sound_id.empty())) {
+            const std::string& unresolved_sound = !ref.sound_id.empty()
+                ? ref.sound_id : light_record->sound_id;
+            godot::UtilityFunctions::push_warning("GodowindRuntime: unresolved TES3 sound record ",
+                                                   std_to_gd(unresolved_sound), " on ", std_to_gd(ref.object_id));
         }
 
         root->add_child(mi);
@@ -1287,6 +1359,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             "' has an unresolved mesh reference: ", std_to_gd(diagnostic));
     if (!parent) parent = this;
     parent->add_child(root);
+    for (auto* emitter : pending_emitters) {
+        if (emitter && emitter->is_inside_tree()) emitter->play();
+    }
     m_loaded_roots.push_back(root);
     godot::UtilityFunctions::print(
         "GodowindRuntime: cell '", cell_id, "' refs=", placed,

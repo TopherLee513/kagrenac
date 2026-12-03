@@ -14,6 +14,15 @@ static std::string fold_id(std::string_view id) {
     return result;
 }
 
+static std::string base_reference_id(std::string_view id) {
+    const auto separator = id.rfind('_');
+    if (separator == std::string_view::npos || separator + 1 == id.size()) return {};
+    for (char c : id.substr(separator + 1)) {
+        if (c < '0' || c > '9') return {};
+    }
+    return fold_id(id.substr(0, separator));
+}
+
 Placement placement(const keening::tes3::CellReference& reference) {
     return {reference.position, reference.rotation, reference.has_scale ? reference.scale : 1.0f};
 }
@@ -35,7 +44,7 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
         // within each class. Exact spelling remains preferable within a class.
         std::unordered_map<std::string, Entry> by_id;
         for (const auto& record : records) {
-            if (record.editor_id.empty() || record.model_path.empty()) continue;
+            if (record.editor_id.empty()) continue;
             auto& entry = by_id[fold_id(record.editor_id)];
             entry.exact_paths[record.editor_id] = record.model_path;
             entry.fallback = record.model_path;
@@ -65,7 +74,11 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
 }
 
 std::string ModelIndex::model_path(std::string_view object_id) const {
-    const auto entry = m_models.find(fold_id(object_id));
+    auto entry = m_models.find(fold_id(object_id));
+    if (entry == m_models.end()) {
+        const auto base_id = base_reference_id(object_id);
+        if (!base_id.empty()) entry = m_models.find(base_id);
+    }
     if (entry == m_models.end()) return {};
     const auto exact = entry->second.exact_paths.find(std::string(object_id));
     return exact == entry->second.exact_paths.end() ? entry->second.fallback : exact->second;
@@ -95,9 +108,15 @@ const keening::tes3::CellRecord* find_cell(const keening::tes3::WorldData& world
 
 template <typename Record>
 static const Record* find_record(const std::vector<Record>& records, std::string_view id) {
-    const auto key = fold_id(id);
+    auto key = fold_id(id);
     for (auto it = records.rbegin(); it != records.rend(); ++it) {
         if (fold_id(it->editor_id) == key) return &*it;
+    }
+    key = base_reference_id(id);
+    if (!key.empty()) {
+        for (auto it = records.rbegin(); it != records.rend(); ++it) {
+            if (fold_id(it->editor_id) == key) return &*it;
+        }
     }
     return nullptr;
 }
@@ -110,6 +129,29 @@ const keening::tes3::LightRecord* find_light(const keening::tes3::WorldData& wor
 const keening::tes3::SoundRecord* find_sound(const keening::tes3::WorldData& world,
                                             std::string_view id) {
     return find_record(world.sounds, id);
+}
+
+CellContent resolve_cell_content(const keening::tes3::WorldData& world,
+                                const ModelIndex& model_index,
+                                const keening::tes3::CellRecord& cell) {
+    CellContent result;
+    result.cell = &cell;
+    result.references.reserve(cell.references.size());
+    for (const auto& reference : cell.references) {
+        if (reference.deleted) continue;
+        CellReferenceContent content;
+        content.reference = &reference;
+        content.object_placement = placement(reference);
+        content.model_path = model_index.model_path(reference.object_id);
+        content.light = find_light(world, reference.object_id);
+        content.has_transition = wraithguard::tes3::has_transition(reference);
+        const std::string_view sound_id = !reference.sound_id.empty()
+            ? std::string_view(reference.sound_id)
+            : (content.light ? std::string_view(content.light->sound_id) : std::string_view{});
+        if (!sound_id.empty()) content.sound = find_sound(world, sound_id);
+        result.references.push_back(std::move(content));
+    }
+    return result;
 }
 
 } // namespace wraithguard::tes3

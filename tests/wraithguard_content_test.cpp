@@ -76,18 +76,34 @@ int main(int argc, char** argv) {
     cell.is_interior = false;
     cell.grid_x = -1;
     auto& reference = cell.references.emplace_back();
-    reference.object_id = "eXample";
+    reference.object_id = "eXample_64";
     reference.position.x = -1;
     reference.rotation.z = 1;
     reference.scale = 3;
     reference.has_destination_grid = true;
+    auto& light_record = world.lights.emplace_back();
+    light_record.editor_id = "Example";
+    light_record.sound_id = "ExampleLoop";
+    auto& sound_record = world.sounds.emplace_back();
+    sound_record.editor_id = "ExampleLoop";
+    sound_record.sound_path = "test.wav";
 
     wraithguard::tes3::ModelIndex index;
     index.rebuild(world);
     if (index.model_path(reference.object_id) != "Example.NIF") return 4;
+    if (wraithguard::tes3::find_light(world, reference.object_id) != &light_record) return 23;
     if (wraithguard::tes3::find_cell(world, "-1_0") != &cell) return 5;
     if (wraithguard::tes3::find_cell(world, "FIXTURE") != &cell) return 6;
     if (!wraithguard::tes3::has_transition(reference)) return 7;
+    const auto resolved_cell = wraithguard::tes3::resolve_cell_content(world, index, cell);
+    if (resolved_cell.cell != &cell || resolved_cell.references.size() != 1
+        || resolved_cell.references.front().reference != &reference
+        || resolved_cell.references.front().model_path != "Example.NIF"
+        || resolved_cell.references.front().object_placement.scale != 1.0f
+        || resolved_cell.references.front().object_placement.position.x != -1.0f
+        || resolved_cell.references.front().light != &light_record
+        || resolved_cell.references.front().sound != &sound_record
+        || !resolved_cell.references.front().has_transition) return 22;
     auto transform = wraithguard::tes3::placement(reference);
     if (transform.scale != 1 || transform.position.x != -1 || transform.rotation.z != 1) return 8;
     reference.has_scale = true;
@@ -123,6 +139,13 @@ int main(int argc, char** argv) {
         || dependencies.textures.back().found()) return 20;
     if (dependencies.diagnostics.size() != 1 || dependencies.diagnostics.front().subject != "missing.tga"
         || dependencies.diagnostics.front().issue != ContentIssue::MissingAsset) return 21;
+
+    reference.object_id = "Example_64";
+    override.model_path.clear();
+    index.rebuild(world);
+    if (!index.model_path(reference.object_id).empty()) return 24;
+    override.model_path = "Example.NIF";
+    index.rebuild(world);
 
     fs::remove(fixture / "Meshes" / "Dependencies.nif");
     fs::remove(fixture / "Textures" / "Ground.DDS");

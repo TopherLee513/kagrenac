@@ -4,6 +4,8 @@
  */
 #include <keening/esm_reader.hpp>
 #include <keening/plugin_binary.hpp>
+#include <keening/tes3/record_parser.hpp>
+#include <keening/tes3/record_serializer.hpp>
 
 #include <filesystem>
 #include <algorithm>
@@ -24,7 +26,7 @@ static void write_tes3_fixture(const fs::path& path) {
     std::vector<std::uint8_t> hedr(300, 0);
     std::uint32_t version = 1;
     std::uint32_t file_type = 0;
-    std::uint32_t record_count = 1;
+    std::uint32_t record_count = 2;
     std::memcpy(hedr.data(), &version, 4);
     std::memcpy(hedr.data() + 4, &file_type, 4);
     std::memcpy(hedr.data() + 296, &record_count, 4);
@@ -39,6 +41,33 @@ static void write_tes3_fixture(const fs::path& path) {
     out.write(reinterpret_cast<const char*>(hedr.data()), 300);
     out.write("GMST", 4); write_u32(out, 12); write_u32(out, 0); write_u32(out, 0);
     out.write("NAME", 4); write_u32(out, 4); out.write("TEST", 4);
+
+    std::vector<std::uint8_t> ligh;
+    const auto append_u32 = [&](std::uint32_t v) {
+        for (int shift = 0; shift < 32; shift += 8)
+            ligh.push_back(static_cast<std::uint8_t>(v >> shift));
+    };
+    const auto append_subrecord = [&](const char* type, const std::vector<std::uint8_t>& bytes) {
+        ligh.insert(ligh.end(), type, type + 4);
+        append_u32(static_cast<std::uint32_t>(bytes.size()));
+        ligh.insert(ligh.end(), bytes.begin(), bytes.end());
+    };
+    const auto text_bytes = [](const char* text) {
+        const auto* begin = reinterpret_cast<const std::uint8_t*>(text);
+        return std::vector<std::uint8_t>(begin, begin + std::strlen(text) + 1);
+    };
+    append_subrecord("NAME", text_bytes("fixture_light"));
+    append_subrecord("MODL", text_bytes("lights\\fixture.nif"));
+    append_subrecord("SNAM", text_bytes("FireCrackle"));
+    std::vector<std::uint8_t> data(24, 0);
+    const float radius = 256.0f;
+    std::memcpy(data.data() + 12, &radius, sizeof(radius));
+    data[16] = 255; data[17] = 180; data[18] = 90;
+    append_subrecord("LHDT", data);
+    out.write("LIGH", 4);
+    write_u32(out, static_cast<std::uint32_t>(ligh.size()));
+    write_u32(out, 0); write_u32(out, 0);
+    out.write(reinterpret_cast<const char*>(ligh.data()), static_cast<std::streamsize>(ligh.size()));
 }
 
 int main() {
@@ -51,7 +80,17 @@ int main() {
 
     keening::ESMReader reader;
     if (!reader.load(plugin.string())) return 1;
-    if (reader.get_records().size() != 1) return 2;
+    if (reader.get_records().size() != 2) return 2;
+    keening::tes3::WorldData world;
+    keening::tes3::RecordParser record_parser;
+    if (!record_parser.parse_all(reader, world) || world.lights.size() != 1
+        || world.lights.front().editor_id != "fixture_light"
+        || world.lights.front().sound_id != "FireCrackle") return 6;
+    keening::tes3::WorldData json_roundtrip;
+    if (!keening::RecordSerializer::world_from_json(
+            keening::RecordSerializer::world_to_json(world), json_roundtrip)
+        || json_roundtrip.lights.size() != 1
+        || json_roundtrip.lights.front().sound_id != "FireCrackle") return 7;
 
     keening::PluginBinarySerializer serializer;
     if (!serializer.write(reader, binary.string())) return 3;
