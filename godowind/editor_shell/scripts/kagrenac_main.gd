@@ -623,6 +623,11 @@ func _set_interior_mood(cell: Node3D) -> void:
 	var env: Environment = $World/Environment.environment
 	_in_interior = cell == null or bool(cell.get_meta("kagrenac_interior", true))
 	var cell_data = cell.get_meta("tes3_cell_data") if cell != null and cell.has_meta("tes3_cell_data") else null
+	var ambient_color: Color = Color(0.25, 0.25, 0.25)
+	var sunlight_color: Color = Color.WHITE
+	if cell_data != null:
+		ambient_color = cell_data.ambient_color if cell_data.has_ambient else Color(0.25, 0.25, 0.25)
+		sunlight_color = cell_data.sunlight_color
 	env.fog_enabled = cell_data != null and cell_data.fog_density > 0.0
 	if cell_data != null:
 		env.fog_light_color = cell_data.fog_color
@@ -631,15 +636,18 @@ func _set_interior_mood(cell: Node3D) -> void:
 		env.background_mode = Environment.BG_COLOR
 		env.background_color = Color(0.02, 0.018, 0.016)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = cell_data.ambient_color if cell_data != null else Color(0.42, 0.36, 0.3)
-		env.ambient_light_energy = 0.75
+		# TES3 CELL AMBI stores both ambient and sunlight colors. Interiors do
+		# not use the exterior directional sun, so carry a restrained sunlight
+		# contribution into ambient illumination to avoid losing that CELL term.
+		env.ambient_light_color = ambient_color.lerp(sunlight_color, 0.25)
+		env.ambient_light_energy = 1.0
 		$World/Sun.visible = false
 	else:
 		env.background_mode = Environment.BG_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 		$World/Sun.visible = true
 		if cell_data != null:
-			env.ambient_light_color = cell_data.ambient_color
+			env.ambient_light_color = ambient_color
 			env.ambient_light_energy = 0.8
 			env.fog_enabled = cell_data.fog_density > 0.0
 			env.fog_light_color = cell_data.fog_color

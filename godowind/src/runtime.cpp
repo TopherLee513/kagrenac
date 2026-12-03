@@ -1225,10 +1225,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 
         const bool teleports = resolved_reference.has_transition;
         const bool is_environment_geometry = environment_collision_ids.contains(lower_copy(ref.object_id));
+        const bool is_missing_mesh_fallback = mi->has_meta("kagrenac_fallback_mesh");
         // Interior geometry and placed exterior environment records need
         // collision. Dynamic actors/items remain visual-only; editor markers
-        // never become colliders. This covers buildings, rocks, trees, and ships.
-        if (!marker && (cell->is_interior || teleports || is_environment_geometry)) {
+        // never become colliders. Missing-mesh diagnostic geometry is visual-only.
+        // This covers buildings, rocks, trees, and ships with resolved meshes.
+        if (!marker && !is_missing_mesh_fallback &&
+            (cell->is_interior || teleports || is_environment_geometry)) {
             godot::PackedVector3Array faces;
             if (mi->has_meta("kagrenac_collision")) faces = mi->get_meta("kagrenac_collision");
             if (faces.is_empty()) faces = collision_faces_for(mi->get_mesh());
