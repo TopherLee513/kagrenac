@@ -2,6 +2,7 @@ extends Node3D
 
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const CellData = preload("res://addons/godowind/tes3/cell_data.gd")
+const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 
 @export_dir var install_path: String = "${DATA_FILES_PATH}"
@@ -35,7 +36,7 @@ var _on_foot := false
 var _playing_video := false
 var _video_queue: PackedStringArray = PackedStringArray()
 var _video_at := 0
-var player: CharacterBody3D
+var player: TES3Player
 var video_layer: CanvasLayer
 var video_player: VideoStreamPlayer
 var title_layer: CanvasLayer
@@ -48,7 +49,6 @@ var splash_art: TextureRect
 var splash_caption: Label
 var _splash_paths := PackedStringArray()
 var _splash_at := 0
-var _sneaking := false
 var _in_interior := true
 
 
@@ -204,6 +204,7 @@ func _start_game() -> void:
 	_hide_loading_screen()
 	title_layer.visible = true
 	_on_foot = false
+	player.active = false
 	if menu_ogv.is_empty():
 		menu_player.stop()
 		menu_art.modulate.a = 1.0
@@ -271,6 +272,7 @@ func _show_title_menu() -> void:
 	video_layer.visible = false
 	title_layer.visible = true
 	_on_foot = false
+	player.active = false
 
 
 func _new_game() -> void:
@@ -512,7 +514,8 @@ func _update_day_night(delta: float, cell_data = null) -> void:
 func _begin_walk(pos: Vector3) -> void:
 	_on_foot = true
 	_flying = false
-	_sneaking = false
+	player.sneaking = false
+	player.active = true
 	menu.visible = false
 	title_layer.visible = false
 	var kept := camera.global_transform
@@ -531,8 +534,9 @@ func _begin_walk(pos: Vector3) -> void:
 
 
 func _build_player() -> void:
-	player = CharacterBody3D.new()
+	player = PlayerController.new()
 	player.name = "Player"
+	player.configure(runtime, camera)
 	player.collision_layer = 0
 	player.collision_mask = 0
 	var shape := CollisionShape3D.new()
@@ -705,6 +709,7 @@ func _show_terrain() -> void:
 	Loader.frame_camera(camera, terrain)
 	camera.far = 8000.0
 	_on_foot = false
+	player.active = false
 	_flying = false
 	if camera.get_parent() != $World:
 		var kept := camera.global_transform
@@ -744,7 +749,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _on_foot and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_CTRL:
-		_sneaking = not _sneaking
+		player.sneaking = not player.sneaking
 		get_viewport().set_input_as_handled()
 		return
 	if _on_foot and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -775,52 +780,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and _flying:
 		_flying = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-func _physics_process(delta: float) -> void:
-	if not _on_foot:
-		return
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		return
-	var cam_basis := camera.global_transform.basis
-	var forward := Vector3(-cam_basis.z.x, 0, -cam_basis.z.z)
-	var right := Vector3(cam_basis.x.x, 0, cam_basis.x.z)
-	if forward.length_squared() > 0.0001:
-		forward = forward.normalized()
-	if right.length_squared() > 0.0001:
-		right = right.normalized()
-	var wish := Vector3.ZERO
-	if Input.is_physical_key_pressed(KEY_W):
-		wish += forward
-	if Input.is_physical_key_pressed(KEY_S):
-		wish -= forward
-	if Input.is_physical_key_pressed(KEY_A):
-		wish -= right
-	if Input.is_physical_key_pressed(KEY_D):
-		wish += right
-	var speed: float = 3.0
-	if Input.is_physical_key_pressed(KEY_SHIFT):
-		speed *= runtime.get_gmst_float("fBaseRunMultiplier", 1.75)
-	if _sneaking:
-		speed *= runtime.get_gmst_float("fSneakSpeedMultiplier", 0.75)
-	var vel := player.velocity
-	if wish.length_squared() > 0.0001:
-		wish = wish.normalized() * speed
-		vel.x = wish.x
-		vel.z = wish.z
-	else:
-		vel.x = move_toward(vel.x, 0.0, speed * 5.0 * delta)
-		vel.z = move_toward(vel.z, 0.0, speed * 5.0 * delta)
-	if player.is_on_floor():
-		if Input.is_physical_key_pressed(KEY_SPACE):
-			var jump_height: float = 1.5 * runtime.get_gmst_float("fJumpMoveBase", 0.75)
-			vel.y = sqrt(2.0 * 16.0 * jump_height)
-		elif vel.y < 0.0:
-			vel.y = -0.2
-	else:
-		vel.y -= maxf(1.0, absf(runtime.get_gmst_float("fGravity", 800.0)) / 69.99) * delta
-	player.velocity = vel
-	player.move_and_slide()
 
 
 func _process(delta: float) -> void:
