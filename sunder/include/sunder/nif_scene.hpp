@@ -152,6 +152,7 @@ private:
     std::vector<int32_t> texture_by_block_;
     std::vector<int32_t> skin_by_block_;
     std::map<uint32_t, int32_t> base_texture_by_property_;
+    std::map<uint32_t, std::pair<sunder::scene::AlphaMode, float>> alpha_by_property_;
     std::map<uint32_t, uint32_t> uv_set_by_property_;
 
     bool parse_block(uint32_t index, std::string& error);
@@ -164,6 +165,7 @@ private:
     bool parse_node(uint32_t index, const std::string& type, Reader& r, std::string& error, bool old_morrowind);
     bool parse_geometry(uint32_t index, const std::string& type, Reader& r, std::string& error, bool old_morrowind);
     bool parse_material(uint32_t index, Reader& r, std::string& error);
+    bool parse_alpha_property(uint32_t index, Reader& r, std::string& error);
     bool parse_texturing(uint32_t index, Reader& r, std::string& error, bool old_morrowind);
     bool parse_source_texture(uint32_t index, Reader& r, std::string& error, bool old_morrowind);
     bool parse_skin_data(uint32_t index, Reader& r, std::string& error, bool old_morrowind);

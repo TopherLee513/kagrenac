@@ -24,6 +24,8 @@ TES3 4.0.0.2 uses the older inline block-type representation, while later NIF ve
 
 TES3 4.0.0.2 uses 32-bit NIF booleans in the legacy structures and 16-bit geometry-data flags. Bethesda/Gamebryo 20.x uses the later 8-bit boolean fields and versioned property/geometry layouts. The importer selects the layout from the file version instead of applying one layout to every NIF.
 
+`NiAlphaProperty` is retained as portable `sunder::scene::Material` metadata. Its blend-enable and alpha-test-enable bits select opaque, blended, or masked alpha; the threshold byte becomes a normalized cutoff. Alpha testing takes precedence when both flags are set, which preserves cutout foliage. Scene JSON writes these optional fields and old JSON defaults to opaque. The Godot adapter maps masked alpha to alpha scissor and blended alpha to standard alpha transparency; the cutoff remains source data until the adapter applies it.
+
 ## Build verification
 
 The source tree was configured with:

@@ -784,7 +784,6 @@ bool Scene::parse_controller(uint32_t index, const std::string& type, Reader& r,
 bool Scene::skip_property(const std::string& type, Reader& r, std::string& error, bool old) {
     // All Ni*Property types derive from NiObjectNET
     if (!parse_object_net(r, nullptr, error)) return false;
-    if(type=="NiAlphaProperty"){uint16_t flags=0;uint8_t threshold=0;if(!r.u16(flags)||!r.u8(threshold)){error=r.error();return false;}return true;}
     if(type=="NiZBufferProperty"){uint16_t flags=0;if(!r.u16(flags)){error=r.error();return false;}if(document_->version()>=0x0401000Cu){uint32_t func=0;if(!r.u32(func)){error=r.error();return false;}}return true;}
     if(type=="NiVertexColorProperty"){uint16_t flags=0;uint32_t source=0,lighting=0;if(!r.u16(flags)||!r.u32(source)||!r.u32(lighting)){error=r.error();return false;}return true;}
     if(type=="NiShadeProperty"||type=="NiSpecularProperty"||type=="NiWireframeProperty"||type=="NiDitherProperty"){uint16_t flags=0;return r.u16(flags);}
@@ -792,7 +791,21 @@ bool Scene::skip_property(const std::string& type, Reader& r, std::string& error
     error="unsupported property block "+type;return false;
 }
 
+bool Scene::parse_alpha_property(uint32_t index, Reader& r, std::string& error) {
+    if (!parse_object_net(r, nullptr, error)) return false;
+    uint16_t flags = 0;
+    uint8_t threshold = 0;
+    if (!r.u16(flags) || !r.u8(threshold)) { error = r.error(); return false; }
+    // NIF flags: bit 0 enables blending; bit 9 enables alpha testing. Alpha
+    // testing takes precedence for cutout surfaces such as tree foliage.
+    const auto mode = (flags & (1u << 9)) != 0 ? sunder::scene::AlphaMode::Mask
+        : ((flags & 1u) != 0 ? sunder::scene::AlphaMode::Blend : sunder::scene::AlphaMode::Opaque);
+    alpha_by_property_[index] = {mode, static_cast<float>(threshold) / 255.0f};
+    return true;
+}
+
 bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reader& r, std::string& error) {
+    if (type == "NiAlphaProperty") return parse_alpha_property(index, r, error);
     if(is_node_type(type)) return parse_node(index,type,r,error,true);
     if(is_geometry_type(type)) return parse_geometry(index,type,r,error,true);
     if(is_geometry_data_type(type)) return parse_geometry_data(index,type,r,error,true);
@@ -1156,6 +1169,7 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
 
 
 bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader& r, std::string& error) {
+    if (type == "NiAlphaProperty") return parse_alpha_property(index, r, error);
     const bool old=false;
     if(is_node_type(type)) return parse_node(index,type,r,error,old);
     if(is_geometry_type(type)) return parse_geometry(index,type,r,error,old);
@@ -1305,10 +1319,18 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
     auto material_for_node = [&](const Node& node) -> int32_t {
         int32_t material_index = -1;
         std::string base_texture;
+        auto alpha_mode = sunder::scene::AlphaMode::Opaque;
+        float alpha_cutoff = 0.5f;
         for (int32_t property : node.properties) {
             if (property < 0 || static_cast<size_t>(property) >= document_->blocks().size()) continue;
             const auto& type = document_->blocks()[static_cast<size_t>(property)].type;
-            if (type == "NiMaterialProperty" && static_cast<size_t>(property) < material_by_block_.size()) {
+            if (type == "NiAlphaProperty") {
+                const auto alpha = alpha_by_property_.find(static_cast<uint32_t>(property));
+                if (alpha != alpha_by_property_.end()) {
+                    alpha_mode = alpha->second.first;
+                    alpha_cutoff = alpha->second.second;
+                }
+            } else if (type == "NiMaterialProperty" && static_cast<size_t>(property) < material_by_block_.size()) {
                 material_index = material_by_block_[static_cast<size_t>(property)];
             } else if (type == "NiTexturingProperty" || type == "NiMultiTextureProperty") {
                 auto ti_it = base_texture_by_property_.find(static_cast<uint32_t>(property));
@@ -1321,14 +1343,17 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
                 }
             }
         }
-        if (material_index < 0 && base_texture.empty()) return -1;
-        const std::string key = std::to_string(material_index) + "\n" + base_texture;
+        if (material_index < 0 && base_texture.empty() && alpha_mode == sunder::scene::AlphaMode::Opaque) return -1;
+        const std::string key = std::to_string(material_index) + "\n" + base_texture + "\n"
+            + std::to_string(static_cast<int>(alpha_mode)) + "\n" + std::to_string(alpha_cutoff);
         const auto cached = material_cache.find(key);
         if (cached != material_cache.end()) return cached->second;
         sunder::scene::Material mat;
         if (material_index >= 0 && static_cast<size_t>(material_index) < out.materials.size())
             mat = out.materials[static_cast<size_t>(material_index)];
         if (!base_texture.empty()) mat.base_color_texture = base_texture;
+        mat.alpha_mode = alpha_mode;
+        mat.alpha_cutoff = alpha_cutoff;
         out.materials.push_back(std::move(mat));
         const int32_t created = static_cast<int32_t>(out.materials.size() - 1);
         material_cache.emplace(key, created);
