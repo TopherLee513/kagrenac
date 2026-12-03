@@ -1016,6 +1016,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     int with_modl = 0;
     int streamed = 0;
     godot::PackedStringArray missing_assets;
+    std::set<std::string> missing_asset_diagnostics;
     godot::Vector3 center(0, 0, 0);
     int center_count = 0;
     godot::Ref<wraithguard::AssetBuilder> builder;
@@ -1155,7 +1156,11 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         if (!mi->get_mesh().is_valid() && !marker) {
             mi->set_visible(false);
             mi->set_meta("kagrenac_missing_mesh", true);
-            missing_assets.push_back(std_to_gd(ref.object_id + (modl.empty() ? " (no MODL record)" : " (unresolved or unsupported MODL: " + modl + ")")));
+            const std::string diagnostic = ref.object_id + (modl.empty()
+                ? " (no MODL record)"
+                : " (unresolved or unsupported MODL: " + modl + ")");
+            missing_assets.push_back(std_to_gd(diagnostic));
+            missing_asset_diagnostics.insert(diagnostic);
         }
 
         const bool teleports = wraithguard::tes3::has_transition(ref);
@@ -1200,6 +1205,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     body->add_to_group("kagrenac_door");
                     body->set_meta("kagrenac_dest_cell", std_to_gd(ref.destination_cell));
                     body->set_meta("kagrenac_dest_pos", wraithguard::tes3_point_to_godot(ref.destination_position));
+                    body->set_meta("kagrenac_dest_yaw",
+                        wraithguard::tes3_rotation_to_godot(ref.destination_rotation).get_euler().y);
                     body->set_meta("kagrenac_dest_interior", dest_interior);
                     body->set_meta("kagrenac_dest_grid_x", dest_grid_x);
                     body->set_meta("kagrenac_dest_grid_y", dest_grid_y);
@@ -1211,27 +1218,39 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             }
         }
 
-        if (const auto* light = find_light(ref.object_id)) {
+        const auto* light_record = find_light(ref.object_id);
+        if (light_record) {
             auto* node = memnew(godot::OmniLight3D);
             node->set_name(std_to_gd(n + "_Light"));
             node->set_transform(xf);
             node->set_param(godot::Light3D::PARAM_RANGE,
-                sunder::to_godot(light->radius > 0.0f ? light->radius : 128.0f));
-            node->set_color(godot::Color(light->color.r, light->color.g, light->color.b, 1.0f));
-            node->set_meta("tes3_light_id", std_to_gd(light->editor_id));
-            node->set_meta("tes3_light_time", light->time);
-            node->set_meta("tes3_light_flags", static_cast<int64_t>(light->flags));
+                sunder::to_godot(light_record->radius > 0.0f ? light_record->radius : 128.0f));
+            node->set_color(godot::Color(light_record->color.r, light_record->color.g,
+                                          light_record->color.b, 1.0f));
+            node->set_meta("tes3_light_id", std_to_gd(light_record->editor_id));
+            node->set_meta("tes3_light_time", light_record->time);
+            node->set_meta("tes3_light_flags", static_cast<int64_t>(light_record->flags));
+            node->set_meta("tes3_light_fire", (light_record->flags & 0x10u) != 0);
+            node->set_meta("tes3_light_base_energy", 1.0f);
+            node->set_meta("tes3_light_flicker",
+                (light_record->flags & (0x08u | 0x40u | 0x10u)) != 0);
+            if ((light_record->flags & (0x08u | 0x40u | 0x10u)) != 0)
+                node->add_to_group("kagrenac_flicker_light");
             root->add_child(node);
         }
 
-        if (!ref.sound_id.empty()) {
+        const std::string& sound_id = !ref.sound_id.empty()
+            ? ref.sound_id
+            : (light_record ? light_record->sound_id : ref.sound_id);
+        if (!sound_id.empty()) {
             auto sound = std::find_if(m_world.sounds.rbegin(), m_world.sounds.rend(), [&](const auto& item) {
-                return lower_copy(item.editor_id) == lower_copy(ref.sound_id);
+                return lower_copy(item.editor_id) == lower_copy(sound_id);
             });
             auto stream = sound == m_world.sounds.rend() ? sunder::ByteStreamPtr{} : open_asset_stream(sound->sound_path);
             if (stream && stream->good()) {
                 const auto bytes = stream->read_all();
-                godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound->sound_path, false);
+                const bool loop_sound = light_record && ref.sound_id.empty();
+                godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound->sound_path, loop_sound);
                 if (audio.is_valid()) {
                     auto* emitter = memnew(godot::AudioStreamPlayer3D);
                     emitter->set_name(std_to_gd(n + "_SoundEmitter"));
@@ -1243,7 +1262,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                         emitter->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(sound->min_distance))));
                     if (sound->volume > 0.0f && sound->volume < 1.0f)
                         emitter->set_volume_db(20.0f * std::log10(sound->volume));
-                    emitter->set_meta("tes3_sound_id", std_to_gd(ref.sound_id));
+                    emitter->set_meta("tes3_sound_id", std_to_gd(sound_id));
                     emitter->set_meta("tes3_sound_path", std_to_gd(sound->sound_path));
                     root->add_child(emitter);
                     emitter->play();
@@ -1263,6 +1282,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     root->set_meta("kagrenac_center", center);
     root->set_meta("kagrenac_reference_count", placed);
     root->set_meta("kagrenac_missing_assets", missing_assets);
+    for (const auto& diagnostic : missing_asset_diagnostics)
+        godot::UtilityFunctions::push_warning("GodowindRuntime: cell '", cell_id,
+            "' has an unresolved mesh reference: ", std_to_gd(diagnostic));
     if (!parent) parent = this;
     parent->add_child(root);
     m_loaded_roots.push_back(root);
@@ -1276,7 +1298,27 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node3D* parent) {
     if (!m_world_loaded) { m_last_error = "No plugin loaded"; return nullptr; }
     const auto* land = find_land(grid_x, grid_y);
-    if (!land) { m_last_error = "LAND not found: " + std::to_string(grid_x) + "_" + std::to_string(grid_y); return nullptr; }
+    if (!land) {
+        const std::string cell_id = std::to_string(grid_x) + "_" + std::to_string(grid_y);
+        if (find_cell(cell_id)) {
+            auto* root = memnew(godot::Node3D);
+            root->set_name(std_to_gd("Terrain_" + cell_id));
+            root->set_meta("kagrenac_grid_x", grid_x);
+            root->set_meta("kagrenac_grid_y", grid_y);
+            if (const auto* cell = find_cell(cell_id)) attach_cell_metadata(root, *cell, m_world);
+            if (!parent) parent = this;
+            if (godot::Node3D* cell_root = load_cell_into(std_to_gd(cell_id), root)) {
+                if (!m_loaded_roots.empty() && m_loaded_roots.back() == cell_root)
+                    m_loaded_roots.pop_back();
+                parent->add_child(root);
+                m_terrain_roots.push_back(root);
+                return root;
+            }
+            root->queue_free();
+        }
+        m_last_error = "LAND/CELL not found: " + cell_id;
+        return nullptr;
+    }
 
     std::vector<float> heights = land->heightmap;
     if (heights.empty() && !land->heights.empty()) {
@@ -1298,8 +1340,13 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         cell) {
         attach_cell_metadata(root, *cell, m_world);
     }
-    if (const auto* cell = find_cell(std::to_string(grid_x) + "_" + std::to_string(grid_y));
-        cell && (cell->has_water || cell->has_water_height)) {
+    const auto* exterior_cell = find_cell(std::to_string(grid_x) + "_" + std::to_string(grid_y));
+    const bool terrain_below_water = exterior_cell &&
+        (exterior_cell->has_water || exterior_cell->has_water_height) &&
+        std::any_of(heights.begin(), heights.end(), [&](float height) {
+            return height < exterior_cell->water_height;
+        });
+    if (terrain_below_water) {
         godot::Ref<godot::PlaneMesh> water_mesh;
         water_mesh.instantiate();
         water_mesh->set_size(godot::Vector2(sunder::godot_cell_size, sunder::godot_cell_size));
@@ -1314,9 +1361,9 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         water->set_mesh(water_mesh);
         water->set_position(godot::Vector3(
             (grid_x + 0.5f) * sunder::godot_cell_size,
-            sunder::to_godot(cell->water_height),
+            sunder::to_godot(exterior_cell->water_height),
             -(grid_y + 0.5f) * sunder::godot_cell_size));
-        water->set_meta("tes3_water_height", cell->water_height);
+        water->set_meta("tes3_water_height", exterior_cell->water_height);
         root->add_child(water);
     }
 
@@ -1628,11 +1675,39 @@ int GodowindRuntime::load_terrain_region(int grid_x, int grid_y, int radius, god
     }
     if (radius < 0) radius = 0;
     if (radius > 8) radius = 8;
-    unload_terrain();
+    if (!parent) parent = this;
+    const auto inside_region = [&](int x, int y) {
+        return std::abs(x - grid_x) <= radius && std::abs(y - grid_y) <= radius;
+    };
+    for (auto it = m_terrain_roots.begin(); it != m_terrain_roots.end();) {
+        godot::Node3D* root = *it;
+        const bool has_grid = root && root->has_meta("kagrenac_grid_x") && root->has_meta("kagrenac_grid_y");
+        const int root_x = has_grid ? static_cast<int>(root->get_meta("kagrenac_grid_x")) : 0;
+        const int root_y = has_grid ? static_cast<int>(root->get_meta("kagrenac_grid_y")) : 0;
+        if (root && has_grid && inside_region(root_x, root_y) && root->get_parent() == parent) {
+            ++it;
+            continue;
+        }
+        if (root) {
+            if (godot::Node* owner = root->get_parent()) owner->remove_child(root);
+            root->queue_free();
+        }
+        it = m_terrain_roots.erase(it);
+    }
     int loaded = 0;
     std::string saved_error;
     for (int y = grid_y - radius; y <= grid_y + radius; ++y) {
         for (int x = grid_x - radius; x <= grid_x + radius; ++x) {
+            const bool already_loaded = std::any_of(m_terrain_roots.begin(), m_terrain_roots.end(),
+                [&](const godot::Node3D* root) {
+                    return root && static_cast<int>(root->get_meta("kagrenac_grid_x", 2147483647)) == x &&
+                        static_cast<int>(root->get_meta("kagrenac_grid_y", 2147483647)) == y &&
+                        root->get_parent() == parent;
+                });
+            if (already_loaded) {
+                ++loaded;
+                continue;
+            }
             m_last_error.clear();
             if (load_terrain(x, y, parent)) ++loaded;
             else if (!m_last_error.empty()) saved_error = m_last_error;

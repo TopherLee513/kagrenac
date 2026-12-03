@@ -5,6 +5,8 @@ const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
+const TES3_PRISON_START_POSITION := Vector3(0.87155, 0.34291, 1.92885)
+const TES3_PRISON_START_YAW := 0.34906585
 
 @export_dir var install_path: String = "${DATA_FILES_PATH}"
 @export var game_id: String = "tes3"
@@ -57,6 +59,9 @@ var splash_caption: Label
 var _splash_paths := PackedStringArray()
 var _splash_at := 0
 var _in_interior := true
+var _streamed_grid := Vector2i(2147483647, 2147483647)
+var _streaming_grid := false
+var _light_effect_clock := 0.0
 var _render_distance := 8000.0
 var _title_menu_box: VBoxContainer
 var _options_panel: VBoxContainer
@@ -499,8 +504,8 @@ func _load_prison() -> void:
 	runtime.play_background_music("Music/Explore/mx_explore_1.mp3")
 	_attach_cell_data(cell)
 	_set_interior_mood(cell)
-	var origin: Vector3 = cell.get_meta("kagrenac_center", Vector3.ZERO)
-	_begin_walk(origin)
+	_streamed_grid = Vector2i(2147483647, 2147483647)
+	_begin_walk(TES3_PRISON_START_POSITION, TES3_PRISON_START_YAW)
 
 
 func _enter_door(body: Object) -> void:
@@ -509,7 +514,7 @@ func _enter_door(body: Object) -> void:
 	var interior := bool(body.get_meta("kagrenac_dest_interior"))
 	var gx := int(body.get_meta("kagrenac_dest_grid_x"))
 	var gy := int(body.get_meta("kagrenac_dest_grid_y"))
-	var source_cell := str(body.get_meta("kagrenac_source_cell", ""))
+	var destination_yaw := float(body.get_meta("kagrenac_dest_yaw", _yaw))
 	if interior and cell_name.is_empty():
 		hud.visible = true
 		hud.text = "That door has no destination."
@@ -530,8 +535,7 @@ func _enter_door(body: Object) -> void:
 			return
 		_attach_cell_data(cell)
 		_set_interior_mood(cell)
-		_begin_walk(pos)
-		_animate_destination_door_close(source_cell, pos)
+		_begin_walk(pos, destination_yaw)
 		return
 	var count: int = runtime.load_terrain_region(gx, gy, 1, terrain)
 	_hide_loading_screen()
@@ -540,7 +544,8 @@ func _enter_door(body: Object) -> void:
 		return
 	_sync_terrain_cell_data()
 	_set_interior_mood(_active_terrain_cell(gx, gy))
-	_begin_walk(pos)
+	_streamed_grid = Vector2i(gx, gy)
+	_begin_walk(pos, destination_yaw)
 
 
 func _restore_walk_after_door_error(message: String) -> void:
@@ -551,58 +556,22 @@ func _restore_walk_after_door_error(message: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _animate_destination_door_close(source_cell: String, spawn_position: Vector3) -> void:
-	if source_cell.is_empty():
-		return
-	var nearest_door: Node3D
-	var nearest_mesh: Node3D
-	var nearest_distance := INF
-	for candidate in get_tree().get_nodes_in_group("kagrenac_door"):
-		if not is_instance_valid(candidate) or str(candidate.get_meta("kagrenac_dest_cell", "")).to_lower() != source_cell.to_lower():
-			continue
-		var candidate_mesh := candidate.get_meta("kagrenac_door_mesh") as Node3D
-		if candidate_mesh == null:
-			continue
-		var distance: float = candidate.global_position.distance_squared_to(spawn_position)
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest_door = candidate
-			nearest_mesh = candidate_mesh
-	if nearest_door == null:
-		return
-	var direction := -1.0 if nearest_mesh.to_local(player.global_position).x < 0.0 else 1.0
-	var closed_mesh_angle := nearest_mesh.rotation.y
-	var closed_door_angle := nearest_door.rotation.y
-	nearest_door.set_meta("kagrenac_door_busy", true)
-	nearest_mesh.rotation.y += direction * PI * 0.5
-	nearest_door.rotation.y += direction * PI * 0.5
-	var tween := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(nearest_mesh, "rotation:y", closed_mesh_angle, 0.35)
-	tween.parallel().tween_property(nearest_door, "rotation:y", closed_door_angle, 0.35)
-	tween.tween_callback(Callable(self, "_release_door").bind(nearest_door))
+func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
+	_streaming_grid = true
+	var count: int = runtime.load_terrain_region(grid_x, grid_y, 1, terrain)
+	if count > 0:
+		_streamed_grid = Vector2i(grid_x, grid_y)
+		_sync_terrain_cell_data()
+		_set_interior_mood(_active_terrain_cell(grid_x, grid_y))
+	else:
+		push_warning("Exterior cell stream failed at %d,%d: %s" % [grid_x, grid_y, runtime.get_last_error()])
+	_streaming_grid = false
 
 
-func _release_door(door: Node3D) -> void:
-	if is_instance_valid(door):
-		door.set_meta("kagrenac_door_busy", false)
-
-
-func _animate_door_open(body: Object) -> void:
-	if bool(body.get_meta("kagrenac_door_busy", false)):
-		return
-	body.set_meta("kagrenac_door_busy", true)
-	var door := body as Node3D
-	var door_mesh := body.get_meta("kagrenac_door_mesh") as Node3D
-	if door == null or door_mesh == null:
-		_enter_door(body)
-		return
-	var direction := -1.0 if door_mesh.to_local(player.global_position).x < 0.0 else 1.0
-	var mesh_target := door_mesh.rotation.y + direction * PI * 0.5
-	var body_target := door.rotation.y + direction * PI * 0.5
-	var tween := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(door_mesh, "rotation:y", mesh_target, 0.45)
-	tween.parallel().tween_property(door, "rotation:y", body_target, 0.45)
-	tween.tween_callback(Callable(self, "_enter_door").bind(body))
+func _current_exterior_grid() -> Vector2i:
+	return Vector2i(
+		floori(player.global_position.x / TES3_CELL_SIZE_METERS),
+		floori(-player.global_position.z / TES3_CELL_SIZE_METERS))
 
 
 func _try_use() -> void:
@@ -616,7 +585,7 @@ func _try_use() -> void:
 		return
 	var collider: Object = hit.collider
 	if collider != null and collider.has_meta("kagrenac_dest_pos"):
-		_animate_door_open(collider)
+		_enter_door(collider)
 
 
 func _attach_cell_data(cell: Node3D):
@@ -701,14 +670,13 @@ func _update_day_night(delta: float, cell_data = null) -> void:
 		sky.sky_horizon_color = Color(0.025, 0.025, 0.045).lerp(Color(0.78, 0.72, 0.62), daylight)
 
 
-func _begin_walk(pos: Vector3) -> void:
+func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	_on_foot = true
 	_flying = false
 	player.sneaking = false
 	player.active = true
 	menu.visible = false
 	title_layer.visible = false
-	var kept := camera.global_transform
 	camera.reparent(player)
 	camera.position = Vector3(0, 1.45, 0)
 	camera.rotation = Vector3(_pitch, 0, 0)
@@ -716,7 +684,7 @@ func _begin_walk(pos: Vector3) -> void:
 	player.collision_mask = 1
 	player.velocity = Vector3.ZERO
 	player.global_position = pos + Vector3(0, 0.25, 0)
-	player.rotation = Vector3(0, kept.basis.get_euler().y, 0)
+	player.rotation = Vector3(0, yaw, 0)
 	_yaw = player.rotation.y
 	hud.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1070,9 +1038,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_light_effects(delta)
 	if not _in_interior and _on_foot:
-		var grid_x := floori(player.global_position.x / TES3_CELL_SIZE_METERS)
-		var grid_y := floori(-player.global_position.z / TES3_CELL_SIZE_METERS)
+		var grid := _current_exterior_grid()
+		var grid_x := grid.x
+		var grid_y := grid.y
+		if _streamed_grid != grid and not _streaming_grid:
+			_stream_exterior_grid(grid_x, grid_y)
 		var active_cell := _active_terrain_cell(grid_x, grid_y)
 		var cell_data = active_cell.get_meta("tes3_cell_data") if active_cell != null and active_cell.has_meta("tes3_cell_data") else null
 		_update_day_night(delta, cell_data)
@@ -1099,6 +1071,18 @@ func _process(delta: float) -> void:
 		return
 	var speed := _fly_speed * (4.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 	camera.global_position += wish.normalized() * speed * delta
+
+
+func _update_light_effects(delta: float) -> void:
+	_light_effect_clock += delta
+	for light in get_tree().get_nodes_in_group("kagrenac_flicker_light"):
+		if not is_instance_valid(light) or not light is OmniLight3D:
+			continue
+		var source_time := clampf(float(light.get_meta("tes3_light_time", 0.5)), 0.25, 2.0)
+		var base_energy := float(light.get_meta("tes3_light_base_energy", 1.0))
+		var phase := float(light.get_instance_id() % 997) * 0.017
+		var flicker := 0.86 + 0.14 * (0.5 + 0.5 * sin(_light_effect_clock * (8.0 / source_time) + phase))
+		light.light_energy = base_energy * flicker
 
 
 func _exit_game() -> void:

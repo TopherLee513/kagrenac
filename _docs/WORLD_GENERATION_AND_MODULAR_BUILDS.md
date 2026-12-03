@@ -101,6 +101,27 @@ rendered by the current runtime. These are separate parser, record-data, and
 actor-rendering issues. Lighting, weather simulation, and water improvements
 remain the next environment milestone.
 
+Exterior streaming follows the player across TES3 grid boundaries. It keeps a
+one-cell radius around the active grid (up to a 3×3 active region) and retains
+the overlapping terrain/CELL roots while adding newly entered rows and
+unloading distant roots. OpenMW documents an active exterior load distance of
+one as its default and separates background preloading from rendering; the same
+split is the recommended next optimization here. Godowind currently loads
+synchronously and does not yet implement prediction, background preload, or
+terrain LOD. The Options render-distance value controls camera visibility only
+until those systems exist. See [OpenMW cell settings](https://openmw.readthedocs.io/en/openmw-0.46.0/reference/modding/settings/cells.html).
+
+The New Game spawn now uses the conventional TES3 Census Office position in
+`Imperial Prison Ship` (61, -135, 24 game units; 340° yaw), transformed through
+the shared TES3-to-Godot scale and axis mapping instead of averaging placed
+object positions. Teleport doors now transition directly without rotating the
+door mesh or collision body. Placed LIGH definitions with fire/flicker flags
+expose effect metadata, receive a lightweight flicker, and resolve their own
+SNAM sound when no placed-reference SNAM overrides it. This is audio/light
+groundwork; animated flame geometry and richer sound playback remain future
+work. Water planes are omitted for terrain cells whose decoded height samples
+are all at or above the CELL water height.
+
 ## Game and platform modularization: recommended order
 
 Do not begin with a target per game/platform combination. Keep content semantics
