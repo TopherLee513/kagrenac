@@ -85,6 +85,22 @@ reported rather than silently substituted. “All statics” therefore means all
 placed references are traversed and resolved; complete visual fidelity still
 depends on expanding decoder coverage and is not claimed by this milestone.
 
+The Seyda Neen exterior smoke check against the local Morrowind installation
+confirmed that the chargen prison boat, its plank model, and the common/Nord
+house models decode and instantiate. Exterior collision now includes placed
+environment definitions from STAT, CONT, DOOR, ACTI, and LIGH records, so
+buildings, rocks, trees, and the ship use the decoded mesh collision where
+available. Markers remain excluded. The checked cell produced 286 environment
+collision bodies, including the chargen boat and a Nord house. This is a
+single-install smoke check, not a guarantee that every game asset decodes.
+
+Remaining gaps observed in that same cell: the Silt Strider NIF is available
+but Sunder rejects its `NiKeyframeData` rotation keys; the mushroom reference
+has no resolved MODL in the loaded Keening data; and placed NPC meshes are not
+rendered by the current runtime. These are separate parser, record-data, and
+actor-rendering issues. Lighting, weather simulation, and water improvements
+remain the next environment milestone.
+
 ## Game and platform modularization: recommended order
 
 Do not begin with a target per game/platform combination. Keep content semantics

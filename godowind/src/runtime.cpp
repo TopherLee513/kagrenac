@@ -1020,6 +1020,16 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     int center_count = 0;
     godot::Ref<wraithguard::AssetBuilder> builder;
     builder.instantiate();
+    std::set<std::string> environment_collision_ids;
+    const auto include_collision_definitions = [&](const auto& definitions) {
+        for (const auto& definition : definitions)
+            environment_collision_ids.insert(lower_copy(definition.editor_id));
+    };
+    include_collision_definitions(m_world.statics);
+    include_collision_definitions(m_world.containers);
+    include_collision_definitions(m_world.doors);
+    include_collision_definitions(m_world.activators);
+    include_collision_definitions(m_world.lights);
 
     for (const auto& ref : cell->references) {
         if (ref.deleted) continue;
@@ -1149,9 +1159,11 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         }
 
         const bool teleports = wraithguard::tes3::has_transition(ref);
-        // Interior meshes keep collision so the prison ship is walkable. Exterior
-        // rocks stay visual-only; teleport doors still get a body so Use can hit them.
-        if (!marker && (cell->is_interior || teleports)) {
+        const bool is_environment_geometry = environment_collision_ids.contains(lower_copy(ref.object_id));
+        // Interior geometry and placed exterior environment records need
+        // collision. Dynamic actors/items remain visual-only; editor markers
+        // never become colliders. This covers buildings, rocks, trees, and ships.
+        if (!marker && (cell->is_interior || teleports || is_environment_geometry)) {
             godot::PackedVector3Array faces;
             if (mi->has_meta("kagrenac_collision")) faces = mi->get_meta("kagrenac_collision");
             if (faces.is_empty()) faces = collision_faces_for(mi->get_mesh());
