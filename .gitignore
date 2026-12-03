@@ -22,7 +22,7 @@
 /.aws/
 /.codex/
 /.vscode/
-
+*.code-workspace
 # Fetched / compiled dependencies (godot-cpp, Android FFmpeg prebuilt, …)
 /_deps/
 

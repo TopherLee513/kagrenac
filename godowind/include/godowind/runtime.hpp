@@ -23,7 +23,10 @@
 
 #include <wraithguard/core/tes3_content.hpp>
 
+#include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/classes/audio_stream_player.hpp>
 #include <godot_cpp/classes/image.hpp>
+#include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -31,6 +34,7 @@
 
 #include <keening/tes3/world_data.hpp>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -87,6 +91,16 @@ public:
 
     /** Mount BSAs for the selected plugin load order, skipping unrelated archives. */
     bool mount_all_bsas();
+
+    /** Show editor marker meshes in streamed cells for debugging. */
+    void set_debug_mode(bool enabled);
+    bool get_debug_mode() const;
+
+    /** Look up a numeric TES3 game setting, falling back when it is absent. */
+    float get_gmst_float(const godot::String& setting_id, float fallback) const;
+    /** Play a supported music asset from loose files or mounted BSA archives. */
+    bool play_background_music(const godot::String& asset_path);
+    void stop_background_music();
 
     /** Interior cell editor ids. */
     godot::PackedStringArray list_interior_cells() const;
@@ -175,8 +189,13 @@ private:
     keening::tes3::WorldData m_world;
     wraithguard::tes3::ModelIndex m_model_index;
     bool m_world_loaded = false;
+    bool m_debug_mode = false;
     std::vector<godot::Node3D*> m_loaded_roots;
     std::vector<godot::Node3D*> m_terrain_roots;
+    std::map<std::string, godot::Ref<godot::Image>> m_land_texture_cache;
+    std::map<std::string, godot::Ref<godot::ArrayMesh>> m_nif_mesh_cache;
+    godot::Ref<godot::Shader> m_land_shader;
+    godot::AudioStreamPlayer* m_music_player = nullptr;
 
     bool prepare_load_order(const godot::PackedStringArray& selected_plugins, bool prefer_terrain_masters);
 

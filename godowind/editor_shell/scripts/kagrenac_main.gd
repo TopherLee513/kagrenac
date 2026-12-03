@@ -1,12 +1,17 @@
 extends Node3D
 
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
+const CellData = preload("res://addons/godowind/tes3/cell_data.gd")
+const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 
 @export_dir var install_path: String = "${DATA_FILES_PATH}"
 @export var game_id: String = "tes3"
 @export var center_x: int = -2
 @export var center_y: int = -9
 @export var radius: int = 1
+@export var debug_mode: bool = false
+@export_range(0.0, 24.0) var game_hour: float = 8.0
+@export_range(0.0, 240.0) var game_time_scale: float = 30.0
 
 @onready var terrain: Node3D = $World/Terrain
 @onready var camera: Camera3D = $World/Camera3D
@@ -20,7 +25,7 @@ const Loader = preload("res://addons/godowind/terrain_loader.gd")
 @onready var radius_box: SpinBox = $Menu/Panel/Margin/VBox/GridRow/Radius
 @onready var file_dialog: FileDialog = $InstallDialog
 
-var runtime: GodowindRuntime
+var runtime: Node3D
 var _settings := {}
 var _yaw := 0.0
 var _pitch := -0.3
@@ -43,14 +48,21 @@ var splash_art: TextureRect
 var splash_caption: Label
 var _splash_paths := PackedStringArray()
 var _splash_at := 0
+var _sneaking := false
+var _in_interior := true
 
 
 func _ready() -> void:
 	if install_path.begins_with("${"):
 		install_path = ""
-	runtime = GodowindRuntime.new()
+	if not ClassDB.can_instantiate("GodowindRuntime"):
+		status_label.text = "Godowind extension unavailable. Check the editor output and reload the project."
+		push_error(status_label.text)
+		return
+	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
 	runtime.name = "GodowindRuntime"
 	add_child(runtime)
+	runtime.set_debug_mode(debug_mode)
 	game_choice.add_item("Morrowind", 0)
 	game_choice.set_item_metadata(0, "tes3")
 	game_choice.add_item("Oblivion", 1)
@@ -132,7 +144,7 @@ func _refresh_plugins() -> void:
 		return
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
-	var plugins := runtime.scan_plugins()
+	var plugins: PackedStringArray = runtime.scan_plugins()
 	var saved: PackedStringArray = _settings.get("plugins", PackedStringArray())
 	var preferred := Loader.preferred_plugins(game_id, plugins)
 	var use_saved := not saved.is_empty()
@@ -287,7 +299,7 @@ func _load_prison() -> void:
 	await _show_loading_screen("Loading")
 	runtime.unload_cells()
 	runtime.unload_terrain()
-	var cell := runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
+	var cell: Node3D = runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
 	_hide_loading_screen()
 	if cell == null:
 		hud.visible = false
@@ -295,7 +307,9 @@ func _load_prison() -> void:
 		status_label.text = runtime.get_last_error()
 		menu.visible = true
 		return
-	_set_interior_mood(true)
+	runtime.play_background_music("Music/Explore/mx_explore_1.mp3")
+	_attach_cell_data(cell)
+	_set_interior_mood(cell)
 	var origin: Vector3 = cell.get_meta("kagrenac_center", Vector3.ZERO)
 	_begin_walk(origin)
 
@@ -316,22 +330,24 @@ func _enter_door(body: Object) -> void:
 			hud.visible = true
 			hud.text = "That door has no destination."
 			return
-		var cell := runtime.load_cell_into(cell_name, $World/Cells)
+		var cell: Node3D = runtime.load_cell_into(cell_name, $World/Cells)
 		_hide_loading_screen()
 		if cell == null:
 			hud.visible = true
 			hud.text = runtime.get_last_error()
 			return
-		_set_interior_mood(true)
+		_attach_cell_data(cell)
+		_set_interior_mood(cell)
 		_begin_walk(pos)
 		return
-	var count := runtime.load_terrain_region(gx, gy, 1, terrain)
+	var count: int = runtime.load_terrain_region(gx, gy, 1, terrain)
 	_hide_loading_screen()
 	if count <= 0:
 		hud.visible = true
 		hud.text = runtime.get_last_error()
 		return
-	_set_interior_mood(false)
+	_sync_terrain_cell_data()
+	_set_interior_mood(_active_terrain_cell(gx, gy))
 	_begin_walk(pos)
 
 
@@ -349,24 +365,154 @@ func _try_use() -> void:
 		_enter_door(collider)
 
 
-func _set_interior_mood(interior: bool) -> void:
+func _color_from_tes3(raw: int, fallback: Color) -> Color:
+	if raw < 0:
+		return fallback
+	return Color8((raw >> 16) & 255, (raw >> 8) & 255, raw & 255)
+
+
+func _attach_cell_data(cell: Node3D):
+	if cell == null:
+		return null
+	var data = CellData.new()
+	data.editor_id = str(cell.get_meta("kagrenac_cell", ""))
+	data.interior = bool(cell.get_meta("kagrenac_interior", true))
+	data.flags = int(cell.get_meta("tes3_cell_flags", 0))
+	data.grid = Vector2i(int(cell.get_meta("kagrenac_grid_x", 0)), int(cell.get_meta("kagrenac_grid_y", 0)))
+	data.region_id = str(cell.get_meta("tes3_region", ""))
+	data.illegal_to_sleep = bool(cell.get_meta("tes3_illegal_to_sleep", false))
+	data.behave_like_exterior = bool(cell.get_meta("tes3_behave_like_exterior", false))
+	data.reference_count = int(cell.get_meta("tes3_reference_count", 0))
+	data.has_reference_count = bool(cell.get_meta("tes3_has_reference_count", false))
+	data.nam9 = int(cell.get_meta("tes3_nam9", 0))
+	data.map_color = int(cell.get_meta("tes3_map_color", 0))
+	data.has_map_color = bool(cell.get_meta("tes3_has_map_color", false))
+	data.has_water = bool(cell.get_meta("tes3_has_water", false))
+	data.water_height = float(cell.get_meta("tes3_water_height", 0.0))
+	data.has_water_height = bool(cell.get_meta("tes3_has_water_height", false))
+	data.has_ambient = bool(cell.get_meta("tes3_has_ambient", false))
+	data.ambient_color = _color_from_tes3(int(cell.get_meta("tes3_ambient_color", 0x404040)), Color(0.25, 0.25, 0.25))
+	data.sunlight_color = _color_from_tes3(int(cell.get_meta("tes3_sunlight_color", 0xFFFFFF)), Color.WHITE)
+	data.fog_color = _color_from_tes3(int(cell.get_meta("tes3_fog_color", 0x808080)), Color(0.5, 0.5, 0.5))
+	data.fog_density = clampf(float(cell.get_meta("tes3_fog_density", 0.0)), 0.0, 1.0)
+	data.weather_chances = cell.get_meta("tes3_weather_chances", PackedByteArray())
+	data.region_sounds = cell.get_meta("tes3_region_sounds", PackedStringArray())
+	data.weather_ids = cell.get_meta("tes3_weather_ids", PackedStringArray())
+	data.region_name = str(cell.get_meta("tes3_region_name", ""))
+	data.climate = Vector3(float(cell.get_meta("tes3_region_temperature", 0.0)),
+		float(cell.get_meta("tes3_region_humidity", 0.0)),
+		float(cell.get_meta("tes3_region_cloudiness", 0.0)))
+	data.dialogue_ids = cell.get_meta("tes3_dialogue_ids", PackedStringArray())
+	for child in cell.get_children():
+		if child.has_meta("object_id"):
+			var reference: Dictionary = child.get_meta("tes3_reference_data", {}).duplicate(true)
+			reference.merge({
+				"object_id": str(child.get_meta("object_id")),
+				"position": child.position,
+				"rotation": child.rotation,
+				"scale": child.scale,
+				"marker": bool(child.get_meta("kagrenac_marker", false)),
+				"mesh": str(child.get_meta("modl", "")),
+				"reference_index": int(child.get_meta("tes3_refr_index", 0)),
+				"master_index": int(child.get_meta("tes3_master_index", 0)),
+				"reference_flags": int(child.get_meta("tes3_ref_flags", 0)),
+				"blocked": bool(child.get_meta("tes3_blocked", false)),
+				"owner": str(child.get_meta("tes3_owner", "")),
+				"owner_rank": int(child.get_meta("tes3_owner_rank", -1)),
+				"script_id": str(child.get_meta("tes3_script_id", "")),
+				"sound_id": str(child.get_meta("tes3_sound_id", "")),
+				"destination_cell": str(child.get_meta("tes3_destination_cell", "")),
+				"destination_position": child.get_meta("tes3_destination_position", Vector3.ZERO),
+				"has_destination": bool(child.get_meta("tes3_has_destination", false)),
+				"inventory_count": int(child.get_meta("tes3_inventory_count", 0)),
+			}, true)
+			data.placed_objects.append(reference)
+	cell.set_meta("tes3_cell_data", data)
+	return data
+
+
+func _sync_terrain_cell_data() -> void:
+	for tile in terrain.get_children():
+		if tile is Node3D and tile.has_meta("tes3_cell_flags"):
+			_attach_cell_data(tile)
+			for child in tile.get_children():
+				if child is Node3D and child.has_meta("kagrenac_cell"):
+					_attach_cell_data(child)
+
+
+func _active_terrain_cell(grid_x: int = -999999, grid_y: int = -999999) -> Node3D:
+	for tile in terrain.get_children():
+		if tile is Node3D and tile.has_meta("tes3_cell_data") and int(tile.get_meta("kagrenac_grid_x", -999999)) == grid_x and int(tile.get_meta("kagrenac_grid_y", -999999)) == grid_y:
+			return tile
+		if tile is Node3D:
+			for child in tile.get_children():
+				if child is Node3D and child.has_meta("tes3_cell_data") and int(child.get_meta("kagrenac_grid_x", -999999)) == grid_x and int(child.get_meta("kagrenac_grid_y", -999999)) == grid_y:
+					return child
+	for tile in terrain.get_children():
+		if tile is Node3D and tile.has_meta("tes3_cell_data"):
+			return tile
+		if tile is Node3D:
+			for child in tile.get_children():
+				if child is Node3D and child.has_meta("tes3_cell_data"):
+					return child
+	return null
+
+
+func _set_interior_mood(cell: Node3D) -> void:
 	var env: Environment = $World/Environment.environment
-	if interior:
+	_in_interior = cell == null or bool(cell.get_meta("kagrenac_interior", true))
+	var cell_data = cell.get_meta("tes3_cell_data") if cell != null and cell.has_meta("tes3_cell_data") else null
+	env.fog_enabled = cell_data != null and cell_data.fog_density > 0.0
+	if cell_data != null:
+		env.fog_light_color = cell_data.fog_color
+		env.fog_density = cell_data.fog_density * 0.02
+	if _in_interior:
 		env.background_mode = Environment.BG_COLOR
 		env.background_color = Color(0.02, 0.018, 0.016)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(0.42, 0.36, 0.3)
-		env.ambient_light_energy = 0.55
+		env.ambient_light_color = cell_data.ambient_color if cell_data != null else Color(0.42, 0.36, 0.3)
+		env.ambient_light_energy = 0.75
+		$World/Sun.visible = false
 	else:
 		env.background_mode = Environment.BG_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 1.0
+		$World/Sun.visible = true
+		if cell_data != null:
+			env.ambient_light_color = cell_data.ambient_color
+			env.ambient_light_energy = 0.8
+			env.fog_enabled = cell_data.fog_density > 0.0
+			env.fog_light_color = cell_data.fog_color
+			env.fog_density = cell_data.fog_density * 0.02
+		else:
+			env.ambient_light_energy = 1.0
+	_update_day_night(0.0, cell_data)
+
+
+func _update_day_night(delta: float, cell_data = null) -> void:
+	if _in_interior:
+		return
+	if delta > 0.0 and runtime != null:
+		var time_scale: float = maxf(0.0, runtime.get_gmst_float("fTimeScale", game_time_scale))
+		game_hour = fposmod(game_hour + delta * time_scale / 3600.0, 24.0)
+	var daylight := clampf(sin((game_hour - 6.0) * TAU / 24.0), 0.0, 1.0)
+	var sun: DirectionalLight3D = $World/Sun
+	sun.rotation_degrees.x = -90.0 * sin((game_hour - 6.0) * TAU / 24.0)
+	sun.light_energy = 0.035 + daylight * 1.25
+	sun.light_color = cell_data.sunlight_color if cell_data != null else Color(1.0, 0.94, 0.82)
+	var env: Environment = $World/Environment.environment
+	env.ambient_light_energy = 0.12 + daylight * 0.82
+	if cell_data != null:
+		env.ambient_light_color = cell_data.ambient_color.lerp(cell_data.sunlight_color, daylight * 0.42)
+	var sky := env.sky.sky_material as ProceduralSkyMaterial if env.sky != null else null
+	if sky != null:
+		sky.sky_top_color = Color(0.012, 0.018, 0.055).lerp(Color(0.24, 0.43, 0.78), daylight)
+		sky.sky_horizon_color = Color(0.025, 0.025, 0.045).lerp(Color(0.78, 0.72, 0.62), daylight)
 
 
 func _begin_walk(pos: Vector3) -> void:
 	_on_foot = true
 	_flying = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_sneaking = false
 	menu.visible = false
 	title_layer.visible = false
 	var kept := camera.global_transform
@@ -380,7 +526,8 @@ func _begin_walk(pos: Vector3) -> void:
 	player.rotation = Vector3(0, kept.basis.get_euler().y, 0)
 	_yaw = player.rotation.y
 	hud.visible = true
-	hud.text = "Right mouse looks. WASD walks, Shift runs, Space jumps, F uses a door."
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.text = "WASD move | mouse look | Shift run | Ctrl sneak | Space jump | E use | F3 debug markers"
 
 
 func _build_player() -> void:
@@ -550,10 +697,11 @@ func _show_terrain() -> void:
 	var gx := int(grid_x_edit.text)
 	var gy := int(grid_y_edit.text)
 	var span := int(radius_box.value)
-	var count := runtime.load_terrain_region(gx, gy, span, terrain)
+	var count: int = runtime.load_terrain_region(gx, gy, span, terrain)
 	if count <= 0:
 		status_label.text = runtime.get_last_error()
 		return
+	_sync_terrain_cell_data()
 	Loader.frame_camera(camera, terrain)
 	camera.far = 8000.0
 	_on_foot = false
@@ -562,11 +710,11 @@ func _show_terrain() -> void:
 		var kept := camera.global_transform
 		camera.reparent($World)
 		camera.global_transform = kept
-	_set_interior_mood(false)
+	_set_interior_mood(_active_terrain_cell(gx, gy))
 	_sync_look_from_camera()
 	menu.visible = true
 	hud.visible = false
-	status_label.text = "Terrain tiles: %d. Hold right mouse to look. WASD moves, Q/E down/up, Shift is faster. %s" % [count, runtime.get_status()]
+	status_label.text = "Terrain tiles: %d. Morrowind CELL/LAND data streamed. F3 toggles marker meshes. %s" % [count, runtime.get_status()]
 
 
 func _sync_look_from_camera() -> void:
@@ -575,6 +723,12 @@ func _sync_look_from_camera() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		debug_mode = not debug_mode
+		if runtime != null:
+			runtime.set_debug_mode(debug_mode)
+		get_viewport().set_input_as_handled()
+		return
 	if _playing_video and event.is_pressed():
 		var skip := false
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -585,11 +739,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			_skip_video()
 			get_viewport().set_input_as_handled()
 		return
-	if _on_foot and event is InputEventKey and event.pressed and event.keycode == KEY_F and not event.echo:
+	if _on_foot and event is InputEventKey and event.pressed and event.keycode in [KEY_E, KEY_F] and not event.echo:
 		_try_use()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+	if _on_foot and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_CTRL:
+		_sneaking = not _sneaking
+		get_viewport().set_input_as_handled()
+		return
+	if _on_foot and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_viewport().set_input_as_handled()
+		return
+	if _on_foot and event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+		return
+	if not _on_foot and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		_flying = event.pressed
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if event.pressed else Input.MOUSE_MODE_VISIBLE
 		get_viewport().set_input_as_handled()
@@ -599,8 +765,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_fly_speed = maxf(_fly_speed / 1.15, 4.0)
 	elif event is InputEventMouseMotion and (_flying or (_on_foot and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)):
-		_yaw -= event.relative.x * 0.003
-		_pitch = clampf(_pitch - event.relative.y * 0.003, -1.45, 1.45)
+		_yaw -= event.relative.x * 0.0025
+		_pitch = clampf(_pitch - event.relative.y * 0.0025, -1.45, 1.45)
 		if _on_foot:
 			player.rotation = Vector3(0, _yaw, 0)
 			camera.rotation = Vector3(_pitch, 0, 0)
@@ -613,6 +779,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not _on_foot:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	var cam_basis := camera.global_transform.basis
 	var forward := Vector3(-cam_basis.z.x, 0, -cam_basis.z.z)
@@ -630,27 +798,36 @@ func _physics_process(delta: float) -> void:
 		wish -= right
 	if Input.is_physical_key_pressed(KEY_D):
 		wish += right
-	var speed := 3.4 * (1.7 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
+	var speed: float = 3.0
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		speed *= runtime.get_gmst_float("fBaseRunMultiplier", 1.75)
+	if _sneaking:
+		speed *= runtime.get_gmst_float("fSneakSpeedMultiplier", 0.75)
 	var vel := player.velocity
 	if wish.length_squared() > 0.0001:
 		wish = wish.normalized() * speed
 		vel.x = wish.x
 		vel.z = wish.z
 	else:
-		vel.x = move_toward(vel.x, 0.0, speed * 8.0 * delta)
-		vel.z = move_toward(vel.z, 0.0, speed * 8.0 * delta)
+		vel.x = move_toward(vel.x, 0.0, speed * 5.0 * delta)
+		vel.z = move_toward(vel.z, 0.0, speed * 5.0 * delta)
 	if player.is_on_floor():
 		if Input.is_physical_key_pressed(KEY_SPACE):
-			vel.y = 4.2
+			var jump_height: float = 1.5 * runtime.get_gmst_float("fJumpMoveBase", 0.75)
+			vel.y = sqrt(2.0 * 16.0 * jump_height)
 		elif vel.y < 0.0:
 			vel.y = -0.2
 	else:
-		vel.y -= 16.0 * delta
+		vel.y -= maxf(1.0, absf(runtime.get_gmst_float("fGravity", 800.0)) / 69.99) * delta
 	player.velocity = vel
 	player.move_and_slide()
 
 
 func _process(delta: float) -> void:
+	if not _in_interior and _on_foot:
+		var grid_x := floori(player.global_position.x / TES3_CELL_SIZE_METERS)
+		var grid_y := floori(-player.global_position.z / TES3_CELL_SIZE_METERS)
+		_update_day_night(delta, _active_terrain_cell(grid_x, grid_y))
 	if _on_foot or _playing_video:
 		return
 	var focus := get_viewport().gui_get_focus_owner()

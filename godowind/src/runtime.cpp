@@ -14,6 +14,14 @@
 #include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/concave_polygon_shape3d.hpp>
 #include <godot_cpp/classes/omni_light3d.hpp>
+#include <godot_cpp/classes/plane_mesh.hpp>
+#include <godot_cpp/classes/audio_stream.hpp>
+#include <godot_cpp/classes/audio_stream_wav.hpp>
+#include <godot_cpp/classes/audio_stream_mp3.hpp>
+#include <godot_cpp/classes/audio_stream_ogg_vorbis.hpp>
+#include <godot_cpp/classes/audio_stream_player3d.hpp>
+#include <godot_cpp/classes/audio_stream_player.hpp>
+#include <godot_cpp/classes/visual_instance3d.hpp>
 #include <godot_cpp/classes/light3d.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/classes/base_material3d.hpp>
@@ -22,12 +30,15 @@
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/mesh.hpp>
 #include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/texture2d_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/vector2.hpp>
@@ -98,6 +109,23 @@ std::string sanitize_node_name(std::string s) {
     return s;
 }
 
+void normalize_tes3_ltex(keening::tes3::WorldData& world) {
+    std::vector<keening::tes3::LtexRecord> indexed;
+    std::vector<keening::tes3::LtexRecord> unindexed;
+    for (auto& record : world.ltex) {
+        if (record.index < 0) {
+            unindexed.push_back(std::move(record));
+            continue;
+        }
+        const auto slot = static_cast<size_t>(record.index);
+        if (slot >= indexed.size()) indexed.resize(slot + 1);
+        indexed[slot] = std::move(record);
+    }
+    indexed.insert(indexed.end(), std::make_move_iterator(unindexed.begin()),
+                   std::make_move_iterator(unindexed.end()));
+    world.ltex = std::move(indexed);
+}
+
 // godot-cpp builds with -fno-exceptions; never use std::stoi/try here.
 std::optional<int> parse_int_nothrow(std::string_view text) {
     int value = 0;
@@ -108,15 +136,115 @@ std::optional<int> parse_int_nothrow(std::string_view text) {
     return value;
 }
 
-std::map<std::string, godot::Ref<godot::Image>> land_texture_cache;
-std::map<std::string, godot::Ref<godot::ArrayMesh>> nif_mesh_cache;
+godot::Ref<godot::AudioStream> decode_audio_stream(
+    const std::vector<uint8_t>& bytes, const std::string& path, bool loop) {
+    const std::string extension = lower_copy(fs::path(path).extension().string());
+    godot::PackedByteArray packed;
+    if (extension == ".ogg") {
+        packed.resize(static_cast<int64_t>(bytes.size()));
+        if (!bytes.empty()) std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
+        auto ogg = godot::AudioStreamOggVorbis::load_from_buffer(packed);
+        if (ogg.is_valid()) ogg->set_loop(loop);
+        return ogg;
+    }
+    if (extension == ".mp3") {
+        packed.resize(static_cast<int64_t>(bytes.size()));
+        if (!bytes.empty()) std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
+        auto mp3 = godot::Ref<godot::AudioStreamMP3>();
+        mp3.instantiate();
+        mp3->set_data(packed);
+        mp3->set_loop(loop);
+        return mp3;
+    }
+    if (extension != ".wav" || bytes.size() < 12 ||
+        std::memcmp(bytes.data(), "RIFF", 4) != 0 || std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
+        return {};
 
-void clear_land_texture_cache() {
-    land_texture_cache.clear();
+    const auto u16 = [&](size_t at) -> uint16_t {
+        return static_cast<uint16_t>(bytes[at]) | static_cast<uint16_t>(bytes[at + 1] << 8);
+    };
+    const auto u32 = [&](size_t at) -> uint32_t {
+        return static_cast<uint32_t>(bytes[at]) | (static_cast<uint32_t>(bytes[at + 1]) << 8) |
+            (static_cast<uint32_t>(bytes[at + 2]) << 16) | (static_cast<uint32_t>(bytes[at + 3]) << 24);
+    };
+    uint16_t format = 0, channels = 0, bits = 0;
+    uint32_t sample_rate = 0;
+    size_t data_at = 0, data_size = 0;
+    for (size_t at = 12; at + 8 <= bytes.size();) {
+        const uint32_t chunk_size = u32(at + 4);
+        const size_t payload = at + 8;
+        if (chunk_size > bytes.size() - payload) return {};
+        if (std::memcmp(bytes.data() + at, "fmt ", 4) == 0 && chunk_size >= 16) {
+            format = u16(payload);
+            channels = u16(payload + 2);
+            sample_rate = u32(payload + 4);
+            bits = u16(payload + 14);
+        } else if (std::memcmp(bytes.data() + at, "data", 4) == 0) {
+            data_at = payload;
+            data_size = chunk_size;
+        }
+        at = payload + chunk_size + (chunk_size & 1u);
+    }
+    if (format != 1 || (channels != 1 && channels != 2) || sample_rate == 0 ||
+        (bits != 8 && bits != 16) || data_size == 0 || data_at + data_size > bytes.size()) return {};
+    packed.resize(static_cast<int64_t>(data_size));
+    std::memcpy(packed.ptrw(), bytes.data() + data_at, data_size);
+    auto wav = godot::Ref<godot::AudioStreamWAV>();
+    wav.instantiate();
+    wav->set_data(packed);
+    wav->set_format(bits == 8 ? godot::AudioStreamWAV::FORMAT_8_BITS : godot::AudioStreamWAV::FORMAT_16_BITS);
+    wav->set_mix_rate(static_cast<int32_t>(sample_rate));
+    wav->set_stereo(channels == 2);
+    if (loop) wav->set_loop_mode(godot::AudioStreamWAV::LOOP_FORWARD);
+    return wav;
 }
 
-void clear_nif_mesh_cache() {
-    nif_mesh_cache.clear();
+void attach_cell_metadata(godot::Node3D* node, const keening::tes3::CellRecord& cell,
+                          const keening::tes3::WorldData& world) {
+    node->set_meta("kagrenac_cell", std_to_gd(cell.editor_id));
+    node->set_meta("kagrenac_interior", cell.is_interior);
+    node->set_meta("kagrenac_grid_x", cell.grid_x);
+    node->set_meta("kagrenac_grid_y", cell.grid_y);
+    node->set_meta("tes3_region", std_to_gd(cell.region));
+    node->set_meta("tes3_cell_flags", static_cast<int64_t>(cell.flags));
+    node->set_meta("tes3_illegal_to_sleep", cell.illegal_to_sleep);
+    node->set_meta("tes3_behave_like_exterior", cell.behave_like_exterior);
+    node->set_meta("tes3_reference_count", static_cast<int64_t>(cell.reference_count));
+    node->set_meta("tes3_has_reference_count", cell.has_reference_count);
+    node->set_meta("tes3_nam9", static_cast<int64_t>(cell.nam9));
+    node->set_meta("tes3_map_color", static_cast<int64_t>(cell.map_color));
+    node->set_meta("tes3_has_map_color", cell.has_map_color);
+    node->set_meta("tes3_has_water", cell.has_water || cell.has_water_height);
+    node->set_meta("tes3_cell_water_flag", cell.has_water);
+    node->set_meta("tes3_water_height", cell.water_height);
+    node->set_meta("tes3_has_water_height", cell.has_water_height);
+    node->set_meta("tes3_ambient_color", static_cast<int64_t>(cell.ambient_color));
+    node->set_meta("tes3_sunlight_color", static_cast<int64_t>(cell.sunlight_color));
+    node->set_meta("tes3_fog_color", static_cast<int64_t>(cell.fog_color));
+    node->set_meta("tes3_fog_density", cell.fog_density);
+    node->set_meta("tes3_has_ambient", cell.has_ambient);
+    godot::PackedStringArray dialogue_ids;
+    for (const auto& dialogue_id : cell.dialogue_list)
+        dialogue_ids.push_back(std_to_gd(dialogue_id));
+    node->set_meta("tes3_dialogue_ids", dialogue_ids);
+
+    for (const auto& region : world.regions) {
+        if (lower_copy(region.editor_id) != lower_copy(cell.region)) continue;
+        node->set_meta("tes3_region_name", std_to_gd(region.display_name));
+        node->set_meta("tes3_region_temperature", region.climate_temperature);
+        node->set_meta("tes3_region_humidity", region.climate_humidity);
+        node->set_meta("tes3_region_cloudiness", region.climate_cloudiness);
+        godot::PackedByteArray chances;
+        for (const auto chance : region.weather_chances) chances.push_back(chance);
+        node->set_meta("tes3_weather_chances", chances);
+        godot::PackedStringArray region_sounds;
+        for (const auto& sound_id : region.sounds) region_sounds.push_back(std_to_gd(sound_id));
+        node->set_meta("tes3_region_sounds", region_sounds);
+        godot::PackedStringArray weather_ids;
+        for (const auto& weather_id : region.weather_list) weather_ids.push_back(std_to_gd(weather_id));
+        node->set_meta("tes3_weather_ids", weather_ids);
+        break;
+    }
 }
 
 godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mesh) {
@@ -128,8 +256,7 @@ godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mes
     return mesh->get_faces();
 }
 
-godot::Ref<godot::Shader> land_blend_shader() {
-    static godot::Ref<godot::Shader> shader;
+godot::Ref<godot::Shader> land_blend_shader(godot::Ref<godot::Shader>& shader) {
     if (shader.is_valid()) return shader;
     shader.instantiate();
     shader->set_code(
@@ -216,6 +343,11 @@ void GodowindRuntime::_bind_methods() {
                          DEFVAL(godot::PackedStringArray()));
     ClassDB::bind_method(D_METHOD("open_bsa", "bsa_filename"), &GodowindRuntime::open_bsa, DEFVAL(String()));
     ClassDB::bind_method(D_METHOD("mount_all_bsas"), &GodowindRuntime::mount_all_bsas);
+    ClassDB::bind_method(D_METHOD("set_debug_mode", "enabled"), &GodowindRuntime::set_debug_mode);
+    ClassDB::bind_method(D_METHOD("get_debug_mode"), &GodowindRuntime::get_debug_mode);
+    ClassDB::bind_method(D_METHOD("get_gmst_float", "setting_id", "fallback"), &GodowindRuntime::get_gmst_float);
+    ClassDB::bind_method(D_METHOD("play_background_music", "asset_path"), &GodowindRuntime::play_background_music);
+    ClassDB::bind_method(D_METHOD("stop_background_music"), &GodowindRuntime::stop_background_music);
 
     ClassDB::bind_method(D_METHOD("list_interior_cells"), &GodowindRuntime::list_interior_cells);
     ClassDB::bind_method(D_METHOD("list_exterior_cells"), &GodowindRuntime::list_exterior_cells);
@@ -495,6 +627,8 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         ++loaded;
     }
 
+    normalize_tes3_ltex(m_world);
+    keening::tes3::RecordParser::build_indexes(m_world);
     mount_all_bsas();
     m_model_index.rebuild(m_world);
     m_world_loaded = loaded > 0;
@@ -524,18 +658,11 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
 
     m_bsas.clear();
     m_bsa_path.clear();
-    clear_land_texture_cache();
-    clear_nif_mesh_cache();
+    m_land_texture_cache.clear();
+    m_nif_mesh_cache.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
     keening::tes3::RecordParser parser;
-    std::map<std::string, keening::tes3::LandRecord> merged_lands;
-    std::map<std::string, keening::tes3::CellRecord> merged_cells;
-    std::map<std::string, keening::tes3::StaticRecord> merged_statics;
-    std::map<std::string, keening::tes3::DoorRecord> merged_doors;
-    std::map<std::string, keening::tes3::ActivatorRecord> merged_activators;
-    std::map<std::string, keening::tes3::ContainerRecord> merged_containers;
-    std::map<std::string, keening::tes3::LightRecord> merged_lights;
     int loaded = 0;
     for (const auto& name : m_plugin_load_order) {
         const fs::path path = fs::path(m_data_files) / name;
@@ -544,88 +671,15 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
             m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
             return false;
         }
-        std::vector<keening::tes3::LtexRecord> ltex;
-        if (!parser.parse_ltex(reader, ltex)) {
-            m_last_error = "Failed to parse LTEX from " + name;
+        if (!parser.parse_layer(reader, m_world)) {
+            m_last_error = "Failed to interpret TES3 records in " + name;
             return false;
-        }
-        for (auto& rec : ltex) {
-            if (rec.index < 0) {
-                m_world.ltex.push_back(std::move(rec));
-                continue;
-            }
-            const size_t slot = static_cast<size_t>(rec.index);
-            if (slot >= m_world.ltex.size()) m_world.ltex.resize(slot + 1);
-            m_world.ltex[slot] = std::move(rec);
-        }
-        std::vector<keening::tes3::LandRecord> lands;
-        if (!parser.parse_lands(reader, lands)) {
-            m_last_error = "Failed to parse LAND from " + name;
-            return false;
-        }
-        for (auto& land : lands) merged_lands[land.grid_key()] = std::move(land);
-        std::vector<keening::tes3::CellRecord> cells;
-        if (parser.parse_cells(reader, cells)) {
-            for (auto& cell : cells) {
-                const std::string key = cell.is_interior
-                    ? lower_copy(cell.editor_id)
-                    : cell.grid_key();
-                if (!key.empty()) merged_cells[key] = std::move(cell);
-            }
-        }
-        std::vector<keening::tes3::StaticRecord> statics;
-        std::vector<keening::tes3::DoorRecord> doors;
-        std::vector<keening::tes3::ActivatorRecord> activators;
-        std::vector<keening::tes3::ContainerRecord> containers;
-        if (parser.parse_statics(reader, statics)) {
-            for (auto& rec : statics) {
-                const std::string key = lower_copy(rec.editor_id);
-                if (!key.empty()) merged_statics[key] = std::move(rec);
-            }
-        }
-        if (parser.parse_doors(reader, doors)) {
-            for (auto& rec : doors) {
-                const std::string key = lower_copy(rec.editor_id);
-                if (!key.empty()) merged_doors[key] = std::move(rec);
-            }
-        }
-        if (parser.parse_activators(reader, activators)) {
-            for (auto& rec : activators) {
-                const std::string key = lower_copy(rec.editor_id);
-                if (!key.empty()) merged_activators[key] = std::move(rec);
-            }
-        }
-        if (parser.parse_containers(reader, containers)) {
-            for (auto& rec : containers) {
-                const std::string key = lower_copy(rec.editor_id);
-                if (!key.empty()) merged_containers[key] = std::move(rec);
-            }
-        }
-        std::vector<keening::tes3::LightRecord> lights;
-        if (parser.parse_lights(reader, lights)) {
-            for (auto& rec : lights) {
-                const std::string key = lower_copy(rec.editor_id);
-                if (!key.empty()) merged_lights[key] = std::move(rec);
-            }
         }
         m_plugin_path = path.string();
         ++loaded;
     }
 
-    m_world.lands.reserve(merged_lands.size());
-    for (auto& entry : merged_lands) m_world.lands.push_back(std::move(entry.second));
-    m_world.cells.reserve(merged_cells.size());
-    for (auto& entry : merged_cells) m_world.cells.push_back(std::move(entry.second));
-    m_world.statics.reserve(merged_statics.size());
-    for (auto& entry : merged_statics) m_world.statics.push_back(std::move(entry.second));
-    m_world.doors.reserve(merged_doors.size());
-    for (auto& entry : merged_doors) m_world.doors.push_back(std::move(entry.second));
-    m_world.activators.reserve(merged_activators.size());
-    for (auto& entry : merged_activators) m_world.activators.push_back(std::move(entry.second));
-    m_world.containers.reserve(merged_containers.size());
-    for (auto& entry : merged_containers) m_world.containers.push_back(std::move(entry.second));
-    m_world.lights.reserve(merged_lights.size());
-    for (auto& entry : merged_lights) m_world.lights.push_back(std::move(entry.second));
+    normalize_tes3_ltex(m_world);
     keening::tes3::RecordParser::build_indexes(m_world);
     mount_all_bsas();
     m_model_index.rebuild(m_world);
@@ -699,6 +753,64 @@ bool GodowindRuntime::mount_all_bsas() {
         if (it != available.end()) mount(it->second);
     }
     return !m_bsas.empty();
+}
+
+void GodowindRuntime::set_debug_mode(bool enabled) {
+    m_debug_mode = enabled;
+    const auto* engine = godot::Engine::get_singleton();
+    const bool visible = enabled || (engine && engine->is_editor_hint());
+    std::function<void(godot::Node*)> update_markers = [&](godot::Node* node) {
+        if (!node) return;
+        if (node->has_meta("kagrenac_marker")) {
+            if (auto* visual = godot::Object::cast_to<godot::VisualInstance3D>(node))
+                visual->set_visible(visible);
+        }
+        for (int i = 0; i < node->get_child_count(); ++i) update_markers(node->get_child(i));
+    };
+    for (auto* root : m_loaded_roots) update_markers(root);
+    for (auto* root : m_terrain_roots) update_markers(root);
+}
+
+bool GodowindRuntime::get_debug_mode() const { return m_debug_mode; }
+
+float GodowindRuntime::get_gmst_float(const godot::String& setting_id, float fallback) const {
+    const std::string key = lower_copy(gd_to_std(setting_id));
+    for (auto it = m_world.gmst.rbegin(); it != m_world.gmst.rend(); ++it) {
+        if (lower_copy(it->editor_id) != key) continue;
+        if (it->type == keening::tes3::GMSTRecord::Float) return it->float_value;
+        if (it->type == keening::tes3::GMSTRecord::Integer) return static_cast<float>(it->int_value);
+    }
+    return fallback;
+}
+
+bool GodowindRuntime::play_background_music(const godot::String& asset_path) {
+    auto stream = open_asset_stream(gd_to_std(asset_path));
+    if (!stream || !stream->good()) {
+        m_last_error = "Music asset not found: " + gd_to_std(asset_path);
+        godot::UtilityFunctions::push_warning(std_to_gd("GodowindRuntime: " + m_last_error));
+        return false;
+    }
+    const auto bytes = stream->read_all();
+    godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, gd_to_std(asset_path), true);
+    if (!audio.is_valid()) {
+        m_last_error = "Unsupported music format: " + gd_to_std(asset_path);
+        godot::UtilityFunctions::push_warning(std_to_gd("GodowindRuntime: " + m_last_error));
+        return false;
+    }
+    if (!m_music_player) {
+        m_music_player = memnew(godot::AudioStreamPlayer);
+        m_music_player->set_name("BackgroundMusic");
+        add_child(m_music_player);
+    }
+    m_music_player->stop();
+    m_music_player->set_stream(audio);
+    m_music_player->play();
+    m_last_error.clear();
+    return true;
+}
+
+void GodowindRuntime::stop_background_music() {
+    if (m_music_player) m_music_player->stop();
 }
 
 godot::PackedStringArray GodowindRuntime::list_interior_cells() const {
@@ -841,29 +953,22 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 
     auto* root = memnew(godot::Node3D);
     root->set_name(std_to_gd("Cell_" + sanitize_node_name(cell->editor_id.empty() ? id : cell->editor_id)));
-    root->set_meta("kagrenac_cell", std_to_gd(cell->editor_id));
-    root->set_meta("kagrenac_interior", cell->is_interior);
-    root->set_meta("kagrenac_grid_x", cell->grid_x);
-    root->set_meta("kagrenac_grid_y", cell->grid_y);
-
-    // Shared placeholder mesh for refs without runtime NIF decode yet
-    godot::Ref<godot::BoxMesh> box;
-    box.instantiate();
-    box->set_size(godot::Vector3(0.5f, 0.5f, 0.5f));
+    attach_cell_metadata(root, *cell, m_world);
 
     int placed = 0;
     int with_modl = 0;
     int streamed = 0;
+    godot::PackedStringArray missing_assets;
     godot::Vector3 center(0, 0, 0);
     int center_count = 0;
     godot::Ref<wraithguard::AssetBuilder> builder;
     builder.instantiate();
 
     for (const auto& ref : cell->references) {
+        if (ref.deleted) continue;
         auto* mi = memnew(godot::MeshInstance3D);
         std::string n = sanitize_node_name(ref.object_id.empty() ? "ref" : ref.object_id);
         mi->set_name(std_to_gd(n));
-        mi->set_mesh(box);
 
         const auto placement = wraithguard::tes3::placement(ref);
         godot::Vector3 origin = wraithguard::tes3_point_to_godot(placement.position);
@@ -875,12 +980,78 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         mi->set_transform(xf);
 
         mi->set_meta("object_id", std_to_gd(ref.object_id));
+        mi->set_meta("tes3_refr_index", static_cast<int64_t>(ref.refr_index));
+        mi->set_meta("tes3_master_index", ref.master_index);
+        mi->set_meta("tes3_ref_flags", static_cast<int64_t>(ref.flags));
+        mi->set_meta("tes3_blocked", ref.blocked);
+        mi->set_meta("tes3_nam9", static_cast<int64_t>(ref.nam9));
+        mi->set_meta("tes3_owner", std_to_gd(ref.owner));
+        mi->set_meta("tes3_owner_rank", ref.owner_rank);
+        mi->set_meta("tes3_script_id", std_to_gd(ref.script_id));
+        mi->set_meta("tes3_sound_id", std_to_gd(ref.sound_id));
+        mi->set_meta("tes3_destination_cell", std_to_gd(ref.destination_cell));
+        mi->set_meta("tes3_destination_position", wraithguard::tes3_point_to_godot(ref.destination_position));
+        mi->set_meta("tes3_has_destination", ref.has_destination);
+        godot::Dictionary reference_data;
+        reference_data["refr_index"] = static_cast<int64_t>(ref.refr_index);
+        reference_data["master_index"] = ref.master_index;
+        reference_data["blocked"] = ref.blocked;
+        reference_data["nam9"] = static_cast<int64_t>(ref.nam9);
+        reference_data["enchantment_charge_float"] = ref.enchantment_charge_float;
+        reference_data["soul_id"] = std_to_gd(ref.soul_id);
+        reference_data["object_id"] = std_to_gd(ref.object_id);
+        reference_data["position"] = origin;
+        reference_data["rotation"] = xf.basis.get_euler();
+        reference_data["scale"] = placement.scale;
+        reference_data["flags"] = static_cast<int64_t>(ref.flags);
+        reference_data["owner"] = std_to_gd(ref.owner);
+        reference_data["owner_rank"] = ref.owner_rank;
+        reference_data["uses_remaining"] = ref.uses_remaining;
+        reference_data["has_uses_remaining"] = ref.has_uses_remaining;
+        reference_data["lock_level_fl_tv"] = ref.lock_level_fl_tv;
+        reference_data["has_lock_level_fl_tv"] = ref.has_lock_level_fl_tv;
+        reference_data["global_variable"] = std_to_gd(ref.global_variable);
+        reference_data["script_id"] = std_to_gd(ref.script_id);
+        reference_data["sound_id"] = std_to_gd(ref.sound_id);
+        godot::Array inventory;
+        for (const auto& [item_id, count] : ref.inventory) {
+            godot::Dictionary item;
+            item["id"] = std_to_gd(item_id);
+            item["count"] = count;
+            inventory.push_back(item);
+        }
+        reference_data["inventory"] = inventory;
+        reference_data["destination_cell"] = std_to_gd(ref.destination_cell);
+        reference_data["destination_position"] = wraithguard::tes3_point_to_godot(ref.destination_position);
+        reference_data["destination_rotation"] = wraithguard::tes3_rotation_to_godot(ref.destination_rotation).get_euler();
+        reference_data["has_destination"] = ref.has_destination;
+        reference_data["destination_grid_x"] = ref.destination_grid_x;
+        reference_data["destination_grid_y"] = ref.destination_grid_y;
+        reference_data["has_destination_grid"] = ref.has_destination_grid;
+        reference_data["lock_id"] = std_to_gd(ref.lock_id);
+        reference_data["lock_level"] = ref.lock_level;
+        reference_data["trap_id"] = std_to_gd(ref.trap_id);
+        reference_data["key_id"] = std_to_gd(ref.key_id);
+        reference_data["health"] = ref.health;
+        reference_data["enchantment_id"] = std_to_gd(ref.enchantment_id);
+        reference_data["enchantment_charge"] = ref.enchantment_charge;
+        reference_data["owner_faction"] = std_to_gd(ref.owner_faction);
+        reference_data["owner_disposition"] = ref.owner_disposition;
+        mi->set_meta("tes3_reference_data", reference_data);
         std::string modl = resolve_modl(ref.object_id);
+        const std::string object_key = lower_copy(ref.object_id);
+        const bool marker = object_key.find("marker") != std::string::npos ||
+            lower_copy(modl).find("marker") != std::string::npos;
+        if (marker) {
+            mi->set_meta("kagrenac_marker", true);
+            const auto* engine = godot::Engine::get_singleton();
+            mi->set_visible(m_debug_mode || (engine && engine->is_editor_hint()));
+        }
         if (!modl.empty()) {
             mi->set_meta("modl", std_to_gd(modl));
             ++with_modl;
             const std::string mesh_key = lower_copy(modl);
-            if (const auto cached = nif_mesh_cache.find(mesh_key); cached != nif_mesh_cache.end()) {
+            if (const auto cached = m_nif_mesh_cache.find(mesh_key); cached != m_nif_mesh_cache.end()) {
                 if (cached->second->get_surface_count() > 0) mi->set_mesh(cached->second);
                 else mi->set_meta("kagrenac_collision", cached->second->get_meta("kagrenac_collision"));
                 mi->set_meta("nif_decoded", true);
@@ -900,7 +1071,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                             return tex_stream && tex_stream->good() ? tex_stream->read_all() : std::vector<uint8_t>{};
                         });
                     if (mesh.is_valid() && (mesh->get_surface_count() > 0 || mesh->has_meta("kagrenac_collision"))) {
-                        nif_mesh_cache.emplace(mesh_key, mesh);
+                        m_nif_mesh_cache.emplace(mesh_key, mesh);
                         if (mesh->get_surface_count() > 0) mi->set_mesh(mesh);
                         else mi->set_meta("kagrenac_collision", mesh->get_meta("kagrenac_collision"));
                         mi->set_meta("nif_decoded", true);
@@ -913,11 +1084,17 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 mi->set_meta("asset_streamed_in_memory", !nif_bytes.empty());
             }
         }
+        mi->set_meta("tes3_inventory_count", static_cast<int64_t>(ref.inventory.size()));
+        if (!mi->get_mesh().is_valid() && !marker) {
+            mi->set_visible(false);
+            mi->set_meta("kagrenac_missing_mesh", true);
+            missing_assets.push_back(std_to_gd(ref.object_id + (modl.empty() ? " (no MODL record)" : " (unresolved or unsupported MODL: " + modl + ")")));
+        }
 
         const bool teleports = wraithguard::tes3::has_transition(ref);
         // Interior meshes keep collision so the prison ship is walkable. Exterior
         // rocks stay visual-only; teleport doors still get a body so Use can hit them.
-        if (cell->is_interior || teleports) {
+        if (!marker && (cell->is_interior || teleports)) {
             godot::PackedVector3Array faces;
             if (mi->has_meta("kagrenac_collision")) faces = mi->get_meta("kagrenac_collision");
             if (faces.is_empty()) faces = collision_faces_for(mi->get_mesh());
@@ -975,6 +1152,37 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             root->add_child(node);
         }
 
+        if (!ref.sound_id.empty()) {
+            auto sound = std::find_if(m_world.sounds.rbegin(), m_world.sounds.rend(), [&](const auto& item) {
+                return lower_copy(item.editor_id) == lower_copy(ref.sound_id);
+            });
+            auto stream = sound == m_world.sounds.rend() ? sunder::ByteStreamPtr{} : open_asset_stream(sound->sound_path);
+            if (stream && stream->good()) {
+                const auto bytes = stream->read_all();
+                godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound->sound_path, false);
+                if (audio.is_valid()) {
+                    auto* emitter = memnew(godot::AudioStreamPlayer3D);
+                    emitter->set_name(std_to_gd(n + "_SoundEmitter"));
+                    emitter->set_stream(audio);
+                    emitter->set_transform(xf);
+                    if (sound->max_distance > 0)
+                        emitter->set_max_distance(sunder::to_godot(static_cast<float>(sound->max_distance)));
+                    if (sound->min_distance > 0)
+                        emitter->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(sound->min_distance))));
+                    if (sound->volume > 0.0f && sound->volume < 1.0f)
+                        emitter->set_volume_db(20.0f * std::log10(sound->volume));
+                    emitter->set_meta("tes3_sound_id", std_to_gd(ref.sound_id));
+                    emitter->set_meta("tes3_sound_path", std_to_gd(sound->sound_path));
+                    root->add_child(emitter);
+                    emitter->play();
+                } else {
+                    godot::UtilityFunctions::push_warning("GodowindRuntime: unsupported sound stream for ", std_to_gd(sound->sound_path));
+                }
+            } else {
+                godot::UtilityFunctions::push_warning("GodowindRuntime: sound emitter has unresolved or missing sound ", std_to_gd(ref.sound_id));
+            }
+        }
+
         root->add_child(mi);
         ++placed;
     }
@@ -982,12 +1190,14 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     if (center_count > 0) center /= static_cast<float>(center_count);
     root->set_meta("kagrenac_center", center);
     root->set_meta("kagrenac_reference_count", placed);
+    root->set_meta("kagrenac_missing_assets", missing_assets);
     if (!parent) parent = this;
     parent->add_child(root);
     m_loaded_roots.push_back(root);
     godot::UtilityFunctions::print(
         "GodowindRuntime: cell '", cell_id, "' refs=", placed,
-        " modl=", with_modl, " bsa_hit=", streamed);
+        " modl=", with_modl, " bsa_hit=", streamed,
+        " missing_meshes=", missing_assets.size());
     return root;
 }
 
@@ -1012,6 +1222,31 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     root->set_name(std_to_gd("Terrain_" + land->grid_key()));
     root->set_meta("kagrenac_grid_x", grid_x);
     root->set_meta("kagrenac_grid_y", grid_y);
+    if (const auto* cell = find_cell(std::to_string(grid_x) + "_" + std::to_string(grid_y));
+        cell) {
+        attach_cell_metadata(root, *cell, m_world);
+    }
+    if (const auto* cell = find_cell(std::to_string(grid_x) + "_" + std::to_string(grid_y));
+        cell && (cell->has_water || cell->has_water_height)) {
+        godot::Ref<godot::PlaneMesh> water_mesh;
+        water_mesh.instantiate();
+        water_mesh->set_size(godot::Vector2(sunder::godot_cell_size, sunder::godot_cell_size));
+        godot::Ref<godot::StandardMaterial3D> water_material;
+        water_material.instantiate();
+        water_material->set_albedo(godot::Color(0.12, 0.28, 0.34, 0.72));
+        water_material->set_transparency(godot::BaseMaterial3D::TRANSPARENCY_ALPHA);
+        water_material->set_roughness(0.22f);
+        water_mesh->set_material(water_material);
+        auto* water = memnew(godot::MeshInstance3D);
+        water->set_name("CELL_Water");
+        water->set_mesh(water_mesh);
+        water->set_position(godot::Vector3(
+            (grid_x + 0.5f) * sunder::godot_cell_size,
+            sunder::to_godot(cell->water_height),
+            -(grid_y + 0.5f) * sunder::godot_cell_size));
+        water->set_meta("tes3_water_height", cell->water_height);
+        root->add_child(water);
+    }
 
     const bool have_vnml = land->has_normals && land->normals.size() >= 65u * 65u * 3u;
     const bool have_color = land->has_colors && land->colors.size() >= 65u * 65u * 3u;
@@ -1124,12 +1359,12 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
             path = m_world.ltex[static_cast<size_t>(tex)].texture_path;
         if (path.empty()) return {};
         const std::string key = lower_copy(path);
-        if (const auto it = land_texture_cache.find(key); it != land_texture_cache.end())
+        if (const auto it = m_land_texture_cache.find(key); it != m_land_texture_cache.end())
             return it->second;
         godot::Ref<godot::Image> image;
         if (auto stream = open_asset_stream(path); stream && stream->good())
             image = image_texture_from_bytes(stream->read_all(), path);
-        if (image.is_valid()) land_texture_cache.emplace(key, image);
+        if (image.is_valid()) m_land_texture_cache.emplace(key, image);
         return image;
     };
 
@@ -1281,7 +1516,7 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
 
     godot::Ref<godot::ShaderMaterial> material;
     material.instantiate();
-    material->set_shader(land_blend_shader());
+    material->set_shader(land_blend_shader(m_land_shader));
     if (array_ok == godot::OK) material->set_shader_parameter("land_textures", array_tex);
     if (mesh->get_surface_count() > 0) mesh->surface_set_material(0, material);
     else m_last_error = "Godot rejected the terrain mesh arrays";
