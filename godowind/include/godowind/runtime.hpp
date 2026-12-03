@@ -30,6 +30,7 @@
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <keening/tes3/world_data.hpp>
@@ -58,6 +59,9 @@ public:
     /** Game install path or Bethesda "Data Files" path. */
     void set_data_files(const godot::String& path);
     godot::String get_data_files() const;
+
+    /** Parse the installation's Morrowind.ini with Keening and expose a Godot-safe snapshot. */
+    godot::Dictionary read_morrowind_ini() const;
 
     /**
      * Active game: `tes3` (Morrowind), `tes4` (Oblivion), `fo3`, or `fnv`.

@@ -3,6 +3,7 @@ extends Node3D
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const CellData = preload("res://addons/godowind/tes3/cell_data.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
+const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 
 @export_dir var install_path: String = "${DATA_FILES_PATH}"
@@ -27,6 +28,7 @@ const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 @onready var file_dialog: FileDialog = $InstallDialog
 
 var runtime: Node3D
+var morrowind_ini
 var _settings := {}
 var _yaw := 0.0
 var _pitch := -0.3
@@ -36,7 +38,7 @@ var _on_foot := false
 var _playing_video := false
 var _video_queue: PackedStringArray = PackedStringArray()
 var _video_at := 0
-var player: TES3Player
+var player
 var video_layer: CanvasLayer
 var video_player: VideoStreamPlayer
 var title_layer: CanvasLayer
@@ -144,7 +146,10 @@ func _refresh_plugins() -> void:
 		return
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
+	morrowind_ini = MorrowindIniResource.from_snapshot(runtime.read_morrowind_ini())
+	runtime.set_meta("tes3_morrowind_ini", morrowind_ini)
 	var plugins: PackedStringArray = runtime.scan_plugins()
+	var configured_order: PackedStringArray = morrowind_ini.get_game_file_order()
 	var saved: PackedStringArray = _settings.get("plugins", PackedStringArray())
 	var preferred := Loader.preferred_plugins(game_id, plugins)
 	var use_saved := not saved.is_empty()
@@ -155,7 +160,8 @@ func _refresh_plugins() -> void:
 	if plugins.is_empty():
 		status_label.text = "No plugins found. Select the game folder or its Data Files folder."
 	elif game_id == "tes3":
-		status_label.text = "Morrowind.esm and Bloodmoon.esm are selected when present. Tribunal is optional."
+		var ini_status := "Morrowind.ini lists %d plugin(s)." % configured_order.size() if morrowind_ini.available else "Morrowind.ini unavailable; selected-plugin order will be used."
+		status_label.text = "%s Morrowind.esm and Bloodmoon.esm are selected when present. Tribunal is optional." % ini_status
 	else:
 		status_label.text = "Oblivion.esm is selected when present. Terrain streaming still requires Morrowind."
 

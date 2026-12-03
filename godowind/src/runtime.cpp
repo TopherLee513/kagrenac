@@ -333,6 +333,7 @@ void GodowindRuntime::_bind_methods() {
 
     ClassDB::bind_method(D_METHOD("set_data_files", "path"), &GodowindRuntime::set_data_files);
     ClassDB::bind_method(D_METHOD("get_data_files"), &GodowindRuntime::get_data_files);
+    ClassDB::bind_method(D_METHOD("read_morrowind_ini"), &GodowindRuntime::read_morrowind_ini);
     ClassDB::bind_method(D_METHOD("set_game_id", "game_id"), &GodowindRuntime::set_game_id);
     ClassDB::bind_method(D_METHOD("get_game_id"), &GodowindRuntime::get_game_id);
     ClassDB::bind_method(D_METHOD("scan_plugins"), &GodowindRuntime::scan_plugins);
@@ -400,6 +401,37 @@ void GodowindRuntime::set_data_files(const godot::String& path) {
 
 godot::String GodowindRuntime::get_data_files() const {
     return std_to_gd(m_data_files);
+}
+
+godot::Dictionary GodowindRuntime::read_morrowind_ini() const {
+    godot::Dictionary result;
+    const fs::path path = fs::path(m_data_files).parent_path() / "Morrowind.ini";
+    result["path"] = std_to_gd(path.string());
+    result["available"] = false;
+    result["sections"] = godot::Dictionary();
+    result["comments"] = godot::PackedStringArray();
+    result["error"] = godot::String();
+
+    keening::tes3::MorrowindIni ini;
+    if (m_data_files.empty() || !ini.load(path.string())) {
+        result["error"] = std_to_gd("Morrowind.ini could not be read: " + path.string());
+        return result;
+    }
+
+    godot::Dictionary sections;
+    for (const auto& [section_name, entries] : ini.sections()) {
+        godot::Dictionary values;
+        for (const auto& [key, value] : entries) {
+            values[std_to_gd(key)] = std_to_gd(value);
+        }
+        sections[std_to_gd(section_name)] = values;
+    }
+    godot::PackedStringArray comments;
+    for (const auto& comment : ini.comments()) comments.push_back(std_to_gd(comment));
+    result["available"] = true;
+    result["sections"] = sections;
+    result["comments"] = comments;
+    return result;
 }
 
 void GodowindRuntime::set_game_id(const godot::String& game_id) {
