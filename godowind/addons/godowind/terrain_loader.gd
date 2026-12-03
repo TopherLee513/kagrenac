@@ -32,6 +32,11 @@ static func load_settings() -> Dictionary:
 		"grid_x": -2,
 		"grid_y": -9,
 		"radius": 1,
+		"audio_volume": 1.0,
+		"display_width": 1280,
+		"display_height": 720,
+		"fullscreen": false,
+		"render_distance": 8000.0,
 	}
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
@@ -45,6 +50,11 @@ static func load_settings() -> Dictionary:
 	data["grid_x"] = int(cfg.get_value("game", "grid_x", -2))
 	data["grid_y"] = int(cfg.get_value("game", "grid_y", -9))
 	data["radius"] = int(cfg.get_value("game", "radius", 1))
+	data["audio_volume"] = clampf(float(cfg.get_value("display", "audio_volume", 1.0)), 0.0, 1.0)
+	data["display_width"] = int(cfg.get_value("display", "width", 1280))
+	data["display_height"] = int(cfg.get_value("display", "height", 720))
+	data["fullscreen"] = bool(cfg.get_value("display", "fullscreen", false))
+	data["render_distance"] = clampf(float(cfg.get_value("display", "render_distance", 8000.0)), 500.0, 20000.0)
 	return data
 
 
@@ -58,6 +68,11 @@ static func save_settings(data: Dictionary) -> void:
 	cfg.set_value("game", "grid_x", int(data.get("grid_x", -2)))
 	cfg.set_value("game", "grid_y", int(data.get("grid_y", -9)))
 	cfg.set_value("game", "radius", int(data.get("radius", 1)))
+	cfg.set_value("display", "audio_volume", clampf(float(data.get("audio_volume", 1.0)), 0.0, 1.0))
+	cfg.set_value("display", "width", int(data.get("display_width", 1280)))
+	cfg.set_value("display", "height", int(data.get("display_height", 720)))
+	cfg.set_value("display", "fullscreen", bool(data.get("fullscreen", false)))
+	cfg.set_value("display", "render_distance", clampf(float(data.get("render_distance", 8000.0)), 500.0, 20000.0))
 	cfg.save(CONFIG_PATH)
 
 

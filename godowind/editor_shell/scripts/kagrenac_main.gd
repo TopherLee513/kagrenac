@@ -57,6 +57,16 @@ var splash_caption: Label
 var _splash_paths := PackedStringArray()
 var _splash_at := 0
 var _in_interior := true
+var _render_distance := 8000.0
+var _title_menu_box: VBoxContainer
+var _options_panel: VBoxContainer
+var _volume_slider: HSlider
+var _volume_value: Label
+var _resolution_choice: OptionButton
+var _fullscreen_toggle: CheckButton
+var _render_distance_slider: HSlider
+var _render_distance_value: Label
+var _options_status: Label
 
 
 func _ready() -> void:
@@ -94,12 +104,12 @@ func _ready() -> void:
 	center_x = int(_settings.get("grid_x", center_x))
 	center_y = int(_settings.get("grid_y", center_y))
 	radius = int(_settings.get("radius", radius))
+	_apply_saved_options()
 	grid_x_edit.text = str(center_x)
 	grid_y_edit.text = str(center_y)
 	radius_box.value = radius
 	install_path_edit.text = Loader.install_path_for(_settings)
 	_refresh_plugins()
-	camera.far = 8000.0
 	_sync_look_from_camera()
 	status_label.text = "Start loads the game, plays the intro, then opens the main menu. Show terrain still streams a land patch."
 
@@ -360,6 +370,74 @@ func _show_title_menu() -> void:
 	player.active = false
 	if not _menu_video_queue.is_empty():
 		_play_menu_video_at(_menu_video_at)
+	_options_panel.visible = false
+	_title_menu_box.visible = true
+
+
+func _open_options() -> void:
+	_options_status.text = ""
+	_volume_slider.value = float(_settings.get("audio_volume", 1.0))
+	_update_volume_label(_volume_slider.value)
+	_resolution_choice.select(0)
+	var current_resolution := Vector2i(
+		int(_settings.get("display_width", 1280)),
+		int(_settings.get("display_height", 720))
+	)
+	for index in _resolution_choice.item_count:
+		if _resolution_choice.get_item_metadata(index) == current_resolution:
+			_resolution_choice.select(index)
+			break
+	_fullscreen_toggle.button_pressed = bool(_settings.get("fullscreen", false))
+	_render_distance_slider.value = float(_settings.get("render_distance", 8000.0))
+	_update_render_distance_label(_render_distance_slider.value)
+	_title_menu_box.visible = false
+	_options_panel.visible = true
+
+
+func _close_options() -> void:
+	_options_panel.visible = false
+	_title_menu_box.visible = true
+
+
+func _save_options() -> void:
+	var resolution: Vector2i = _resolution_choice.get_item_metadata(_resolution_choice.selected)
+	_settings["audio_volume"] = _volume_slider.value
+	_settings["display_width"] = resolution.x
+	_settings["display_height"] = resolution.y
+	_settings["fullscreen"] = _fullscreen_toggle.button_pressed
+	_settings["render_distance"] = _render_distance_slider.value
+	_apply_saved_options()
+	Loader.save_settings(_settings)
+	_options_status.text = "Settings saved."
+
+
+func _apply_saved_options() -> void:
+	var volume := clampf(float(_settings.get("audio_volume", 1.0)), 0.0, 1.0)
+	_render_distance = clampf(float(_settings.get("render_distance", 8000.0)), 500.0, 20000.0)
+	if camera != null:
+		camera.far = _render_distance
+	if AudioServer.get_bus_count() > 0:
+		AudioServer.set_bus_mute(0, volume <= 0.0)
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	if Engine.is_editor_hint() or DisplayServer.get_name() == "headless":
+		return
+	var resolution := Vector2i(
+		int(_settings.get("display_width", 1280)),
+		int(_settings.get("display_height", 720))
+	)
+	if bool(_settings.get("fullscreen", false)):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(resolution)
+
+
+func _update_volume_label(value: float) -> void:
+	_volume_value.text = "%d%%" % roundi(value * 100.0)
+
+
+func _update_render_distance_label(value: float) -> void:
+	_render_distance_value.text = "%d m" % roundi(value)
 
 
 func _play_credits() -> void:
@@ -754,7 +832,8 @@ func _build_title() -> void:
 	menu_player.expand = true
 	menu_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_player.finished.connect(_advance_menu_video)
-	var box := VBoxContainer.new()
+	_title_menu_box = VBoxContainer.new()
+	var box := _title_menu_box
 	box.name = "TitleMenu"
 	box.set_anchors_preset(Control.PRESET_CENTER)
 	box.offset_left = -160
@@ -777,7 +856,7 @@ func _build_title() -> void:
 	var options := Button.new()
 	options.name = "Options"
 	options.text = "Options"
-	options.pressed.connect(func() -> void: title_status.text = "Options are not implemented yet.")
+	options.pressed.connect(_open_options)
 	var credits := Button.new()
 	credits.name = "Credits"
 	credits.text = "Credits"
@@ -801,10 +880,85 @@ func _build_title() -> void:
 	title_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title_status)
+	_options_panel = VBoxContainer.new()
+	_options_panel.name = "OptionsPanel"
+	_options_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_options_panel.offset_left = -250
+	_options_panel.offset_top = -190
+	_options_panel.offset_right = 250
+	_options_panel.offset_bottom = 190
+	_options_panel.add_theme_constant_override("separation", 10)
+	_options_panel.visible = false
+	var options_heading := Label.new()
+	options_heading.text = "Options"
+	options_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_options_panel.add_child(options_heading)
+	var volume_row := HBoxContainer.new()
+	var volume_label := Label.new()
+	volume_label.text = "Master volume"
+	volume_label.custom_minimum_size.x = 150
+	_volume_slider = HSlider.new()
+	_volume_slider.min_value = 0.0
+	_volume_slider.max_value = 1.0
+	_volume_slider.step = 0.01
+	_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_volume_slider.value_changed.connect(_update_volume_label)
+	_volume_value = Label.new()
+	_volume_value.custom_minimum_size.x = 48
+	volume_row.add_child(volume_label)
+	volume_row.add_child(_volume_slider)
+	volume_row.add_child(_volume_value)
+	_options_panel.add_child(volume_row)
+	var resolution_row := HBoxContainer.new()
+	var resolution_label := Label.new()
+	resolution_label.text = "Resolution"
+	resolution_label.custom_minimum_size.x = 150
+	_resolution_choice = OptionButton.new()
+	_resolution_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for resolution in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		_resolution_choice.add_item("%d × %d" % [resolution.x, resolution.y])
+		_resolution_choice.set_item_metadata(_resolution_choice.item_count - 1, resolution)
+	resolution_row.add_child(resolution_label)
+	resolution_row.add_child(_resolution_choice)
+	_options_panel.add_child(resolution_row)
+	_fullscreen_toggle = CheckButton.new()
+	_fullscreen_toggle.text = "Fullscreen"
+	_options_panel.add_child(_fullscreen_toggle)
+	var render_row := HBoxContainer.new()
+	var render_label := Label.new()
+	render_label.text = "Render distance"
+	render_label.custom_minimum_size.x = 150
+	_render_distance_slider = HSlider.new()
+	_render_distance_slider.min_value = 500.0
+	_render_distance_slider.max_value = 20000.0
+	_render_distance_slider.step = 250.0
+	_render_distance_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_render_distance_slider.value_changed.connect(_update_render_distance_label)
+	_render_distance_value = Label.new()
+	_render_distance_value.custom_minimum_size.x = 72
+	render_row.add_child(render_label)
+	render_row.add_child(_render_distance_slider)
+	render_row.add_child(_render_distance_value)
+	_options_panel.add_child(render_row)
+	_options_status = Label.new()
+	_options_status.name = "OptionsStatus"
+	_options_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_options_panel.add_child(_options_status)
+	var options_actions := HBoxContainer.new()
+	var save_options := Button.new()
+	save_options.text = "Save"
+	save_options.pressed.connect(_save_options)
+	var back_to_menu := Button.new()
+	back_to_menu.text = "Back"
+	back_to_menu.pressed.connect(_close_options)
+	options_actions.add_child(save_options)
+	options_actions.add_child(back_to_menu)
+	_options_panel.add_child(options_actions)
 	title_layer.add_child(backdrop)
 	title_layer.add_child(menu_art)
 	title_layer.add_child(menu_player)
 	title_layer.add_child(box)
+	title_layer.add_child(_options_panel)
 	add_child(title_layer)
 	hud = Label.new()
 	hud.visible = false
@@ -839,7 +993,7 @@ func _show_terrain() -> void:
 		return
 	_sync_terrain_cell_data()
 	Loader.frame_camera(camera, terrain)
-	camera.far = 8000.0
+	camera.far = _render_distance
 	_on_foot = false
 	player.active = false
 	_flying = false

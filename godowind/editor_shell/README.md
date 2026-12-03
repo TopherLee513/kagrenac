@@ -10,4 +10,6 @@ The selected installation's `Morrowind.ini` is parsed by Keening. Godowind expos
 
 The plugin list reads headers without loading plugin records. Selecting an entry displays its HEDR version, record count, author, description, and masters, including a readable error if Keening cannot parse that plugin header.
 
-The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3` while the title menu appears. `mw_logo.bik` transitions into looping `mw_menu.bik`; New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. These BIK assets are converted by Sunder and cached as OGV for Godot playback. Load and Options remain marked as not implemented.
+The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3` while the title menu appears. `mw_logo.bik` transitions into looping `mw_menu.bik`; New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. These BIK assets are converted by Sunder and cached as OGV for Godot playback. Load remains a placeholder; Options is functional.
+
+The title-menu Options panel exposes master volume, window resolution, fullscreen, and camera render distance. Save persists these values in the shared `user://godowind.cfg` used by the game shell and editor dock. Render distance is bounded to 500–20,000 metres; display-mode application is skipped by headless runs.
