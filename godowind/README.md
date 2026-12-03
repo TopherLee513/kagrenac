@@ -34,4 +34,6 @@ Use a separate build tree for each engine API and platform. For offline builds, 
 
 `GodowindRuntime` is the Godot-facing facade over Keening and Sunder. It defaults to `Morrowind.esm`; selected plugins pull in their masters. Keep Godot node creation and resource ownership here or in Wraithguard. Keening and Sunder remain independent of Godot so future browser, Unity, and Unreal adapters can reuse them.
 
+The TES3 addon keeps `TES3CellData` as the Godot Resource snapshot for CELL and placed-reference metadata. `TES3CellManager.attach_cell_data()` maps metadata emitted by the C++ runtime into that Resource after a cell is loaded; it does not own scene nodes or source records. This keeps snapshot construction and the Resource schema independent of the main menu and player controller.
+
 The current Emscripten preset is an experimental core-library build, not a Godowind Web export. No Android Vivec GUI or browser world viewer is implemented yet.
