@@ -38,6 +38,10 @@
 
 #include <map>
 #include <memory>
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -126,6 +130,17 @@ public:
     /** Stream a cell beneath an explicit world Node3D. */
     godot::Node3D* load_cell_into(const godot::String& cell_id, godot::Node3D* parent);
 
+    /**
+     * Prefetch a cell's unique NIF byte streams on a worker thread. The worker
+     * performs only filesystem/BSA reads; Godot objects are still created on
+     * the main thread by load_cell_into(). Call finish_cell_asset_prefetch()
+     * before loading the cell to join the worker and consume its byte cache.
+     */
+    bool start_cell_asset_prefetch(const godot::String& cell_id);
+    bool is_cell_asset_prefetch_running() const;
+    godot::Dictionary get_cell_asset_prefetch_status() const;
+    void finish_cell_asset_prefetch();
+
     /** Stream the terrain tile for an exterior grid into a Node3D. */
     godot::Node3D* load_terrain(int grid_x, int grid_y, godot::Node3D* parent = nullptr);
 
@@ -145,7 +160,7 @@ public:
     godot::String resolve_model(const godot::String& object_id) const;
 
     /** Clear previously loaded cell roots named "Cell_*". */
-    void unload_cells();
+    void unload_cells(godot::Node3D* keep = nullptr);
 
     /** The New Game intro movie, if installed. */
     godot::PackedStringArray list_intro_videos() const;
@@ -202,6 +217,14 @@ private:
     std::map<std::string, godot::Ref<godot::ArrayMesh>> m_nif_mesh_cache;
     godot::Ref<godot::Shader> m_land_shader;
     godot::AudioStreamPlayer* m_music_player = nullptr;
+    std::thread m_cell_prefetch_thread;
+    std::atomic<bool> m_cell_prefetch_running{false};
+    std::atomic<int> m_cell_prefetch_current{0};
+    std::atomic<int> m_cell_prefetch_total{0};
+    mutable std::mutex m_cell_prefetch_mutex;
+    std::string m_cell_prefetch_item;
+    std::string m_cell_prefetch_error;
+    std::unordered_map<std::string, std::vector<uint8_t>> m_prefetched_asset_bytes;
 
     bool prepare_load_order(const godot::PackedStringArray& selected_plugins, bool prefer_terrain_masters);
 
@@ -209,6 +232,7 @@ private:
     const keening::tes3::LightRecord* find_light(const std::string& id) const;
     std::string resolve_modl(const std::string& object_id) const;
     sunder::ByteStreamPtr open_asset_stream(const std::string& asset_path) const;
+    std::vector<uint8_t> take_prefetched_asset_bytes(const std::string& asset_path);
     std::string find_loose_asset(const std::string& asset_path) const;
     const keening::tes3::LandRecord* find_land(int grid_x, int grid_y) const;
 };

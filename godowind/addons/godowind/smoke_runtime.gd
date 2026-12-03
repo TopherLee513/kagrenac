@@ -41,8 +41,12 @@ func _ready() -> void:
 			assert(not (marker as VisualInstance3D).visible, "marker meshes must start hidden")
 		rt.set_debug_mode(true)
 		assert(rt.get_debug_mode())
+		for marker in markers:
+			assert((marker as VisualInstance3D).visible)
 		rt.set_debug_mode(false)
 		assert(not rt.get_debug_mode())
+		for marker in markers:
+			assert(not (marker as VisualInstance3D).visible)
 		assert(rt.play_background_music("Music/Explore/mx_explore_1.mp3"), rt.get_last_error())
 		rt.stop_background_music()
 		print("Loaded cell node: ", cell.name, " refs=", data.placed_objects.size(), " markers=", markers.size())

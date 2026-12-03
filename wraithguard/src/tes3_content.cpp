@@ -97,7 +97,7 @@ PreparedModel ModelIndex::prepare(const sunder::AssetResolver& resolver,
 const keening::tes3::CellRecord* find_cell(const keening::tes3::WorldData& world,
                                           std::string_view id) {
     for (auto it = world.cells.rbegin(); it != world.cells.rend(); ++it) {
-        if (it->editor_id == id || (it->is_exterior() && it->grid_key() == id)) return &*it;
+        if (it->is_exterior() && it->grid_key() == id) return &*it;
     }
     const auto key = fold_id(id);
     for (auto it = world.cells.rbegin(); it != world.cells.rend(); ++it) {
@@ -145,9 +145,12 @@ CellContent resolve_cell_content(const keening::tes3::WorldData& world,
         content.model_path = model_index.model_path(reference.object_id);
         content.light = find_light(world, reference.object_id);
         content.has_transition = wraithguard::tes3::has_transition(reference);
-        const std::string_view sound_id = !reference.sound_id.empty()
-            ? std::string_view(reference.sound_id)
-            : (content.light ? std::string_view(content.light->sound_id) : std::string_view{});
+        std::string_view sound_id = reference.sound_id;
+        if (sound_id.empty() && content.light) sound_id = content.light->sound_id;
+        if (sound_id.empty() && !content.light) {
+            if (const auto* activator = find_record(world.activators, reference.object_id))
+                sound_id = activator->sound_id;
+        }
         if (!sound_id.empty()) content.sound = find_sound(world, sound_id);
         result.references.push_back(std::move(content));
     }

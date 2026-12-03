@@ -5,6 +5,7 @@
 
 // TES3 domain parser (split from record_parser.cpp)
 #include "keening/tes3/record_parser.hpp"
+#include <cmath>
 #include <cstring>
 
 namespace keening::tes3 {
@@ -13,7 +14,10 @@ void RecordParser::parse_full_reference(const ESMRecord& rec, CellReference& ref
     ref = CellReference{};
     for (const auto& sub : rec.subrecords) {
         if (sub.type == "NAME") ref.object_id = sub.as_string();
-        else if (sub.type == "FRMR" && sub.data.size() >= 4) ref.refr_index = read_uint32(&sub, 0);
+        else if (sub.type == "FRMR" && sub.data.size() >= 4) {
+            ref.refr_index = read_uint32(&sub, 0);
+            ref.master_index = static_cast<uint8_t>(ref.refr_index >> 24);
+        }
         else if (sub.type == "DELE") ref.deleted = true;
         else if (sub.type == "DATA" && sub.data.size() >= 24) { ref.position = read_vector3(&sub,0); ref.rotation = read_vector3(&sub,12); }
         else if (sub.type == "XSCL" && sub.data.size() >= 4) { ref.scale=read_float(&sub,0); ref.has_scale=true; }
@@ -44,45 +48,35 @@ void RecordParser::parse_full_reference(const ESMRecord& rec, CellReference& ref
 }
 
 void RecordParser::parse_cell_references(const ESMRecord& rec, CellRecord& cell) {
-    CellReference cur; bool have_ref=false;
+    ESMRecord reference;
+    std::optional<std::pair<int32_t, int32_t>> moved_to_grid;
+    const auto flush = [&] {
+        if (reference.subrecords.empty()) return;
+        CellReference parsed;
+        parse_full_reference(reference, parsed);
+        parsed.moved_to_grid = moved_to_grid;
+        moved_to_grid.reset();
+        cell.references.push_back(std::move(parsed));
+        reference.subrecords.clear();
+    };
     for (const auto& sub : rec.subrecords) {
-        // A TES3 CELL is an ordered stream of FRMR + reference subrecords.
-        // Preserve that ordering in the raw record store; this semantic pass only
-        // builds the convenient per-reference view.
-        if (sub.type == "FRMR") {
-            if (have_ref) cell.references.push_back(std::move(cur));
-            cur=CellReference{}; have_ref=true;
-        } else if (!have_ref) {
-            continue;
-        } else if (sub.type == "NAME") cur.object_id=sub.as_string();
-        else if (sub.type == "DELE") cur.deleted=true;
-        else if (sub.type == "DATA" && sub.data.size() >= 24) { cur.position=read_vector3(&sub,0); cur.rotation=read_vector3(&sub,12); }
-        else if (sub.type == "XSCL" && sub.data.size() >= 4) { cur.scale=read_float(&sub,0); cur.has_scale=true; }
-        else if (sub.type == "FLAG" && sub.data.size() >= 4) cur.flags=read_uint32(&sub,0);
-        else if (sub.type == "ANAM" || sub.type == "ONAM") cur.owner=sub.as_string();
-        else if (sub.type == "RNAM" && sub.data.size() >= 4) cur.owner_rank=read_int32(&sub,0);
-        else if (sub.type == "GNAM" || sub.type == "BNAM") cur.global_variable=sub.as_string();
-        else if (sub.type == "SCRI") cur.script_id=sub.as_string();
-        else if (sub.type == "SNAM") cur.sound_id=sub.as_string();
-        else if (sub.type == "NPCO" && sub.data.size() >= 5) { int32_t count=read_int32(&sub,0); std::string id(reinterpret_cast<const char*>(sub.data.data()+4),sub.data.size()-4); id=id.c_str(); cur.inventory.emplace_back(std::move(id),count); }
-        else if (sub.type == "DODT" && sub.data.size() >= 24) { cur.destination_position=read_vector3(&sub,0); cur.destination_rotation=read_vector3(&sub,12); cur.has_destination=true; }
-        else if (sub.type == "DNAM") cur.destination_cell=sub.as_string();
-        else if (sub.type == "CNDT" && sub.data.size() >= 8) { cur.destination_grid_x=read_int32(&sub,0); cur.destination_grid_y=read_int32(&sub,4); cur.has_destination_grid=true; }
-        else if (sub.type == "LKID") cur.lock_id=sub.as_string();
-        else if ((sub.type == "LKDT" || sub.type == "FLTV") && sub.data.size() >= 4) { cur.lock_level=read_int32(&sub,0); if(sub.type=="FLTV") { cur.lock_level_fl_tv=read_int32(&sub,0); cur.has_lock_level_fl_tv=true; } }
-        else if (sub.type == "TNAM") cur.trap_id=sub.as_string();
-        else if (sub.type == "KNAM") cur.key_id=sub.as_string();
-        else if (sub.type == "HNAM" && sub.data.size() >= 4) cur.health=read_float(&sub,0);
-        else if (sub.type == "ENAM") cur.enchantment_id=sub.as_string();
-        else if (sub.type == "XNAM" && sub.data.size() >= 4) cur.enchantment_charge=read_int32(&sub,0);
-        else if (sub.type == "XCHG" && sub.data.size() >= 4) cur.enchantment_charge_float=read_float(&sub,0);
-        else if (sub.type == "XSOL") cur.soul_id=sub.as_string();
-        else if (sub.type == "FNAM") cur.owner_faction=sub.as_string();
-        else if (sub.type == "INTV" && sub.data.size() >= 4) { cur.uses_remaining=read_int32(&sub,0); cur.has_uses_remaining=true; }
-        else if (sub.type == "NAM9" && sub.data.size() >= 4) cur.nam9=read_uint32(&sub,0);
-        else if (sub.type == "UNAM") cur.blocked=true;
+        if (sub.type == "MVRF" || sub.type == "NAM0") {
+            flush();
+            moved_to_grid.reset();
+        } else if (sub.type == "CNDT" && reference.subrecords.empty() && sub.data.size() >= 8) {
+            moved_to_grid = {read_int32(&sub, 0), read_int32(&sub, 4)};
+        } else if (sub.type == "FRMR") {
+            flush();
+            if (sub.data.size() < 4) {
+                moved_to_grid.reset();
+                continue;
+            }
+            reference.subrecords.push_back(sub);
+        } else if (!reference.subrecords.empty()) {
+            reference.subrecords.push_back(sub);
+        }
     }
-    if (have_ref) cell.references.push_back(std::move(cur));
+    flush();
 }
 
 bool RecordParser::ingest_land(const ESMRecord& rec, std::vector<LandRecord>& out) {
@@ -149,56 +143,57 @@ bool RecordParser::parse_lands(const ESMReader& reader, std::vector<LandRecord>&
 }
 
 bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& out) {
-        CellRecord cell;
-        cell.editor_id = rec.get_string("NAME");
-        if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 4) {
-                cell.flags = read_uint32(data, 0);
-                cell.is_interior = (cell.flags & 0x01) != 0;
-                cell.has_water = (cell.flags & 0x02) != 0;
-                cell.illegal_to_sleep = (cell.flags & 0x04) != 0;
-                cell.behave_like_exterior = (cell.flags & 0x80) != 0;
+    CellRecord cell;
+    const SubRecord* data = nullptr;
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "FRMR" || sub.type == "MVRF") break;
+        if (sub.type == "NAME") cell.editor_id = sub.as_string();
+        else if (sub.type == "DATA" && sub.data.size() == 12) data = &sub;
+        else if (sub.type == "RGNN") cell.region = sub.as_string();
+        else if (sub.type == "NAM5" && sub.data.size() >= 4) {
+            cell.map_color = read_uint32(&sub, 0);
+            cell.has_map_color = true;
+        } else if (sub.type == "NAM9" && sub.data.size() >= 4) {
+            cell.nam9 = read_uint32(&sub, 0);
+        } else if ((sub.type == "WHGT" || sub.type == "INTV") && sub.data.size() >= 4) {
+            const float height = sub.type == "WHGT"
+                ? read_float(&sub, 0) : static_cast<float>(read_int32(&sub, 0));
+            if (std::isfinite(height)) {
+                cell.water_height = height;
+                cell.has_water_height = true;
             }
-            if (!cell.is_interior && data->data.size() >= 12) {
-                cell.grid_x = read_int32(data, 4);
-                cell.grid_y = read_int32(data, 8);
-            }
+        } else if (sub.type == "AMBI" && sub.data.size() >= 16) {
+            cell.ambient_color = read_uint32(&sub, 0);
+            cell.sunlight_color = read_uint32(&sub, 4);
+            cell.fog_color = read_uint32(&sub, 8);
+            const float density = read_float(&sub, 12);
+            cell.fog_density = std::isfinite(density) ? density : 0.0f;
+            cell.has_ambient = true;
         }
-        cell.region = rec.get_string("RGNN");
-        if (const auto* nam0 = rec.find("NAM0")) {
-            if (nam0->data.size() >= 4) { cell.reference_count = read_uint32(nam0, 0); cell.has_reference_count = true; }
-        }
-        if (const auto* nam5 = rec.find("NAM5")) {
-            if (nam5->data.size() >= 4) { cell.map_color = read_uint32(nam5, 0); cell.has_map_color = true; }
-        }
-        if (const auto* nam9 = rec.find("NAM9")) {
-            if (nam9->data.size() >= 4) cell.nam9 = read_uint32(nam9, 0);
-        }
-        if (const auto* whgt = rec.find("WHGT")) {
-            cell.water_height = read_float(whgt, 0);
-            cell.has_water_height = true;
-        }
-        if (const auto* ambi = rec.find("AMBI")) {
-            if (ambi->data.size() >= 16) {
-                cell.ambient_color = read_uint32(ambi, 0);
-                cell.sunlight_color = read_uint32(ambi, 4);
-                cell.fog_color = read_uint32(ambi, 8);
-                cell.fog_density = read_float(ambi, 12);
-                cell.has_ambient = true;
-            }
-        }
-        parse_cell_references(rec, cell);
-        // Exterior cells often have empty NAME — use grid key as stable identity.
-        if (cell.editor_id.empty() && !cell.is_interior) {
-            cell.editor_id = cell.grid_key();
-        }
-        out.push_back(std::move(cell));
+    }
+    if (!data) return false;
+    cell.flags = read_uint32(data, 0);
+    cell.is_interior = (cell.flags & 0x01) != 0;
+    cell.has_water = (cell.flags & 0x02) != 0;
+    cell.illegal_to_sleep = (cell.flags & 0x04) != 0;
+    cell.behave_like_exterior = (cell.flags & 0x80) != 0;
+    if (cell.is_exterior()) {
+        cell.grid_x = read_int32(data, 4);
+        cell.grid_y = read_int32(data, 8);
+        if (cell.editor_id.empty()) cell.editor_id = cell.grid_key();
+    }
+    if (const auto* nam0 = rec.find("NAM0"); nam0 && nam0->data.size() >= 4) {
+        cell.reference_count = read_uint32(nam0, 0);
+        cell.has_reference_count = true;
+    }
+    parse_cell_references(rec, cell);
+    out.push_back(std::move(cell));
     return true;
 }
 
 bool RecordParser::parse_cells(const ESMReader& reader, std::vector<CellRecord>& out) {
     for (const auto* r : reader.records_of_type("CELL")) {
-        ingest_cell(*r, out);
+        if (!ingest_cell(*r, out)) return false;
     }
     return true;
 }

@@ -72,7 +72,11 @@ bool RecordParser::ingest_sound(const ESMRecord& rec, std::vector<SoundRecord>& 
         s.sound_path = rec.get_string("FNAM");
         s.display_name = rec.get_string("FNAM");
         if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 12) {
+            if (data->data.size() == 3) {
+                s.volume = data->data[0] / 255.0f;
+                s.min_distance = data->data[1];
+                s.max_distance = data->data[2];
+            } else if (data->data.size() >= 12) {
                 s.volume = read_float(data, 0);
                 s.min_distance = read_uint32(data, 4);
                 s.max_distance = read_uint32(data, 8);

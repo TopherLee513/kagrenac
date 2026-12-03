@@ -33,7 +33,8 @@ std::vector<std::string> asset_lookup_keys(std::string_view path) {
         || key.starts_with("sound/") || key.starts_with("music/") || key.starts_with("icons/");
     const bool image = key.ends_with(".dds") || key.ends_with(".tga") || key.ends_with(".bmp")
         || key.ends_with(".png") || key.ends_with(".jpg") || key.ends_with(".jpeg");
-    if (!rooted) add((image ? "textures/" : "meshes/") + key);
+    const bool audio = key.ends_with(".wav") || key.ends_with(".mp3") || key.ends_with(".ogg");
+    if (!rooted) add((image ? "textures/" : audio ? "sound/" : "meshes/") + key);
     const auto slash = key.rfind('/');
     if (image && slash != std::string::npos) add("textures/" + key.substr(slash + 1));
 

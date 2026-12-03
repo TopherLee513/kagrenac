@@ -6,6 +6,8 @@
 // keening/include/keening/tes3/records.hpp
 #pragma once
 
+#include <optional>
+
 /**
  * Complete TES3 (Morrowind) record definitions - ALL record types supported
  */
@@ -50,6 +52,8 @@ struct LandRecord {
 struct CellReference {
     uint32_t refr_index = 0;             // FRMR - object index
     uint8_t master_index = 0;            // FRMR - parent/master index byte (TES3)
+    std::string source_plugin;            // Resolved FRMR namespace in a layered world
+    std::optional<std::pair<int32_t, int32_t>> moved_to_grid; // MVRF/CNDT
     bool deleted = false;                 // DELE
     bool blocked = false;                 // UNAM
     uint32_t nam9 = 0;                    // NAM9 auxiliary value

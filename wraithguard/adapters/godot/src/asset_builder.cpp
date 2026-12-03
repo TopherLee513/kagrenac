@@ -238,12 +238,12 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         const auto& node = scene.nodes[i];
         const bool collision = flag_here(static_cast<int32_t>(i), &sunder::scene::Node::collision);
         const bool hidden = flag_here(static_cast<int32_t>(i), &sunder::scene::Node::hidden);
-        if (hidden && !collision) continue;
         const auto transform = global_for(static_cast<int32_t>(i));
         for (const auto mesh_index : node.meshes) {
             if (mesh_index >= 0 && static_cast<size_t>(mesh_index) < scene.meshes.size()) {
                 referenced.insert(mesh_index);
-                add_surface(scene.meshes[static_cast<size_t>(mesh_index)], transform, collision);
+                if (!hidden || collision)
+                    add_surface(scene.meshes[static_cast<size_t>(mesh_index)], transform, collision);
             }
         }
     }

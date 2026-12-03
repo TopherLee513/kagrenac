@@ -50,14 +50,13 @@ LAND and LTEX build
 the textured terrain and collision. STAT, DOOR, LIGH, and other model-bearing
 references resolve through the shared model index and Sunder BSA/loose-file
 streams. DOOR references retain transition metadata. LIGH placements create
-Godot point lights. Missing or unsupported models are hidden instead of being
-represented by misleading cubes, and their identifiers are listed on the CELL
-node as `kagrenac_missing_assets`.
+Godot point lights. Missing assets are listed on the CELL node as
+`kagrenac_missing_assets`.
 
-Marker references retain their decoded marker mesh but are hidden by default.
-They are visible while a Godot Editor tool is inspecting a scene. F3 toggles
-marker visibility in Godowind game runs; tools can call
-`GodowindRuntime.set_debug_mode(bool)` directly. The first-person controls use
+F3 toggles the Debug HUD, authored markers, door and sound-emitter markers,
+and missing-mesh indicators. Door and sound-emitter markers use their own
+models when available and distinct fallback shapes when those models are
+missing. Tools can call `GodowindRuntime.set_debug_mode(bool)` directly. The first-person controls use
 the TES3 GMST run, sneak, and jump multipliers when present, with defaults for
 movement speed and gravity (the player stat-driven movement formula is not yet
 implemented). E (and legacy F) uses

@@ -2,16 +2,16 @@
 
 This tree is what `godot-desktop` stages into `./_godot`.
 
-Open `_godot` in Godot 4.3 or later, or copy `addons/godowind` plus `scenes/` and `scripts/` into an existing Godowind project. Enable the addon, press F5, choose the Morrowind folder, and use Show terrain.
+Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon, press F5, choose the Morrowind folder, and use Preview Terrain.
 
 Godowind streams Morrowind CELL/LAND/LTEX content from the selected load order, resolves model and audio assets through Sunder, and uses Keening's layered TES3 records for CELL lighting, doors, lights, GMST settings, and region metadata. F3 toggles hidden marker meshes. The runtime includes TES3-style first-person controls, exterior day/night lighting, CELL water planes, and spatial sound emitters. The Editor terrain dock and game runtime share the same Godowind extension. TES4/Fallout runtime loading and full weather simulation remain future work.
 
-The selected installation's `Morrowind.ini` is parsed by Keening. Godowind exposes a Godot-safe snapshot through `GodowindRuntime.read_morrowind_ini()` and the serializable `TES3MorrowindIni` resource; values remain strings for target-specific interpretation. The start screen reports the number of configured `Game Files` entries, and the runtime load-order resolver continues to use Keening's parsed order.
+The launcher shows `splash.png` behind the Game & Load Order and Plugin Info panels. Checkboxes control which plugins load. Selecting a filename updates Plugin Info independently, including its version, record count, author, description, and required masters. Keening uses `Morrowind.ini` to order selected files and loads required masters ahead of their dependents.
 
-The plugin list reads headers without loading plugin records. Selecting an entry displays its HEDR version, record count, author, description, and masters, including a readable error if Keening cannot parse that plugin header.
+The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3`. The main menu buttons appear directly over the game art or video. `mw_logo.bik` transitions into looping `mw_menu.bik`. New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. Sunder converts these BIK assets to OGV for playback.
 
-The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3` while the title menu appears. `mw_logo.bik` transitions into looping `mw_menu.bik`; New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. These BIK assets are converted by Sunder and cached as OGV for Godot playback. Load remains a placeholder; Options is functional.
+Options opens a separate panel from the launcher and main menu. It saves master volume, resolution, fullscreen, and render distance in `user://godowind.cfg`. Display-mode changes are skipped in headless runs.
 
-The title-menu Options panel exposes master volume, window resolution, fullscreen, and camera render distance. Save persists these values in the shared `user://godowind.cfg` used by the game shell and editor dock. Render distance is bounded to 500–20,000 metres; display-mode application is skipped by headless runs.
+The menu uses MysticCards for headings and controls and DejaVu LGC Sans Mono for plugin filenames and metadata. The font files and matching licenses are in `fonts/`. The OpenMW font bundle also includes DemonicLetters and its license. [OpenMW font sources and licensing](https://github.com/OpenMW/openmw#font-licenses)
 
 Interior teleport doors retain their source cell, destination, and visual mesh association. Use swings the selected door open before transition, then the nearest reciprocal door swings closed after the destination cell loads.

@@ -64,6 +64,7 @@ struct Node {
     uint32_t flags = 0;
     std::vector<int32_t> children;
     std::vector<int32_t> properties;
+    std::vector<float> box_bounds; // Center, three axes, half extents
     int32_t collision_object = -1;
     int32_t geometry_data = -1;
     int32_t skin_instance = -1;

@@ -9,6 +9,9 @@
 #include <godot_cpp/core/memory.hpp>
 
 #include <godot_cpp/classes/box_mesh.hpp>
+#include <godot_cpp/classes/box_shape3d.hpp>
+#include <godot_cpp/classes/area3d.hpp>
+#include <godot_cpp/classes/cylinder_mesh.hpp>
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/static_body3d.hpp>
@@ -16,6 +19,7 @@
 #include <godot_cpp/classes/concave_polygon_shape3d.hpp>
 #include <godot_cpp/classes/omni_light3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
+#include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/sphere_mesh.hpp>
 #include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/audio_stream_wav.hpp>
@@ -65,6 +69,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cstring>
+#include <exception>
 #include <array>
 #include <functional>
 #include <iterator>
@@ -92,24 +97,60 @@ godot::MeshInstance3D* make_debug_marker(const std::string& name,
                                           const godot::Transform3D& transform,
                                           const godot::Color& color,
                                           const std::string& kind,
-                                          bool visible) {
+                                          bool visible,
+                                          const godot::Ref<godot::ArrayMesh>& model) {
     auto* marker = memnew(godot::MeshInstance3D);
     marker->set_name(std_to_gd(name));
-    marker->set_transform(transform);
+    marker->set_transform(transform.orthonormalized());
     marker->set_meta("kagrenac_marker", true);
     marker->set_meta("kagrenac_marker_kind", std_to_gd(kind));
     marker->set_visible(visible);
-    auto sphere = godot::Ref<godot::SphereMesh>();
-    sphere.instantiate();
-    sphere->set_radius(0.12);
-    sphere->set_height(0.24);
-    marker->set_mesh(sphere);
+    marker->set_cast_shadows_setting(godot::GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+    if (model.is_valid() && model->get_surface_count() > 0) {
+        marker->set_mesh(model);
+        return marker;
+    }
+    if (kind == "door") {
+        godot::Ref<godot::BoxMesh> door;
+        door.instantiate();
+        door->set_size(godot::Vector3(0.42f, 0.72f, 0.10f));
+        marker->set_mesh(door);
+    } else if (kind == "sound") {
+        godot::Ref<godot::CylinderMesh> speaker;
+        speaker.instantiate();
+        speaker->set_top_radius(0.22f);
+        speaker->set_bottom_radius(0.06f);
+        speaker->set_height(0.35f);
+        speaker->set_radial_segments(16);
+        marker->set_mesh(speaker);
+    } else {
+        godot::Ref<godot::SphereMesh> sphere;
+        sphere.instantiate();
+        sphere->set_radius(0.12f);
+        sphere->set_height(0.24f);
+        marker->set_mesh(sphere);
+    }
     auto material = godot::Ref<godot::StandardMaterial3D>();
     material.instantiate();
     material->set_shading_mode(godot::BaseMaterial3D::SHADING_MODE_UNSHADED);
     material->set_albedo(color);
     marker->set_surface_override_material(0, material);
     return marker;
+}
+
+void report_load_progress(godowind::GodowindRuntime* runtime,
+                          const std::string& phase,
+                          const std::string& item,
+                          int current,
+                          int total) {
+    if (!runtime) return;
+    runtime->emit_signal("load_progress", std_to_gd(phase), std_to_gd(item), current, total);
+    // Streaming builds Godot objects on the main thread. Force occasional
+    // redraws so the loading overlay can show progress during large CELL loads.
+    if (current == 1 || current == total || current % 8 == 0) {
+        if (auto* rendering_server = godot::RenderingServer::get_singleton())
+            rendering_server->force_draw();
+    }
 }
 
 std::string lower_copy(std::string s) {
@@ -135,21 +176,21 @@ std::string sanitize_node_name(std::string s) {
     return s;
 }
 
-void normalize_tes3_ltex(keening::tes3::WorldData& world) {
-    std::vector<keening::tes3::LtexRecord> indexed;
-    std::vector<keening::tes3::LtexRecord> unindexed;
-    for (auto& record : world.ltex) {
-        if (record.index < 0) {
-            unindexed.push_back(std::move(record));
-            continue;
-        }
-        const auto slot = static_cast<size_t>(record.index);
-        if (slot >= indexed.size()) indexed.resize(slot + 1);
-        indexed[slot] = std::move(record);
+// LAND uses one-based indexes into its own plugin's LTEX namespace.
+void bind_land_textures(keening::tes3::WorldData& world, size_t first_land, size_t first_ltex) {
+    constexpr uint16_t missing = UINT16_MAX;
+    std::unordered_map<int, uint16_t> slots;
+    for (size_t i = first_ltex; i < world.ltex.size() && i + 1 < missing; ++i) {
+        if (world.ltex[i].index >= 0)
+            slots[world.ltex[i].index] = static_cast<uint16_t>(i + 1);
     }
-    indexed.insert(indexed.end(), std::make_move_iterator(unindexed.begin()),
-                   std::make_move_iterator(unindexed.end()));
-    world.ltex = std::move(indexed);
+    for (size_t i = first_land; i < world.lands.size(); ++i) {
+        for (auto& tex : world.lands[i].texture_indices) {
+            if (tex == 0) continue;
+            const auto slot = slots.find(tex - 1);
+            tex = slot == slots.end() ? missing : slot->second;
+        }
+    }
 }
 
 // godot-cpp builds with -fno-exceptions; never use std::stoi/try here.
@@ -345,6 +386,7 @@ godot::Ref<godot::Image> image_texture_from_bytes(const std::vector<uint8_t>& by
 GodowindRuntime::GodowindRuntime() = default;
 
 GodowindRuntime::~GodowindRuntime() {
+    finish_cell_asset_prefetch();
     m_loaded_roots.clear();
     m_terrain_roots.clear();
     m_bsas.clear();
@@ -356,6 +398,12 @@ void GodowindRuntime::_bind_methods() {
     using godot::PropertyInfo;
     using godot::Variant;
     using godot::String;
+
+    ADD_SIGNAL(godot::MethodInfo("load_progress",
+        PropertyInfo(Variant::STRING, "phase"),
+        PropertyInfo(Variant::STRING, "item"),
+        PropertyInfo(Variant::INT, "current"),
+        PropertyInfo(Variant::INT, "total")));
 
     ClassDB::bind_method(D_METHOD("set_data_files", "path"), &GodowindRuntime::set_data_files);
     ClassDB::bind_method(D_METHOD("get_data_files"), &GodowindRuntime::get_data_files);
@@ -381,12 +429,16 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("list_exterior_cells"), &GodowindRuntime::list_exterior_cells);
     ClassDB::bind_method(D_METHOD("load_cell", "cell_id"), &GodowindRuntime::load_cell);
     ClassDB::bind_method(D_METHOD("load_cell_into", "cell_id", "parent"), &GodowindRuntime::load_cell_into);
+    ClassDB::bind_method(D_METHOD("start_cell_asset_prefetch", "cell_id"), &GodowindRuntime::start_cell_asset_prefetch);
+    ClassDB::bind_method(D_METHOD("is_cell_asset_prefetch_running"), &GodowindRuntime::is_cell_asset_prefetch_running);
+    ClassDB::bind_method(D_METHOD("get_cell_asset_prefetch_status"), &GodowindRuntime::get_cell_asset_prefetch_status);
+    ClassDB::bind_method(D_METHOD("finish_cell_asset_prefetch"), &GodowindRuntime::finish_cell_asset_prefetch);
     ClassDB::bind_method(D_METHOD("load_terrain", "grid_x", "grid_y", "parent"), &GodowindRuntime::load_terrain, DEFVAL(godot::Variant()));
     ClassDB::bind_method(D_METHOD("load_terrain_region", "grid_x", "grid_y", "radius", "parent"),
                          &GodowindRuntime::load_terrain_region, DEFVAL(1), DEFVAL(godot::Variant()));
     ClassDB::bind_method(D_METHOD("unload_terrain"), &GodowindRuntime::unload_terrain);
     ClassDB::bind_method(D_METHOD("resolve_model", "object_id"), &GodowindRuntime::resolve_model);
-    ClassDB::bind_method(D_METHOD("unload_cells"), &GodowindRuntime::unload_cells);
+    ClassDB::bind_method(D_METHOD("unload_cells", "keep"), &GodowindRuntime::unload_cells, DEFVAL(Variant()));
     ClassDB::bind_method(D_METHOD("list_intro_videos"), &GodowindRuntime::list_intro_videos);
     ClassDB::bind_method(D_METHOD("find_video_path", "filename"), &GodowindRuntime::find_video_path);
     ClassDB::bind_method(D_METHOD("menu_video_path"), &GodowindRuntime::menu_video_path);
@@ -416,6 +468,7 @@ void GodowindRuntime::_bind_methods() {
 }
 
 void GodowindRuntime::set_data_files(const godot::String& path) {
+    finish_cell_asset_prefetch();
     m_data_files = gd_to_std(path);
     while (!m_data_files.empty() && (m_data_files.back() == '/' || m_data_files.back() == '\\'))
         m_data_files.pop_back();
@@ -548,16 +601,20 @@ bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
     }
 
     keening::tes3::RecordParser parser;
-    // A direct plugin load is intentionally a fresh world. load_game() is the
-    // load-order path and layers plugins into the same WorldData instance.
+    finish_cell_asset_prefetch();
+    m_prefetched_asset_bytes.clear();
+    m_nif_mesh_cache.clear();
+    m_land_texture_cache.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
-    if (!parser.parse_all(reader, m_world)) {
-        m_last_error = "RecordParser::parse_all failed";
+    m_world_loaded = false;
+    if (!parser.parse_layer(reader, m_world)) {
+        m_last_error = "RecordParser::parse_layer failed";
         godot::UtilityFunctions::push_error(std_to_gd(m_last_error));
         return false;
     }
 
+    bind_land_textures(m_world, 0, 0);
     m_plugin_path = path.string();
     m_model_index.rebuild(m_world);
     m_world_loaded = true;
@@ -686,30 +743,39 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
 bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins) {
     m_last_error.clear();
     m_world_loaded = false;
+    finish_cell_asset_prefetch();
     if (!prepare_load_order(selected_plugins, false)) return false;
 
     m_bsas.clear();
     m_bsa_path.clear();
+    m_land_texture_cache.clear();
+    m_nif_mesh_cache.clear();
+    m_prefetched_asset_bytes.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
     keening::tes3::RecordParser parser;
     int loaded = 0;
+    int plugin_index = 0;
     for (const auto& name : m_plugin_load_order) {
+        report_load_progress(this, "Plugin", name,
+                             ++plugin_index, static_cast<int>(m_plugin_load_order.size()));
         const fs::path path = fs::path(m_data_files) / name;
         keening::ESMReader reader;
         if (!reader.load(path.string())) {
             m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
             return false;
         }
+        const size_t first_land = m_world.lands.size();
+        const size_t first_ltex = m_world.ltex.size();
         if (!parser.parse_layer(reader, m_world)) {
             m_last_error = "Failed to parse plugin: " + name;
             return false;
         }
+        bind_land_textures(m_world, first_land, first_ltex);
         m_plugin_path = path.string();
         ++loaded;
     }
 
-    normalize_tes3_ltex(m_world);
     keening::tes3::RecordParser::build_indexes(m_world);
     mount_all_bsas();
     m_model_index.rebuild(m_world);
@@ -724,6 +790,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
 bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected_plugins) {
     m_last_error.clear();
     m_world_loaded = false;
+    finish_cell_asset_prefetch();
     unload_terrain();
 
     if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv") {
@@ -742,26 +809,32 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
     m_bsa_path.clear();
     m_land_texture_cache.clear();
     m_nif_mesh_cache.clear();
+    m_prefetched_asset_bytes.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
     keening::tes3::RecordParser parser;
     int loaded = 0;
+    int plugin_index = 0;
     for (const auto& name : m_plugin_load_order) {
+        report_load_progress(this, "Plugin", name,
+                             ++plugin_index, static_cast<int>(m_plugin_load_order.size()));
         const fs::path path = fs::path(m_data_files) / name;
         keening::ESMReader reader;
         if (!reader.load(path.string())) {
             m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
             return false;
         }
+        const size_t first_land = m_world.lands.size();
+        const size_t first_ltex = m_world.ltex.size();
         if (!parser.parse_layer(reader, m_world)) {
             m_last_error = "Failed to interpret TES3 records in " + name;
             return false;
         }
+        bind_land_textures(m_world, first_land, first_ltex);
         m_plugin_path = path.string();
         ++loaded;
     }
 
-    normalize_tes3_ltex(m_world);
     keening::tes3::RecordParser::build_indexes(m_world);
     mount_all_bsas();
     m_model_index.rebuild(m_world);
@@ -943,17 +1016,9 @@ std::string GodowindRuntime::find_loose_asset(const std::string& asset_path) con
     while (!key.empty() && key.front() == '/') key.erase(key.begin());
     const std::string wanted = lower_copy(key);
 
-    auto candidate = fs::path(m_data_files) / fs::path(key);
     std::error_code ec;
+    const auto candidate = fs::path(m_data_files) / fs::path(key);
     if (fs::is_regular_file(candidate, ec)) return candidate.string();
-
-    // TES3 assets are normally rooted in meshes/, textures/, sound/, music/.
-    // Models in records often omit the directory, so try the canonical roots.
-    const std::array<const char*, 4> roots = {"meshes", "textures", "sound", "music"};
-    for (const char* root : roots) {
-        candidate = fs::path(m_data_files) / root / fs::path(key).filename();
-        if (fs::is_regular_file(candidate, ec)) return candidate.string();
-    }
 
     // One case-insensitive index for the whole Data Files tree. Building it on
     // every missed texture made cell loads look frozen.
@@ -962,6 +1027,8 @@ std::string GodowindRuntime::find_loose_asset(const std::string& asset_path) con
         std::map<std::string, std::string> by_rel;
     };
     static LooseIndex index;
+    static std::mutex index_mutex;
+    const std::lock_guard<std::mutex> index_lock(index_mutex);
     if (index.root != m_data_files) {
         index = {};
         index.root = m_data_files;
@@ -973,12 +1040,6 @@ std::string GodowindRuntime::find_loose_asset(const std::string& asset_path) con
         }
     }
     if (const auto it = index.by_rel.find(wanted); it != index.by_rel.end()) return it->second;
-    const std::string suffix = "/" + wanted;
-    for (const auto& entry : index.by_rel) {
-        if (entry.first.size() >= suffix.size()
-            && entry.first.compare(entry.first.size() - suffix.size(), suffix.size(), suffix) == 0)
-            return entry.second;
-    }
     return {};
 }
 
@@ -1005,6 +1066,132 @@ sunder::ByteStreamPtr GodowindRuntime::open_asset_stream(const std::string& asse
         }
     }
     return {};
+}
+
+bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
+    m_last_error.clear();
+    if (!m_world_loaded) {
+        m_last_error = "No plugin loaded";
+        return false;
+    }
+    if (m_cell_prefetch_running.load()) {
+        m_last_error = "Cell asset prefetch is already running";
+        return false;
+    }
+    finish_cell_asset_prefetch();
+
+    const std::string id = gd_to_std(cell_id);
+    const auto* cell = find_cell(id);
+    if (!cell) {
+        m_last_error = "Cell not found: " + id;
+        return false;
+    }
+
+    std::vector<const keening::tes3::CellRecord*> cells_to_prefetch{cell};
+    std::set<std::pair<int, int>> exterior_grids;
+    if (cell->is_interior) {
+        for (const auto& reference : cell->references) {
+            if (!wraithguard::tes3::has_transition(reference)) continue;
+            if (reference.has_destination_grid) {
+                exterior_grids.emplace(reference.destination_grid_x, reference.destination_grid_y);
+            } else if (!reference.destination_cell.empty()) {
+                if (const auto* destination = find_cell(reference.destination_cell);
+                    destination && destination->is_exterior())
+                    exterior_grids.emplace(destination->grid_x, destination->grid_y);
+            } else if (reference.has_destination) {
+                exterior_grids.insert(wraithguard::tes3::exterior_grid(reference.destination_position));
+            }
+        }
+    } else {
+        exterior_grids.emplace(cell->grid_x, cell->grid_y);
+    }
+    // A door's destination neighborhood is the world shown immediately after
+    // leaving an interior. Warm those static meshes during the intro as well.
+    for (const auto& [center_x, center_y] : exterior_grids) {
+        for (int grid_y = center_y - 1; grid_y <= center_y + 1; ++grid_y) {
+            for (int grid_x = center_x - 1; grid_x <= center_x + 1; ++grid_x) {
+                const std::string grid_key = std::to_string(grid_x) + "_" + std::to_string(grid_y);
+                if (const auto* exterior = find_cell(grid_key); exterior && exterior->is_exterior())
+                    cells_to_prefetch.push_back(exterior);
+            }
+        }
+    }
+    std::set<std::string> unique_paths;
+    for (const auto* source_cell : cells_to_prefetch) {
+        const auto portable_cell = wraithguard::tes3::resolve_cell_content(
+            m_world, m_model_index, *source_cell);
+        for (const auto& reference : portable_cell.references)
+            if (!reference.model_path.empty()) unique_paths.insert(reference.model_path);
+    }
+    unique_paths.emplace(wraithguard::tes3::kMissingMeshFallbackPath);
+    std::vector<std::string> paths(unique_paths.begin(), unique_paths.end());
+    {
+        const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+        m_prefetched_asset_bytes.clear();
+        m_cell_prefetch_item.clear();
+        m_cell_prefetch_error.clear();
+    }
+    m_cell_prefetch_current.store(0);
+    m_cell_prefetch_total.store(static_cast<int>(paths.size()));
+    m_cell_prefetch_running.store(true);
+    m_cell_prefetch_thread = std::thread([this, paths = std::move(paths)]() {
+        try {
+            for (const auto& path : paths) {
+                {
+                    const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+                    m_cell_prefetch_item = path;
+                }
+                auto stream = open_asset_stream(path);
+                if (stream && stream->good()) {
+                    auto bytes = stream->read_all();
+                    if (!bytes.empty()) {
+                        const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+                        m_prefetched_asset_bytes.emplace(wraithguard::normalize_asset_path(path), std::move(bytes));
+                    }
+                }
+                m_cell_prefetch_current.fetch_add(1);
+            }
+        } catch (const std::exception& error) {
+            const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+            m_cell_prefetch_error = error.what();
+        } catch (...) {
+            const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+            m_cell_prefetch_error = "Unknown worker error while reading cell assets";
+        }
+        m_cell_prefetch_running.store(false);
+    });
+    return true;
+}
+
+bool GodowindRuntime::is_cell_asset_prefetch_running() const {
+    return m_cell_prefetch_running.load();
+}
+
+godot::Dictionary GodowindRuntime::get_cell_asset_prefetch_status() const {
+    godot::Dictionary status;
+    status["running"] = m_cell_prefetch_running.load();
+    status["current"] = m_cell_prefetch_current.load();
+    status["total"] = m_cell_prefetch_total.load();
+    {
+        const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+        status["item"] = std_to_gd(m_cell_prefetch_item);
+        status["error"] = std_to_gd(m_cell_prefetch_error);
+    }
+    return status;
+}
+
+void GodowindRuntime::finish_cell_asset_prefetch() {
+    if (m_cell_prefetch_thread.joinable()) m_cell_prefetch_thread.join();
+    m_cell_prefetch_running.store(false);
+}
+
+std::vector<uint8_t> GodowindRuntime::take_prefetched_asset_bytes(const std::string& asset_path) {
+    const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+    const auto it = m_prefetched_asset_bytes.find(wraithguard::normalize_asset_path(asset_path));
+    if (it == m_prefetched_asset_bytes.end()) return {};
+    auto bytes = std::move(it->second);
+    m_prefetched_asset_bytes.erase(it);
+    return bytes;
 }
 
 godot::Node3D* GodowindRuntime::load_cell(const godot::String& cell_id) {
@@ -1041,6 +1228,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     int streamed = 0;
     godot::PackedStringArray missing_assets;
     std::set<std::string> missing_asset_diagnostics;
+    const auto add_missing_asset = [&](const std::string& diagnostic) {
+        if (missing_asset_diagnostics.insert(diagnostic).second)
+            missing_assets.push_back(std_to_gd(diagnostic));
+    };
     godot::Vector3 center(0, 0, 0);
     int center_count = 0;
     godot::Ref<wraithguard::AssetBuilder> builder;
@@ -1058,8 +1249,101 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     include_collision_definitions(m_world.lights);
 
     const auto portable_cell = wraithguard::tes3::resolve_cell_content(m_world, m_model_index, *cell);
+    std::unordered_map<std::string, std::string> failed_meshes;
+    const auto load_mesh = [&](const std::string& path, const std::string& object_id)
+        -> godot::Ref<godot::ArrayMesh> {
+        const auto key = wraithguard::normalize_asset_path(path);
+        if (const auto cached = m_nif_mesh_cache.find(key); cached != m_nif_mesh_cache.end())
+            return cached->second;
+        if (!builder.is_valid() || failed_meshes.contains(key)) return {};
+
+        auto bytes = take_prefetched_asset_bytes(path);
+        if (bytes.empty()) {
+            auto stream = open_asset_stream(path);
+            if (stream && stream->good()) bytes = stream->read_all();
+        }
+        std::string failure = "Asset missing or unreadable";
+        if (!bytes.empty()) {
+            godot::PackedByteArray gd_bytes;
+            gd_bytes.resize(static_cast<int64_t>(bytes.size()));
+            std::memcpy(gd_bytes.ptrw(), bytes.data(), bytes.size());
+            auto mesh = builder->build_nif_bytes_with_textures(gd_bytes, std_to_gd(path),
+                [&](const std::string& texture_path) {
+                    auto stream = open_asset_stream(texture_path);
+                    if (stream && stream->good()) return stream->read_all();
+                    add_missing_asset("Texture " + texture_path + " (mesh " + path +
+                                      ", object " + object_id + ")");
+                    return std::vector<uint8_t>{};
+                });
+            if (mesh.is_valid() && (mesh->get_surface_count() > 0 || mesh->has_meta("kagrenac_collision"))) {
+                m_nif_mesh_cache.emplace(key, mesh);
+                return mesh;
+            }
+            failure = gd_to_std(builder->last_error());
+            if (failure.empty()) failure = "No visible surfaces or usable collision geometry";
+        }
+        failed_meshes.emplace(key, std::move(failure));
+        return {};
+    };
+    struct Inspection {
+        std::string name;
+        std::string script;
+        std::string kind;
+        float weight = 0.0f;
+        float value = 0.0f;
+        bool has_item_stats = false;
+    };
+    std::unordered_map<std::string, Inspection> inspections;
+    const auto record_inspections = [&](const auto& records, const char* kind) {
+        for (const auto& record : records) {
+            auto& target = inspections[lower_copy(record.editor_id)];
+            target = {record.editor_id, {}, kind};
+            if constexpr (requires { record.display_name; }) {
+                if (!record.display_name.empty()) target.name = record.display_name;
+            }
+            if constexpr (requires { record.script_id; }) target.script = record.script_id;
+            if constexpr (requires { record.weight; record.value; }) {
+                target.weight = record.weight;
+                target.value = record.value;
+                target.has_item_stats = true;
+            }
+        }
+    };
+    record_inspections(m_world.weapons, "item");
+    record_inspections(m_world.armors, "item");
+    record_inspections(m_world.clothings, "item");
+    record_inspections(m_world.books, "item");
+    record_inspections(m_world.alchemies, "item");
+    record_inspections(m_world.ingredients, "item");
+    record_inspections(m_world.misc_items, "item");
+    record_inspections(m_world.keys, "item");
+    record_inspections(m_world.apparatuses, "item");
+    record_inspections(m_world.repair_items, "item");
+    record_inspections(m_world.lockpicks, "item");
+    record_inspections(m_world.probes, "item");
+    record_inspections(m_world.lights, "light");
+    record_inspections(m_world.containers, "container");
+    record_inspections(m_world.npcs, "actor");
+    record_inspections(m_world.creatures, "creature");
+    record_inspections(m_world.activators, "activator");
+    record_inspections(m_world.doors, "door");
+    for (const auto& raw : m_world.raw_records) {
+        if (raw.type != "DOOR") continue;
+        const auto entry = inspections.find(lower_copy(raw.get_string("NAME")));
+        const auto label = raw.get_string("FNAM");
+        if (entry != inspections.end() && !label.empty()) entry->second.name = label;
+    }
+
+    int reference_index = 0;
     for (const auto& resolved_reference : portable_cell.references) {
         const auto& ref = *resolved_reference.reference;
+        ++reference_index;
+        std::string progress_item = ref.object_id;
+        if (!resolved_reference.model_path.empty())
+            progress_item += " — " + resolved_reference.model_path;
+        report_load_progress(this, "CELL " + (cell->editor_id.empty() ? id : cell->editor_id),
+                             progress_item, reference_index,
+                             static_cast<int>(portable_cell.references.size()));
         auto* mi = memnew(godot::MeshInstance3D);
         std::string n = sanitize_node_name(ref.object_id.empty() ? "ref" : ref.object_id);
         mi->set_name(std_to_gd(n));
@@ -1132,119 +1416,105 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         reference_data["owner_faction"] = std_to_gd(ref.owner_faction);
         reference_data["owner_disposition"] = ref.owner_disposition;
         mi->set_meta("tes3_reference_data", reference_data);
-        std::string modl = resolved_reference.model_path;
+        const std::string& modl = resolved_reference.model_path;
         const std::string object_key = lower_copy(ref.object_id);
-        const bool marker = object_key.find("marker") != std::string::npos ||
-            lower_copy(modl).find("marker") != std::string::npos;
+        const auto inspection = inspections.find(object_key);
+        const Inspection* info = inspection == inspections.end() ? nullptr : &inspection->second;
+        const bool actor = info && (info->kind == "actor" || info->kind == "creature");
+        const auto model_name = fs::path(wraithguard::normalize_asset_path(modl)).stem().string();
+        const bool marker = object_key.starts_with("marker") || object_key.ends_with("marker")
+            || model_name.starts_with("marker");
         if (marker) {
             mi->set_meta("kagrenac_marker", true);
+            mi->set_cast_shadows_setting(godot::GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
             mi->set_visible(m_debug_mode);
         }
+
+        godot::Ref<godot::ArrayMesh> mesh;
         if (!modl.empty()) {
             mi->set_meta("modl", std_to_gd(modl));
             ++with_modl;
-            const std::string mesh_key = lower_copy(modl);
-            if (const auto cached = m_nif_mesh_cache.find(mesh_key); cached != m_nif_mesh_cache.end()) {
-                if (cached->second->get_surface_count() > 0) mi->set_mesh(cached->second);
-                else mi->set_meta("kagrenac_collision", cached->second->get_meta("kagrenac_collision"));
-                mi->set_meta("nif_decoded", true);
-                ++streamed;
-            } else if (builder.is_valid()) {
-                auto stream = open_asset_stream(modl);
-                std::vector<uint8_t> nif_bytes;
-                if (stream && stream->good()) nif_bytes = stream->read_all();
-                if (!nif_bytes.empty()) {
-                    godot::PackedByteArray gd_bytes;
-                    gd_bytes.resize(static_cast<int64_t>(nif_bytes.size()));
-                    std::memcpy(gd_bytes.ptrw(), nif_bytes.data(), nif_bytes.size());
-                    auto mesh = builder->build_nif_bytes_with_textures(
-                        gd_bytes, godot::String(modl.c_str()),
-                        [this](const std::string& texture_path) {
-                            auto tex_stream = open_asset_stream(texture_path);
-                            return tex_stream && tex_stream->good() ? tex_stream->read_all() : std::vector<uint8_t>{};
-                        });
-                    if (mesh.is_valid() && (mesh->get_surface_count() > 0 || mesh->has_meta("kagrenac_collision"))) {
-                        m_nif_mesh_cache.emplace(mesh_key, mesh);
-                        if (mesh->get_surface_count() > 0) mi->set_mesh(mesh);
-                        else mi->set_meta("kagrenac_collision", mesh->get_meta("kagrenac_collision"));
-                        mi->set_meta("nif_decoded", true);
-                        ++streamed;
-                    } else {
-                        mi->set_meta("nif_decode_error", builder->last_error());
-                    }
+            if (actor || (info && info->kind == "activator")) {
+                auto alternate = wraithguard::normalize_asset_path(modl);
+                const auto separator = alternate.find_last_of('/');
+                alternate.insert(separator == std::string::npos ? 0 : separator + 1, 1, 'x');
+                if (alternate.ends_with(".nif")) {
+                    auto keyframes = alternate.substr(0, alternate.size() - 4) + ".kf";
+                    if (open_asset_stream(keyframes)) mesh = load_mesh(alternate, ref.object_id);
+                    if (mesh.is_valid() && mesh->get_surface_count() > 0)
+                        mi->set_meta("kagrenac_resolved_model", std_to_gd(alternate));
+                    else mesh.unref();
                 }
-                if (nif_bytes.empty()) mi->set_meta("nif_decode_error", std_to_gd("Missing or unreadable mesh: " + modl));
-                mi->set_meta("asset_streamed_in_memory", !nif_bytes.empty());
+            }
+            if (!mesh.is_valid()) mesh = load_mesh(modl, ref.object_id);
+        }
+        if (mesh.is_valid()) {
+            if (mesh->get_surface_count() > 0) mi->set_mesh(mesh);
+            if (mesh->has_meta("kagrenac_collision"))
+                mi->set_meta("kagrenac_collision", mesh->get_meta("kagrenac_collision"));
+            mi->set_meta("nif_decoded", true);
+            mi->set_meta("asset_streamed_in_memory", true);
+            ++streamed;
+        } else if (!modl.empty()) {
+            const auto failure = failed_meshes.find(wraithguard::normalize_asset_path(modl));
+            const std::string diagnostic = modl + ": " + (failure == failed_meshes.end()
+                ? "Model loader unavailable" : failure->second);
+            mi->set_meta("nif_decode_error", std_to_gd(diagnostic));
+            mi->set_meta("kagrenac_missing_mesh", true);
+            add_missing_asset("Mesh " + ref.object_id + " (" + diagnostic + ")");
+            if (!marker) {
+                const std::string fallback_path(wraithguard::tes3::kMissingMeshFallbackPath);
+                const auto fallback = load_mesh(fallback_path, ref.object_id);
+                if (fallback.is_valid() && fallback->get_surface_count() > 0) {
+                    mi->set_mesh(fallback);
+                    mi->set_meta("kagrenac_fallback_mesh", std_to_gd(fallback_path));
+                    mi->set_meta("kagrenac_marker", true);
+                    mi->set_cast_shadows_setting(godot::GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+                    mi->set_visible(m_debug_mode);
+                }
             }
         }
-        const bool unresolved_model = !mi->get_mesh().is_valid() && !marker;
-        if (unresolved_model &&
-            lower_copy(modl) != lower_copy(std::string(wraithguard::tes3::kMissingMeshFallbackPath))) {
-            // The original engine displays its built-in missing-mesh model. Keep
-            // the same visible diagnostic in streamed scenes, while retaining
-            // the requested model path and failure metadata for tools.
-            const std::string fallback_path(wraithguard::tes3::kMissingMeshFallbackPath);
-            godot::Ref<godot::ArrayMesh> fallback_mesh;
-            if (const auto cached = m_nif_mesh_cache.find(lower_copy(fallback_path));
-                cached != m_nif_mesh_cache.end()) {
-                fallback_mesh = cached->second;
-            } else {
-                auto stream = open_asset_stream(fallback_path);
-                std::vector<uint8_t> fallback_bytes;
-                if (stream && stream->good()) fallback_bytes = stream->read_all();
-                if (!fallback_bytes.empty() && builder.is_valid()) {
-                    godot::PackedByteArray gd_bytes;
-                    gd_bytes.resize(static_cast<int64_t>(fallback_bytes.size()));
-                    std::memcpy(gd_bytes.ptrw(), fallback_bytes.data(), fallback_bytes.size());
-                    fallback_mesh = builder->build_nif_bytes_with_textures(
-                        gd_bytes, std_to_gd(fallback_path),
-                        [this](const std::string& texture_path) {
-                            auto tex_stream = open_asset_stream(texture_path);
-                            return tex_stream && tex_stream->good()
-                                ? tex_stream->read_all() : std::vector<uint8_t>{};
-                        });
-                }
-            }
-            if (fallback_mesh.is_valid() && fallback_mesh->get_surface_count() > 0) {
-                m_nif_mesh_cache.emplace(lower_copy(fallback_path), fallback_mesh);
-                mi->set_mesh(fallback_mesh);
-                mi->set_meta("kagrenac_fallback_mesh", std_to_gd(fallback_path));
-                mi->set_visible(true);
-            }
+        if (modl.empty() && !marker && !resolved_reference.light &&
+            (!info || (info->kind != "activator" && info->kind != "door"))) {
+            add_missing_asset("Mesh " + ref.object_id + (actor
+                ? " (no standalone actor model)" : " (no matching model path)"));
+        } else if (mesh.is_valid() && mesh->get_surface_count() == 0 && actor) {
+            add_missing_asset("Mesh " + ref.object_id + " (actor NIF contains collision only: " + modl + ")");
         }
         mi->set_meta("tes3_inventory_count", static_cast<int64_t>(ref.inventory.size()));
-        if (unresolved_model) {
-            mi->set_meta("kagrenac_missing_mesh", true);
-            const std::string diagnostic = ref.object_id + (modl.empty()
-                ? " (no MODL record)"
-                : " (unresolved or unsupported MODL: " + modl + ")");
-            missing_assets.push_back(std_to_gd(diagnostic));
-            missing_asset_diagnostics.insert(diagnostic);
-        }
-        if (!mi->get_mesh().is_valid() && !marker) mi->set_visible(false);
 
         const bool teleports = resolved_reference.has_transition;
-        const bool is_environment_geometry = environment_collision_ids.contains(lower_copy(ref.object_id));
-        const bool is_missing_mesh_fallback = mi->has_meta("kagrenac_fallback_mesh");
-        // Interior geometry and placed exterior environment records need
-        // collision. Dynamic actors/items remain visual-only; editor markers
-        // never become colliders. Missing-mesh diagnostic geometry is visual-only.
-        // This covers buildings, rocks, trees, and ships with resolved meshes.
-        if (!marker && !is_missing_mesh_fallback &&
-            (cell->is_interior || teleports || is_environment_geometry)) {
+        const bool door = info && info->kind == "door";
+        const bool activator = info && info->kind == "activator";
+        const bool selectable = !marker && (teleports || door || activator || (info && mesh.is_valid()));
+        const bool solid = !marker && (teleports || door ||
+            (mesh.is_valid() && (environment_collision_ids.contains(object_key)
+                || mi->has_meta("kagrenac_collision") || (actor && mesh->get_surface_count() > 0))));
+        godot::CollisionObject3D* hit_target = nullptr;
+        if (solid) {
             godot::PackedVector3Array faces;
             if (mi->has_meta("kagrenac_collision")) faces = mi->get_meta("kagrenac_collision");
-            if (faces.is_empty()) faces = collision_faces_for(mi->get_mesh());
-            if (!faces.is_empty()) {
+            if (faces.is_empty() && mesh.is_valid()) faces = collision_faces_for(mesh);
+            if (!faces.is_empty() || door || teleports) {
                 auto* body = memnew(godot::StaticBody3D);
                 body->set_name(std_to_gd(n + "_Collision"));
                 body->set_transform(xf);
                 auto* shape_node = memnew(godot::CollisionShape3D);
-                auto shape = godot::Ref<godot::ConcavePolygonShape3D>();
-                shape.instantiate();
-                shape->set_faces(faces);
-                shape_node->set_shape(shape);
+                if (faces.is_empty()) {
+                    godot::Ref<godot::BoxShape3D> shape;
+                    shape.instantiate();
+                    shape->set_size(godot::Vector3(0.8f, 1.8f, 0.12f));
+                    shape_node->set_position(godot::Vector3(0, 0.9f, 0));
+                    shape_node->set_shape(shape);
+                } else {
+                    godot::Ref<godot::ConcavePolygonShape3D> shape;
+                    shape.instantiate();
+                    shape->set_faces(faces);
+                    shape->set_backface_collision_enabled(true);
+                    shape_node->set_shape(shape);
+                }
                 body->add_child(shape_node);
+                hit_target = body;
                 if (teleports) {
                     bool dest_interior = !ref.destination_cell.empty();
                     int dest_grid_x = ref.destination_grid_x;
@@ -1275,21 +1545,65 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     body->set_meta("kagrenac_dest_grid_y", dest_grid_y);
                     body->set_meta("kagrenac_source_cell", std_to_gd(cell->editor_id));
                     body->set_meta("kagrenac_door_object_id", std_to_gd(ref.object_id));
+                }
+                if (door) {
                     body->set_meta("kagrenac_door_mesh", godot::Variant(static_cast<godot::Object*>(mi)));
-                    root->add_child(make_debug_marker(n + "_DoorMarker", xf,
-                        godot::Color(0.2, 0.8, 1.0), "door", m_debug_mode));
+                    body->set_meta("kagrenac_closed_yaw", body->get_rotation().y);
                 }
                 root->add_child(body);
             }
         }
 
+        if (selectable && !hit_target) {
+            auto* area = memnew(godot::Area3D);
+            area->set_name(std_to_gd(n + "_Target"));
+            area->set_transform(xf);
+            area->set_collision_layer(2);
+            area->set_collision_mask(0);
+            area->set_monitoring(false);
+            auto* shape_node = memnew(godot::CollisionShape3D);
+            godot::Ref<godot::BoxShape3D> shape;
+            shape.instantiate();
+            const auto bounds = mi->get_aabb();
+            const auto size = bounds.size;
+            shape->set_size(godot::Vector3(std::max(0.12f, size.x), std::max(0.12f, size.y),
+                                           std::max(0.12f, size.z)));
+            shape_node->set_position(bounds.get_center());
+            shape_node->set_shape(shape);
+            area->add_child(shape_node);
+            root->add_child(area);
+            hit_target = area;
+        }
+        if (selectable && hit_target) {
+            godot::Dictionary target;
+            const std::string label = teleports && !ref.destination_cell.empty()
+                ? ref.destination_cell : info ? info->name : ref.object_id;
+            target["name"] = std_to_gd(label);
+            target["kind"] = door || teleports ? "door" : info ? info->kind.c_str() : "";
+            target["id"] = std_to_gd(ref.object_id);
+            target["script"] = std_to_gd(!ref.script_id.empty() ? ref.script_id : info ? info->script : "");
+            if (info && info->has_item_stats) {
+                target["weight"] = info->weight;
+                target["value"] = info->value;
+            }
+            target["locked"] = (teleports || door || activator) && ref.lock_level > 0;
+            hit_target->set_meta("kagrenac_inspection", target);
+        }
+
+        if (teleports) {
+            root->add_child(make_debug_marker(n + "_DoorMarker", xf,
+                godot::Color(0.2f, 0.8f, 1.0f), "door", m_debug_mode,
+                load_mesh("meshes/marker_door.nif", ref.object_id)));
+        }
+
         const auto* light_record = resolved_reference.light;
-        if (light_record) {
+        if (light_record && light_record->radius > 0.0f) {
+            constexpr uint32_t animated_light_flags = 0x08u | 0x40u | 0x80u | 0x100u;
             auto* node = memnew(godot::OmniLight3D);
             node->set_name(std_to_gd(n + "_Light"));
             node->set_transform(xf);
             node->set_param(godot::Light3D::PARAM_RANGE,
-                sunder::to_godot(light_record->radius > 0.0f ? light_record->radius : 128.0f));
+                sunder::to_godot(light_record->radius));
             node->set_color(godot::Color(light_record->color.r, light_record->color.g,
                                           light_record->color.b, 1.0f));
             node->set_param(godot::Light3D::PARAM_ENERGY, 1.0f);
@@ -1300,24 +1614,28 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             node->set_meta("tes3_light_flags", static_cast<int64_t>(light_record->flags));
             node->set_meta("tes3_light_fire", (light_record->flags & 0x10u) != 0);
             node->set_meta("tes3_light_base_energy", 1.0f);
-            node->set_meta("tes3_light_flicker",
-                (light_record->flags & (0x08u | 0x40u | 0x10u)) != 0);
+            node->set_meta("tes3_light_flicker", (light_record->flags & (0x08u | 0x40u)) != 0);
             node->set_meta("tes3_light_negative", (light_record->flags & 0x04u) != 0);
             node->set_meta("tes3_light_off_by_default", (light_record->flags & 0x20u) != 0);
-            if ((light_record->flags & (0x08u | 0x40u | 0x10u)) != 0)
-                node->add_to_group("kagrenac_flicker_light");
+            if ((light_record->flags & animated_light_flags) != 0)
+                node->add_to_group("kagrenac_animated_light");
             root->add_child(node);
             root->add_child(make_debug_marker(n + "_LightMarker", xf,
-                godot::Color(1.0, 0.85, 0.2), "light", m_debug_mode));
+                godot::Color(1.0, 0.85, 0.2), "light", m_debug_mode, {}));
         }
 
         const auto* sound_record = resolved_reference.sound;
         if (sound_record) {
+            if (!marker || !mi->get_mesh().is_valid()) {
+                root->add_child(make_debug_marker(n + "_SoundMarker", xf,
+                    godot::Color(0.4f, 1.0f, 0.45f), "sound", m_debug_mode,
+                    load_mesh("meshes/marker_sound.nif", ref.object_id)));
+            }
             const std::string& sound_id = sound_record->editor_id;
             auto stream = open_asset_stream(sound_record->sound_path);
             if (stream && stream->good()) {
                 const auto bytes = stream->read_all();
-                const bool loop_sound = light_record && ref.sound_id.empty();
+                const bool loop_sound = ref.sound_id.empty();
                 godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound_record->sound_path, loop_sound);
                 if (audio.is_valid()) {
                     auto* emitter = memnew(godot::AudioStreamPlayer3D);
@@ -1328,25 +1646,24 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                         emitter->set_max_distance(sunder::to_godot(static_cast<float>(sound_record->max_distance)));
                     if (sound_record->min_distance > 0)
                         emitter->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(sound_record->min_distance))));
-                    if (sound_record->volume > 0.0f && sound_record->volume < 1.0f)
-                        emitter->set_volume_db(20.0f * std::log10(sound_record->volume));
+                    if (sound_record->volume < 1.0f)
+                        emitter->set_volume_db(20.0f * std::log10(std::max(sound_record->volume, 0.0001f)));
                     emitter->set_meta("tes3_sound_id", std_to_gd(sound_id));
                     emitter->set_meta("tes3_sound_path", std_to_gd(sound_record->sound_path));
                     root->add_child(emitter);
                     pending_emitters.push_back(emitter);
-                    root->add_child(make_debug_marker(n + "_SoundMarker", xf,
-                        godot::Color(0.4, 1.0, 0.45), "sound", m_debug_mode));
                 } else {
-                    godot::UtilityFunctions::push_warning("GodowindRuntime: unsupported sound stream for ", std_to_gd(sound_record->sound_path));
+                    add_missing_asset("Unsupported audio " + sound_record->sound_path +
+                                      " (sound " + sound_id + ", object " + ref.object_id + ")");
                 }
             } else {
-                godot::UtilityFunctions::push_warning("GodowindRuntime: sound emitter has unresolved or missing sound ", std_to_gd(sound_id));
+                add_missing_asset("Audio " + sound_record->sound_path +
+                                  " (sound " + sound_id + ", object " + ref.object_id + ")");
             }
         } else if (!ref.sound_id.empty() || (light_record && !light_record->sound_id.empty())) {
             const std::string& unresolved_sound = !ref.sound_id.empty()
                 ? ref.sound_id : light_record->sound_id;
-            godot::UtilityFunctions::push_warning("GodowindRuntime: unresolved TES3 sound record ",
-                                                   std_to_gd(unresolved_sound), " on ", std_to_gd(ref.object_id));
+            add_missing_asset("Sound record " + unresolved_sound + " (object " + ref.object_id + ")");
         }
 
         root->add_child(mi);
@@ -1359,7 +1676,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     root->set_meta("kagrenac_missing_assets", missing_assets);
     for (const auto& diagnostic : missing_asset_diagnostics)
         godot::UtilityFunctions::push_warning("GodowindRuntime: cell '", cell_id,
-            "' has an unresolved mesh reference: ", std_to_gd(diagnostic));
+            "' has an unresolved asset: ", std_to_gd(diagnostic));
     if (!parent) parent = this;
     parent->add_child(root);
     for (auto* emitter : pending_emitters) {
@@ -1472,7 +1789,7 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
             const float nz = static_cast<float>(land->normals[n + 2]) / 127.0f;
             // VNML is Morrowind X east, Y north, Z up. North is -Z here, and the
             // triangle winding below faces +Y, so the up component stays positive.
-            normal = godot::Vector3(-nx, -nz, ny);
+            normal = godot::Vector3(nx, nz, -ny);
             if (normal.length_squared() < 0.0001f) normal = godot::Vector3(0.0f, 1.0f, 0.0f);
             else normal = normal.normalized();
         }
@@ -1494,7 +1811,7 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
             const int zu = std::min(64, z + 1);
             const float dyx = (heights[static_cast<size_t>(z * 65 + xr)] - heights[static_cast<size_t>(z * 65 + xl)]) * 0.5f;
             const float dyz = (heights[static_cast<size_t>(zu * 65 + x)] - heights[static_cast<size_t>(zd * 65 + x)]) * 0.5f;
-            godot::Vector3 normal(dyx, -sunder::tes3_land_step, -dyz);
+            godot::Vector3 normal(-dyx, sunder::tes3_land_step, dyz);
             if (normal.length_squared() < 0.0001f) normal = godot::Vector3(0.0f, 1.0f, 0.0f);
             else normal = normal.normalized();
             normals.set(i, normal);
@@ -1503,7 +1820,6 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     // A vertex is a corner of up to four quads. Each quad has one LTEX, so the
     // vertex weight is how many of those quads use that texture. The shader
     // interpolates those weights, which is the blend across a texture edge.
-    const bool have_tex = land->texture_indices.size() == 16u * 16u;
     auto tex_at = [&](int quad_x, int quad_z) -> int {
         int cell_x = grid_x;
         int cell_z = grid_y;
@@ -1513,8 +1829,11 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         else if (quad_z >= 64) { quad_z -= 64; ++cell_z; }
         const keening::tes3::LandRecord* sample = (cell_x == grid_x && cell_z == grid_y)
             ? land : find_land(cell_x, cell_z);
-        if (!sample || sample->texture_indices.size() != 16u * 16u) return -1;
-        const size_t ti = static_cast<size_t>((quad_z / 4) * 16 + (quad_x / 4));
+        if (!sample) return -1;
+        if (sample->texture_indices.size() != 16u * 16u) return 0;
+        const int tx = quad_x / 4;
+        const int ty = quad_z / 4;
+        const size_t ti = ((ty / 4) * 4 + tx / 4) * 16 + (ty % 4) * 4 + tx % 4;
         return static_cast<int>(sample->texture_indices[ti]);
     };
     struct BlendSlot { int tex = -1; float weight = 0.0f; };
@@ -1527,7 +1846,6 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     for (int z = 0; z < 65; ++z) for (int x = 0; x < 65; ++x) {
         std::map<int, int> counts;
         auto add_quad = [&](int quad_x, int quad_z) {
-            if (!have_tex) return;
             const int tex = tex_at(quad_x, quad_z);
             if (tex >= 0) ++counts[tex];
         };
@@ -1552,8 +1870,9 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
 
     auto image_for = [&](int tex) -> godot::Ref<godot::Image> {
         std::string path;
-        if (tex >= 0 && static_cast<size_t>(tex) < m_world.ltex.size())
-            path = m_world.ltex[static_cast<size_t>(tex)].texture_path;
+        if (tex == 0) path = "textures/_land_default.dds";
+        else if (tex > 0 && static_cast<size_t>(tex - 1) < m_world.ltex.size())
+            path = m_world.ltex[static_cast<size_t>(tex - 1)].texture_path;
         if (path.empty()) return {};
         const std::string key = lower_copy(path);
         if (const auto it = m_land_texture_cache.find(key); it != m_land_texture_cache.end())
@@ -1568,6 +1887,7 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     constexpr int k_layer_size = 256;
     godot::TypedArray<godot::Image> layers;
     int missed = 0;
+    godot::PackedStringArray terrain_diagnostics;
     std::vector<int> tex_by_layer(layer_of.size(), -1);
     for (const auto& entry : layer_of) tex_by_layer[static_cast<size_t>(entry.second)] = entry.first;
     for (int tex : tex_by_layer) {
@@ -1577,7 +1897,22 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         if (!layer.is_valid() || layer->is_empty()) {
             layer = godot::Image::create(k_layer_size, k_layer_size, false, godot::Image::FORMAT_RGBA8);
             layer->fill(godot::Color(0.42f, 0.38f, 0.30f));
-            if (tex >= 0) ++missed;
+            if (tex > 0) {
+                ++missed;
+                std::string diagnostic;
+                if (static_cast<size_t>(tex - 1) < m_world.ltex.size()) {
+                    const auto& ltex = m_world.ltex[static_cast<size_t>(tex - 1)];
+                    diagnostic = "Terrain texture " + ltex.texture_path +
+                        " (LTEX " + ltex.editor_id + ", cell " + std::to_string(grid_x) +
+                        "_" + std::to_string(grid_y) + ")";
+                } else {
+                    diagnostic = "Unresolved plugin-local LTEX (cell " +
+                        std::to_string(grid_x) + "_" + std::to_string(grid_y) + ")";
+                }
+                terrain_diagnostics.push_back(std_to_gd(diagnostic));
+                godot::UtilityFunctions::push_warning("GodowindRuntime: missing ",
+                                                      std_to_gd(diagnostic));
+            }
         } else {
             if (layer->get_format() != godot::Image::FORMAT_RGBA8)
                 layer->convert(godot::Image::FORMAT_RGBA8);
@@ -1725,6 +2060,7 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     auto* mi = memnew(godot::MeshInstance3D);
     mi->set_name("LAND"); mi->set_mesh(mesh);
     root->add_child(mi);
+    root->set_meta("kagrenac_missing_assets", terrain_diagnostics);
 
     auto* body = memnew(godot::StaticBody3D);
     body->set_name("TerrainCollision");
@@ -1774,8 +2110,12 @@ int GodowindRuntime::load_terrain_region(int grid_x, int grid_y, int radius, god
     }
     int loaded = 0;
     std::string saved_error;
+    int tile_index = 0;
+    const int tile_total = (radius * 2 + 1) * (radius * 2 + 1);
     for (int y = grid_y - radius; y <= grid_y + radius; ++y) {
         for (int x = grid_x - radius; x <= grid_x + radius; ++x) {
+            report_load_progress(this, "Exterior CELL", std::to_string(x) + "_" + std::to_string(y),
+                                 ++tile_index, tile_total);
             const bool already_loaded = std::any_of(m_terrain_roots.begin(), m_terrain_roots.end(),
                 [&](const godot::Node3D* root) {
                     return root && static_cast<int>(root->get_meta("kagrenac_grid_x", 2147483647)) == x &&
@@ -1811,21 +2151,22 @@ void GodowindRuntime::unload_terrain() {
     m_terrain_roots.clear();
 }
 
-void GodowindRuntime::unload_cells() {
+void GodowindRuntime::unload_cells(godot::Node3D* keep) {
     for (auto* root : m_loaded_roots) {
-        if (!root) continue;
+        if (!root || root == keep) continue;
         godot::Node* parent = root->get_parent();
         if (parent) parent->remove_child(root);
         root->queue_free();
     }
     m_loaded_roots.clear();
+    if (keep) m_loaded_roots.push_back(keep);
 
     // Backward-compatible cleanup for callers that loaded cells directly under
     // the runtime before loaded-root tracking was introduced.
     std::vector<godot::Node*> legacy;
     for (int i = 0; i < get_child_count(); ++i) {
         godot::Node* c = get_child(i);
-        if (c && godot::String(c->get_name()).begins_with("Cell_")) legacy.push_back(c);
+        if (c && c != keep && godot::String(c->get_name()).begins_with("Cell_")) legacy.push_back(c);
     }
     for (auto* c : legacy) { remove_child(c); c->queue_free(); }
 }

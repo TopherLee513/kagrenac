@@ -1,3 +1,4 @@
+#include <sunder/nif_reader.hpp>
 #include <sunder/nif_schema.hpp>
 #include <sunder/scene_json.hpp>
 #include <iostream>
@@ -20,6 +21,24 @@ int main(int argc, char** argv) {
     }
     if (!schema.has_type("NiTriShapeData")) {
         std::cerr << "NiTriShapeData schema definition missing\n";
+        return 1;
+    }
+    // An empty rotation channel is immediately followed by translation keys.
+    // Silt Strider and Kwama Worker NIFs both use this layout.
+    const std::vector<uint8_t> keyframes = {
+        0, 0, 0, 0,       // No rotation keys or rotation type.
+        1, 0, 0, 0,       // One translation key.
+        1, 0, 0, 0,       // Linear interpolation.
+        0, 0, 0, 0,       // Time.
+        0, 0, 128, 63,    // X = 1.
+        0, 0, 0, 0,       // Y.
+        0, 0, 0, 0,       // Z.
+        0, 0, 0, 0,       // No scale keys.
+    };
+    sunder::nif::Reader keyframe_reader(keyframes);
+    if (!schema.skip_block(keyframe_reader, "NiKeyframeData", 0x04000002, error)
+        || keyframe_reader.tell() != keyframes.size()) {
+        std::cerr << "Zero-rotation NiKeyframeData misread: " << error << '\n';
         return 1;
     }
     sunder::scene::Scene source;

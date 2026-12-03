@@ -112,9 +112,9 @@ bool RecordParser::ingest_light(const ESMRecord& rec, std::vector<LightRecord>& 
         if (const auto* lhdt = rec.find("LHDT")) {
             if (lhdt->data.size() >= 24) {
                 l.weight = read_float(lhdt, 0);
-                l.value = read_float(lhdt, 4);
-                l.time = read_float(lhdt, 8);
-                l.radius = read_float(lhdt, 12);
+                l.value = static_cast<float>(read_int32(lhdt, 4));
+                l.time = static_cast<float>(read_int32(lhdt, 8));
+                l.radius = static_cast<float>(read_int32(lhdt, 12));
                 l.color.r = lhdt->data[16] / 255.f;
                 l.color.g = lhdt->data[17] / 255.f;
                 l.color.b = lhdt->data[18] / 255.f;

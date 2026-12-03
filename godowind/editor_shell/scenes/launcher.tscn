@@ -1,0 +1,277 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/launcher.gd" id="1_launcher"]
+[ext_resource type="Texture2D" path="res://splash.png" id="2_splash"]
+[ext_resource type="Theme" path="res://themes/menu_theme.tres" id="3_theme"]
+[ext_resource type="StyleBoxFlat" path="res://themes/menu_panel.tres" id="4_panel"]
+[ext_resource type="FontFile" path="res://fonts/DejaVuLGCSansMono.ttf" id="5_mono"]
+
+[node name="Menu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("3_theme")
+script = ExtResource("1_launcher")
+
+[node name="Background" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_splash")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="GamePanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 0.0
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 42.0
+offset_top = -316.0
+offset_right = 466.0
+offset_bottom = 316.0
+theme_override_styles/panel = ExtResource("4_panel")
+
+[node name="Content" type="VBoxContainer" parent="GamePanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="GamePanel/Content"]
+layout_mode = 2
+text = "Game & Load Order"
+theme_type_variation = &"PanelHeading"
+
+[node name="Divider" type="HSeparator" parent="GamePanel/Content"]
+layout_mode = 2
+
+[node name="GameRow" type="HBoxContainer" parent="GamePanel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="GameLabel" type="Label" parent="GamePanel/Content/GameRow"]
+layout_mode = 2
+text = "Game"
+custom_minimum_size = Vector2(88, 0)
+
+[node name="GameChoice" type="OptionButton" parent="GamePanel/Content/GameRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="InstallRow" type="HBoxContainer" parent="GamePanel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InstallPath" type="LineEdit" parent="GamePanel/Content/InstallRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 13
+placeholder_text = "Game folder or Data Files"
+
+[node name="Browse" type="Button" parent="GamePanel/Content/InstallRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Browse…"
+
+[node name="PluginRow" type="HBoxContainer" parent="GamePanel/Content"]
+layout_mode = 2
+
+[node name="PluginLabel" type="Label" parent="GamePanel/Content/PluginRow"]
+layout_mode = 2
+text = "Plugin files"
+size_flags_horizontal = 3
+theme_type_variation = &"SectionLabel"
+
+[node name="RefreshPlugins" type="Button" parent="GamePanel/Content/PluginRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rescan"
+
+[node name="PluginList" type="Tree" parent="GamePanel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+size_flags_vertical = 3
+columns = 2
+hide_root = true
+hide_folding = true
+select_mode = 1
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+
+[node name="LoadHint" type="Label" parent="GamePanel/Content"]
+layout_mode = 2
+text = "Required masters load automatically."
+theme_type_variation = &"SupportingText"
+
+[node name="GridRow" type="HBoxContainer" parent="GamePanel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="GridXLabel" type="Label" parent="GamePanel/Content/GridRow"]
+layout_mode = 2
+text = "Cell X"
+theme_override_font_sizes/font_size = 17
+
+[node name="GridX" type="LineEdit" parent="GamePanel/Content/GridRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(42, 0)
+layout_mode = 2
+theme_override_constants/minimum_character_width = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+text = "-2"
+
+[node name="GridYLabel" type="Label" parent="GamePanel/Content/GridRow"]
+layout_mode = 2
+text = "Cell Y"
+theme_override_font_sizes/font_size = 17
+
+[node name="GridY" type="LineEdit" parent="GamePanel/Content/GridRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(42, 0)
+layout_mode = 2
+theme_override_constants/minimum_character_width = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+text = "-9"
+
+[node name="RadiusLabel" type="Label" parent="GamePanel/Content/GridRow"]
+layout_mode = 2
+text = "Radius"
+theme_override_font_sizes/font_size = 17
+
+[node name="Radius" type="SpinBox" parent="GamePanel/Content/GridRow"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 0.0
+max_value = 8.0
+step = 1.0
+value = 1.0
+
+[node name="ActionRow" type="HBoxContainer" parent="GamePanel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Start" type="Button" parent="GamePanel/Content/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Start Game"
+theme_type_variation = &"PrimaryButton"
+
+[node name="ShowTerrain" type="Button" parent="GamePanel/Content/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Preview Terrain"
+
+[node name="AuxActions" type="HBoxContainer" parent="GamePanel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Options" type="Button" parent="GamePanel/Content/AuxActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Options"
+
+[node name="Exit" type="Button" parent="GamePanel/Content/AuxActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Quit"
+
+[node name="Status" type="Label" parent="GamePanel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"SupportingText"
+
+[node name="PluginInfo" type="PanelContainer" parent="."]
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -466.0
+offset_right = -42.0
+offset_top = -316.0
+offset_bottom = 316.0
+grow_horizontal = 0
+theme_override_styles/panel = ExtResource("4_panel")
+
+[node name="Content" type="VBoxContainer" parent="PluginInfo"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="PluginInfo/Content"]
+layout_mode = 2
+text = "Plugin Info"
+theme_type_variation = &"PanelHeading"
+
+[node name="Divider" type="HSeparator" parent="PluginInfo/Content"]
+layout_mode = 2
+
+[node name="InfoScroll" type="ScrollContainer" parent="PluginInfo/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Details" type="VBoxContainer" parent="PluginInfo/Content/InfoScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="PluginTitle" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"SectionLabel"
+
+[node name="PluginMetadata" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"SupportingText"
+theme_override_fonts/font = ExtResource("5_mono")
+
+[node name="PluginDescription" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="MastersHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Required Masters"
+theme_type_variation = &"SectionLabel"
+
+[node name="PluginMasters" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14

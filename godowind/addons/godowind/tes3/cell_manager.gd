@@ -7,7 +7,7 @@ const CellData = preload("res://addons/godowind/tes3/cell_data.gd")
 static func color_from_tes3(raw: int, fallback: Color) -> Color:
 	if raw < 0:
 		return fallback
-	return Color8((raw >> 16) & 255, (raw >> 8) & 255, raw & 255)
+	return Color8(raw & 255, (raw >> 8) & 255, (raw >> 16) & 255)
 
 
 ## Create and attach a resource snapshot for a runtime cell node.
