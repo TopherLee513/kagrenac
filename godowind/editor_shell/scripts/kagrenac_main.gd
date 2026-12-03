@@ -21,6 +21,7 @@ const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 @onready var status_label: Label = $Menu/Panel/Margin/VBox/Status
 @onready var install_path_edit: LineEdit = $Menu/Panel/Margin/VBox/InstallRow/InstallPath
 @onready var plugin_list: ItemList = $Menu/Panel/Margin/VBox/PluginList
+@onready var plugin_header_label: Label = $Menu/Panel/Margin/VBox/PluginHeader
 @onready var game_choice: OptionButton = $Menu/Panel/Margin/VBox/GameRow/GameChoice
 @onready var grid_x_edit: LineEdit = $Menu/Panel/Margin/VBox/GridRow/GridX
 @onready var grid_y_edit: LineEdit = $Menu/Panel/Margin/VBox/GridRow/GridY
@@ -72,6 +73,7 @@ func _ready() -> void:
 	game_choice.item_selected.connect(_on_game_selected)
 	$Menu/Panel/Margin/VBox/InstallRow/Browse.pressed.connect(_browse_install)
 	$Menu/Panel/Margin/VBox/PluginRow/RefreshPlugins.pressed.connect(_refresh_plugins)
+	plugin_list.item_selected.connect(_show_plugin_header)
 	$Menu/Panel/Margin/VBox/ActionRow/Start.pressed.connect(_start_game)
 	$Menu/Panel/Margin/VBox/ActionRow/ShowTerrain.pressed.connect(_show_terrain)
 	$Menu/Panel/Margin/VBox/ActionRow/Exit.pressed.connect(_exit_game)
@@ -149,14 +151,23 @@ func _refresh_plugins() -> void:
 	morrowind_ini = MorrowindIniResource.from_snapshot(runtime.read_morrowind_ini())
 	runtime.set_meta("tes3_morrowind_ini", morrowind_ini)
 	var plugins: PackedStringArray = runtime.scan_plugins()
+	var plugin_headers: Dictionary = {}
+	for header in runtime.inspect_plugin_headers():
+		plugin_headers[str(header.get("plugin_name", ""))] = header
 	var configured_order: PackedStringArray = morrowind_ini.get_game_file_order()
 	var saved: PackedStringArray = _settings.get("plugins", PackedStringArray())
 	var preferred := Loader.preferred_plugins(game_id, plugins)
 	var use_saved := not saved.is_empty()
 	for plugin in plugins:
 		var index := plugin_list.add_item(plugin)
+		plugin_list.set_item_metadata(index, plugin_headers.get(plugin, {}))
 		if (use_saved and saved.has(plugin)) or (not use_saved and preferred.has(plugin)):
 			plugin_list.select(index, false)
+	var selected := plugin_list.get_selected_items()
+	if selected.is_empty():
+		plugin_header_label.text = "Select a plugin to inspect its header."
+	else:
+		_show_plugin_header(selected[0])
 	if plugins.is_empty():
 		status_label.text = "No plugins found. Select the game folder or its Data Files folder."
 	elif game_id == "tes3":
@@ -171,6 +182,29 @@ func _selected_plugins() -> PackedStringArray:
 	for index in plugin_list.get_selected_items():
 		selected.append(plugin_list.get_item_text(index))
 	return selected
+
+
+func _show_plugin_header(index: int) -> void:
+	var header: Dictionary = plugin_list.get_item_metadata(index)
+	if header.is_empty():
+		plugin_header_label.text = "Plugin header is unavailable."
+		return
+	if not bool(header.get("readable", false)):
+		plugin_header_label.text = "%s\nHeader error: %s" % [plugin_list.get_item_text(index), str(header.get("error", "unknown error"))]
+		return
+	var masters := PackedStringArray()
+	for master in header.get("masters", []):
+		masters.append(str(master.get("name", "")))
+	var master_text := ", ".join(masters) if not masters.is_empty() else "none"
+	var plugin_kind := "Master" if bool(header.get("is_master", false)) else "Plugin"
+	plugin_header_label.text = "%s | v%s | %d records | by %s\n%s\nMasters: %s" % [
+		plugin_kind,
+		str(header.get("version", 0.0)),
+		int(header.get("num_records", 0)),
+		str(header.get("author", "unknown")),
+		str(header.get("description", "")),
+		master_text,
+	]
 
 
 func _start_game() -> void:

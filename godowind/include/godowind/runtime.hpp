@@ -31,6 +31,7 @@
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <keening/tes3/world_data.hpp>
@@ -72,6 +73,8 @@ public:
 
     /** Scan *.esm / *.esp under Data Files (Morrowind→Tribunal→Bloodmoon first). */
     godot::PackedStringArray scan_plugins() const;
+    /** Read HEDR and master metadata for each plugin without loading its records. */
+    godot::Array inspect_plugin_headers() const;
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});

@@ -5,6 +5,7 @@
  */
 
 #include "godowind/runtime.hpp"
+#include "godowind/kagrenac_bridge.hpp"
 #include <godot_cpp/core/memory.hpp>
 
 #include <godot_cpp/classes/box_mesh.hpp>
@@ -337,6 +338,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_game_id", "game_id"), &GodowindRuntime::set_game_id);
     ClassDB::bind_method(D_METHOD("get_game_id"), &GodowindRuntime::get_game_id);
     ClassDB::bind_method(D_METHOD("scan_plugins"), &GodowindRuntime::scan_plugins);
+    ClassDB::bind_method(D_METHOD("inspect_plugin_headers"), &GodowindRuntime::inspect_plugin_headers);
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
@@ -473,6 +475,28 @@ godot::PackedStringArray GodowindRuntime::scan_plugins() const {
     for (const auto& e : entries)
         out.push_back(std_to_gd(e.name));
     return out;
+}
+
+godot::Array GodowindRuntime::inspect_plugin_headers() const {
+    godot::Array headers;
+    const godot::PackedStringArray plugins = scan_plugins();
+    for (int index = 0; index < plugins.size(); ++index) {
+        const godot::String plugin = plugins[index];
+        const fs::path plugin_path = fs::path(m_data_files) / gd_to_std(plugin);
+        keening::ESMReader reader;
+        godot::Dictionary header;
+        header["plugin_name"] = plugin;
+        header["readable"] = false;
+        if (reader.load_header_only(plugin_path.string())) {
+            header = godowind::hedr_to_dict(reader.get_hedr(), reader.is_master(),
+                                            gd_to_std(plugin), plugin_path.string());
+            header["readable"] = true;
+        } else {
+            header["error"] = std_to_gd(reader.last_error());
+        }
+        headers.push_back(header);
+    }
+    return headers;
 }
 
 bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
