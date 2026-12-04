@@ -10,6 +10,9 @@ var _fullscreen_toggle: CheckButton
 var _render_distance_slider: HSlider
 var _render_distance_value: Label
 var _options_status: Label
+var _cell_x: SpinBox
+var _cell_y: SpinBox
+var _cell_radius: SpinBox
 
 
 func _ready() -> void:
@@ -18,8 +21,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	offset_left = -270
 	offset_right = 270
-	offset_top = -150
-	offset_bottom = 150
+	offset_top = -220
+	offset_bottom = 220
 	add_theme_stylebox_override("panel", preload("res://themes/menu_panel.tres"))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -77,6 +80,16 @@ func _ready() -> void:
 	render_row.add_child(_render_distance_slider)
 	render_row.add_child(_render_distance_value)
 	box.add_child(render_row)
+	var terrain_heading := Label.new()
+	terrain_heading.text = "Terrain preview"
+	terrain_heading.theme_type_variation = &"SectionLabel"
+	box.add_child(terrain_heading)
+	var terrain_row := HBoxContainer.new()
+	terrain_row.add_theme_constant_override("separation", 8)
+	box.add_child(terrain_row)
+	_cell_x = _terrain_field(terrain_row, "Cell X", -32768, 32767)
+	_cell_y = _terrain_field(terrain_row, "Cell Y", -32768, 32767)
+	_cell_radius = _terrain_field(terrain_row, "Radius", 0, 8)
 	_options_status = Label.new()
 	_options_status.name = "OptionsStatus"
 	_options_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -96,6 +109,19 @@ func _ready() -> void:
 	box.add_child(options_actions)
 
 
+func _terrain_field(row: HBoxContainer, caption: String, minimum: int, maximum: int) -> SpinBox:
+	var label := Label.new()
+	label.text = caption
+	row.add_child(label)
+	var field := SpinBox.new()
+	field.min_value = minimum
+	field.max_value = maximum
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.get_line_edit().add_theme_constant_override("minimum_character_width", 2)
+	row.add_child(field)
+	return field
+
+
 func open(settings: Dictionary) -> void:
 	_options_status.text = ""
 	_volume_slider.value = float(settings.get("audio_volume", 1.0))
@@ -111,6 +137,9 @@ func open(settings: Dictionary) -> void:
 			break
 	_fullscreen_toggle.button_pressed = bool(settings.get("fullscreen", false))
 	_render_distance_slider.value = float(settings.get("render_distance", 8000.0))
+	_cell_x.value = int(settings.get("grid_x", -2))
+	_cell_y.value = int(settings.get("grid_y", -9))
+	_cell_radius.value = int(settings.get("radius", 1))
 	_update_render_distance_label(_render_distance_slider.value)
 	show()
 	_volume_slider.grab_focus()
@@ -124,6 +153,9 @@ func _save() -> void:
 		"display_height": resolution.y,
 		"fullscreen": _fullscreen_toggle.button_pressed,
 		"render_distance": _render_distance_slider.value,
+		"grid_x": int(_cell_x.value),
+		"grid_y": int(_cell_y.value),
+		"radius": int(_cell_radius.value),
 	})
 	_options_status.text = "Settings saved."
 

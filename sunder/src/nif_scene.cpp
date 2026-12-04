@@ -445,8 +445,8 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
                 float u=0,v=0;
                 if(!r.f32(u)||!r.f32(v)){error=r.error();return false;}
                 uv[i*2]=u;
-                // NIF/OpenGL UV origin is bottom-left; glTF uses top-left.
-                uv[i*2+1]=1.0f-v;
+                // TES3 textures and the Godot/glTF consumers use the stored V.
+                uv[i*2+1]=old ? v : 1.0f-v;
             }
         }
         g.uvs = g.uv_sets.front();
@@ -1372,8 +1372,11 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
         dst.children = n.children;
         std::string name = n.name;
         for (char& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-        dst.collision = n.collision || name == "bounding box" || name == "collision"
-            || name.starts_with("collision") || name.starts_with("rootcollision");
+        std::erase_if(name, [](char c) { return c == ' ' || c == '_' || c == '-'; });
+        const bool bounding_box = name.ends_with("boundingbox") || name.starts_with("boundingbox")
+            || name.starts_with("bbox");
+        dst.collision = n.collision || bounding_box || name.starts_with("collision")
+            || name.starts_with("rootcollision") || name.starts_with("collbox");
         dst.hidden = (n.flags & 1u) != 0;
         if (n.geometry_data >= 0 && static_cast<size_t>(n.geometry_data) < geometry_by_block_.size()) {
             const int32_t gi = geometry_by_block_[static_cast<size_t>(n.geometry_data)];
@@ -1391,7 +1394,7 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
                 dst.meshes.push_back(mesh_index);
             }
         }
-        if (name == "bounding box" && n.box_bounds.size() == 15 && dst.meshes.empty()) {
+        if (bounding_box && n.box_bounds.size() == 15 && dst.meshes.empty()) {
             const auto& box = n.box_bounds;
             if (std::all_of(box.begin(), box.end(), [](float v) { return std::isfinite(v); })
                 && box[12] > 0.0f && box[13] > 0.0f && box[14] > 0.0f) {

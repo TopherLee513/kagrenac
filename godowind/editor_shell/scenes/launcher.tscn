@@ -117,55 +117,6 @@ layout_mode = 2
 text = "Required masters load automatically."
 theme_type_variation = &"SupportingText"
 
-[node name="GridRow" type="HBoxContainer" parent="GamePanel/Content"]
-layout_mode = 2
-theme_override_constants/separation = 7
-
-[node name="GridXLabel" type="Label" parent="GamePanel/Content/GridRow"]
-layout_mode = 2
-text = "Cell X"
-theme_override_font_sizes/font_size = 17
-
-[node name="GridX" type="LineEdit" parent="GamePanel/Content/GridRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(42, 0)
-layout_mode = 2
-theme_override_constants/minimum_character_width = 2
-size_flags_horizontal = 3
-alignment = 1
-theme_override_fonts/font = ExtResource("5_mono")
-theme_override_font_sizes/font_size = 14
-text = "-2"
-
-[node name="GridYLabel" type="Label" parent="GamePanel/Content/GridRow"]
-layout_mode = 2
-text = "Cell Y"
-theme_override_font_sizes/font_size = 17
-
-[node name="GridY" type="LineEdit" parent="GamePanel/Content/GridRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(42, 0)
-layout_mode = 2
-theme_override_constants/minimum_character_width = 2
-size_flags_horizontal = 3
-alignment = 1
-theme_override_fonts/font = ExtResource("5_mono")
-theme_override_font_sizes/font_size = 14
-text = "-9"
-
-[node name="RadiusLabel" type="Label" parent="GamePanel/Content/GridRow"]
-layout_mode = 2
-text = "Radius"
-theme_override_font_sizes/font_size = 17
-
-[node name="Radius" type="SpinBox" parent="GamePanel/Content/GridRow"]
-unique_name_in_owner = true
-layout_mode = 2
-min_value = 0.0
-max_value = 8.0
-step = 1.0
-value = 1.0
-
 [node name="ActionRow" type="HBoxContainer" parent="GamePanel/Content"]
 layout_mode = 2
 theme_override_constants/separation = 8

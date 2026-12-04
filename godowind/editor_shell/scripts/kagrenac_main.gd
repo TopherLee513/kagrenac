@@ -30,9 +30,6 @@ const TES3_PRISON_START_YAW := 0.34906585
 @onready var status_label: Label = menu.status_label
 @onready var install_path_edit: LineEdit = menu.install_path_edit
 @onready var game_choice: OptionButton = menu.game_choice
-@onready var grid_x_edit: LineEdit = menu.grid_x_edit
-@onready var grid_y_edit: LineEdit = menu.grid_y_edit
-@onready var radius_box: SpinBox = menu.radius_box
 @onready var file_dialog: FileDialog = $InstallDialog
 
 var runtime: Node3D
@@ -72,6 +69,7 @@ var _streamed_grid := Vector2i(2147483647, 2147483647)
 var _streaming_grid := false
 var _light_effect_clock := 0.0
 var _debug_hud_clock := 0.0
+var _debug_unlocked := {}
 var _render_distance := 8000.0
 var _title_menu: TitleMenu
 var _options_menu: OptionsMenu
@@ -79,6 +77,7 @@ var _options_layer: CanvasLayer
 
 
 func _ready() -> void:
+	get_tree().debug_collisions_hint = false
 	if install_path.begins_with("${"):
 		install_path = ""
 	if not ClassDB.can_instantiate("GodowindRuntime"):
@@ -118,9 +117,6 @@ func _ready() -> void:
 	center_y = int(_settings.get("grid_y", center_y))
 	radius = int(_settings.get("radius", radius))
 	_apply_saved_options()
-	grid_x_edit.text = str(center_x)
-	grid_y_edit.text = str(center_y)
-	radius_box.value = radius
 	install_path_edit.text = Loader.install_path_for(_settings)
 	_refresh_plugins()
 	_sync_look_from_camera()
@@ -138,9 +134,9 @@ func _capture() -> void:
 	var key := Loader.install_key(game_id)
 	_settings[key] = install_path_edit.text.strip_edges()
 	_settings["game_id"] = game_id
-	_settings["grid_x"] = int(grid_x_edit.text)
-	_settings["grid_y"] = int(grid_y_edit.text)
-	_settings["radius"] = int(radius_box.value)
+	_settings["grid_x"] = center_x
+	_settings["grid_y"] = center_y
+	_settings["radius"] = radius
 	_settings["plugins"] = _selected_plugins()
 	Loader.save_settings(_settings)
 
@@ -216,6 +212,7 @@ func _selected_plugins() -> PackedStringArray:
 
 
 func _start_game() -> void:
+	_debug_unlocked.clear()
 	_capture()
 	title_status.text = ""
 	var path := install_path_edit.text.strip_edges()
@@ -387,6 +384,9 @@ func _close_options() -> void:
 
 func _save_options(values: Dictionary) -> void:
 	_settings.merge(values, true)
+	center_x = int(_settings.get("grid_x", center_x))
+	center_y = int(_settings.get("grid_y", center_y))
+	radius = int(_settings.get("radius", radius))
 	_apply_saved_options()
 	Loader.save_settings(_settings)
 
@@ -594,8 +594,8 @@ func _physics_process(_delta: float) -> void:
 	var target := _look_target() if walking else null
 	var detail: Dictionary = target.get_meta("kagrenac_inspection", {}) if target != null else {}
 	var action := ""
-	if detail.get("locked", false):
-		action = "Locked"
+	if _is_locked(detail):
+		action = "Locked  ·  U Unlock" if debug_mode else "Locked"
 	elif detail.get("kind") == "door":
 		action = "E  Close" if target.get_meta("kagrenac_open", false) else "E  Open"
 	elif detail.get("kind") == "activator":
@@ -610,7 +610,7 @@ func _try_use() -> void:
 	if target == null or not target.has_meta("kagrenac_inspection"):
 		return
 	var detail: Dictionary = target.get_meta("kagrenac_inspection")
-	if detail.get("locked", false):
+	if _is_locked(detail):
 		return
 	if target.has_meta("kagrenac_dest_pos"):
 		_enter_door(target)
@@ -618,6 +618,19 @@ func _try_use() -> void:
 		_toggle_door(target)
 	elif detail.get("kind") == "activator":
 		activator_used.emit(str(detail["id"]), str(detail["script"]))
+
+
+func _is_locked(detail: Dictionary) -> bool:
+	return detail.get("locked", false) and not _debug_unlocked.has(detail.get("lock_id", ""))
+
+
+func _debug_unlock_target() -> void:
+	var target := _look_target()
+	if target == null or not target.has_meta("kagrenac_inspection"):
+		return
+	var detail: Dictionary = target.get_meta("kagrenac_inspection")
+	if _is_locked(detail):
+		_debug_unlocked[detail["lock_id"]] = true
 
 
 func _toggle_door(body: Node3D) -> void:
@@ -949,7 +962,7 @@ func _current_cell_node() -> Node3D:
 				return cell
 		return null
 	if not _on_foot:
-		return _active_terrain_cell(int(grid_x_edit.text), int(grid_y_edit.text))
+		return _active_terrain_cell(center_x, center_y)
 	var grid := _current_exterior_grid()
 	return _active_terrain_cell(grid.x, grid.y)
 
@@ -1011,9 +1024,9 @@ func _show_terrain() -> void:
 	if not runtime.load_terrain_data(_selected_plugins()):
 		status_label.text = runtime.get_last_error()
 		return
-	var gx := int(grid_x_edit.text)
-	var gy := int(grid_y_edit.text)
-	var span := int(radius_box.value)
+	var gx := center_x
+	var gy := center_y
+	var span := radius
 	await _show_loading_screen("Loading exterior cells")
 	var count: int = runtime.load_terrain_region(gx, gy, span, terrain)
 	_hide_loading_screen()
@@ -1067,6 +1080,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if skip:
 			_skip_video()
 			get_viewport().set_input_as_handled()
+		return
+	if debug_mode and _on_foot and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_U:
+		_debug_unlock_target()
+		get_viewport().set_input_as_handled()
 		return
 	if _on_foot and event is InputEventKey and event.pressed and event.keycode in [KEY_E, KEY_F] and not event.echo:
 		_try_use()

@@ -46,7 +46,7 @@ func _ready() -> void:
 
 func show_target(walking: bool, target: Dictionary, action: String = "") -> void:
 	visible = walking
-	_panel.visible = walking and not target.is_empty()
+	_panel.visible = walking and not str(target.get("name", "")).is_empty()
 	if not _panel.visible:
 		return
 	_title.text = str(target.get("name", ""))

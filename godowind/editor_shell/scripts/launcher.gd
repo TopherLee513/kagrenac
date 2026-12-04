@@ -3,9 +3,6 @@ extends Control
 @onready var status_label: Label = %Status
 @onready var install_path_edit: LineEdit = %InstallPath
 @onready var game_choice: OptionButton = %GameChoice
-@onready var grid_x_edit: LineEdit = %GridX
-@onready var grid_y_edit: LineEdit = %GridY
-@onready var radius_box: SpinBox = %Radius
 @onready var browse_button: Button = %Browse
 @onready var scan_button: Button = %RefreshPlugins
 @onready var start_button: Button = %Start
@@ -22,7 +19,6 @@ extends Control
 
 
 func _ready() -> void:
-	radius_box.get_line_edit().add_theme_constant_override("minimum_character_width", 2)
 	_plugins.set_column_expand(0, false)
 	_plugins.set_column_custom_minimum_width(0, 31)
 	_plugins.set_column_expand(1, true)

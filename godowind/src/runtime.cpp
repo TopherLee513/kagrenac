@@ -1297,7 +1297,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     const auto record_inspections = [&](const auto& records, const char* kind) {
         for (const auto& record : records) {
             auto& target = inspections[lower_copy(record.editor_id)];
-            target = {record.editor_id, {}, kind};
+            target = {{}, {}, kind};
             if constexpr (requires { record.display_name; }) {
                 if (!record.display_name.empty()) target.name = record.display_name;
             }
@@ -1328,7 +1328,11 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     record_inspections(m_world.activators, "activator");
     record_inspections(m_world.doors, "door");
     for (const auto& raw : m_world.raw_records) {
-        if (raw.type != "DOOR") continue;
+        static const std::set<std::string> named_objects = {
+            "DOOR", "LIGH", "WEAP", "ARMO", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
+            "KEYM", "APPA", "REPA", "LOCK", "PROB", "CONT", "NPC_", "CREA", "ACTI"
+        };
+        if (!named_objects.contains(raw.type)) continue;
         const auto entry = inspections.find(lower_copy(raw.get_string("NAME")));
         const auto label = raw.get_string("FNAM");
         if (entry != inspections.end() && !label.empty()) entry->second.name = label;
@@ -1418,7 +1422,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         mi->set_meta("tes3_reference_data", reference_data);
         const std::string& modl = resolved_reference.model_path;
         const std::string object_key = lower_copy(ref.object_id);
-        const auto inspection = inspections.find(object_key);
+        auto inspection = inspections.find(object_key);
+        if (inspection == inspections.end()) {
+            const auto suffix = object_key.rfind('_');
+            if (suffix != std::string::npos && suffix + 1 < object_key.size()
+                && object_key.find_first_not_of("0123456789", suffix + 1) == std::string::npos)
+                inspection = inspections.find(object_key.substr(0, suffix));
+        }
         const Inspection* info = inspection == inspections.end() ? nullptr : &inspection->second;
         const bool actor = info && (info->kind == "actor" || info->kind == "creature");
         const auto model_name = fs::path(wraithguard::normalize_asset_path(modl)).stem().string();
@@ -1576,8 +1586,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         }
         if (selectable && hit_target) {
             godot::Dictionary target;
-            const std::string label = teleports && !ref.destination_cell.empty()
-                ? ref.destination_cell : info ? info->name : ref.object_id;
+            std::string label = info ? info->name : std::string{};
+            if (label.empty() && (door || teleports)) label = ref.destination_cell.empty()
+                ? "Door" : ref.destination_cell;
             target["name"] = std_to_gd(label);
             target["kind"] = door || teleports ? "door" : info ? info->kind.c_str() : "";
             target["id"] = std_to_gd(ref.object_id);
@@ -1587,6 +1598,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 target["value"] = info->value;
             }
             target["locked"] = (teleports || door || activator) && ref.lock_level > 0;
+            target["lock_id"] = std_to_gd(ref.source_plugin + ":" + std::to_string(ref.refr_index)
+                + ":" + (cell->is_interior ? cell->editor_id : cell->grid_key()));
             hit_target->set_meta("kagrenac_inspection", target);
         }
 
