@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Build experimental engine-neutral C++ libraries with Emscripten.
+# Build portable Wasm libraries or the threaded Godot Web extension.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$ROOT"
-
-if ! command -v emcmake >/dev/null 2>&1; then
-    echo "Emscripten SDK is required (emcmake was not found)." >&2
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -z "${EMSDK:-}" || ! -x "$EMSDK/upstream/emscripten/emcc" ]]; then
+    echo "Activate the Emscripten SDK before building for Wasm." >&2
     exit 1
 fi
 
-JOBS="${JOBS:-2}"
-emcmake cmake --preset morroweb
-cmake --build --preset morroweb --parallel "$JOBS"
-
-cmake --install embuild --prefix _wasm
+preset=library-wasm
+if [[ "${1:-}" == "--godot" ]]; then
+    preset=godot-wasm
+    shift
+fi
+exec "$root/build.sh" --preset "$preset" "$@"

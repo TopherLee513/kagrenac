@@ -2,9 +2,6 @@
 # Single GDExtension shared library embedding Keening + Sunder + Wraithguard.
 project(godowind VERSION 0.1.69 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
 if(NOT ENABLE_GODOT)
     message(FATAL_ERROR "Godowind requires ENABLE_GODOT=ON")
 endif()
@@ -18,13 +15,44 @@ set(GODOWIND_SOURCES
     src/export_layout.cpp
 )
 
-add_library(godowind SHARED ${GODOWIND_SOURCES})
+if(EMSCRIPTEN)
+    # Emscripten's CMake toolchain downgrades SHARED libraries to archives.
+    add_executable(godowind ${GODOWIND_SOURCES})
+    set_target_properties(godowind PROPERTIES OUTPUT_NAME libgodowind SUFFIX ".so")
+else()
+    add_library(godowind SHARED ${GODOWIND_SOURCES})
+endif()
+
+set(_godowind_staged_name "$<TARGET_FILE_NAME:godowind>")
+if(EMSCRIPTEN)
+    set(_godowind_staged_name "libgodowind.web.threads.wasm")
+    target_compile_options(godowind PRIVATE -fPIC)
+    target_link_options(godowind PRIVATE
+        -sSIDE_MODULE=2
+        -sSUPPORT_LONGJMP=wasm
+        "-sEXPORTED_FUNCTIONS=['_godowind_init']"
+    )
+endif()
+
+set(_GODOWIND_ANDROID FALSE)
+if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
+    set(_GODOWIND_ANDROID TRUE)
+endif()
+
+# Desktop and Web descriptors also describe the standard Android export.
+if(NOT _GODOWIND_ANDROID OR (SUNDER_EMBED_FFMPEG AND KAGRENAC_FFMPEG_RUNTIME_LIBRARY))
+    set(GODOWIND_ANDROID_DEPENDENCIES
+        "android.arm64 = {\"res://addons/godowind/bin/libffmpeg.so\": \"\"}")
+endif()
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind/godowind.gdextension.in"
     "${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
     @ONLY
 )
+
+set_property(TARGET godowind APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension")
 
 target_include_directories(godowind
     PUBLIC
@@ -39,11 +67,6 @@ target_include_directories(godowind
 # Link the Wraithguard reconstruction layer; lower-level deps stay private so
 # Godot only loads libgodowind.*.so (no separate libkeening/libsunder).
 set(_GODOWIND_CORE_LIBS wraithguard_godot)
-
-set(_GODOWIND_ANDROID FALSE)
-if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
-    set(_GODOWIND_ANDROID TRUE)
-endif()
 
 if(_GODOWIND_ANDROID)
     # Force inclusion of archive members that GDScript might only call later.
@@ -161,10 +184,9 @@ install(TARGETS godowind
     ARCHIVE DESTINATION lib
     RUNTIME DESTINATION bin
 )
-install(DIRECTORY include/godowind
-    DESTINATION include
-    FILES_MATCHING
-        PATTERN "*.hpp"
+install(FILES "$<TARGET_FILE:godowind>"
+    DESTINATION share/godowind/addons/godowind/bin
+    RENAME "${_godowind_staged_name}"
 )
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension" DESTINATION lib)
 install(DIRECTORY addons/godowind
@@ -196,24 +218,28 @@ add_custom_command(TARGET godowind POST_BUILD
         "${KAGRENAC_GODOWIND_STAGED}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "$<TARGET_FILE:godowind>"
-        "${CMAKE_BINARY_DIR}/godowind/$<TARGET_FILE_NAME:godowind>"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "$<TARGET_FILE:godowind>"
         "${CMAKE_BINARY_DIR}/$<TARGET_FILE_NAME:godowind>"
     COMMENT "Staging Godowind GDExtension for Vivec project install"
 )
 
-if(NOT _GODOWIND_ANDROID)
-    add_custom_command(TARGET godowind POST_BUILD
-        COMMAND ${CMAKE_COMMAND}
-            -DDEST=${CMAKE_SOURCE_DIR}/_godot
-            -DSHELL=${CMAKE_CURRENT_SOURCE_DIR}/editor_shell
-            -DADDON=${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind
-            -DGDEXTENSION=${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension
-            -DLIBRARY=$<TARGET_FILE:godowind>
-            -P ${CMAKE_SOURCE_DIR}/cmake/stage_godot_project.cmake
-        COMMENT "Installing Godowind editor project into ${CMAKE_SOURCE_DIR}/_godot"
-    )
-endif()
+set(_stage_project_args
+    "-DDEST=${CMAKE_SOURCE_DIR}/_godot"
+    "-DSHELL=${CMAKE_CURRENT_SOURCE_DIR}/editor_shell"
+    "-DADDON=${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind"
+    "-DGDEXTENSION=${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
+    "-DLIBRARY=$<TARGET_FILE:godowind>"
+    "-DPRESET_ROOT=${CMAKE_SOURCE_DIR}/build"
+    "-DFFMPEG=${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}"
+    "-DWEB=${EMSCRIPTEN}"
+    -P "${CMAKE_SOURCE_DIR}/cmake/stage_godot_project.cmake")
+add_custom_target(godowind_project ALL
+    COMMAND "${CMAKE_COMMAND}" ${_stage_project_args}
+    DEPENDS godowind
+    COMMENT "Staging Godowind editor project"
+    VERBATIM)
+# Explicit target builds also refresh the project when the binary changes.
+add_custom_command(TARGET godowind POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" ${_stage_project_args} VERBATIM)
+install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" \"$<JOIN:${_stage_project_args},\" \">\" COMMAND_ERROR_IS_FATAL ANY)")
 
 message(STATUS "Godowind: Godot-facing game/editor layer over Wraithguard")

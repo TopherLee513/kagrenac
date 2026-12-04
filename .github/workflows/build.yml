@@ -3,7 +3,6 @@ name: Build Kagrenac
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -16,7 +15,9 @@ concurrency:
 
 jobs:
   linux-x86_64:
-    name: Linux x86_64 release build
+    name: Linux x86_64 build
+    env:
+      BUILD_TYPE: ${{ github.ref == 'refs/heads/main' && 'Release' || 'Debug' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -36,13 +37,14 @@ jobs:
         with:
           path: |
             _deps/godot-cpp-godot-4.3-stable
-            _deps/godot-cpp-build-godot-4.3-stable-Linux-x86_64
+            build/godot-desktop/_deps/godot-cpp
             build/godot-desktop/_fetchcontent
-          key: godot-cpp-${{ runner.os }}-${{ runner.arch }}-4.3-gcc-${{ steps.compiler.outputs.version }}-v1
+          key: godot-cpp-${{ runner.os }}-${{ runner.arch }}-4.3-gcc-${{ steps.compiler.outputs.version }}-${{ env.BUILD_TYPE }}-v2
 
-      - name: Configure desktop release
+      - name: Configure desktop
         run: >-
           cmake --preset godot-desktop
+          -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
           -DENABLE_RAYLIB_GUI=OFF
           -DENABLE_TESTS=OFF
           -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/_install"
@@ -50,16 +52,16 @@ jobs:
       - name: Build CLI and Godot extension
         run: cmake --build build/godot-desktop --parallel 2
 
-      - name: Install release artifacts
+      - name: Install artifacts
         run: cmake --install build/godot-desktop
 
       - name: Package Linux artifacts
         run: tar -czf "kagrenac-linux-x86_64-${GITHUB_SHA::12}.tar.gz" -C _install .
 
-      - name: Upload release build artifact
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kagrenac-linux-x86_64-${{ github.sha }}
+          name: kagrenac-linux-x86_64-${{ env.BUILD_TYPE }}-${{ github.sha }}
           path: kagrenac-linux-x86_64-*.tar.gz
           if-no-files-found: error
           retention-days: 30

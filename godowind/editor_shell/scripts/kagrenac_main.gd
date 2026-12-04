@@ -2,6 +2,7 @@ extends Node3D
 
 signal activator_used(object_id: String, script_id: String)
 
+const LoadingScreen = preload("res://scripts/loading_screen.gd")
 const InspectionHud = preload("res://scripts/inspection_hud.gd")
 const Launcher = preload("res://scripts/launcher.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
@@ -58,11 +59,7 @@ var _inspection_hud: InspectionHud
 var debug_hud: Label
 var _hud_cell_key := ""
 var _video_done := Callable()
-var splash_layer: CanvasLayer
-var splash_art: TextureRect
-var splash_caption: Label
-var _splash_paths := PackedStringArray()
-var _splash_at := 0
+var loading := LoadingScreen.new()
 var _in_interior := true
 var _exterior_lighting := false
 var _streamed_grid := Vector2i(2147483647, 2147483647)
@@ -106,7 +103,7 @@ func _ready() -> void:
 	_build_title()
 	_build_options()
 	_build_hud()
-	_build_splash()
+	add_child(loading)
 	file_dialog.dir_selected.connect(_install_selected)
 	_settings = Loader.load_settings()
 	if str(_settings.get("morrowind_install", "")).is_empty() and not install_path.is_empty():
@@ -151,8 +148,22 @@ func _on_game_selected(index: int) -> void:
 		status_label.text = "Oblivion's install path is saved. Terrain streaming is Morrowind LAND and LTEX for now."
 
 
+func _has_shared_storage_access() -> bool:
+	if OS.get_name() != "Android":
+		return true
+	var permission := "android.permission.MANAGE_EXTERNAL_STORAGE" if OS.get_version().get_slice(".", 0).to_int() >= 11 else "android.permission.READ_EXTERNAL_STORAGE"
+	return OS.get_granted_permissions().has(permission)
+
+
 func _browse_install() -> void:
-	file_dialog.current_path = install_path_edit.text
+	if not _has_shared_storage_access():
+		status_label.text = "Allow storage access for Godowind, then tap Browse to select Morrowind/Data Files."
+		OS.request_permissions()
+		return
+	if OS.get_name() == "Android" and not DirAccess.dir_exists_absolute(install_path_edit.text):
+		file_dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).get_base_dir()
+	else:
+		file_dialog.current_path = install_path_edit.text
 	file_dialog.popup_centered_ratio(0.85)
 
 
@@ -245,10 +256,10 @@ func _open_title_menu_after_logo() -> void:
 
 
 func _load_title_menu() -> void:
-	_splash_paths = PackedStringArray()
-	await _show_loading_screen("Loading")
+	loading.reset_images()
+	await loading.present(runtime, "Loading")
 	if not runtime.load_terrain_data(_selected_plugins()):
-		_hide_loading_screen()
+		loading.hide()
 		status_label.text = runtime.get_last_error()
 		menu.visible = true
 		return
@@ -272,7 +283,7 @@ func _load_title_menu() -> void:
 			if source == loop_video_path:
 				_menu_loop_video_at = prepared_menu_videos.size()
 			prepared_menu_videos.append(ogv)
-	_hide_loading_screen()
+	loading.hide()
 	_menu_video_queue = prepared_menu_videos
 	_menu_video_at = 0
 	_show_title_menu()
@@ -460,10 +471,10 @@ func _new_game() -> void:
 func _load_prison() -> void:
 	title_layer.visible = false
 	hud.visible = false
-	await _show_loading_screen("Loading")
+	await loading.present(runtime, "Loading")
 	while runtime.has_method("is_cell_asset_prefetch_running") and runtime.is_cell_asset_prefetch_running():
 		var prefetch_status: Dictionary = runtime.get_cell_asset_prefetch_status()
-		splash_caption.text = "Preparing prison ship assets  %d / %d\n%s" % [
+		loading.caption.text = "Preparing prison ship assets  %d / %d\n%s" % [
 			int(prefetch_status.get("current", 0)), int(prefetch_status.get("total", 0)),
 			str(prefetch_status.get("item", ""))]
 		await get_tree().process_frame
@@ -476,7 +487,7 @@ func _load_prison() -> void:
 	runtime.unload_terrain()
 	var cell: Node3D = runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
 	if cell == null:
-		_hide_loading_screen()
+		loading.hide()
 		hud.visible = false
 		title_layer.visible = true
 		status_label.text = runtime.get_last_error()
@@ -488,13 +499,13 @@ func _load_prison() -> void:
 			exit_grid = Vector2i(int(door.get_meta("kagrenac_dest_grid_x", center_x)),
 				int(door.get_meta("kagrenac_dest_grid_y", center_y)))
 			break
-	splash_caption.text = "Loading exterior CELLs around %d, %d" % [exit_grid.x, exit_grid.y]
+	loading.caption.text = "Loading exterior CELLs around %d, %d" % [exit_grid.x, exit_grid.y]
 	var exterior_tiles: int = runtime.load_terrain_region(exit_grid.x, exit_grid.y, 1, terrain)
 	if exterior_tiles > 0:
 		_sync_terrain_cell_data()
 	else:
 		push_warning("Prison ship exterior pre-load failed: " + runtime.get_last_error())
-	_hide_loading_screen()
+	loading.hide()
 	runtime.play_background_music("Music/Explore/mx_explore_1.mp3")
 	_attach_cell_data(cell)
 	_set_interior_mood(cell)
@@ -523,10 +534,10 @@ func _enter_door(body: Object) -> void:
 	player.active = false
 	hud.visible = false
 	_inspection_hud.hide()
-	await _show_loading_screen("Loading")
+	await loading.present(runtime, "Loading")
 	if interior:
 		var cell: Node3D = runtime.load_cell_into(cell_name, $World/Cells)
-		_hide_loading_screen()
+		loading.hide()
 		if cell == null:
 			_restore_walk_after_door_error(runtime.get_last_error())
 			return
@@ -537,7 +548,7 @@ func _enter_door(body: Object) -> void:
 		_begin_walk(pos, destination_yaw)
 		return
 	var count: int = runtime.load_terrain_region(gx, gy, 1, terrain)
-	_hide_loading_screen()
+	loading.hide()
 	if count <= 0:
 		_restore_walk_after_door_error(runtime.get_last_error())
 		return
@@ -558,9 +569,9 @@ func _restore_walk_after_door_error(message: String) -> void:
 
 func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 	_streaming_grid = true
-	await _show_loading_screen("Loading exterior cell %d, %d" % [grid_x, grid_y])
+	await loading.present(runtime, "Loading exterior cell %d, %d" % [grid_x, grid_y])
 	var count: int = runtime.load_terrain_region(grid_x, grid_y, 1, terrain)
-	_hide_loading_screen()
+	loading.hide()
 	if count > 0:
 		_streamed_grid = Vector2i(grid_x, grid_y)
 		_sync_terrain_cell_data()
@@ -795,68 +806,6 @@ func _build_video() -> void:
 	add_child(video_layer)
 
 
-func _build_splash() -> void:
-	splash_layer = CanvasLayer.new()
-	splash_layer.visible = false
-	splash_layer.layer = 40
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0, 0, 0, 1)
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	splash_art = TextureRect.new()
-	splash_art.set_anchors_preset(Control.PRESET_FULL_RECT)
-	splash_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	splash_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	splash_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var track := ColorRect.new()
-	track.color = Color(0.12, 0.09, 0.06, 1)
-	track.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	track.offset_left = -280
-	track.offset_right = 280
-	track.offset_top = -56
-	track.offset_bottom = -36
-	var fill := ColorRect.new()
-	fill.color = Color(0.75, 0.58, 0.28, 1)
-	fill.set_anchors_preset(Control.PRESET_FULL_RECT)
-	track.add_child(fill)
-	splash_caption = Label.new()
-	splash_caption.text = "Loading"
-	splash_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	splash_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	splash_caption.add_theme_font_size_override("font_size", 18)
-	splash_caption.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
-	splash_caption.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
-	splash_caption.add_theme_constant_override("shadow_offset_x", 2)
-	splash_caption.add_theme_constant_override("shadow_offset_y", 2)
-	splash_caption.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	splash_caption.offset_left = -500
-	splash_caption.offset_right = 500
-	splash_caption.offset_top = -110
-	splash_caption.offset_bottom = -62
-	splash_layer.add_child(backdrop)
-	splash_layer.add_child(splash_art)
-	splash_layer.add_child(track)
-	splash_layer.add_child(splash_caption)
-	add_child(splash_layer)
-
-
-func _show_loading_screen(caption: String) -> void:
-	if _splash_paths.is_empty():
-		_splash_paths = runtime.list_splash_images()
-	if not _splash_paths.is_empty():
-		var path := str(_splash_paths[_splash_at % _splash_paths.size()])
-		_splash_at += 1
-		var image: Image = runtime.load_splash_image(path)
-		if image != null and not image.is_empty():
-			splash_art.texture = ImageTexture.create_from_image(image)
-	splash_caption.text = caption
-	splash_layer.visible = true
-	await get_tree().process_frame
-
-
-func _hide_loading_screen() -> void:
-	splash_layer.visible = false
-
-
 func _build_title() -> void:
 	title_layer = CanvasLayer.new()
 	title_layer.visible = false
@@ -950,9 +899,9 @@ func _build_hud() -> void:
 
 
 func _on_runtime_load_progress(phase: String, item: String, current: int, total: int) -> void:
-	if splash_caption == null or not splash_layer.visible:
+	if not loading.visible:
 		return
-	splash_caption.text = "%s  %d / %d\n%s" % [phase, current, total, item]
+	loading.caption.text = "%s  %d / %d\n%s" % [phase, current, total, item]
 
 
 func _current_cell_node() -> Node3D:
@@ -1027,9 +976,9 @@ func _show_terrain() -> void:
 	var gx := center_x
 	var gy := center_y
 	var span := radius
-	await _show_loading_screen("Loading exterior cells")
+	await loading.present(runtime, "Loading exterior cells")
 	var count: int = runtime.load_terrain_region(gx, gy, span, terrain)
-	_hide_loading_screen()
+	loading.hide()
 	if count <= 0:
 		status_label.text = runtime.get_last_error()
 		return

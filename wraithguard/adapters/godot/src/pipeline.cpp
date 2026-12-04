@@ -719,29 +719,13 @@ struct Pipeline::Impl {
         addon_staged = fs::path(KAGRENAC_GODOWIND_ADDON_STAGED);
 #endif
 
-        const fs::path template_path = addon_source / "godowind.gdextension.in";
-        std::ifstream template_file(template_path);
-        if (!template_file) {
-            error = "Canonical Godowind addon template was not found: " + template_path.string();
+        const fs::path descriptor = addon_staged / "godowind.gdextension";
+        fs::copy_file(descriptor, addons / "godowind.gdextension",
+                      fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            error = "Cannot install configured Godowind descriptor: " + ec.message();
             return false;
         }
-        std::string descriptor((std::istreambuf_iterator<char>(template_file)),
-                               std::istreambuf_iterator<char>());
-        const std::string placeholder = "@KAGRENAC_GODOT_COMPATIBILITY_MINIMUM@";
-#ifdef KAGRENAC_GODOT_COMPATIBILITY_MINIMUM
-        const std::string compatibility = KAGRENAC_GODOT_COMPATIBILITY_MINIMUM;
-#else
-        const std::string compatibility = "4.3";
-#endif
-        size_t placeholder_pos = descriptor.find(placeholder);
-        if (placeholder_pos != std::string::npos)
-            descriptor.replace(placeholder_pos, placeholder.size(), compatibility);
-
-        std::ofstream gd(addons / "godowind.gdextension");
-        if (!gd) { error = "Cannot write generated Godowind GDExtension descriptor"; return false; }
-        gd << descriptor;
-        gd.close();
-        if (!gd) { error = "Failed writing Godowind GDExtension descriptor"; return false; }
 
         if (!addon_source.empty() && fs::is_directory(addon_source)) {
             std::error_code walk_ec;
@@ -824,36 +808,21 @@ struct Pipeline::Impl {
             return false;
         }
 
-        // Install under the names the .gdextension file references.
-        // On Termux/Android the build produces libgodowind.android.arm64.so;
-        // desktop produces libgodowind.so. Install both names from the same
-        // binary so Godot editor (any platform key) can load it.
         const std::string fname = selected.filename().string();
-        std::vector<fs::path> destinations;
-        destinations.push_back(bin / fname);
-        if (fname.find("android") != std::string::npos) {
-            destinations.push_back(bin / "libgodowind.android.arm64.so");
-            destinations.push_back(bin / "libgodowind.so"); // desktop editor fallback
-        } else if (fname.size() >= 3 && fname.substr(fname.size() - 3) == ".so") {
-            destinations.push_back(bin / "libgodowind.so");
-            destinations.push_back(bin / "libgodowind.android.arm64.so");
-        } else if (fname.size() >= 4 && fname.substr(fname.size() - 4) == ".dll") {
-            destinations.push_back(bin / "godowind.dll");
-        } else if (fname.size() >= 6 && fname.substr(fname.size() - 6) == ".dylib") {
-            destinations.push_back(bin / "libgodowind.dylib");
-        }
-
-        // Deduplicate destinations
-        std::sort(destinations.begin(), destinations.end());
-        destinations.erase(std::unique(destinations.begin(), destinations.end()), destinations.end());
-
-        for (const auto& destination : destinations) {
-            fs::copy_file(selected, destination, fs::copy_options::overwrite_existing, ec);
-            if (ec) {
-                error = "Cannot install Godowind GDExtension to " + destination.string()
-                      + ": " + ec.message();
-                return false;
-            }
+        const fs::path ffmpeg = selected.parent_path() / "libffmpeg.so";
+        bool android = fname.find("android") != std::string::npos;
+#ifdef __ANDROID__
+        android = true;
+#endif
+        const char* library_name = android ? "libgodowind.android.arm64.so"
+            : selected.extension() == ".dll" ? "godowind.dll"
+            : selected.extension() == ".dylib" ? "libgodowind.dylib" : "libgodowind.so";
+        fs::copy_file(selected, bin / library_name, fs::copy_options::overwrite_existing, ec);
+        if (!ec && android && fs::is_regular_file(ffmpeg))
+            fs::copy_file(ffmpeg, bin / "libffmpeg.so", fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            error = "Cannot install Godowind extension: " + ec.message();
+            return false;
         }
 
         std::ofstream readme(addons / "README.md");
@@ -883,6 +852,7 @@ struct Pipeline::Impl {
           << ctx.identity.plugin_name << "\"\nrun/main_scene=\"" << main_scene << "\"\n\n"
           << "[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n\n"
           << "[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n"
+          << "textures/vram_compression/import_etc2_astc=true\n"
           << "renderer/rendering_method.mobile=\"gl_compatibility\"\n";
         return static_cast<bool>(f);
     }

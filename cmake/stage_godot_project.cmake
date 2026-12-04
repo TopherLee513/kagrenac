@@ -33,16 +33,34 @@ if(DEFINED GDEXTENSION AND EXISTS "${GDEXTENSION}")
     file(COPY_FILE "${GDEXTENSION}" "${DEST}/addons/godowind/godowind.gdextension")
 endif()
 
+if(NOT EXISTS "${DEST}/export_presets.cfg")
+    file(COPY_FILE "${SHELL}/export_presets.cfg" "${DEST}/export_presets.cfg")
+endif()
+
+# Restore existing companion builds into a fresh editor project.
+foreach(_companion IN ITEMS godot-desktop/godowind/libgodowind.so
+        godot-desktop/godowind/libgodowind.dylib godot-desktop/godowind/godowind.dll
+        godot-android/godowind/libgodowind.android.arm64.so godot-android/godowind/libffmpeg.so)
+    if(EXISTS "${PRESET_ROOT}/${_companion}")
+        get_filename_component(_name "${_companion}" NAME)
+        file(COPY_FILE "${PRESET_ROOT}/${_companion}" "${DEST}/addons/godowind/bin/${_name}" ONLY_IF_DIFFERENT)
+    endif()
+endforeach()
+
 get_filename_component(_libname "${LIBRARY}" NAME)
-if(_libname MATCHES "android")
+if(WEB)
+    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.web.threads.wasm" ONLY_IF_DIFFERENT)
+elseif(_libname MATCHES "android")
     file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.android.arm64.so")
-    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.so")
+    if(FFMPEG AND EXISTS "${FFMPEG}")
+        file(COPY_FILE "${FFMPEG}" "${DEST}/addons/godowind/bin/libffmpeg.so" ONLY_IF_DIFFERENT)
+    endif()
 elseif(_libname MATCHES "\\.dll$")
     file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/godowind.dll")
 elseif(_libname MATCHES "\\.dylib$")
     file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.dylib")
 else()
-    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.so")
+    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.so" ONLY_IF_DIFFERENT)
 endif()
 
 message(STATUS "Staged Godowind editor project at ${DEST}")

@@ -77,6 +77,8 @@ if(EMSCRIPTEN)
     add_library(kagrenac_emscripten_zlib INTERFACE)
     target_compile_options(kagrenac_emscripten_zlib INTERFACE "-sUSE_ZLIB=1")
     target_link_options(kagrenac_emscripten_zlib INTERFACE "-sUSE_ZLIB=1")
+    # Side modules need an explicit archive link to resolve uncompress.
+    target_link_libraries(kagrenac_emscripten_zlib INTERFACE z)
     add_library(ZLIB::ZLIB ALIAS kagrenac_emscripten_zlib)
 else()
     find_package(ZLIB REQUIRED)
@@ -93,8 +95,8 @@ if(ENABLE_GODOT)
         set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-${GODOT_CPP_TAG}" CACHE PATH
             "Existing tag-specific godot-cpp checkout; empty selects FetchContent")
     endif()
-    set(_godot_cpp_build_dir
-        "${KAGRENAC_DEPS_DIR}/godot-cpp-build-${GODOT_CPP_TAG}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+    # Generated bindings and compiler flags belong to the configured build tree.
+    set(_godot_cpp_build_dir "${CMAKE_BINARY_DIR}/_deps/godot-cpp")
 
     if(GODOT_CPP_PREBUILT)
         if(NOT EXISTS "${GODOT_CPP_PREBUILT}")
@@ -140,6 +142,38 @@ if(ENABLE_GODOT)
        CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND
        CMAKE_BUILD_TYPE MATCHES "Release|RelWithDebInfo|MinSizeRel")
         target_compile_options(godot-cpp PRIVATE "-O${GODOT_CPP_OPTIMIZATION_LEVEL}")
+    endif()
+
+    if(EMSCRIPTEN)
+        target_compile_definitions(godot-cpp INTERFACE WEB_ENABLED UNIX_ENABLED)
+        if(NOT GODOT_CPP_PREBUILT)
+            target_compile_definitions(godot-cpp PRIVATE WEB_ENABLED UNIX_ENABLED)
+            target_compile_options(godot-cpp PRIVATE -sSUPPORT_LONGJMP=wasm)
+            # Upstream 4.3 supports feature profiles in SCons only.
+            if(GODOT_CPP_TAG STREQUAL "godot-4.3-stable" AND NOT GODOT_CUSTOM_API_FILE)
+                find_package(Python3 REQUIRED COMPONENTS Interpreter)
+                set(_profile "${CMAKE_SOURCE_DIR}/godowind/web_build_profile.json")
+                set(_profile_script "${CMAKE_SOURCE_DIR}/cmake/godot_web_bindings.py")
+                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                    "${_profile}" "${_profile_script}")
+                execute_process(
+                    COMMAND "${Python3_EXECUTABLE}" "${_profile_script}"
+                        "${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}"
+                        "${GODOT_CPP_PATH}/${GODOT_GDEXTENSION_DIR}/extension_api.json" "${_profile}"
+                    OUTPUT_VARIABLE _unused_wrappers OUTPUT_STRIP_TRAILING_WHITESPACE
+                    COMMAND_ERROR_IS_FATAL ANY)
+                get_target_property(_sources godot-cpp SOURCES)
+                list(REMOVE_ITEM _sources ${_unused_wrappers})
+                set_property(TARGET godot-cpp PROPERTY SOURCES "${_sources}")
+            endif()
+            # Batch generated wrappers to amortize Emscripten header parsing.
+            # Keep hand-written sources separate to preserve file-local symbols.
+            get_target_property(_standalone_sources godot-cpp SOURCES)
+            list(FILTER _standalone_sources EXCLUDE REGEX "/gen/src/classes/.*\\.cpp$")
+            set_source_files_properties(${_standalone_sources} TARGET_DIRECTORY godot-cpp
+                PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+            set_target_properties(godot-cpp PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 16)
+        endif()
     endif()
 
     if(NOT TARGET godot::cpp)

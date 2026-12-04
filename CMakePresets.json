@@ -13,34 +13,41 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CXX_STANDARD": "20",
         "BUILD_SHARED_LIBS": "OFF",
-        "KAGRENAC_USE_VENDORED": "ON",
-        "KAGRENAC_DEPS_DIR": "${sourceDir}/_deps",
-        "FETCHCONTENT_BASE_DIR": "${sourceDir}/build/${presetName}/_fetchcontent",
-        "GODOT_CPP_PATH": "${sourceDir}/_deps/godot-cpp-godot-4.3-stable",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}",
-        "KEENING_ENABLE_TES3": "ON",
-        "KEENING_ENABLE_TES4": "ON",
-        "GODOT_CPP_FETCH": "ON"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
       }
     },
     {
-      "name": "cli-termux",
-      "displayName": "CLI only (Termux host)",
-      "description": "Native Termux CLI build; no Godot binding, NDK cross-compile, or Raylib GUI.",
+      "name": "library-base",
+      "hidden": true,
       "inherits": "base",
       "cacheVariables": {
-        "ENABLE_CLI": "ON",
-        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_CLI": "OFF",
         "ENABLE_GODOT": "OFF",
-        "ENABLE_TESTS": "ON",
-        "SUNDER_BUILD_VIDEO": "ON",
+        "ENABLE_TESTS": "OFF",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "SUNDER_BUILD_VIDEO": "OFF",
         "SUNDER_EMBED_FFMPEG": "OFF",
-        "SUNDER_USE_SYSTEM_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
+        "KAGRENAC_BUILD_DOCS": "OFF"
+      }
+    },
+    {
+      "name": "library-cross",
+      "hidden": true,
+      "inherits": "library-base",
+      "cacheVariables": {
+        "KEENING_ENABLE_TES4": "OFF"
+      }
+    },
+    {
+      "name": "godot-base",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "ENABLE_GODOT": "ON",
         "GODOT_CPP_TAG": "godot-4.3-stable",
-        "GODOTCPP_API_VERSION": "4.3",
-        "GODOT_CPP_FETCH": "ON"
+        "GODOT_CPP_OPTIMIZATION_LEVEL": "1"
       }
     },
     {
@@ -55,136 +62,22 @@
         "ENABLE_TESTS": "ON",
         "SUNDER_BUILD_VIDEO": "ON",
         "SUNDER_EMBED_FFMPEG": "OFF",
-        "SUNDER_USE_SYSTEM_FFMPEG": "ON",
-        "GODOT_CPP_FETCH": "ON"
+        "SUNDER_USE_SYSTEM_FFMPEG": "ON"
       }
     },
     {
-      "name": "godot-desktop",
-      "displayName": "Godot editor/runtime (desktop)",
-      "description": "Desktop full stack with Godowind built against Godot 4.3 API; 4.3+ runtime target.",
+      "name": "cli-termux",
+      "displayName": "CLI only (Termux host)",
+      "description": "Native Termux CLI build; no Godot binding, NDK cross-compile, or Raylib GUI.",
       "inherits": "base",
       "cacheVariables": {
         "ENABLE_CLI": "ON",
-        "ENABLE_GODOT": "ON",
-        "ENABLE_RAYLIB_GUI": "ON",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_GODOT": "OFF",
         "ENABLE_TESTS": "ON",
         "SUNDER_BUILD_VIDEO": "ON",
         "SUNDER_EMBED_FFMPEG": "OFF",
-        "SUNDER_USE_SYSTEM_FFMPEG": "ON",
-        "GODOT_CPP_TAG": "godot-4.3-stable",
-        "GODOTCPP_API_VERSION": "4.3",
-        "KAGRENAC_GODOT_COMPATIBILITY_MINIMUM": "4.3",
-        "GODOT_CPP_OPTIMIZATION_LEVEL": "1",
-        "GODOT_CPP_FETCH": "ON"
-      }
-    },
-    {
-      "name": "godot-android",
-      "displayName": "Godowind GDExtension (Android NDK arm64)",
-      "description": "NDK arm64 GDExtension for the Android Godot editor. Bundles libffmpeg.so for .bik. Termux CLI builds use the ffmpeg package instead.",
-      "inherits": "base",
-      "toolchainFile": "$env{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake",
-      "cacheVariables": {
-        "ENABLE_CLI": "ON",
-        "ENABLE_GODOT": "ON",
-        "ENABLE_RAYLIB_GUI": "OFF",
-        "ENABLE_TESTS": "OFF",
-        "SUNDER_BUILD_VIDEO": "ON",
-        "SUNDER_EMBED_FFMPEG": "ON",
-        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
-        "ANDROID_ABI": "arm64-v8a",
-        "ANDROID_PLATFORM": "android-24",
-        "ANDROID_STL": "c++_static",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-arm64",
-        "GODOT_CPP_TAG": "godot-4.3-stable",
-        "GODOTCPP_API_VERSION": "4.3",
-        "KAGRENAC_GODOT_COMPATIBILITY_MINIMUM": "4.3",
-        "GODOT_CPP_OPTIMIZATION_LEVEL": "1",
-        "GODOT_CPP_FETCH": "ON"
-      }
-    },
-    {
-      "name": "morroweb",
-      "displayName": "Emscripten core libraries (experimental)",
-      "description": "Builds engine-neutral Keening/Sunder libraries only. Not a browser viewer or runnable web tool yet.",
-      "inherits": "base",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/embuild",
-      "cacheVariables": {
-        "ENABLE_CLI": "OFF",
-        "ENABLE_GODOT": "OFF",
-        "ENABLE_RAYLIB_GUI": "OFF",
-        "ENABLE_TESTS": "OFF",
-        "SUNDER_BUILD_VIDEO": "OFF",
-        "SUNDER_EMBED_FFMPEG": "OFF",
-        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
-        "KEENING_ENABLE_TES3": "ON",
-        "KEENING_ENABLE_TES4": "OFF",
-        "GODOT_CPP_FETCH": "OFF"
-      }
-    },
-    {
-      "name": "wiiu",
-      "displayName": "WiiU core libraries (experimental)",
-      "description": "Builds Wii U Keening/Sunder libraries only.",
-      "inherits": "base",
-      "toolchainFile": "$env{DEVKITPRO}/cmake/WiiU.cmake",
-      "binaryDir": "${sourceDir}/build/${presetName}",
-      "cacheVariables": {
-        "ENABLE_CLI": "OFF",
-        "ENABLE_GODOT": "OFF",
-        "ENABLE_RAYLIB_GUI": "OFF",
-        "ENABLE_TESTS": "OFF",
-        "SUNDER_BUILD_VIDEO": "ON",
-        "SUNDER_EMBED_FFMPEG": "ON",
-        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
-        "KEENING_ENABLE_TES3": "ON",
-        "KEENING_ENABLE_TES4": "OFF",
-        "GODOT_CPP_FETCH": "OFF",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
-      }
-    },
-    {
-      "name": "ps3",
-      "displayName": "PS3 core libraries (experimental)",
-      "description": "Builds PS3 Keening/Sunder libraries only.",
-      "inherits": "base",
-      "toolchainFile": "$env{PS3DEV}/ps3.toolchain.cmake",
-      "binaryDir": "${sourceDir}/build/${presetName}",
-      "cacheVariables": {
-        "ENABLE_CLI": "OFF",
-        "ENABLE_GODOT": "OFF",
-        "ENABLE_RAYLIB_GUI": "OFF",
-        "ENABLE_TESTS": "OFF",
-        "SUNDER_BUILD_VIDEO": "ON",
-        "SUNDER_EMBED_FFMPEG": "ON",
-        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
-        "KEENING_ENABLE_TES3": "ON",
-        "KEENING_ENABLE_TES4": "OFF",
-        "GODOT_CPP_FETCH": "OFF",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
-      }
-    },
-    {
-      "name": "xbox",
-      "displayName": "XBOX core libraries (experimental)",
-      "description": "Builds XBOX Keening/Sunder libraries only.",
-      "inherits": "base",
-      "toolchainFile": "$env{NXDK}/share/toolchain-nxdk.cmake",
-      "binaryDir": "${sourceDir}/build/${presetName}",
-      "cacheVariables": {
-        "ENABLE_CLI": "OFF",
-        "ENABLE_GODOT": "OFF",
-        "ENABLE_RAYLIB_GUI": "OFF",
-        "ENABLE_TESTS": "OFF",
-        "SUNDER_BUILD_VIDEO": "ON",
-        "SUNDER_EMBED_FFMPEG": "ON",
-        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
-        "KEENING_ENABLE_TES3": "ON",
-        "KEENING_ENABLE_TES4": "OFF",
-        "GODOT_CPP_FETCH": "OFF",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
+        "SUNDER_USE_SYSTEM_FFMPEG": "ON"
       }
     },
     {
@@ -193,20 +86,132 @@
       "inherits": "cli-desktop",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "ENABLE_TESTS": "ON",
-        "GODOT_CPP_FETCH": "ON"
+        "ENABLE_TESTS": "ON"
       }
+    },
+    {
+      "name": "godot-desktop",
+      "displayName": "Godot editor/runtime (desktop)",
+      "description": "Desktop full stack with Godowind built against Godot 4.3 API; 4.3+ runtime target.",
+      "inherits": "godot-base",
+      "cacheVariables": {
+        "ENABLE_CLI": "ON",
+        "ENABLE_GODOT": "ON",
+        "ENABLE_RAYLIB_GUI": "ON",
+        "ENABLE_TESTS": "ON",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "OFF",
+        "SUNDER_USE_SYSTEM_FFMPEG": "ON"
+      }
+    },
+    {
+      "name": "godot-android",
+      "displayName": "Godowind GDExtension (Android NDK arm64)",
+      "description": "NDK arm64 GDExtension for the Android Godot editor. Bundles libffmpeg.so for .bik. Termux CLI builds use the ffmpeg package instead.",
+      "inherits": "godot-base",
+      "toolchainFile": "$env{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake",
+      "cacheVariables": {
+        "ENABLE_CLI": "OFF",
+        "ENABLE_GODOT": "ON",
+        "ENABLE_RAYLIB_GUI": "OFF",
+        "ENABLE_TESTS": "OFF",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
+        "ANDROID_ABI": "arm64-v8a",
+        "ANDROID_PLATFORM": "android-28",
+        "ANDROID_STL": "c++_static",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-arm64",
+        "KAGRENAC_BUILD_DOCS": "OFF"
+      }
+    },
+    {
+      "name": "library-desktop",
+      "displayName": "Portable libraries (desktop)",
+      "description": "Keening, Sunder, and Wraithguard core static libraries.",
+      "inherits": "library-base"
+    },
+    {
+      "name": "library-wasm",
+      "displayName": "Portable libraries (Emscripten)",
+      "description": "Engine-neutral TES3 archives for wasm32.",
+      "inherits": "library-cross",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+    },
+    {
+      "name": "library-wiiu",
+      "displayName": "Portable libraries (Wii U)",
+      "description": "Experimental TES3 archives using devkitPPC.",
+      "inherits": "library-cross",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/WiiU.cmake"
+    },
+    {
+      "name": "library-ps3",
+      "displayName": "Portable libraries (PS3)",
+      "description": "Experimental TES3 archives using PS3DEV.",
+      "inherits": "library-cross",
+      "toolchainFile": "$env{PS3DEV}/ps3.toolchain.cmake"
+    },
+    {
+      "name": "library-xbox",
+      "displayName": "Portable libraries (original Xbox)",
+      "description": "Experimental TES3 archives using nxdk.",
+      "inherits": "library-cross",
+      "toolchainFile": "$env{NXDK}/share/toolchain-nxdk.cmake",
+      "environment": {
+        "NXDK_DIR": "$env{NXDK}"
+      },
+      "cacheVariables": {
+        "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY"
+      }
+    },
+    {
+      "name": "library-360",
+      "displayName": "Portable libraries (Xbox 360)",
+      "description": "Experimental TES3 archives using a C++20-capable Xenon toolchain.",
+      "inherits": "library-cross",
+      "condition": {
+        "type": "notEquals",
+        "lhs": "$env{XBOX360_TOOLCHAIN_FILE}",
+        "rhs": ""
+      },
+      "toolchainFile": "$env{XBOX360_TOOLCHAIN_FILE}"
+    },
+    {
+      "name": "godot-web",
+      "displayName": "Godowind GDExtension (Web)",
+      "description": "Threaded wasm32 Godowind side module for a Godot Web export with extension support.",
+      "inherits": [
+        "godot-base",
+        "library-cross"
+      ],
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "ENABLE_GODOT": "ON",
+        "KEENING_ENABLE_TES4": "ON",
+        "CMAKE_BUILD_TYPE": "MinSizeRel"
+      }
+    },
+    {
+      "name": "godot-wasm",
+      "inherits": "godot-web",
+      "displayName": "Godowind GDExtension (Emscripten)"
     }
   ],
   "buildPresets": [
+    {
+      "name": "cli-desktop",
+      "configurePreset": "cli-desktop",
+      "jobs": 2
+    },
     {
       "name": "cli-termux",
       "configurePreset": "cli-termux",
       "jobs": 2
     },
     {
-      "name": "cli-desktop",
-      "configurePreset": "cli-desktop",
+      "name": "cli-debug",
+      "configurePreset": "cli-debug",
       "jobs": 2
     },
     {
@@ -220,35 +225,71 @@
       "jobs": 2
     },
     {
-      "name": "morroweb",
-      "configurePreset": "morroweb",
-      "jobs": 0
-    },
-    {
-      "name": "wiiu",
-      "configurePreset": "wiiu",
+      "name": "library-desktop",
+      "configurePreset": "library-desktop",
       "jobs": 2
     },
     {
-      "name": "ps3",
-      "configurePreset": "ps3",
+      "name": "library-wasm",
+      "configurePreset": "library-wasm",
       "jobs": 2
     },
     {
-      "name": "xbox",
-      "configurePreset": "xbox",
+      "name": "library-wiiu",
+      "configurePreset": "library-wiiu",
       "jobs": 2
     },
     {
-      "name": "cli-debug",
-      "configurePreset": "cli-debug",
-      "jobs": 0
+      "name": "library-ps3",
+      "configurePreset": "library-ps3",
+      "jobs": 2
+    },
+    {
+      "name": "library-xbox",
+      "configurePreset": "library-xbox",
+      "jobs": 2
+    },
+    {
+      "name": "library-360",
+      "configurePreset": "library-360",
+      "jobs": 2
+    },
+    {
+      "name": "godot-web",
+      "configurePreset": "godot-web",
+      "jobs": 2
+    },
+    {
+      "name": "godot-wasm",
+      "configurePreset": "godot-wasm",
+      "jobs": 2
     }
   ],
   "testPresets": [
     {
       "name": "cli-desktop",
       "configurePreset": "cli-desktop",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "cli-debug",
+      "configurePreset": "cli-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "cli-termux",
+      "configurePreset": "cli-termux",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "godot-desktop",
+      "configurePreset": "godot-desktop",
       "output": {
         "outputOnFailure": true
       }

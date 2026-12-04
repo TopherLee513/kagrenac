@@ -61,6 +61,12 @@ if(NOT GODOT_CPP_OPTIMIZATION_LEVEL MATCHES "^[0-3]$")
     message(FATAL_ERROR "GODOT_CPP_OPTIMIZATION_LEVEL must be one of 0, 1, 2, or 3")
 endif()
 
+if(EMSCRIPTEN AND ENABLE_GODOT)
+    # Compile every archive linked into the Web side module for shared memory.
+    add_compile_options(-pthread)
+    add_link_options(-pthread)
+endif()
+
 include("${CMAKE_SOURCE_DIR}/cmake/KagrenacDependencies.cmake")
 
 # ---------------------------------------------------------------------------

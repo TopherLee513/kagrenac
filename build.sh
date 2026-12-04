@@ -3,7 +3,6 @@
 # build-logs/latest.log and a timestamped companion log.
 set -euo pipefail
 
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
@@ -51,6 +50,7 @@ if [[ -z "${SUNDER_EMBED_FFMPEG:-}" ]]; then
 fi
 SUNDER_USE_SYSTEM_FFMPEG="${SUNDER_USE_SYSTEM_FFMPEG:-ON}"
 SILENCE_GODOT_CPP_WARNINGS="${SILENCE_GODOT_CPP_WARNINGS:-ON}"
+PRESET_JOBS="${JOBS:-}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 VERBOSE_BUILD="${VERBOSE_BUILD:-OFF}"
 PRESET=""
@@ -91,7 +91,7 @@ echo "╔═══════════════════════�
 echo "║           Kagrenac — build                       ║"
 echo "╚══════════════════════════════════════════════════╝"
 if [[ -n "$PRESET" ]]; then
-    echo "  PRESET=$PRESET  JOBS=$JOBS"
+    echo "  PRESET=$PRESET  JOBS=${PRESET_JOBS:-preset default}"
     echo "  CMake dependency directory: $ROOT/_deps"
 else
     echo "  BUILD_TYPE=$BUILD_TYPE  BUILD_DIR=$BUILD_DIR  JOBS=$JOBS"
@@ -109,15 +109,17 @@ fi
 echo "  Godot-cpp warnings: $SILENCE_GODOT_CPP_WARNINGS (godot-cpp only)"
 echo "  Build log: $LOG_FILE"
 
-export CMAKE_BUILD_PARALLEL_LEVEL="$JOBS"
+build_flags=()
+if [[ "$VERBOSE_BUILD" == "ON" || "$VERBOSE_BUILD" == "1" || "$VERBOSE_BUILD" == "TRUE" ]]; then
+    build_flags+=(--verbose)
+fi
 
 if [[ -n "$PRESET" ]]; then
-    cmake --preset "$PRESET"
-    if [[ "$VERBOSE_BUILD" == "ON" || "$VERBOSE_BUILD" == "1" || "$VERBOSE_BUILD" == "TRUE" ]]; then
-        cmake --build --preset "$PRESET" --parallel "$JOBS" --verbose
-    else
-        cmake --build --preset "$PRESET" --parallel "$JOBS"
+    cmake --preset "$PRESET" "$@"
+    if [[ -n "$PRESET_JOBS" ]]; then
+        build_flags+=(--parallel "$PRESET_JOBS")
     fi
+    cmake --build --preset "$PRESET" "${build_flags[@]}"
     if [[ -n "$INSTALL_PREFIX_OVERRIDE" ]]; then
         cmake --install "build/$PRESET" --prefix "$INSTALL_PREFIX_OVERRIDE"
     else
@@ -155,13 +157,9 @@ else
         -DSILENCE_GODOT_CPP_WARNINGS="$SILENCE_GODOT_CPP_WARNINGS" \
         -DKAGRENAC_DEPS_DIR="$ROOT/_deps" \
         -DFETCHCONTENT_BASE_DIR="$FETCHCONTENT_BASE_DIR" \
-        -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
+        -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" "$@"
 
-    if [[ "$VERBOSE_BUILD" == "ON" || "$VERBOSE_BUILD" == "1" || "$VERBOSE_BUILD" == "TRUE" ]]; then
-        cmake --build "$BUILD_DIR" --parallel "$JOBS" --verbose
-    else
-        cmake --build "$BUILD_DIR" --parallel "$JOBS"
-    fi
+    cmake --build "$BUILD_DIR" --parallel "$JOBS" "${build_flags[@]}"
     cmake --install "$BUILD_DIR" --prefix "$INSTALL_PREFIX"
 fi
 
