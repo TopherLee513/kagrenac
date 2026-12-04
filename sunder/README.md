@@ -1,5 +1,7 @@
 # Sunder
 
+Wraithguard uses the asset resolver for loose files and archive entries. Render visibility and collision geometry are distinct outputs. Preserve collision geometry when suppressing debug meshes. The NIF reader currently depends on the repository schema. See the [provenance review](../_docs/PROVENANCE.md).
+
 Engine-neutral archive and asset-conversion layer. Sunder handles assets, not
 ESM record semantics or engine-specific scene objects.
 
@@ -93,9 +95,7 @@ sunder/
 
 ## Portability
 
-Sunder has no Godot dependency and is part of the experimental Emscripten core
-library build with video conversion disabled. That build is a portability
-check, not yet a browser asset streamer. Engine adapters should consume Sunder's
+The `library-wasm` preset builds Sunder with Emscripten and disables video conversion. Browser consumers must supply game files in the virtual filesystem. Engine adapters should consume Sunder's
 decoded scene/terrain data and byte streams through a stable engine-neutral API.
 
 ## Design rule

@@ -1,5 +1,7 @@
 # Keening
 
+Wraithguard consumes Keening’s typed CELL, LAND, LTEX and base records. Keep display-name and reference semantics here or in the portable content queries. Verify the parser without Godot using the desktop CLI tests.
+
 Engine-neutral plugin/data layer for Bethesda Gamebryo / Creation Engine ESM/ESP files. Keening parses plugin containers and records without depending on Godot or Sunder.
 
 **Version:** 0.2.0
@@ -88,8 +90,7 @@ keening::tes4::RecordParser{}.parse_all(reader, oworld);
 
 ## Platform boundaries
 
-Keening is designed to compile as a native library and is included in the
-experimental Emscripten core build. The browser-facing API, asynchronous file
+The `library-desktop` and `library-wasm` presets build Keening as a static library. The browser-facing API, asynchronous file
 provider, and world-viewer integration are not implemented yet. Do not add
 Godot, Unity, Unreal, or rendering-library types to public headers.
 

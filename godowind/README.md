@@ -1,5 +1,7 @@
 # Godowind
 
+Use `godot-desktop`, `godot-android`, or `godot-wasm` for the extension. Native builds collect available companion binaries under `_godot/addons/godowind/bin/`. The loading overlay owns art and hints; the player controller owns movement. Android Browse requests shared-storage access for the native reader. See the [export and signing guide](../_docs/BUILD.md).
+
 Godowind is the Godot 4 GDExtension and runtime. It loads selected plugins and their masters, mounts matching BSAs, resolves loose files, and streams cells and terrain into Godot nodes. Stream mode keeps converted game assets out of the project; baked and hybrid project generation is owned by Vivec/Wraithguard.
 
 The canonical installable Godot addon is

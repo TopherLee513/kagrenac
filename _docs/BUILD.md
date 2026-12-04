@@ -7,10 +7,10 @@ Kagrenac uses CMake 3.22+, C++20, and Ninja (Make also works). Keep build trees 
 - Desktop: C++20 compiler, CMake, Ninja, zlib, and `ffmpeg` if video conversion is needed. Raylib is optional and only used by the desktop `vivec-gui` target.
 - Godot: Godot 4.3 and the matching `godot-cpp` `godot-4.3-stable` source. A 4.3-built extension can target later Godot 4.x minor releases; the reverse is not compatible with the 4.3 editor. Build the bindings, Wraithguard, and Godowind against the same API.
 - Termux: `pkg install cmake clang ninja zlib`. `cli-termux` does not require Godot or Raylib. For a Godowind extension, use the Android NDK preset instead of treating a Termux host build as an NDK cross-build.
-- Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset targets arm64-v8a and disables video conversion and Raylib.
-- Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support. The current target builds the TES3 Keening, Sunder, and Wraithguard core libraries; it does not produce a browser application, Godot Web extension, or Vivec executable.
+- Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
+- Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
-Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources and `godot-cpp-build-<tag>-<system>-<processor>` outputs keep API/platform builds separate. FetchContent state and normal build outputs live under `build/<preset>/`. Do not place game assets in either tree or commit them.
+Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources and `build/<preset>/_deps/godot-cpp` outputs keep API/platform builds separate. FetchContent state and normal build outputs live under `build/<preset>/`. Do not place game assets in either tree or commit them.
 
 ## Build matrix
 
@@ -20,7 +20,10 @@ Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources 
 | `godot-desktop` | Full native pipeline and Godowind extension, built against Godot 4.3 API. |
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
 | `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
-| `morroweb` | Experimental static engine-neutral libraries via Emscripten. No browser shell or interactive world loader is implemented. |
+| `library-desktop`, `library-wasm` | Standalone Wraithguard core and dependencies. |
+| `godot-wasm` (also `godot-web`) | Threaded Godot WebAssembly extension. |
+| `library-wiiu`, `library-ps3`, `library-xbox` | Portable libraries for devkitPro, PS3DEV and original Xbox nxdk. |
+| `library-360` | Xbox 360. Set `XBOX360_TOOLCHAIN_FILE` to a C++20 toolchain with target zlib. |
 | `cli-debug` | Desktop CLI debug build. |
 
 ## Common commands
@@ -52,16 +55,39 @@ Do not lower only `compatibility_minimum`: it does not change the GDExtension in
 
 A desktop `godowind` build also copies the editor shell and `libgodowind.so` into `./_godot`. Open that folder in Godot 4.3+, or copy `addons/godowind`, `scenes/`, and `scripts/` into another Godowind project. The main scene streams Morrowind LAND and LTEX; Oblivion only stores its install path so far.
 
-The Android preset installs the extension, `libffmpeg.so`, and the descriptor. Copy `libgodowind.android.arm64.so` and `libffmpeg.so` into `addons/godowind/bin/` before opening the project in the Android Godot editor. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
+The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. Open the staged project in the editor and export with the Android preset. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
 
-## Emscripten core build
+## Signing an Android export
+
+Enable **Package → Signed** in the Android export preset. A debug export uses the preset credentials or the debug keystore under **Editor Settings → Export → Android**. Its alias and password must match the selected keystore. Updates require the same signing key as the installed application. Keep a private backup of the key and its credentials if you intend to install future builds over this one.
+
+Verify the final APK with Android SDK Build Tools before transferring it:
 
 ```sh
-./embuild.sh
+apksigner verify --verbose --print-certs Godowind.apk
+unzip -Z1 Godowind.apk | grep '^lib/arm64-v8a/'
 ```
 
-This invokes `emcmake` and installs static libraries under `_wasm/`. It is an experimental portability check for the format libraries, not a playable browser build. See the [Wraithguard guide](../wraithguard/README.md) for the portable content API and remaining browser work.
+The standard arm64 export includes both `libgodowind.android.arm64.so` and `libffmpeg.so`. The bundled FFmpeg targets API 28 or later.
+
+## WebAssembly
+
+The portable build and Godot side module were built with Emscripten 3.1.62. From an installed emsdk checkout, activate the SDK in the current shell:
+
+```sh
+./emsdk install 3.1.62
+./emsdk activate 3.1.62
+source ./emsdk_env.sh
+```
+
+Return to the Kagrenac checkout and run `./build_wasm.sh` for the portable archives under `_app/library-wasm/`. Run `./build_wasm.sh --godot` to build `build/godot-wasm/godowind/libgodowind.so` and stage it as `_godot/addons/godowind/bin/libgodowind.web.threads.wasm`.
+
+Build both native presets once to supply both architectures. Subsequent desktop or Android builds and installs collect available sibling preset outputs into the same editor project. A clean checkout requires both toolchains for a dual-platform project.
+
+Use matching Godot export templates and enable **Extensions Support** and **Thread Support** in the Web preset. Serve the export on localhost or HTTPS with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Game data must be available in the browser virtual filesystem.
 
 ## API documentation
 
 With Doxygen installed, run `cmake --build build --target docs`; HTML is written to `build/docs/html/`.
+
+On Android, tap **Browse**, allow shared storage access in system settings, then tap **Browse** again and select `Morrowind/Data Files`. The native archive reader needs filesystem paths. On Android 11 and later the debug/sideload preset requests all-files access. A Play-distributed build should evaluate a directory-grant importer.

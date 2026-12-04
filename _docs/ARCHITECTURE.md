@@ -41,7 +41,7 @@ Keep the current `tes3_to_godot` scale at the Godot boundary. The portable world
 
 ## Web and other engines
 
-`morroweb` currently attempts an experimental Emscripten build of TES3 Keening/Sunder libraries only. It does not produce a world loader, browser UI, WebGL viewer, or game. The first useful browser milestone is to select local game files, parse one plugin, request one cell and terrain tile, and render simple geometry without a full asset conversion or full-install memory copy.
+`library-wasm` builds the TES3 Keening, Sunder and Wraithguard core archives. `godot-web` adds the Godot adapter and a threaded WebAssembly side module. Reading an external game install in a browser requires making the files available in its virtual filesystem.
 
 Use a small stable C ABI for JS/Unity/Unreal if compiler/runtime boundaries require it. Keep STL types, exceptions, and ownership rules behind opaque handles and explicit buffer lifetimes. Engine-specific adapters can translate those buffers to Godot `ArrayMesh`, WebGL, Unity meshes, or Unreal assets. Do not build separate ESM/BSA parsers for each engine.
 

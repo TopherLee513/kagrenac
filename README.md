@@ -1,5 +1,7 @@
 # Kagrenac
 
+![Godowind running in the Godot editor](_docs/Screenshot_1.png)
+
 Kagrenac is a C++20 toolchain for Bethesda plugin and asset data, with a Godot runtime. Keening reads ESM/ESP records, Sunder handles BSA and media assets, Vivec provides CLI/TUI plus an optional Raylib desktop GUI, Wraithguard prepares engine-neutral content and has an optional Godot adapter, and Godowind streams data at runtime.
 
 ## Morrowind workflow
@@ -19,8 +21,10 @@ Stream mode is the recommended path on low-memory PCs. Terrain, references, and 
 | `cli-desktop` | Vivec CLI and optional Raylib GUI on Linux/macOS | Configures here; target build depends on Raylib |
 | `godot-desktop` | Full native stack, Godot 4.3 API | Fetches or reuses the pinned `godot-cpp` 4.3 source and build cache |
 | `cli-termux` | Native Termux CLI, no GUI or Godot | Preset; not built here |
-| `godot-android` | Android NDK arm64 Godowind extension | Preset; needs NDK and matching godot-cpp, not built here |
-| `morroweb` / `./embuild.sh` | Experimental engine-neutral libraries | Not built here; not a browser viewer yet |
+| `godot-android` | Android NDK arm64 Godowind extension | Arm64 APK export with bundled FFmpeg |
+| `library-desktop`, `library-wasm` | Standalone Wraithguard core and dependencies | Desktop compiler or Emscripten |
+| `library-wiiu`, `library-ps3`, `library-xbox`, `library-360` | Standalone console libraries | Requires the corresponding target SDK and zlib |
+| `godot-wasm` | Threaded WebAssembly GDExtension | Godot Web export with extension and thread support |
 
 ```sh
 ./build.sh --preset cli-desktop
@@ -29,11 +33,13 @@ Stream mode is the recommended path on low-memory PCs. Terrain, references, and 
 ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./build.sh --preset godot-android
 ```
 
-Raylib is desktop-only in this tree. The Android GUI and browser world viewer are future targets; neither is produced by the current presets. See [_docs/BUILD.md](_docs/BUILD.md) for dependencies and build outputs.
+Raylib is desktop-only in this tree. Godowind uses the Godot editor to export Android and Web packages. See [_docs/BUILD.md](_docs/BUILD.md) for dependencies and build outputs.
 
 ## GitHub builds
 
-GitHub Actions builds the Linux x86_64 CLI and Godowind extension on pushes, pull requests, and `v*` tags. The workflow caches the Godot 4.3 bindings and uploads a downloadable tarball artifact for 30 days. A tag build does not publish a GitHub Release automatically.
+Development merges target `dev`, the default branch. CI builds Debug artifacts on development refs and Release artifacts on pushes to `main`. Release promotion is a separate merge.
+
+[Loader review prompt and GUI roadmap](_docs/LOADER_REVIEW.md) · [Third-party provenance review](_docs/PROVENANCE.md)
 
 ## Engine-neutral architecture
 
