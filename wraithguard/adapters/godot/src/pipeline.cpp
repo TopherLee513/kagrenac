@@ -327,6 +327,34 @@ struct Pipeline::Impl {
         return false;
     }
 
+    bool copy_source_archives() {
+        if (!asset_resolver_loaded || asset_resolver.archives().empty()) return true;
+        const fs::path archive_output = fs::path(ExportLayout::data_files_root(ctx)) / "archives";
+        std::error_code ec;
+        fs::create_directories(archive_output, ec);
+        if (ec) {
+            error = "Cannot create original BSA output directory: " + ec.message();
+            return false;
+        }
+        for (const auto& archive : asset_resolver.archives()) {
+            const fs::path source(archive.path);
+            const fs::path destination = archive_output / source.filename();
+            if (fs::equivalent(source, destination, ec)) {
+                ec.clear();
+                continue;
+            }
+            ec.clear();
+            if (fs::exists(destination, ec)) continue;
+            ec.clear();
+            fs::copy_file(source, destination, fs::copy_options::none, ec);
+            if (ec) {
+                error = "Cannot copy original BSA " + source.filename().string() + ": " + ec.message();
+                return false;
+            }
+        }
+        return true;
+    }
+
     bool convert_textures() {
         if (ctx.filter.skip_textures || !asset_resolver_loaded) return true;
         progress(0.0f, "Converting referenced textures...");
@@ -847,7 +875,7 @@ struct Pipeline::Impl {
         if (!f) { error = "Cannot write " + project.string(); return false; }
         const std::string main_scene = (ctx.build_mode == BuildMode::GodotStream)
             ? "res://scenes/main.tscn"
-            : "res://" + ctx.identity.game_id + "/data_files/" + ctx.identity.plugin_name + "/scenes/world.tscn";
+            : "res://data_files/" + ctx.identity.game_id + "/" + ctx.identity.plugin_name + "/scenes/world.tscn";
         f << "config_version=5\n\n[application]\nconfig/name=\"Kagrenac "
           << ctx.identity.plugin_name << "\"\nrun/main_scene=\"" << main_scene << "\"\n\n"
           << "[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n\n"
@@ -1243,7 +1271,7 @@ use_native_dialog = false
 title = "Select Morrowind installation folder or Data Files"
 )TSCN";
         } else {
-            const std::string world_path = "res://" + ctx.identity.game_id + "/data_files/" + ctx.identity.plugin_name + "/scenes/world.tscn";
+            const std::string world_path = "res://data_files/" + ctx.identity.game_id + "/" + ctx.identity.plugin_name + "/scenes/world.tscn";
             scene << "[gd_scene load_steps=3 format=3]\n\n"
                   << "[ext_resource type=\"Script\" path=\"res://scripts/kagrenac_main.gd\" id=\"1_script\"]\n"
                   << "[ext_resource type=\"PackedScene\" path=\"" << world_path << "\" id=\"2_world\"]\n\n"
@@ -1298,7 +1326,7 @@ bool Pipeline::run() {
     // docs say export-tres does not require a JSON intermediate.
     std::vector<Stage> all_stages;
     if (m_impl->ctx.build_mode == BuildMode::EngineData) {
-        all_stages = {Stage::Parse, Stage::Json, Stage::ConvertTextures, Stage::ConvertNif,
+        all_stages = {Stage::Parse, Stage::ExtractBsa, Stage::Json, Stage::ConvertTextures, Stage::ConvertNif,
                       Stage::ConvertAudio, Stage::ConvertVideo, Stage::Terrain, Stage::Verify};
     } else if (m_impl->ctx.build_mode == BuildMode::GodotStream) {
         // Streaming mode does not inspect, parse, convert, extract, or bake the
@@ -1306,7 +1334,7 @@ bool Pipeline::run() {
         // only runtime configuration; Keening + Sunder do the real work later.
         all_stages = {Stage::Scenes, Stage::Verify};
     } else {
-        all_stages = {Stage::Parse, Stage::ConvertTextures, Stage::ConvertNif, Stage::ConvertAudio,
+        all_stages = {Stage::Parse, Stage::ExtractBsa, Stage::ConvertTextures, Stage::ConvertNif, Stage::ConvertAudio,
                       Stage::ConvertVideo, Stage::Terrain, Stage::Tres, Stage::Scenes, Stage::Verify};
     }
     return run(all_stages);
@@ -1351,7 +1379,7 @@ bool Pipeline::run(Stage stage) {
             ok = m_impl->write_json();
             break;
         case Stage::ExtractBsa:
-            ok = m_impl->open_bsa();
+            ok = m_impl->copy_source_archives();
             break;
         case Stage::ConvertTextures:
             ok = m_impl->convert_textures();

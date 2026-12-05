@@ -85,13 +85,19 @@ int main() {
             std::cerr << p.error() << '\n';
             return 1;
         }
-        const fs::path plugin_root = project / "tes3/data_files/Smoke.esm";
+        const fs::path plugin_root = project / "data_files/tes3/Smoke.esm";
         assert(fs::is_regular_file(plugin_root / "Smoke.km"));
         assert(fs::is_regular_file(project / "addons/godowind/godowind.gdextension"));
         assert(fs::is_regular_file(project / "addons/godowind/bin/libgodowind.so") ||
                fs::is_regular_file(project / "addons/godowind/bin/libgodowind.android.arm64.so"));
         assert(fs::is_regular_file(plugin_root / "resources" / "STAT.tres"));
         assert(fs::is_regular_file(plugin_root / "Smoke.esm.header.json"));
+        assert(fs::is_regular_file(project / "project.godot"));
+        {
+            std::ifstream project_config(project / "project.godot");
+            const std::string config((std::istreambuf_iterator<char>(project_config)), {});
+            assert(config.find("res://data_files/tes3/Smoke.esm/scenes/world.tscn") != std::string::npos);
+        }
         assert(!fs::exists(plugin_root / "records"));
         assert(!fs::exists(plugin_root / "terrain/combined"));
         assert(!fs::exists(plugin_root / "terrain/atlas"));

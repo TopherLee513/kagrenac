@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <mutex>
 #include <unordered_map>
+#include <sstream>
 
 namespace fs = std::filesystem;
 
@@ -138,6 +139,113 @@ static fs::path find_generated_mesh(const ConversionContext& ctx, const std::str
     return {};
 }
 
+static std::string tscn_string(const std::string& value) {
+    std::string quoted = "\"";
+    for (char c : value) {
+        if (c == '\\' || c == '"') quoted.push_back('\\');
+        if (c == '\n') { quoted += "\\n"; continue; }
+        if (c == '\r') { quoted += "\\r"; continue; }
+        quoted.push_back(c);
+    }
+    quoted.push_back('"');
+    return quoted;
+}
+
+static std::string fold_ascii(std::string value) {
+    for (char& c : value)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+    return value;
+}
+
+static void write_cell_metadata(std::ostream& scene, const keening::tes3::CellRecord& cell,
+                                const keening::tes3::WorldData& world) {
+    scene << "metadata/kagrenac_cell = " << tscn_string(cell.is_interior ? cell.editor_id : cell.grid_key()) << '\n'
+          << "metadata/kagrenac_interior = " << (cell.is_interior ? "true" : "false") << '\n'
+          << "metadata/kagrenac_grid_x = " << cell.grid_x << '\n'
+          << "metadata/kagrenac_grid_y = " << cell.grid_y << '\n'
+          << "metadata/tes3_region = " << tscn_string(cell.region) << '\n'
+          << "metadata/tes3_cell_flags = " << cell.flags << '\n'
+          << "metadata/tes3_illegal_to_sleep = " << (cell.illegal_to_sleep ? "true" : "false") << '\n'
+          << "metadata/tes3_behave_like_exterior = " << (cell.behave_like_exterior ? "true" : "false") << '\n'
+          << "metadata/tes3_reference_count = " << cell.reference_count << '\n'
+          << "metadata/tes3_has_reference_count = " << (cell.has_reference_count ? "true" : "false") << '\n'
+          << "metadata/tes3_nam9 = " << cell.nam9 << '\n'
+          << "metadata/tes3_map_color = " << cell.map_color << '\n'
+          << "metadata/tes3_has_map_color = " << (cell.has_map_color ? "true" : "false") << '\n'
+          << "metadata/tes3_has_water = " << (cell.has_water || cell.has_water_height ? "true" : "false") << '\n'
+          << "metadata/tes3_cell_water_flag = " << (cell.has_water ? "true" : "false") << '\n'
+          << "metadata/tes3_water_height = " << cell.water_height << '\n'
+          << "metadata/tes3_has_water_height = " << (cell.has_water_height ? "true" : "false") << '\n'
+          << "metadata/tes3_ambient_color = " << cell.ambient_color << '\n'
+          << "metadata/tes3_sunlight_color = " << cell.sunlight_color << '\n'
+          << "metadata/tes3_fog_color = " << cell.fog_color << '\n'
+          << "metadata/tes3_fog_density = " << cell.fog_density << '\n'
+          << "metadata/tes3_has_ambient = " << (cell.has_ambient ? "true" : "false") << '\n';
+    scene << "metadata/tes3_dialogue_ids = PackedStringArray(";
+    for (std::size_t i = 0; i < cell.dialogue_list.size(); ++i) {
+        if (i) scene << ", ";
+        scene << tscn_string(cell.dialogue_list[i]);
+    }
+    scene << ")\n";
+    for (const auto& region : world.regions) {
+        if (fold_ascii(region.editor_id) != fold_ascii(cell.region)) continue;
+        scene << "metadata/tes3_region_name = " << tscn_string(region.display_name) << '\n'
+              << "metadata/tes3_region_temperature = " << region.climate_temperature << '\n'
+              << "metadata/tes3_region_humidity = " << region.climate_humidity << '\n'
+              << "metadata/tes3_region_cloudiness = " << region.climate_cloudiness << '\n'
+              << "metadata/tes3_weather_chances = PackedByteArray(";
+        for (std::size_t i = 0; i < region.weather_chances.size(); ++i) {
+            if (i) scene << ", ";
+            scene << static_cast<unsigned>(region.weather_chances[i]);
+        }
+        scene << ")\nmetadata/tes3_region_sounds = PackedStringArray(";
+        for (std::size_t i = 0; i < region.sounds.size(); ++i) {
+            if (i) scene << ", ";
+            scene << tscn_string(region.sounds[i]);
+        }
+        scene << ")\nmetadata/tes3_weather_ids = PackedStringArray(";
+        for (std::size_t i = 0; i < region.weather_list.size(); ++i) {
+            if (i) scene << ", ";
+            scene << tscn_string(region.weather_list[i]);
+        }
+        scene << ")\n";
+        break;
+    }
+}
+
+static void write_reference_metadata(std::ostream& scene, const keening::tes3::CellReference& ref,
+                                     const std::string& model_path) {
+    const auto destination = tes3_point_to_godot(ref.destination_position);
+    const auto destination_rotation = tes3_rotation_to_godot(ref.destination_rotation).get_euler();
+    scene << "metadata/object_id = " << tscn_string(ref.object_id) << '\n'
+          << "metadata/tes3_reference_index = " << ref.refr_index << '\n'
+          << "metadata/tes3_refr_index = " << ref.refr_index << '\n'
+          << "metadata/tes3_master_index = " << static_cast<unsigned>(ref.master_index) << '\n'
+          << "metadata/tes3_ref_flags = " << ref.flags << '\n'
+          << "metadata/tes3_blocked = " << (ref.blocked ? "true" : "false") << '\n'
+          << "metadata/tes3_owner = " << tscn_string(ref.owner) << '\n'
+          << "metadata/tes3_owner_rank = " << ref.owner_rank << '\n'
+          << "metadata/tes3_script_id = " << tscn_string(ref.script_id) << '\n'
+          << "metadata/tes3_sound_id = " << tscn_string(ref.sound_id) << '\n'
+          << "metadata/tes3_destination_cell = " << tscn_string(ref.destination_cell) << '\n'
+          << "metadata/tes3_destination_position = Vector3(" << destination.x << ", "
+          << destination.y << ", " << destination.z << ")\n"
+          << "metadata/tes3_destination_rotation = Vector3(" << destination_rotation.x << ", "
+          << destination_rotation.y << ", " << destination_rotation.z << ")\n"
+          << "metadata/tes3_has_destination = " << (ref.has_destination ? "true" : "false") << '\n'
+          << "metadata/tes3_inventory_count = " << ref.inventory.size() << '\n'
+          << "metadata/tes3_nam9 = " << ref.nam9 << '\n'
+          << "metadata/tes3_uses_remaining = " << ref.uses_remaining << '\n'
+          << "metadata/tes3_has_uses_remaining = " << (ref.has_uses_remaining ? "true" : "false") << '\n'
+          << "metadata/tes3_lock_level = " << ref.lock_level << '\n'
+          << "metadata/tes3_lock_id = " << tscn_string(ref.lock_id) << '\n'
+          << "metadata/tes3_key_id = " << tscn_string(ref.key_id) << '\n'
+          << "metadata/tes3_trap_id = " << tscn_string(ref.trap_id) << '\n'
+          << "metadata/tes3_owner_faction = " << tscn_string(ref.owner_faction) << '\n'
+          << "metadata/tes3_owner_disposition = " << ref.owner_disposition << '\n'
+          << "metadata/modl = " << tscn_string(model_path) << '\n';
+}
+
 SceneBuilder::SceneBuilder(const ConversionContext& ctx)
     : m_impl(std::make_unique<Impl>(ctx)) {}
 
@@ -167,12 +275,15 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
     for (const auto& cell : world.cells) {
             if (!m_impl->cell_wanted(cell)) continue;
 
-            // Use editor_id instead of name
-            std::string safe = cell.editor_id.empty() ? "unnamed" : cell.editor_id;
+            const std::string cell_id = cell.is_interior
+                ? (cell.editor_id.empty() ? "unnamed" : cell.editor_id)
+                : cell.grid_key();
+            std::string safe = cell_id;
             std::replace(safe.begin(), safe.end(), '/', '_');
             std::replace(safe.begin(), safe.end(), '\\', '_');
 
-            fs::path cell_dir = scenes / safe;
+            const std::string cell_kind = cell.is_interior ? "interior" : "exterior";
+            fs::path cell_dir = scenes / cell_kind / safe;
             fs::create_directories(cell_dir);
 
                         // Vertical slice: real Godot 4 .tscn hierarchy with transforms.
@@ -187,7 +298,8 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
 
             scene << "[gd_scene format=3]\n\n";
             scene << "[node name=\"" << safe << "\" type=\"Node3D\"]\n";
-            scene << "metadata/kagrenac_cell = \"" << cell.editor_id << "\"\n\n";
+            write_cell_metadata(scene, cell, world);
+            scene << '\n';
 
             if (!cell.is_interior) {
                 const fs::path terrain = fs::path(ExportLayout::terrain_land_dir(m_impl->ctx)) /
@@ -230,6 +342,7 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
                     scene << "[node name=\"" << label << "\" type=\"Node3D\" parent=\".\"]\n";
                     if (!mesh_hint.empty()) scene << "metadata/kagrenac_mesh = \"" << mesh_hint << "\"\n";
                 }
+                write_reference_metadata(scene, ref, model_index.model_path(ref.object_id));
                 const auto origin = tes3_point_to_godot(placement.position);
                 const auto basis = tes3_rotation_to_godot(placement.rotation);
                 scene << "transform = Transform3D(";
@@ -253,11 +366,17 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
         for (const auto& cell : world.cells) {
             if (!m_impl->cell_wanted(cell)) continue;
             std::string safe = cell.editor_id.empty() ? "unnamed" : cell.editor_id;
+            if (!cell.is_interior) safe = cell.grid_key();
             std::replace(safe.begin(), safe.end(), '/', '_'); std::replace(safe.begin(), safe.end(), '\\', '_');
-            const fs::path cell_scene = scenes / safe / "cell.tscn";
+            const fs::path cell_scene = scenes / (cell.is_interior ? "interior" : "exterior") / safe / "cell.tscn";
             if (!fs::is_regular_file(cell_scene)) continue;
             std::error_code rel_ec;
-            const std::string resource_path = "res://data_files/" + m_impl->ctx.identity.plugin_name + "/scenes/" + safe + "/cell.tscn";
+            const fs::path project_root = ExportLayout::game_root(m_impl->ctx);
+            const std::string resource_path = "res://" + fs::relative(cell_scene, project_root, rel_ec).generic_string();
+            if (rel_ec) {
+                m_impl->last_error = "cannot make cell scene path relative to project: " + rel_ec.message();
+                return false;
+            }
             const std::string id = "cell_" + std::to_string(world_index++);
             world_out << "[ext_resource type=\"PackedScene\" path=\"" << resource_path << "\" id=\"" << id << "\"]\n";
             world_out << "[node name=\"" << safe << "\" parent=\".\" instance=ExtResource(\"" << id << "\")]\n\n";

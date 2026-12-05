@@ -129,7 +129,11 @@ func _run() -> void:
 	var source_stream := FileAccess.open(source_file, FileAccess.WRITE)
 	source_stream.store_buffer(PackedByteArray([0, 1, 2, 255]))
 	source_stream.close()
-	var media_output := "res://generated/media_smoke_%s" % suffix
+	var media_output := MediaCopier.game_data_root("tes3")
+	if not MediaCopier.game_data_root("oblivion").ends_with("/tes4") \
+		or bool(MediaCopier.copy_categories(ProjectSettings.globalize_path(source), "res://generated/media", PackedStringArray(["Music"])).get("ok", false)):
+		_fail("media copier did not enforce the game-specific canonical data root")
+		return
 	var copied: Dictionary = MediaCopier.copy_categories(
 		ProjectSettings.globalize_path(source), media_output, PackedStringArray(["Music"]))
 	if not bool(copied.get("ok", false)) or int(copied.get("copied", 0)) != 1:
@@ -152,26 +156,38 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(source_file.get_base_dir()))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(source.path_join("Music")))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(source))
-	var archive_output := "res://generated/archive_smoke_%s" % suffix
+	var archive_output := MediaCopier.game_data_root("tes3")
+	var archive_name := "Fixture_%s.bsa" % suffix
+	var archive_source := "user://kagrenac_media_smoke_%s" % suffix
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(archive_source))
+	var archive_file := FileAccess.open(archive_source.path_join(archive_name), FileAccess.WRITE)
+	archive_file.store_buffer(PackedByteArray([4, 3, 2, 1]))
+	archive_file.close()
 	var archive_copy: Dictionary = MediaCopier.copy_archive(
-		ArchiveFixture.new(), archive_output, PackedStringArray(["Music"]))
-	if not bool(archive_copy.get("ok", false)) or int(archive_copy.get("copied", 0)) != 1:
+		ArchiveFixture.new(), archive_output, PackedStringArray(["Music"]), false, false,
+		archive_name, ProjectSettings.globalize_path(archive_source.path_join(archive_name)))
+	if not bool(archive_copy.get("ok", false)) or int(archive_copy.get("copied", 0)) != 2:
 		_fail("archive media copier did not copy the selected entry")
 		return
-	var archive_bytes := FileAccess.get_file_as_bytes(archive_output + "/Music/Special/from_archive.ogg")
+	var archive_root := archive_output.path_join(archive_name)
+	var archive_bytes := FileAccess.get_file_as_bytes(archive_root + "/Music/Special/from_archive.ogg")
 	if archive_bytes != PackedByteArray([9, 8, 7]):
-		_fail("archive copy changed bytes or relative path")
+		_fail("archive extraction changed bytes or lost the BSA folder")
 		return
-	if FileAccess.file_exists("res://generated/escape.ogg"):
+	if FileAccess.get_file_as_bytes(archive_output + "/archives/" + archive_name) != PackedByteArray([4, 3, 2, 1]):
+		_fail("original BSA was not copied beneath archives/")
+		return
+	if FileAccess.file_exists(archive_output + "/escape.ogg"):
 		_fail("archive path traversal escaped the selected category")
 		return
-	var texture_output := "res://generated/dds_smoke_%s" % suffix
+	var texture_output := MediaCopier.game_data_root("tes3")
+	var texture_archive_name := "Textures_%s.bsa" % suffix
 	var texture_copy: Dictionary = MediaCopier.copy_archive(
-		ArchiveFixture.new(), texture_output, PackedStringArray(["Textures"]), true)
-	if not bool(texture_copy.get("ok", false)) or not FileAccess.file_exists(texture_output + "/Textures/converted.png"):
+		ArchiveFixture.new(), texture_output, PackedStringArray(["Textures"]), true, false, texture_archive_name)
+	if not bool(texture_copy.get("ok", false)) or not FileAccess.file_exists(texture_output.path_join(texture_archive_name + "/Textures/converted.png")):
 		_fail("DDS conversion did not write a PNG with the preserved relative path")
 		return
-	var converted_image := Image.load_from_file(ProjectSettings.globalize_path(texture_output + "/Textures/converted.png"))
+	var converted_image := Image.load_from_file(ProjectSettings.globalize_path(texture_output.path_join(texture_archive_name + "/Textures/converted.png")))
 	if converted_image == null or converted_image.is_empty():
 		_fail("converted DDS PNG could not be loaded")
 		return
@@ -188,31 +204,27 @@ func _run() -> void:
 		or not is_equal_approx(dds_color.b, 3.0 / 255.0):
 		_fail("Sunder DDS decoder returned incorrect channel values")
 		return
-	var real_texture_output := "res://generated/real_dds_smoke_%s" % suffix
+	var real_texture_output := MediaCopier.game_data_root("tes3")
+	var real_texture_archive_name := "Decoded_%s.bsa" % suffix
 	var real_texture_copy: Dictionary = MediaCopier.copy_archive(
-		texture_archive, real_texture_output, PackedStringArray(["Textures"]), true)
-	if not bool(real_texture_copy.get("ok", false)) or not FileAccess.file_exists(real_texture_output + "/Textures/converted.png"):
+		texture_archive, real_texture_output, PackedStringArray(["Textures"]), true, false, real_texture_archive_name)
+	if not bool(real_texture_copy.get("ok", false)) or not FileAccess.file_exists(real_texture_output.path_join(real_texture_archive_name + "/Textures/converted.png")):
 		_fail("Sunder DDS decode did not produce a PNG through the media workflow")
 		return
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(real_texture_output + "/Textures/converted.png"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(real_texture_output + "/Textures"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(real_texture_output))
 	runtime.free()
-	var video_output := "res://generated/video_smoke_%s" % suffix
+	var video_output := MediaCopier.game_data_root("tes3")
+	var video_archive_name := "Video_%s.bsa" % suffix
 	var video_copy: Dictionary = MediaCopier.copy_archive(
-		ArchiveFixture.new(), video_output, PackedStringArray(["Video"]), false, true)
-	if not bool(video_copy.get("ok", false)) or not FileAccess.file_exists(video_output + "/Video/intro.ogv"):
+		ArchiveFixture.new(), video_output, PackedStringArray(["Video"]), false, true, video_archive_name)
+	if not bool(video_copy.get("ok", false)) or not FileAccess.file_exists(video_output.path_join(video_archive_name + "/Video/intro.ogv")):
 		_fail("BSA video conversion did not write an OGV with a preserved path")
 		return
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(video_output + "/Video/intro.ogv"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(video_output + "/Video"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(video_output))
 	var loose_video := source.path_join("Video").path_join("loose.bik")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(loose_video.get_base_dir()))
 	var loose_video_file := FileAccess.open(loose_video, FileAccess.WRITE)
 	loose_video_file.store_buffer(PackedByteArray([2, 4, 6]))
 	loose_video_file.close()
-	var loose_video_output := "res://generated/loose_video_smoke_%s" % suffix
+	var loose_video_output := MediaCopier.game_data_root("tes3")
 	var loose_video_copy: Dictionary = MediaCopier.copy_categories(
 		ProjectSettings.globalize_path(source), loose_video_output, PackedStringArray(["Video"]),
 		ArchiveFixture.new(), false, true)
@@ -224,15 +236,9 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video_output))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video.get_base_dir()))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_output + "/Textures/converted.png"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_output + "/Textures"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_output))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music/Special/from_archive.ogg"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music/Special"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_source.path_join(archive_name)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_source))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://data_files/tes3"))
 	baked = null
 	terrain.free()
 	dock.free()

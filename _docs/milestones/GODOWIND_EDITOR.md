@@ -32,7 +32,7 @@ All items are initially unchecked. Mark complete only with implementation and ve
 ## Media
 
 - [x] Discover loose Data Files folders and `.bsa` archives
-- [ ] Per-category skip/copy/extract/convert/bake
+- [x] Per-category loose-file copy and selected-BSA entry copy
 - [x] Copy Music
 - [x] Copy Sound
 - [x] Copy audio files directly from BSA entries through Sunder's archive stream
@@ -44,6 +44,7 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Collision extraction
 - [ ] KF animations
 - [x] Preserve relative paths for loose and archived files
+- [x] Route Godowind media output to `res://data_files/<game-id>/`; expanded archive entries go under the archive filename and original BSA files under `archives/`
 - [ ] Record source archive/file provenance
 - [ ] Cross-archive deduplication
 - [ ] Skip unchanged assets
@@ -56,5 +57,4 @@ All items are initially unchecked. Mark complete only with implementation and ve
 |---|---|---|
 | `feature/editor-dock-expansion` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless `addons/godowind/tests/editor_dock_smoke.gd` | Scrollable Game & Load Order tab, with the status panel kept visible. Terrain controls remain in this tab pending the terrain feature. |
 | `feature/editor-terrain-baking` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/bake smoke check | Added Terrain tab and compressed per-grid ArrayMesh resources plus `terrain_region.tscn`. Synthetic mesh save/reload, outside-project path rejection, and overwrite refusal pass. Real Morrowind streamed-versus-baked visual/material/collision parity remains unverified. |
-| `feature/editor-media-pipeline` (in progress) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/media-conversion smoke check | Copies selected loose folders or entries from one BSA, preserves paths, rejects traversal, and skips existing outputs. Sunder owns archive streaming, DDS decoding, and BIK conversion. Synthetic DDS-to-PNG, BIK workflow fixture, and Godot PNG reload pass. Real BIK/FFmpeg playback, provenance, cross-archive deduplication, other image formats, and full import validation remain open. |
-| | | |
+| `dev` integration | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Canonical `data_files/<game-id>` routing, source BSA copies, plugin-scoped baked CELL scenes, and asset-byte prefetch are integrated. Godot CLI is unavailable here, so editor smoke checks were not rerun after these changes. Full Godot import validation, source provenance manifests, cross-archive deduplication, real BIK playback, and non-DDS image conversion remain open. |

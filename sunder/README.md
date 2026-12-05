@@ -1,125 +1,109 @@
 # Sunder
 
-Sunder owns BSA access, loose-file and asset resolution, and engine-neutral
-media decoding/conversion. It does not own ESM/ESP record interpretation or
-Godot resource creation. Wraithguard consumes its resolved asset results.
-The bundled NifTools schema and generated NIF declarations have a separate
-provenance and licensing review. See the [loader review plan](../_docs/LOADER_REVIEW.md)
-and [third-party provenance inventory](../_docs/PROVENANCE.md).
+Sunder is Kagrenac's archive and asset library. It reads BSA files and loose
+assets, resolves asset sources, decodes supported Gamebryo data, and converts
+media into portable outputs. Its public APIs do not create Godot objects or
+interpret ESM/ESP gameplay records.
 
-Wraithguard uses the asset resolver for loose files and archive entries. Render visibility and collision geometry are distinct outputs. Preserve collision geometry when suppressing debug meshes. The NIF reader currently depends on the repository schema. See the [provenance review](../_docs/PROVENANCE.md).
+## Responsibility boundary
 
-Engine-neutral archive and asset-conversion layer. Sunder handles assets, not
-ESM record semantics or engine-specific scene objects.
+| Sunder owns | Sunder does not own |
+|---|---|
+| BSA indexing, streaming, entry extraction, and archive diagnostics | ESM/ESP plugin parsing, masters, or record overrides |
+| Loose-file and archive asset lookup with source provenance | Choosing a game's plugin load order or resolving CELL references |
+| NIF document/scene decoding, KF conversion, and glTF writing | Godot `Resource`, `Node`, physics, player, or editor behavior |
+| DDS/TGA/image decode and BIK-to-OGV conversion where supported | Game-specific scene policy or UI |
+| Terrain mesh export from supplied LAND/LTEX-derived input | Owning LAND/CELL records (those are Keening's data) |
 
-## Responsibilities
+Wraithguard asks Sunder for bytes, decoded model data, media conversion, and
+source information. Wraithguard decides which assets a parsed record uses. The
+Godot adapter turns portable results into project resources, while Godowind
+handles runtime integration. Vivec uses the same Sunder interfaces for batch
+inspection and conversion.
 
-- BSA open / list / **stream entry bytes** (`BsaArchive`, `ByteStream`)
-- Loose-file load under Data Files
-- NIF → glTF (TES3 `4.0.0.2` focus), DDS/TGA → PNG, BIK → OGV
-- Engine-neutral terrain asset helpers consuming `sunder::tes3::LandTile`
-
-## Namespaces
-
-```cpp
-namespace sunder;
-namespace sunder::tes3;  // TES3-specific asset behaviour
-```
-
-## Streaming API
-
-```cpp
-auto bsa = sunder::stream_bsa("/path/Morrowind.bsa");
-bsa->open("/path/Morrowind.bsa");
-auto stream = bsa->open_entry("meshes\\x\\building.nif");
-std::vector<uint8_t> bytes = stream->read_all();
-```
-
-One-shot:
-
-```cpp
-auto stream = sunder::stream_bsa_entry(bsa_path, "meshes\\x\\building.nif");
-```
-
-Also: `BSAScanner::scan` / `extract` / `list_files` for batch tools.
-
-## NIF → glTF
-
-The NIF pipeline is split into four layers:
+## Data flow
 
 ```text
-NIF bytes
-  ↓
-nif_reader.hpp/cpp       bounded, endian-aware binary reader
-  ↓
-nif_document.hpp/cpp     header, block table, block indices/sizes
-  ↓
-nif_scene.hpp/cpp        version-aware scene/block decoding
-  ↓
-nif_converter.hpp/cpp   legacy API compatibility + glTF export
+Data Files / BSA archives
+    -> Sunder BsaArchive / AssetResolver
+    -> bytes + source archive/file provenance
+    -> Sunder NIF/image/audio/video decoder or converter
+    -> Wraithguard content preparation
+    -> Godot adapter, Vivec, or another consumer
 ```
 
-Supported targets are intentionally version-aware:
+Use `BsaArchive`/`ByteStream` when the caller needs bounded streaming or
+random entry reads. Use `BSAScanner` for batch indexing and extraction. Use
+`AssetResolver` when a consumer needs loose-file/archive precedence and to
+know which archive supplied an asset. Runtime archive mounting and the
+standalone resolver should be kept behaviorally aligned with tests.
 
-- **Morrowind / TES3:** NetImmerse `4.0.0.2`
-- **Oblivion-era Gamebryo:** `20.0.x` / `20.2.x` layouts used by the Bethesda pipeline
-- Common scene data: nodes, transforms, triangle/strip geometry, materials, texture properties, source textures, skin data/instances/partitions, controllers and common animation-data blocks.
-- Bethesda block-size tables are honored when present, so an unimplemented block can be preserved without corrupting the following block.
-- TES3's older inline block-type format is parsed with version-correct field widths; no newer Gamebryo bool/flag layout is applied to TES3 data.
-- References are retained as original NIF block indices rather than compact vector indices.
-
-The public `NIFConverter` API remains compatible with existing Sunder/Vivec callers.
+## APIs and pipeline
 
 ```cpp
-sunder::NIFConverter conv;
-sunder::NIFInfo info;
-if (!conv.parse("mesh.nif", info)) {
-    std::cerr << conv.last_error() << "\n";
+auto archive = sunder::stream_bsa("/games/Morrowind/Data Files/Morrowind.bsa");
+if (archive && archive->is_open()) {
+    auto stream = archive->open_entry("meshes\\x\\building.nif");
+    if (stream && stream->good()) {
+        const std::vector<std::uint8_t> bytes = stream->read_all();
+    }
 }
-conv.to_gltf(info, "mesh.gltf");
 ```
 
-### NIF source layout
+The NIF path is intentionally split into bounded binary reading, document and
+block indexing, version-aware scene decoding, and export/conversion APIs:
 
 ```text
-sunder/
-├── include/sunder/
-│   ├── nif_converter.hpp
-│   ├── nif_format.hpp
-│   ├── nif_reader.hpp
-│   ├── nif_document.hpp
-│   ├── nif_scene.hpp
-│   └── nif_structs.hpp
-│
-└── src/
-    ├── nif_reader.cpp
-    ├── nif_document.cpp
-    ├── nif_scene.cpp
-    └── nif_converter.cpp
+NIF bytes -> NifReader -> NifDocument -> NifScene -> NIFConverter / GltfWriter
 ```
 
-`nif_structs.hpp` remains the shared generated/format-structure header; parsing logic belongs in the four implementation layers above rather than in the generated structures.
+Supported code paths include TES3 `4.0.0.2` and selected Oblivion-era
+Gamebryo layouts. Geometry, nodes, transforms, materials, texture links, skin
+data, controllers, and common animation blocks have varying coverage. A
+format version in the supported range is not a claim that every block or
+animation is implemented. Unsupported blocks must remain bounded so later
+blocks are not desynchronized.
 
-## Portability
+Other focused interfaces include DDS/image conversion, KF conversion,
+`sunder::tes3::GLTFExporter` for supplied terrain data, and `BikConverter` for
+BIK-to-OGV when FFmpeg is available. Browser/Wasm builds disable video
+conversion. Console availability depends on the target toolchain and external
+dependencies; do not infer console support from desktop builds.
 
-The `library-wasm` preset builds Sunder with Emscripten and disables video conversion. Browser consumers must supply game files in the virtual filesystem. Engine adapters should consume Sunder's
-decoded scene/terrain data and byte streams through a stable engine-neutral API.
+## Asset layout and ownership
 
-## Design rule
+Sunder resolves and decodes assets but does not choose their Godot project
+destination. The Godowind editor copy workflow and Wraithguard baked pipeline
+write game-scoped outputs:
 
-LAND/CELL/LTEX database records belong to Keening. Wraithguard maps Keening LAND data into `sunder::tes3::LandTile` when it needs terrain asset conversion.
+```text
+res://data_files/tes3/
+├── archives/Morrowind.bsa       # original archive bytes
+├── Morrowind.bsa/               # selected/extracted archive entries
+├── Morrowind.esm/               # plugin-derived resources and cell scenes
+├── music/                       # loose Data Files media
+└── splash/
+```
 
-## Terrain (LAND → glTF)
+Archive contents retain their internal path below the archive-named folder.
+Loose content retains its Data Files-relative path. The standalone pipeline
+copies original BSA files separately under `archives/` because a regular file
+and an expanded directory cannot share the same filesystem path.
 
-`sunder::tes3::GLTFExporter`:
+## Build and test
 
-- `export_land` — one 65×65 heightfield tile
-- `export_lands` — all LAND records → `<out_dir>/<x>_<y>.gltf`
-- `export_combined` — single glTF with one primitive per tile (world-space)
+```sh
+cmake --preset library-desktop
+cmake --build --preset library-desktop --parallel 2
+ctest --test-dir build/library-desktop --output-on-failure
+```
 
-Uses `GltfWriter` + heightmap (or VHGT delta fallback). Normals from VNML when present.
-Wraithguard `Stage::Terrain` writes to `data_files/<Plugin>/terrain/land/`.
+The root project also defines `cli-desktop`, `godot-desktop`, and Emscripten
+library presets. Build via the root project to share zlib, threads, and
+optional FFmpeg setup. See [`_docs/BUILD.md`](../_docs/BUILD.md).
 
-## Shaders (.pso / .vso)
-
-Copied as opaque binaries if present. **No** automatic conversion to GLSL or Godot `gdshader`.
+The repository includes the NifTools schema and generated declarations; their
+provenance/licensing review is tracked separately in
+[`_docs/PROVENANCE.md`](../_docs/PROVENANCE.md). OpenMW, NifSkope, and
+NifTools may be consulted to check format behavior only; their implementation
+code must not be copied.

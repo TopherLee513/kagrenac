@@ -64,8 +64,13 @@ static func attach_cell_data(cell: Node3D):
 			"sound_id": str(child.get_meta("tes3_sound_id", "")),
 			"destination_cell": str(child.get_meta("tes3_destination_cell", "")),
 			"destination_position": child.get_meta("tes3_destination_position", Vector3.ZERO),
+			"destination_rotation": child.get_meta("tes3_destination_rotation", Vector3.ZERO),
 			"has_destination": bool(child.get_meta("tes3_has_destination", false)),
 			"inventory_count": int(child.get_meta("tes3_inventory_count", 0)),
+			"lock_level": int(child.get_meta("tes3_lock_level", 0)),
+			"lock_id": str(child.get_meta("tes3_lock_id", "")),
+			"key_id": str(child.get_meta("tes3_key_id", "")),
+			"trap_id": str(child.get_meta("tes3_trap_id", "")),
 		}, true)
 		data.placed_objects.append(reference)
 	cell.set_meta("tes3_cell_data", data)

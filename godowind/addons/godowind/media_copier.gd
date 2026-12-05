@@ -1,14 +1,26 @@
 extends RefCounted
 
-## Copies selected loose Data Files folders into a Godot project's res:// tree.
+## Copies selected loose folders or archive entries into the canonical project data_files tree.
+
+
+static func game_data_root(game_id: String) -> String:
+	var game := game_id.strip_edges().to_lower()
+	if game == "morrowind":
+		game = "tes3"
+	elif game == "oblivion":
+		game = "tes4"
+	if game not in ["tes3", "tes4", "fo3", "fnv"]:
+		return ""
+	return "res://data_files/" + game
 
 
 static func copy_categories(
 		data_files: String, destination: String, categories: PackedStringArray,
-		runtime: Object = null, convert_dds: bool = false, convert_video: bool = false) -> Dictionary:
+		runtime: Object = null, convert_dds: bool = false, convert_video: bool = false,
+		game_id: String = "tes3") -> Dictionary:
 	var output := destination.simplify_path()
-	if not output.begins_with("res://") or output.contains("/../"):
-		return {"ok": false, "error": "Media output must be inside the Godot project (res://)."}
+	if output != game_data_root(game_id):
+		return {"ok": false, "error": "Media output must be the canonical project path %s." % game_data_root(game_id)}
 	if data_files.strip_edges().is_empty():
 		return {"ok": false, "error": "Set the loose Data Files directory first."}
 	var summary := {"copied": 0, "skipped": 0, "errors": PackedStringArray()}
@@ -36,16 +48,26 @@ static func copy_categories(
 
 static func copy_archive(
 		runtime: Object, destination: String, categories: PackedStringArray,
-		convert_dds: bool = false, convert_video: bool = false) -> Dictionary:
+		convert_dds: bool = false, convert_video: bool = false, archive_name: String = "Selected.bsa",
+		archive_source_path: String = "", game_id: String = "tes3") -> Dictionary:
 	var output := destination.simplify_path()
-	if not output.begins_with("res://") or output.contains("/../"):
-		return {"ok": false, "error": "Media output must be inside the Godot project (res://)."}
+	if output != game_data_root(game_id):
+		return {"ok": false, "error": "Media output must be the canonical project path %s." % game_data_root(game_id)}
+	if archive_name.is_empty() or archive_name.contains("/") or archive_name.contains("\\") or archive_name.contains(":"):
+		return {"ok": false, "error": "Archive name must be a single safe filename."}
 	var selected := {}
 	for category in categories:
 		selected[category.to_lower()] = true
 	var summary := {"copied": 0, "skipped": 0, "errors": PackedStringArray()}
 	var output_base := output.trim_suffix("/") if output != "res://" else "res://"
 	var separator := "" if output_base.ends_with("/") else "/"
+	var archive_root := "%s%s%s" % [output_base, separator, archive_name]
+	if not archive_source_path.is_empty():
+		var archive_copy := _copy_original_archive(archive_source_path, output_base)
+		summary["copied"] += int(archive_copy.get("copied", 0))
+		summary["skipped"] += int(archive_copy.get("skipped", 0))
+		for archive_error in archive_copy.get("errors", PackedStringArray()):
+			summary["errors"].append(archive_error)
 	var entries: PackedStringArray = runtime.call("list_media_archive_entries")
 	for entry in entries:
 		var relative := entry.replace("\\", "/")
@@ -59,7 +81,7 @@ static func copy_archive(
 		var is_dds := convert_dds and relative.to_lower().ends_with(".dds")
 		var is_video := convert_video and parts[0].to_lower() == "video" and relative.to_lower().ends_with(".bik")
 		var output_relative := relative.get_basename() + ".png" if is_dds else relative.get_basename() + ".ogv" if is_video else relative
-		var destination_file := "%s%s%s" % [output_base, separator, output_relative]
+		var destination_file := archive_root.path_join(output_relative)
 		if FileAccess.file_exists(destination_file):
 			summary["skipped"] += 1
 			continue
@@ -124,6 +146,37 @@ static func copy_archive(
 		"errors": errors,
 		"destination": output,
 	}
+
+
+static func _copy_original_archive(source_path: String, destination_root: String) -> Dictionary:
+	var filename := source_path.get_file()
+	if not filename.to_lower().ends_with(".bsa"):
+		return {"copied": 0, "skipped": 0, "errors": PackedStringArray(["Selected archive is not a .bsa file."])}
+	var output_dir := destination_root.path_join("archives")
+	var output_path := output_dir.path_join(filename)
+	if FileAccess.file_exists(output_path):
+		return {"copied": 0, "skipped": 1, "errors": PackedStringArray()}
+	var mkdir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output_dir))
+	if mkdir_error != OK:
+		return {"copied": 0, "skipped": 0, "errors": PackedStringArray(["Could not create original archive folder (error %d)." % mkdir_error])}
+	var input := FileAccess.open(source_path, FileAccess.READ)
+	if input == null:
+		return {"copied": 0, "skipped": 0, "errors": PackedStringArray(["Could not read original archive: %s" % source_path])}
+	var bytes := input.get_buffer(input.get_length())
+	var read_error := input.get_error()
+	input.close()
+	if read_error != OK:
+		return {"copied": 0, "skipped": 0, "errors": PackedStringArray(["Could not read original archive bytes (error %d)." % read_error])}
+	var output := FileAccess.open(output_path, FileAccess.WRITE)
+	if output == null:
+		return {"copied": 0, "skipped": 0, "errors": PackedStringArray(["Could not write original archive: %s" % output_path])}
+	output.store_buffer(bytes)
+	var write_error := output.get_error()
+	output.close()
+	if write_error != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(output_path))
+		return {"copied": 0, "skipped": 0, "errors": PackedStringArray(["Could not write original archive bytes (error %d)." % write_error])}
+	return {"copied": 1, "skipped": 0, "errors": PackedStringArray()}
 
 
 static func _copy_folder(

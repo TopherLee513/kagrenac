@@ -1,123 +1,107 @@
 # Keening
 
-Keening owns plugin containers, typed record data, load-order semantics, and
-native plugin serialization. It does not open BSA archives or create engine
-resources. Sunder owns archive and media decoding. Wraithguard joins plugin
-records with resolved assets for portable consumers. See the [loader review
-plan](../_docs/LOADER_REVIEW.md), [platform milestones](../_docs/milestones/PLATFORM_SUPPORT.md),
-and [provenance review](../_docs/PROVENANCE.md).
+Keening is Kagrenac's plugin-data library. It reads ESM/ESP containers, parses
+game records into typed C++ data, applies plugin layers, and supports native
+plugin/world serialization. It has no Godot, renderer, BSA, NIF, or media
+decoding dependency.
 
-Wraithguard consumes Keening’s typed CELL, LAND, LTEX and base records. Keep display-name and reference semantics here or in the portable content queries. Verify the parser without Godot using the desktop CLI tests.
+## Responsibility boundary
 
-Engine-neutral plugin/data layer for Bethesda Gamebryo / Creation Engine ESM/ESP files. Keening parses plugin containers and records without depending on Godot or Sunder.
+| Keening owns | Keening does not own |
+|---|---|
+| ESM/ESP container and record/subrecord reading | BSA archive reading or loose asset lookup |
+| TES3 and TES4 record parsing and typed `WorldData` | NIF/KF/image/audio/video decoding |
+| Record registries, layered overrides, and plugin headers/masters | Godot resources, scene trees, runtime input, or presentation |
+| TES3 serialization, JSON/world cache helpers, validation and editing primitives | Asset-to-record resolution or runtime cell construction |
 
-**Version:** 0.2.0
+Consumers should pass the parsed world and load-order information to
+Wraithguard. Sunder is not called by Keening: the caller coordinates both
+libraries and keeps their inputs/load order aligned.
 
-## Responsibilities
-
-- **Core** (`keening/core/`) — format-agnostic container reading, streams, raw records, record registry
-- **TES3** — full Morrowind semantic layer → `keening::tes3::WorldData` (single-pass registry)
-- **TES4** — Oblivion semantic layer → `keening::tes4::WorldData` (registry + GRUP/parent context, zlib)
-- Optional JSON serialization, disk cache, validation
-
-Does **not** own BSA, NIF, or Godot generation (those are Sunder / other layers).
-
-## Layout
+## Data flow
 
 ```text
-keening/
-  include/keening/
-    core/                   # format-agnostic foundation
-      format.hpp            # EsmFormat, GameId
-      types.hpp             # SubRecord, ESMRecord, HEDRData, EsmProbeInfo
-      stream.hpp            # EsmStream, PluginStreamSet
-      esm_reader.hpp        # ESMReader (raw records; TES3 + TES4 GRUP walk)
-      plugin.hpp            # PluginDocument, RecordView
-      game_context.hpp      # abstract GameContext
-      record_registry.hpp   # generic fourCC → handler table
-      core.hpp              # core umbrella
-    tes3/                   # Morrowind
-      types.hpp, records.hpp, world_data.hpp
-      record_parser.hpp, record_registry.hpp, world_serializer.hpp
-    tes4/                   # Oblivion
-      types.hpp, records.hpp
-      record_parser.hpp, record_registry.hpp, world_serializer.hpp
-    keening.hpp             # public umbrella
-    …                       # shims + higher helpers (validator, cache, manipulator)
-  src/
-    core/                   # format-agnostic implementation
-      esm_reader.cpp, game_context.cpp, game_reader.cpp, plugin.cpp, …
-    tes3/                   # Morrowind implementation
-      record_parser.cpp, record_registry.cpp, esm_writer.cpp,
-      record_serializer.cpp, world_cache.cpp, world_serializer.cpp,
-      validator.cpp, domain parsers, morrowind_ini.cpp
-    tes4/                   # Oblivion implementation
-      record_parser.cpp, record_registry.cpp, parse_extended.cpp
-    fo3/                    # reserved for Fallout 3-specific semantics
-    fnv/                    # reserved for New Vegas-specific semantics
-  CMakeLists.txt
+ESM/ESP bytes
+    -> Keening core reader and record views
+    -> TES3/TES4 parser and typed WorldData
+    -> Wraithguard joins records to Sunder assets
+    -> Godot adapter, Vivec tools, or another portable consumer
 ```
 
-Compatibility shims keep older includes (`keening/esm_reader.hpp`, etc.) working via redirects into `core/`.
+`PluginDocument` and `ESMReader` handle container-level structures. A
+game-specific `RecordParser` and registry interpret those structures. For
+Morrowind, `parse_all()` reads the seed plugin and `parse_layer()` applies later
+plugins to the existing world. The caller determines the requested load order
+and master availability; missing dependencies should be reported by the
+application rather than silently fabricated by the parser.
 
-## Namespaces
+## Modules
+
+- `keening/core/`: shared format IDs, raw records, streams, plugin documents,
+  GRUP traversal, generic registries, and plugin header/master inspection.
+- `keening/tes3/`: Morrowind records and `WorldData`, CELL/LAND and object
+  semantics, TES3 parser/registry, world serializer/cache, validation, and
+  `Morrowind.ini` support.
+- `keening/tes4/`: Oblivion records and `WorldData`, GRUP/parent context,
+  parser/registry, and zlib-backed TES4 container handling.
+- `keening/fo3/` and `keening/fnv/`: reserved game-specific areas; they do not
+  imply Fallout 3 or New Vegas support today.
+
+Compatibility headers preserve older include paths. Public types stay
+engine-neutral and do not import Sunder or Godot types.
+
+## Example
 
 ```cpp
-namespace keening;           // core + shared helpers
-namespace keening::tes3;     // Morrowind WorldData / RecordParser
-namespace keening::tes4;     // Oblivion WorldData / RecordParser
-```
+#include <keening/keening.hpp>
 
-## Status
-
-| Game | Container I/O | Registry | Semantic WorldData |
-|------|---------------|----------|--------------------|
-| **TES3 (Morrowind)** | Complete container path | 46 handlers | Near-complete semantic layer; regression suite in place |
-| **TES4 (Oblivion)** | GRUP + uint16 subrecords + zlib | 41 handlers + explicit unhandled-type coverage | Active development; real Oblivion install regression pass is next |
-| FO3 / FNV / TES5 | Detection stubs | — | Not implemented |
-
-Validation fixtures currently include Morrowind/TES3 coverage plus synthetic TES4/Oblivion-format regression data. A real local Oblivion install is the next validation target for TES4 semantic coverage.
-
-## Quick use
-
-```cpp
-#include "keening/keening.hpp"
-
-// TES3
 keening::ESMReader reader;
-reader.load("Morrowind.esm");
+if (!reader.load("Morrowind.esm")) {
+    // Report reader.last_error().
+}
+
 keening::tes3::WorldData world;
-keening::tes3::RecordParser{}.parse_all(reader, world);
-
-// TES4
-reader.load("Oblivion.esm");
-keening::tes4::WorldData oworld;
-keening::tes4::RecordParser{}.parse_all(reader, oworld);
+keening::tes3::RecordParser parser;
+if (!parser.parse_all(reader, world)) {
+    // Report parse diagnostics.
+}
 ```
 
-## Platform boundaries
+For a layered world, read masters first, then call `parse_layer()` in the
+consumer's chosen order. Keening preserves plugin data; Wraithguard performs
+record-to-model and record-to-cell associations.
 
-The `library-desktop` and `library-wasm` presets build Keening as a static library. The browser-facing API, asynchronous file
-provider, and world-viewer integration are not implemented yet. Do not add
-Godot, Unity, Unreal, or rendering-library types to public headers.
+## Current support
 
-TES3 is the active runtime target. TES4 parsing is under development; Fallout
-3/New Vegas and later Creation Engine semantics are reserved, not supported.
+| Game | Container and parser status | Verification limits |
+|---|---|---|
+| TES3 / Morrowind | Broad typed record coverage, layered CELL references, writers and world helpers | Synthetic regression fixtures and the Godowind runtime path; complete game/mod compatibility is not claimed |
+| TES4 / Oblivion | GRUP parsing, typed record coverage under development, zlib support | Synthetic parser fixtures pass; a real-install audit remains |
+| Fallout 3 / New Vegas | Detection/planning only | Semantic record support is not implemented |
 
-## Build
+Check `tests/` and `_docs/milestones/{MORROWIND,OBLIVION,FALLOUT3,FALLOUTNV}.md`
+for the current evidence. A checked parser item does not imply full game
+compatibility.
 
-Requires C++20 and zlib. Prefer being added via the parent Kagrenac `CMakeLists.txt`:
+## Build and test
 
-```cmake
-add_subdirectory(keening)
-target_link_libraries(your_target PRIVATE keening)
+Build through the root CMake presets so shared zlib, threads, and platform
+options are configured consistently:
+
+```sh
+cmake --preset cli-desktop
+cmake --build --preset cli-desktop --parallel 2
+ctest --test-dir build/cli-desktop --output-on-failure
 ```
 
-The component CMake file expects dependency targets configured by the root
-project; build it through the Kagrenac presets rather than configuring this
-subdirectory by itself.
+`library-desktop` and `library-wasm` build portable static libraries. The Wasm
+library target is not yet a browser plugin: virtual filesystem access,
+asynchronous browser file providers, and viewer integration remain consumer
+work. Godot builds link Keening through the Godowind/Wraithguard targets but
+do not add engine types here.
 
-For the full configuration matrix, including Godot 4.3 and Android NDK builds,
-see [`_docs/BUILD.md`](../_docs/BUILD.md).
-
-Link the `nlohmann_json` target when JSON serializers are used.
+Requires C++20 and zlib. Link `nlohmann_json` only for JSON helpers. See
+[`_docs/BUILD.md`](../_docs/BUILD.md) for platform configuration and
+[`_docs/PROVENANCE.md`](../_docs/PROVENANCE.md) for third-party licensing
+status. OpenMW, NifSkope, and NifTools are format references only; do not copy
+their implementation code.

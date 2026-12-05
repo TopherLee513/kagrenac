@@ -21,7 +21,6 @@ var _status: Label
 var _file_dialog: FileDialog
 var _output_dialog: FileDialog
 var _output_path: LineEdit
-var _media_output_dialog: FileDialog
 var _media_output_path: LineEdit
 var _archive_choice: OptionButton
 var _media_categories: Dictionary = {}
@@ -34,6 +33,7 @@ func setup(editor_plugin: EditorPlugin) -> void:
 	_plugin = editor_plugin
 	_settings = Loader.load_settings()
 	_game_id = str(_settings.get("game_id", "tes3"))
+	_settings["media_output"] = MediaCopier.game_data_root(_game_id)
 	_build_ui()
 	_apply_settings_to_fields()
 	_scan_plugins()
@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	media_content.add_theme_constant_override("separation", 6)
 	media_scroll.add_child(media_content)
 	var media_hint := Label.new()
-	media_hint.text = "Copy loose files from the configured Data Files folder. Original formats and relative paths are retained. BSA extraction and conversions are not wired into this dock yet."
+	media_hint.text = "Bake assets under res://data_files/<game>. Loose folders retain their Data Files paths. BSA entries are grouped by archive name; original archives are copied under archives/."
 	media_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	media_content.add_child(media_hint)
 	_convert_dds = CheckBox.new()
@@ -203,15 +203,12 @@ func _build_ui() -> void:
 		media_content.add_child(option)
 	_media_output_path = LineEdit.new()
 	_media_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_media_output_path.placeholder_text = "res://generated/media"
-	_media_output_path.text = str(_settings.get("media_output", "res://generated/media"))
-	var choose_media_output := Button.new()
-	choose_media_output.text = "Browse"
-	choose_media_output.pressed.connect(_browse_media_output)
+	_media_output_path.placeholder_text = "res://data_files/tes3"
+	_media_output_path.text = MediaCopier.game_data_root(_game_id)
+	_media_output_path.editable = false
 	var media_output_row := HBoxContainer.new()
 	media_output_row.add_child(_media_output_path)
-	media_output_row.add_child(choose_media_output)
-	media_content.add_child(_labeled("Copy destination", media_output_row))
+	media_content.add_child(_labeled("Canonical game data root", media_output_row))
 	var copy_button := Button.new()
 	copy_button.text = "Copy selected loose assets"
 	copy_button.pressed.connect(_copy_loose_media)
@@ -233,12 +230,6 @@ func _build_ui() -> void:
 	_output_dialog.title = "Select a project folder for baked terrain"
 	_output_dialog.dir_selected.connect(_on_output_dir_selected)
 	add_child(_output_dialog)
-	_media_output_dialog = FileDialog.new()
-	_media_output_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-	_media_output_dialog.access = FileDialog.ACCESS_RESOURCES
-	_media_output_dialog.title = "Select a project folder for copied media"
-	_media_output_dialog.dir_selected.connect(_on_media_output_dir_selected)
-	add_child(_media_output_dialog)
 
 
 func _labeled(text: String, control: Control) -> Control:
@@ -280,6 +271,8 @@ func _on_game_selected(index: int) -> void:
 	_capture_path()
 	_game_id = str(_game_choice.get_item_metadata(index))
 	_settings["game_id"] = _game_id
+	_settings["media_output"] = MediaCopier.game_data_root(_game_id)
+	_media_output_path.text = MediaCopier.game_data_root(_game_id)
 	_path_edit.text = Loader.install_path_for(_settings)
 	_scan_plugins()
 	_scan_archives()
@@ -302,16 +295,6 @@ func _on_dir_selected(path: String) -> void:
 
 func _on_output_dir_selected(path: String) -> void:
 	_output_path.text = path
-	_capture_path()
-	Loader.save_settings(_settings)
-
-
-func _browse_media_output() -> void:
-	_media_output_dialog.popup_centered_ratio(0.7)
-
-
-func _on_media_output_dir_selected(path: String) -> void:
-	_media_output_path.text = path
 	_capture_path()
 	Loader.save_settings(_settings)
 
@@ -458,9 +441,9 @@ func _bake_terrain() -> void:
 func _copy_loose_media() -> void:
 	_capture_path()
 	Loader.save_settings(_settings)
-	var destination := _media_output_path.text.strip_edges().simplify_path()
-	if not destination.begins_with("res://") or destination.contains("/../"):
-		_status.text = "Choose a media destination inside this project (res://)."
+	var destination := MediaCopier.game_data_root(_game_id)
+	if destination.is_empty():
+		_status.text = "Choose a supported game before copying media."
 		return
 	var categories := PackedStringArray()
 	for category in _media_categories:
@@ -477,7 +460,7 @@ func _copy_loose_media() -> void:
 		runtime = ClassDB.instantiate("GodowindRuntime")
 	var result: Dictionary = MediaCopier.copy_categories(
 		Loader.data_files_path(Loader.install_path_for(_settings)), destination, categories,
-		runtime, _convert_dds.button_pressed, _convert_video.button_pressed)
+		runtime, _convert_dds.button_pressed, _convert_video.button_pressed, _game_id)
 	if runtime != null:
 		runtime.free()
 	var errors: PackedStringArray = result.get("errors", PackedStringArray())
@@ -494,9 +477,9 @@ func _copy_bsa_media() -> void:
 	if _archive_choice.item_count == 0 or _archive_choice.selected < 0:
 		_status.text = "No BSA archive is selected. Rescan the configured Data Files folder."
 		return
-	var destination := _media_output_path.text.strip_edges().simplify_path()
-	if not destination.begins_with("res://") or destination.contains("/../"):
-		_status.text = "Choose a media destination inside this project (res://)."
+	var destination := MediaCopier.game_data_root(_game_id)
+	if destination.is_empty():
+		_status.text = "Choose a supported game before copying media."
 		return
 	var categories := PackedStringArray()
 	for category in _media_categories:
@@ -516,7 +499,8 @@ func _copy_bsa_media() -> void:
 		runtime.free()
 		return
 	var result: Dictionary = MediaCopier.copy_archive(
-		runtime, destination, categories, _convert_dds.button_pressed, _convert_video.button_pressed)
+		runtime, destination, categories, _convert_dds.button_pressed, _convert_video.button_pressed,
+		_archive_choice.get_item_text(_archive_choice.selected), archive_path, _game_id)
 	runtime.free()
 	var errors: PackedStringArray = result.get("errors", PackedStringArray())
 	if not bool(result.get("ok", false)):

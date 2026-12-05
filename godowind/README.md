@@ -2,10 +2,11 @@
 
 For the wider plan, see the [Godowind editor milestones](../_docs/milestones/GODOWIND_EDITOR.md),
 [Morrowind support checklist](../_docs/milestones/MORROWIND.md), and [loader review
-plan](../_docs/LOADER_REVIEW.md). The plan covers a tabbed game/load-order,
-terrain, and media dock; Godot terrain-array baking; asset copy and conversion;
-reviewing `kagrenac_main.gd` responsibilities; and a wide-screen loading panel
-with contextual hints. These items remain planned until implemented and verified.
+plan](../_docs/LOADER_REVIEW.md). The Game & Load Order, Terrain, and Media tabs
+are implemented with initial terrain baking and media copy/conversion. Remaining
+work and verification limits are tracked in the editor checklist. Splitting
+`kagrenac_main.gd` responsibilities and adding a wide-screen loading panel with
+contextual hints remain planned.
 
 Use `godot-desktop`, `godot-android`, or `godot-wasm` for the extension. Native builds collect available companion binaries under `_godot/addons/godowind/bin/`. The loading overlay owns art and hints; the player controller owns movement. Android Browse requests shared-storage access for the native reader. See the [export and signing guide](../_docs/BUILD.md).
 
@@ -29,7 +30,9 @@ The Godot Editor plugin presents game selection, installation path, and plugin l
 
 The Terrain tab selects a Morrowind exterior grid center and radius, previews it in the edited scene, or bakes the runtime's LAND meshes as compressed `ArrayMesh` resources under a `res://` directory. It also writes a `terrain_region.tscn` that references those resources. Existing outputs are never overwritten; choose a new output folder for another bake. The headless smoke test verifies resource and scene save/reload using a synthetic mesh. A real-install visual check of texture bindings, collision, and parity with streamed terrain is still needed.
 
-The Media tab copies selected loose folders or matching entries from one discovered BSA (`Music`, `Sound`, `Video`, `Textures`, `Icons`, `Splash`, `BookArt`, and `Meshes`) into a project `res://` destination while preserving paths and skipping existing files. Optional DDS-to-PNG and BIK-to-OGV conversions use Sunder; BIK conversion needs its FFmpeg backend. Godowind handles the editor UI and project writes, while Sunder owns archive reading and media conversion. Real game-video conversion, source provenance, cross-archive deduplication, other image formats, and full Godot import validation remain open.
+The Media tab copies selected loose folders or matching entries from one discovered BSA (`Music`, `Sound`, `Video`, `Textures`, `Icons`, `Splash`, `BookArt`, and `Meshes`) into the canonical `res://data_files/<game-id>/` tree while preserving relative paths and skipping existing files. Expanded entries from `Morrowind.bsa` go under `tes3/Morrowind.bsa/`; original archives are copied under `tes3/archives/`. Optional DDS-to-PNG and BIK-to-OGV conversions use Sunder; BIK conversion needs its FFmpeg backend. Godowind owns the editor UI and project writes, while Sunder owns archive reading and media conversion. Real game-video conversion, source provenance manifests, cross-archive deduplication, other image formats, and full Godot import validation remain open.
+
+Wraithguard's baked and hybrid project pipeline uses the same `res://data_files/<game-id>/` root. Plugin-derived data is scoped under `<plugin>.esm/`; CELL scenes are stored under `scenes/interior/<cell-id>/` or `scenes/exterior/<x>_<y>/`, with CELL and reference metadata attached to their roots/nodes. The generated world scene links those per-CELL scenes. Runtime exterior traversal currently reads/prefetches asset bytes on a worker, then creates/attaches Godot resources and nodes on the main thread; full asynchronous scene realization and hitch measurements remain planned.
 
 ## Godot API compatibility
 

@@ -19,25 +19,15 @@ namespace fs = std::filesystem;
 /**
  * Canonical export tree:
  *
- *   EXPORT_ROOT/
- *   └── GAME_ID/                                e.g. tes3
- *       └── data_files/
- *           ├── music/
- *           ├── textures/                    # loose converted textures
- *           ├── video/
- *           ├── splash/
- *           ├── PLUGIN_NAME/                    e.g. Morrowind.esm
- *           │   ├── *.tres
- *           │   ├── scenes/
- *           │   ├── json/                       # optional
- *           │   └── terrain/
- *           │       ├── land/                   # one glTF (+ sidecars) per LAND grid
- *           │       │   └── GRID_X_GRID_Y.gltf
- *           └── ARCHIVE_NAME/                   e.g. Morrowind.bsa
- *               ├── meshes/
- *               ├── textures/
- *               ├── sounds/
- *               └── terrain/                    # BSA-sourced terrain textures if any
+ *   PROJECT_ROOT/
+ *   └── data_files/GAME_ID/                     e.g. tes3
+ *       ├── music/, video/, splash/              # loose Data Files tree
+ *       ├── archives/ARCHIVE_NAME.bsa            # original archive bytes
+ *       ├── ARCHIVE_NAME.bsa/                     # expanded archive entries
+ *       │   ├── meshes/, textures/, sound/, ...
+ *       └── PLUGIN_NAME.esm/                      # baked plugin products
+ *           ├── resources/, scenes/, json/
+ *           └── terrain/land/GRID_X_GRID_Y.gltf
  */
 struct ExportLayout {
     static std::string game_root(const ConversionContext& ctx) {
@@ -55,9 +45,8 @@ struct ExportLayout {
                              ctx.build_mode == BuildMode::GodotStream ||
                              ctx.build_mode == BuildMode::GodotHybrid;
         if (project) {
-            // The project directory is the output root; keep the TES namespace
-            // below it so the whole folder is directly openable by Godot.
-            return (fs::path(game_root(ctx)) / ctx.identity.game_id / "data_files").string();
+            // Keep source-game assets under one exportable project namespace.
+            return (fs::path(game_root(ctx)) / "data_files" / ctx.identity.game_id).string();
         }
         return (fs::path(game_root(ctx)) / "data_files").string();
     }

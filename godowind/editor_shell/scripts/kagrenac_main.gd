@@ -571,9 +571,12 @@ func _restore_walk_after_door_error(message: String) -> void:
 
 func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 	_streaming_grid = true
-	await loading.present(runtime, "Loading exterior cell %d, %d" % [grid_x, grid_y])
+	var cell_id := "%d_%d" % [grid_x, grid_y]
+	if runtime.has_method("start_cell_asset_prefetch") and runtime.start_cell_asset_prefetch(cell_id):
+		while runtime.is_cell_asset_prefetch_running():
+			await get_tree().process_frame
+		runtime.finish_cell_asset_prefetch()
 	var count: int = runtime.load_terrain_region(grid_x, grid_y, 1, terrain)
-	loading.hide()
 	if count > 0:
 		_streamed_grid = Vector2i(grid_x, grid_y)
 		_sync_terrain_cell_data()
