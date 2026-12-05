@@ -726,7 +726,7 @@ func _set_interior_mood(cell: Node3D) -> void:
 		sun.shadow_enabled = true
 		_update_day_night(0.0)
 		return
-	_weather_effects.call("set_weather", -1, false, player if _on_foot else camera)
+	weather_effects.call("set_weather", -1, false, player if _on_foot else camera)
 
 	var has_ambient: bool = cell_data != null and cell_data.has_ambient
 	env.background_mode = Environment.BG_COLOR
@@ -776,14 +776,14 @@ func _apply_weather_for_cell(cell_data) -> void:
 		_active_weather = WeatherRules.choose_weather(
 			cell_data.weather_chances if cell_data != null else PackedByteArray(), _weather_rng)
 	var anchor: Node3D = player if _on_foot and is_instance_valid(player) else camera
-	_weather_effects.call("set_weather", _active_weather, true, anchor)
+	weather_effects.call("set_weather", _active_weather, true, anchor)
 
 
 func _advance_world_clock(delta: float) -> void:
 	if not _on_foot or _playing_video or runtime == null:
 		return
 	var time_scale: float = maxf(0.0, runtime.get_gmst_float("fTimeScale", game_time_scale))
-	var previous_day := _world_clock.elapsed_days
+	var previous_day: int = _world_clock.elapsed_days
 	_world_clock.advance(delta, time_scale)
 	game_hour = _world_clock.hour
 	game_day = _world_clock.day
