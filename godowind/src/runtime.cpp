@@ -109,8 +109,14 @@ godot::MeshInstance3D* make_debug_marker(const std::string& name,
     marker->set_meta("kagrenac_marker_kind", std_to_gd(kind));
     marker->set_visible(visible);
     marker->set_cast_shadows_setting(godot::GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+    auto material = godot::Ref<godot::StandardMaterial3D>();
+    material.instantiate();
+    material->set_shading_mode(godot::BaseMaterial3D::SHADING_MODE_UNSHADED);
+    material->set_albedo(color);
     if (model.is_valid() && model->get_surface_count() > 0) {
         marker->set_mesh(model);
+        for (int surface = 0; surface < model->get_surface_count(); ++surface)
+            marker->set_surface_override_material(surface, material);
         return marker;
     }
     if (kind == "door") {
@@ -133,10 +139,6 @@ godot::MeshInstance3D* make_debug_marker(const std::string& name,
         sphere->set_height(0.24f);
         marker->set_mesh(sphere);
     }
-    auto material = godot::Ref<godot::StandardMaterial3D>();
-    material.instantiate();
-    material->set_shading_mode(godot::BaseMaterial3D::SHADING_MODE_UNSHADED);
-    material->set_albedo(color);
     marker->set_surface_override_material(0, material);
     return marker;
 }
@@ -1069,6 +1071,10 @@ void GodowindRuntime::set_debug_mode(bool enabled) {
             if (auto* visual = godot::Object::cast_to<godot::VisualInstance3D>(node))
                 visual->set_visible(visible);
         }
+        if (node->has_meta("kagrenac_debug_collision")) {
+            if (auto* shape = godot::Object::cast_to<godot::CollisionShape3D>(node))
+                shape->set_visible(visible);
+        }
         for (int i = 0; i < node->get_child_count(); ++i) update_markers(node->get_child(i));
     };
     for (auto* root : m_loaded_roots) update_markers(root);
@@ -1710,7 +1716,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const bool door = info && info->kind == "door";
         const bool activator = info && info->kind == "activator";
         const bool selectable = !marker && (teleports || door || activator
-            || (info && (mesh.is_valid() || actor_body_loaded)));
+            || (info && (mesh.is_valid() || actor_body_loaded || info->kind == "item")));
         const bool solid = !marker && (teleports || door ||
             (mesh.is_valid() && (environment_collision_ids.contains(object_key)
                 || mi->has_meta("kagrenac_collision") || (actor && mesh->get_surface_count() > 0)))
@@ -1725,6 +1731,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 body->set_name(std_to_gd(n + "_Collision"));
                 body->set_transform(xf);
                 auto* shape_node = memnew(godot::CollisionShape3D);
+                shape_node->set_meta("kagrenac_debug_collision", true);
+                shape_node->set_visible(m_debug_mode);
                 if (actor && actor_body_loaded && faces.is_empty()) {
                     godot::Ref<godot::CapsuleShape3D> shape;
                     shape.instantiate();
@@ -1794,13 +1802,21 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             area->set_collision_mask(0);
             area->set_monitoring(false);
             auto* shape_node = memnew(godot::CollisionShape3D);
+            shape_node->set_meta("kagrenac_debug_collision", true);
+            shape_node->set_visible(m_debug_mode);
             godot::Ref<godot::BoxShape3D> shape;
             shape.instantiate();
             const auto bounds = mi->get_aabb();
             const auto size = bounds.size;
-            shape->set_size(godot::Vector3(std::max(0.12f, size.x), std::max(0.12f, size.y),
-                                           std::max(0.12f, size.z)));
-            shape_node->set_position(bounds.get_center());
+            const bool has_bounds = !size.is_zero_approx();
+            if (has_bounds) {
+                shape->set_size(godot::Vector3(std::max(0.12f, size.x), std::max(0.12f, size.y),
+                                               std::max(0.12f, size.z)));
+                shape_node->set_position(bounds.get_center());
+            } else {
+                shape->set_size(godot::Vector3(0.6f, 0.6f, 0.6f));
+                shape_node->set_position(godot::Vector3(0.0f, 0.3f, 0.0f));
+            }
             shape_node->set_shape(shape);
             area->add_child(shape_node);
             root->add_child(area);
@@ -1812,6 +1828,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if (label.empty() && (door || teleports)) label = ref.destination_cell.empty()
                 ? "Door" : ref.destination_cell;
             target["name"] = std_to_gd(label);
+            if (label.empty() && info && info->kind == "item")
+                target["name"] = std_to_gd(ref.object_id);
             target["kind"] = door || teleports ? "door" : info ? info->kind.c_str() : "";
             target["id"] = std_to_gd(ref.object_id);
             target["script"] = std_to_gd(!ref.script_id.empty() ? ref.script_id : info ? info->script : "");
@@ -1826,7 +1844,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         }
 
         if (teleports) {
-            root->add_child(make_debug_marker(n + "_DoorMarker", xf,
+            auto marker_transform = xf;
+            marker_transform.origin.y += 0.75f;
+            root->add_child(make_debug_marker(n + "_DoorMarker", marker_transform,
                 godot::Color(0.2f, 0.8f, 1.0f), "door", m_debug_mode,
                 load_mesh("meshes/marker_door.nif", ref.object_id)));
         }
@@ -2300,6 +2320,8 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     auto* body = memnew(godot::StaticBody3D);
     body->set_name("TerrainCollision");
     auto* shape_node = memnew(godot::CollisionShape3D);
+    shape_node->set_meta("kagrenac_debug_collision", true);
+    shape_node->set_visible(m_debug_mode);
     godot::Ref<godot::ConcavePolygonShape3D> shape; shape.instantiate();
     shape->set_faces(mesh->get_faces());
     shape_node->set_shape(shape); body->add_child(shape_node); root->add_child(body);
