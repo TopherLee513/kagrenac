@@ -1,5 +1,7 @@
 # Wraithguard
 
+See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the end-to-end division of work and the exterior-cell caching plan.
+
 Wraithguard is Kagrenac's portable content layer and optional Godot adapter.
 It joins Keening's parsed records to Sunder's asset resolution and decoding,
 then exposes reusable content operations to Godowind and Vivec. Its core does

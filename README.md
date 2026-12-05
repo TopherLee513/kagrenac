@@ -64,3 +64,5 @@ review](_docs/PROVENANCE.md) before redistribution.
 ## Engine-neutral architecture
 
 Keening and Sunder are reusable format and asset libraries. The Wraithguard core combines their data for portable consumers. The Wraithguard Godot adapter handles Godot resource conversion, and Godowind hosts the runtime. See the [Wraithguard architecture and build guide](wraithguard/README.md). No Bethesda game assets are included.
+
+For the end-to-end ownership audit, cache/streaming design, platform gaps, and prioritized roadmap, see the [pipeline architecture audit](_docs/ARCHITECTURE_AUDIT.md) and its [full-pass Codex prompt](_docs/CODEX_FULL_PIPELINE_AUDIT_PROMPT.md). The architecture diagram is available as [SVG](_docs/architecture/kagrenac-pipeline.svg).

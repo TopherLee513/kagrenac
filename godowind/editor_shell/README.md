@@ -16,6 +16,8 @@ The opening sequence uses the Bethesda logo video, then starts `Music/Special/Mo
 
 Options opens a separate panel from the launcher and main menu. It saves master volume, resolution, fullscreen, and render distance in `user://godowind.cfg`. Display-mode changes are skipped in headless runs.
 
+Gameplay pause controls are implemented in `scripts/pause_menu.gd`: Escape or controller Start opens the menu, the Debug view shows runtime status and the latest error, and Quit stops audio/video, joins pending asset reads, unloads cells, and exits. Save Game and Load Game currently explain that save writing/restoration is not implemented. Door sounds play only when a non-transitioning door successfully starts its local open/close animation.
+
 The menu uses MysticCards for headings and controls and DejaVu LGC Sans Mono for plugin filenames and metadata. The font files and matching licenses are in `fonts/`. The OpenMW font bundle also includes DemonicLetters and its license. [OpenMW font sources and licensing](https://github.com/OpenMW/openmw#font-licenses)
 
-Interior teleport doors retain their source cell, destination, and visual mesh association. Use swings the selected door open before transition, then the nearest reciprocal door swings closed after the destination cell loads.
+Interior door activators without a cell destination animate between open and closed states and retain their state across a cell reload. Doors that transition between cells activate immediately and do not play the local animation or persist an open/closed state. The distinction is shared by door sound routing.

@@ -1,5 +1,7 @@
 # Keening
 
+Keening owns plugin/save containers, TES record parsing, load order, and record semantics. It stays engine-neutral and does not read BSA internals or create Godot resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract.
+
 Keening is Kagrenac's plugin-data library. It reads ESM/ESP containers, parses
 game records into typed C++ data, applies plugin layers, and supports native
 plugin/world serialization. It has no Godot, renderer, BSA, NIF, or media
