@@ -29,7 +29,7 @@ The Godot Editor plugin presents game selection, installation path, and plugin l
 
 The Terrain tab selects a Morrowind exterior grid center and radius, previews it in the edited scene, or bakes the runtime's LAND meshes as compressed `ArrayMesh` resources under a `res://` directory. It also writes a `terrain_region.tscn` that references those resources. Existing outputs are never overwritten; choose a new output folder for another bake. The headless smoke test verifies resource and scene save/reload using a synthetic mesh. A real-install visual check of texture bindings, collision, and parity with streamed terrain is still needed.
 
-The Media tab copies selected loose folders or matching entries from one discovered BSA (`Music`, `Sound`, `Video`, `Textures`, `Icons`, `Splash`, `BookArt`, and `Meshes`) into a project `res://` destination while preserving paths and skipping existing files. Godowind delegates archive parsing and entry streams to Sunder; it only handles the Godot UI and project writes. Conversion, source provenance, cross-archive deduplication, and Godot import validation remain planned.
+The Media tab copies selected loose folders or matching entries from one discovered BSA (`Music`, `Sound`, `Video`, `Textures`, `Icons`, `Splash`, `BookArt`, and `Meshes`) into a project `res://` destination while preserving paths and skipping existing files. Optional DDS-to-PNG and BIK-to-OGV conversions use Sunder; BIK conversion needs its FFmpeg backend. Godowind handles the editor UI and project writes, while Sunder owns archive reading and media conversion. Real game-video conversion, source provenance, cross-archive deduplication, other image formats, and full Godot import validation remain open.
 
 ## Godot API compatibility
 

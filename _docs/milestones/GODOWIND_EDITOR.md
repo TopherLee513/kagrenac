@@ -36,8 +36,8 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [x] Copy Music
 - [x] Copy Sound
 - [x] Copy audio files directly from BSA entries through Sunder's archive stream
-- [ ] Convert supported videos
-- [ ] Convert textures
+- [x] Convert selected BIK videos to OGV through Sunder when its FFmpeg backend is available (real-install playback remains unverified)
+- [x] Convert DDS textures to PNG through Sunder; other image formats remain planned
 - [x] Copy Icons, Splash and BookArt folders (conversion remains open)
 - [ ] Convert NIF meshes
 - [ ] Resolve mesh textures and materials
@@ -56,5 +56,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 |---|---|---|
 | `feature/editor-dock-expansion` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless `addons/godowind/tests/editor_dock_smoke.gd` | Scrollable Game & Load Order tab, with the status panel kept visible. Terrain controls remain in this tab pending the terrain feature. |
 | `feature/editor-terrain-baking` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/bake smoke check | Added Terrain tab and compressed per-grid ArrayMesh resources plus `terrain_region.tscn`. Synthetic mesh save/reload, outside-project path rejection, and overwrite refusal pass. Real Morrowind streamed-versus-baked visual/material/collision parity remains unverified. |
-| `feature/editor-media-pipeline` (in progress) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/media-copy smoke check | Copies selected loose folders or entries from one selected BSA, preserves bytes/relative paths, rejects traversal, skips existing files, and restricts output to `res://`. Sunder owns BSA parsing/streaming. Conversion, provenance, deduplication, and end-to-end Godot import checks remain open. |
+| `feature/editor-media-pipeline` (in progress) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/media-conversion smoke check | Copies selected loose folders or entries from one BSA, preserves paths, rejects traversal, and skips existing outputs. Sunder owns archive streaming, DDS decoding, and BIK conversion. Synthetic DDS-to-PNG, BIK workflow fixture, and Godot PNG reload pass. Real BIK/FFmpeg playback, provenance, cross-archive deduplication, other image formats, and full import validation remain open. |
 | | | |

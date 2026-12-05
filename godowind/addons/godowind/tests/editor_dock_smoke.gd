@@ -6,20 +6,49 @@ const MediaCopier = preload("res://addons/godowind/media_copier.gd")
 
 
 class ArchiveFixture extends RefCounted:
+	var dds_data := PackedByteArray([1, 2, 3, 4])
+	var decoder: Object
+
 	func list_media_archive_entries() -> PackedStringArray:
 		return PackedStringArray([
 			"Music\\Special\\from_archive.ogg",
 			"Music/../escape.ogg",
-			"Textures/unselected.dds",
+			"Video/unselected.dds",
+			"Textures\\converted.dds",
+			"Video\\intro.bik",
 		])
 
 	func read_media_archive_entry(entry: String) -> PackedByteArray:
 		if entry == "Music\\Special\\from_archive.ogg":
 			return PackedByteArray([9, 8, 7])
+		if entry == "Textures\\converted.dds":
+			return dds_data
+		if entry == "Video\\intro.bik":
+			return PackedByteArray([5, 6, 7, 8])
 		return PackedByteArray()
+
+	func decode_dds_bytes(bytes: PackedByteArray) -> Image:
+		if decoder != null:
+			return decoder.call("decode_dds_bytes", bytes)
+		var image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		image.set_pixel(0, 0, Color(0.2, 0.4, 0.6, 1.0))
+		return image
 
 	func get_last_error() -> String:
 		return "fixture entry is unavailable"
+
+	func convert_video_to_ogv(input_path: String, output_path: String) -> bool:
+		var input := FileAccess.open(input_path, FileAccess.READ)
+		if input == null:
+			return false
+		var bytes := input.get_buffer(input.get_length())
+		input.close()
+		var output := FileAccess.open(output_path, FileAccess.WRITE)
+		if output == null:
+			return false
+		output.store_buffer(bytes)
+		output.close()
+		return true
 
 
 func _initialize() -> void:
@@ -136,6 +165,69 @@ func _run() -> void:
 	if FileAccess.file_exists("res://generated/escape.ogg"):
 		_fail("archive path traversal escaped the selected category")
 		return
+	var texture_output := "res://generated/dds_smoke_%s" % suffix
+	var texture_copy: Dictionary = MediaCopier.copy_archive(
+		ArchiveFixture.new(), texture_output, PackedStringArray(["Textures"]), true)
+	if not bool(texture_copy.get("ok", false)) or not FileAccess.file_exists(texture_output + "/Textures/converted.png"):
+		_fail("DDS conversion did not write a PNG with the preserved relative path")
+		return
+	var converted_image := Image.load_from_file(ProjectSettings.globalize_path(texture_output + "/Textures/converted.png"))
+	if converted_image == null or converted_image.is_empty():
+		_fail("converted DDS PNG could not be loaded")
+		return
+	var runtime: Node = ClassDB.instantiate("GodowindRuntime")
+	var texture_archive := ArchiveFixture.new()
+	texture_archive.dds_data = _make_dds_fixture()
+	texture_archive.decoder = runtime
+	var dds_image: Image = runtime.call("decode_dds_bytes", texture_archive.dds_data)
+	if dds_image == null or dds_image.is_empty() or dds_image.get_width() != 1 or dds_image.get_height() != 1:
+		_fail("Godowind did not decode the valid DDS fixture through Sunder")
+		return
+	var dds_color := dds_image.get_pixel(0, 0)
+	if not is_equal_approx(dds_color.r, 1.0 / 255.0) or not is_equal_approx(dds_color.g, 2.0 / 255.0) \
+		or not is_equal_approx(dds_color.b, 3.0 / 255.0):
+		_fail("Sunder DDS decoder returned incorrect channel values")
+		return
+	var real_texture_output := "res://generated/real_dds_smoke_%s" % suffix
+	var real_texture_copy: Dictionary = MediaCopier.copy_archive(
+		texture_archive, real_texture_output, PackedStringArray(["Textures"]), true)
+	if not bool(real_texture_copy.get("ok", false)) or not FileAccess.file_exists(real_texture_output + "/Textures/converted.png"):
+		_fail("Sunder DDS decode did not produce a PNG through the media workflow")
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(real_texture_output + "/Textures/converted.png"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(real_texture_output + "/Textures"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(real_texture_output))
+	runtime.free()
+	var video_output := "res://generated/video_smoke_%s" % suffix
+	var video_copy: Dictionary = MediaCopier.copy_archive(
+		ArchiveFixture.new(), video_output, PackedStringArray(["Video"]), false, true)
+	if not bool(video_copy.get("ok", false)) or not FileAccess.file_exists(video_output + "/Video/intro.ogv"):
+		_fail("BSA video conversion did not write an OGV with a preserved path")
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(video_output + "/Video/intro.ogv"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(video_output + "/Video"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(video_output))
+	var loose_video := source.path_join("Video").path_join("loose.bik")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(loose_video.get_base_dir()))
+	var loose_video_file := FileAccess.open(loose_video, FileAccess.WRITE)
+	loose_video_file.store_buffer(PackedByteArray([2, 4, 6]))
+	loose_video_file.close()
+	var loose_video_output := "res://generated/loose_video_smoke_%s" % suffix
+	var loose_video_copy: Dictionary = MediaCopier.copy_categories(
+		ProjectSettings.globalize_path(source), loose_video_output, PackedStringArray(["Video"]),
+		ArchiveFixture.new(), false, true)
+	if not bool(loose_video_copy.get("ok", false)) or not FileAccess.file_exists(loose_video_output + "/Video/loose.ogv"):
+		_fail("loose BIK conversion did not write an OGV")
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video_output + "/Video/loose.ogv"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video_output + "/Video"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video_output))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video.get_base_dir()))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_output + "/Textures/converted.png"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_output + "/Textures"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_output))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music/Special/from_archive.ogg"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music/Special"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music"))
@@ -152,3 +244,35 @@ func _run() -> void:
 func _fail(message: String) -> void:
 	push_error(message)
 	quit(1)
+
+
+func _make_dds_fixture() -> PackedByteArray:
+	var bytes := PackedByteArray()
+	bytes.resize(132)
+	bytes[0] = 68
+	bytes[1] = 68
+	bytes[2] = 83
+	bytes[3] = 32
+	_write_u32(bytes, 4, 124)
+	_write_u32(bytes, 8, 0x100F)
+	_write_u32(bytes, 12, 1)
+	_write_u32(bytes, 16, 1)
+	_write_u32(bytes, 20, 4)
+	_write_u32(bytes, 76, 32)
+	_write_u32(bytes, 80, 65)
+	_write_u32(bytes, 88, 32)
+	_write_u32(bytes, 92, 0x00FF0000)
+	_write_u32(bytes, 96, 0x0000FF00)
+	_write_u32(bytes, 100, 0x000000FF)
+	_write_u32(bytes, 104, 0xFF000000)
+	_write_u32(bytes, 108, 0x1000)
+	bytes[128] = 3
+	bytes[129] = 2
+	bytes[130] = 1
+	bytes[131] = 255
+	return bytes
+
+
+func _write_u32(bytes: PackedByteArray, offset: int, value: int) -> void:
+	for index in range(4):
+		bytes[offset + index] = (value >> (index * 8)) & 0xFF

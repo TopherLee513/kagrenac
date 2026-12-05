@@ -422,6 +422,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("open_media_archive", "archive_path"), &GodowindRuntime::open_media_archive);
     ClassDB::bind_method(D_METHOD("list_media_archive_entries"), &GodowindRuntime::list_media_archive_entries);
     ClassDB::bind_method(D_METHOD("read_media_archive_entry", "entry_path"), &GodowindRuntime::read_media_archive_entry);
+    ClassDB::bind_method(D_METHOD("decode_dds_bytes", "bytes"), &GodowindRuntime::decode_dds_bytes);
+    ClassDB::bind_method(D_METHOD("convert_video_to_ogv", "input_path", "output_path"), &GodowindRuntime::convert_video_to_ogv);
     ClassDB::bind_method(D_METHOD("set_debug_mode", "enabled"), &GodowindRuntime::set_debug_mode);
     ClassDB::bind_method(D_METHOD("get_debug_mode"), &GodowindRuntime::get_debug_mode);
     ClassDB::bind_method(D_METHOD("get_gmst_float", "setting_id", "fallback"), &GodowindRuntime::get_gmst_float);
@@ -925,6 +927,61 @@ godot::PackedByteArray GodowindRuntime::read_media_archive_entry(const godot::St
     output.resize(static_cast<int64_t>(bytes.size()));
     std::memcpy(output.ptrw(), bytes.data(), bytes.size());
     return output;
+}
+
+godot::Ref<godot::Image> GodowindRuntime::decode_dds_bytes(const godot::PackedByteArray& packed) {
+    m_last_error.clear();
+    if (packed.is_empty()) {
+        m_last_error = "DDS image data is empty";
+        return {};
+    }
+    std::vector<uint8_t> bytes(static_cast<size_t>(packed.size()));
+    std::memcpy(bytes.data(), packed.ptr(), bytes.size());
+    int width = 0, height = 0, channels = 0;
+    std::vector<uint8_t> pixels;
+    if (!sunder::decode_dds(bytes, width, height, channels, pixels) || width <= 0 || height <= 0 ||
+        (channels != 3 && channels != 4)) {
+        m_last_error = "Sunder could not decode this DDS format";
+        return {};
+    }
+    godot::PackedByteArray data;
+    data.resize(static_cast<int64_t>(pixels.size()));
+    std::memcpy(data.ptrw(), pixels.data(), pixels.size());
+    const godot::Image::Format format = channels == 4
+        ? godot::Image::FORMAT_RGBA8 : godot::Image::FORMAT_RGB8;
+    return godot::Image::create_from_data(width, height, false, format, data);
+}
+
+bool GodowindRuntime::convert_video_to_ogv(
+    const godot::String& input_path, const godot::String& output_path) {
+    m_last_error.clear();
+    const fs::path input(gd_to_std(input_path));
+    const fs::path output(gd_to_std(output_path));
+    std::error_code ec;
+    if (!fs::is_regular_file(input, ec)) {
+        m_last_error = "Video source does not exist: " + input.string();
+        return false;
+    }
+    if (fs::exists(output, ec)) {
+        m_last_error = "Refusing to overwrite video output: " + output.string();
+        return false;
+    }
+    fs::create_directories(output.parent_path(), ec);
+    if (ec) {
+        m_last_error = "Could not create video output folder: " + output.parent_path().string();
+        return false;
+    }
+    sunder::BikConverter converter;
+    if (!converter.is_available()) {
+        m_last_error = "Sunder could not find FFmpeg or an embedded video backend";
+        return false;
+    }
+    if (!converter.convert_to_ogv(input.string(), output.string()) || !fs::is_regular_file(output, ec)) {
+        fs::remove(output, ec);
+        m_last_error = "Sunder failed to convert video to OGV: " + input.filename().string();
+        return false;
+    }
+    return true;
 }
 
 bool GodowindRuntime::mount_all_bsas() {

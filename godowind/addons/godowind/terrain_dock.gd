@@ -25,6 +25,8 @@ var _media_output_dialog: FileDialog
 var _media_output_path: LineEdit
 var _archive_choice: OptionButton
 var _media_categories: Dictionary = {}
+var _convert_dds: CheckBox
+var _convert_video: CheckBox
 var _tabs: TabContainer
 
 
@@ -178,6 +180,12 @@ func _build_ui() -> void:
 	media_hint.text = "Copy loose files from the configured Data Files folder. Original formats and relative paths are retained. BSA extraction and conversions are not wired into this dock yet."
 	media_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	media_content.add_child(media_hint)
+	_convert_dds = CheckBox.new()
+	_convert_dds.text = "Convert DDS textures to PNG"
+	media_content.add_child(_convert_dds)
+	_convert_video = CheckBox.new()
+	_convert_video.text = "Convert BIK videos to OGV"
+	media_content.add_child(_convert_video)
 	_archive_choice = OptionButton.new()
 	_archive_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scan_archives := Button.new()
@@ -461,8 +469,17 @@ func _copy_loose_media() -> void:
 	if categories.is_empty():
 		_status.text = "Select at least one loose media category."
 		return
+	var runtime: Node
+	if _convert_dds.button_pressed or _convert_video.button_pressed:
+		if not ClassDB.class_exists("GodowindRuntime"):
+			_status.text = "Godowind GDExtension is required for media conversion."
+			return
+		runtime = ClassDB.instantiate("GodowindRuntime")
 	var result: Dictionary = MediaCopier.copy_categories(
-		Loader.data_files_path(Loader.install_path_for(_settings)), destination, categories)
+		Loader.data_files_path(Loader.install_path_for(_settings)), destination, categories,
+		runtime, _convert_dds.button_pressed, _convert_video.button_pressed)
+	if runtime != null:
+		runtime.free()
 	var errors: PackedStringArray = result.get("errors", PackedStringArray())
 	if not bool(result.get("ok", false)):
 		_status.text = str(errors[0]) if not errors.is_empty() else str(result.get("error", "No loose assets were copied."))
@@ -498,7 +515,8 @@ func _copy_bsa_media() -> void:
 		_status.text = str(runtime.call("get_last_error"))
 		runtime.free()
 		return
-	var result: Dictionary = MediaCopier.copy_archive(runtime, destination, categories)
+	var result: Dictionary = MediaCopier.copy_archive(
+		runtime, destination, categories, _convert_dds.button_pressed, _convert_video.button_pressed)
 	runtime.free()
 	var errors: PackedStringArray = result.get("errors", PackedStringArray())
 	if not bool(result.get("ok", false)):

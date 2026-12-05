@@ -110,6 +110,10 @@ public:
     godot::PackedStringArray list_media_archive_entries() const;
     /** Read one entry from the currently opened media archive through Sunder. */
     godot::PackedByteArray read_media_archive_entry(const godot::String& entry_path);
+    /** Decode DDS image bytes through Sunder for project PNG conversion. */
+    godot::Ref<godot::Image> decode_dds_bytes(const godot::PackedByteArray& bytes);
+    /** Convert a video file to OGV through Sunder's configured FFmpeg backend. */
+    bool convert_video_to_ogv(const godot::String& input_path, const godot::String& output_path);
 
     /** Show editor marker meshes in streamed cells for debugging. */
     void set_debug_mode(bool enabled);
