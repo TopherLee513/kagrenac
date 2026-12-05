@@ -672,7 +672,8 @@ func _debug_unlock_target() -> void:
 
 
 func _activate_door(body: Node3D) -> void:
-	DoorActivator.activate(body, Callable(self, "_enter_door"), _door_states)
+	DoorActivator.activate(body, Callable(self, "_enter_door"), _door_states,
+		Callable(runtime, "play_sound_effect"))
 
 
 func _attach_cell_data(cell: Node3D):
@@ -833,6 +834,7 @@ func _build_player() -> void:
 	player = PlayerController.new()
 	player.name = "Player"
 	player.configure(runtime, camera)
+	player.footstep_requested.connect(Callable(runtime, "play_footstep"))
 	player.collision_layer = 0
 	player.collision_mask = 0
 	var shape := CollisionShape3D.new()

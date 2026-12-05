@@ -435,6 +435,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_gmst_float", "setting_id", "fallback"), &GodowindRuntime::get_gmst_float);
     ClassDB::bind_method(D_METHOD("play_background_music", "asset_path"), &GodowindRuntime::play_background_music);
     ClassDB::bind_method(D_METHOD("stop_background_music"), &GodowindRuntime::stop_background_music);
+    ClassDB::bind_method(D_METHOD("play_sound_effect", "sound_id", "position"), &GodowindRuntime::play_sound_effect);
+    ClassDB::bind_method(D_METHOD("play_footstep", "position"), &GodowindRuntime::play_footstep);
 
     ClassDB::bind_method(D_METHOD("list_interior_cells"), &GodowindRuntime::list_interior_cells);
     ClassDB::bind_method(D_METHOD("list_exterior_cells"), &GodowindRuntime::list_exterior_cells);
@@ -654,6 +656,8 @@ bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
     finish_cell_asset_prefetch();
     m_prefetched_asset_bytes.clear();
     m_nif_mesh_cache.clear();
+    m_sound_stream_cache.clear();
+    m_footstep_sound_cursor = 0;
     m_land_texture_cache.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
@@ -800,6 +804,8 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_bsa_path.clear();
     m_land_texture_cache.clear();
     m_nif_mesh_cache.clear();
+    m_sound_stream_cache.clear();
+    m_footstep_sound_cursor = 0;
     m_prefetched_asset_bytes.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
@@ -859,6 +865,8 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
     m_bsa_path.clear();
     m_land_texture_cache.clear();
     m_nif_mesh_cache.clear();
+    m_sound_stream_cache.clear();
+    m_footstep_sound_cursor = 0;
     m_prefetched_asset_bytes.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
@@ -1121,6 +1129,60 @@ bool GodowindRuntime::play_background_music(const godot::String& asset_path) {
 
 void GodowindRuntime::stop_background_music() {
     if (m_music_player) m_music_player->stop();
+}
+
+bool GodowindRuntime::play_sound_effect(const godot::String& sound_id_value,
+                                        const godot::Vector3& position) {
+    const std::string sound_id = lower_copy(gd_to_std(sound_id_value));
+    const keening::tes3::SoundRecord* selected = nullptr;
+    for (const auto& sound : m_world.sounds) {
+        if (lower_copy(sound.editor_id) == sound_id) {
+            selected = &sound;
+            break;
+        }
+    }
+    if (!selected || selected->sound_path.empty()) return false;
+
+    const std::string cache_key = lower_copy(selected->sound_path);
+    godot::Ref<godot::AudioStream> audio;
+    const auto cached = m_sound_stream_cache.find(cache_key);
+    if (cached != m_sound_stream_cache.end()) {
+        audio = cached->second;
+    } else {
+        auto stream = open_asset_stream(selected->sound_path);
+        if (!stream || !stream->good()) return false;
+        audio = decode_audio_stream(stream->read_all(), selected->sound_path, false);
+        if (!audio.is_valid()) return false;
+        m_sound_stream_cache.emplace(cache_key, audio);
+    }
+
+    auto* player = memnew(godot::AudioStreamPlayer3D);
+    player->set_name(std_to_gd("Sound_" + sanitize_node_name(sound_id)));
+    player->set_stream(audio);
+    player->set_global_position(position);
+    if (selected->max_distance > 0)
+        player->set_max_distance(sunder::to_godot(static_cast<float>(selected->max_distance)));
+    if (selected->min_distance > 0)
+        player->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(selected->min_distance))));
+    if (selected->volume < 1.0f)
+        player->set_volume_db(20.0f * std::log10(std::max(selected->volume, 0.0001f)));
+    add_child(player);
+    player->connect("finished", godot::Callable(player, "queue_free"));
+    player->play();
+    return true;
+}
+
+bool GodowindRuntime::play_footstep(const godot::Vector3& position) {
+    std::vector<std::string> candidates;
+    for (const auto& sound : m_world.sounds) {
+        const std::string key = lower_copy(sound.editor_id + " " + sound.sound_path);
+        if (key.find("foot") != std::string::npos || key.find("step") != std::string::npos)
+            candidates.push_back(sound.editor_id);
+    }
+    if (candidates.empty()) return false;
+    const std::string& sound_id = candidates[m_footstep_sound_cursor % candidates.size()];
+    ++m_footstep_sound_cursor;
+    return play_sound_effect(std_to_gd(sound_id), position);
 }
 
 godot::PackedStringArray GodowindRuntime::list_interior_cells() const {
@@ -1476,12 +1538,15 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         float weight = 0.0f;
         float value = 0.0f;
         bool has_item_stats = false;
+        std::string sound_open;
+        std::string sound_close;
     };
     std::unordered_map<std::string, Inspection> inspections;
     const auto record_inspections = [&](const auto& records, const char* kind) {
         for (const auto& record : records) {
             auto& target = inspections[lower_copy(record.editor_id)];
-            target = {{}, {}, kind};
+            target = {};
+            target.kind = kind;
             if constexpr (requires { record.display_name; }) {
                 if (!record.display_name.empty()) target.name = record.display_name;
             }
@@ -1490,6 +1555,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 target.weight = record.weight;
                 target.value = record.value;
                 target.has_item_stats = true;
+            }
+            if constexpr (requires { record.sound_open; record.sound_close; }) {
+                target.sound_open = record.sound_open;
+                target.sound_close = record.sound_close;
             }
         }
     };
@@ -1836,6 +1905,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if (info && info->has_item_stats) {
                 target["weight"] = info->weight;
                 target["value"] = info->value;
+            }
+            if (info) {
+                target["sound_open"] = std_to_gd(info->sound_open);
+                target["sound_close"] = std_to_gd(info->sound_close);
             }
             target["locked"] = (teleports || door || activator) && ref.lock_level > 0;
             target["lock_id"] = std_to_gd(ref.source_plugin + ":" + std::to_string(ref.refr_index)
