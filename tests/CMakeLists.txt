@@ -75,6 +75,11 @@ if(KEENING_ENABLE_TES3)
     add_executable(wraithguard_content_test wraithguard_content_test.cpp)
     target_link_libraries(wraithguard_content_test PRIVATE wraithguard_core)
     add_test(NAME wraithguard_content COMMAND wraithguard_content_test "${CMAKE_CURRENT_BINARY_DIR}/wraithguard-fixture")
+
+    add_executable(wraithguard_actor_test wraithguard_actor_test.cpp)
+    target_link_libraries(wraithguard_actor_test PRIVATE wraithguard_core)
+    target_compile_features(wraithguard_actor_test PRIVATE cxx_std_20)
+    add_test(NAME wraithguard_actor COMMAND wraithguard_actor_test)
 endif()
 
 add_executable(inflate_buffer_test inflate_buffer_test.cpp)

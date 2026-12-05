@@ -34,10 +34,11 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Characters
 
-- [ ] Portable actor definitions and mutable state
-- [ ] Eight TES3 attributes
-- [ ] All 27 TES3 skills
-- [ ] Health, Magicka, Fatigue and encumbrance
+- [x] Portable NPC actor definitions and independent mutable runtime state in Wraithguard
+- [x] Eight TES3 attributes represented by typed Wraithguard indices
+- [x] All 27 TES3 skills represented by typed Wraithguard indices
+- [x] Health, Magicka and Fatigue base/current values in portable actor state
+- [ ] Encumbrance calculations and inventory weight integration
 - [ ] RACE, CLAS, BSGN, FACT and SKIL
 - [ ] NPC_ and CREA including auto-calculated stats
 - [ ] BODY assembly, head and hair
@@ -118,4 +119,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
 | | Godot 4.3 headless `editor_shell/tests/door_activator_smoke.gd`; `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` | Door state is restored when the same cell is loaded again. This is in-memory runtime persistence only; save/load serialization and visual verification against a real Morrowind install remain open. |
+| | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `cmake --build --preset cli-desktop --parallel 2`; `ctest --test-dir build/cli-desktop --output-on-failure` (11/11) | Added NPC record conversion into Wraithguard's engine-neutral actor definition and independent instance state. Godowind NPC spawning, race/class/birthsign resolution, calculated stats, encumbrance, and models remain open. |
 | | | |

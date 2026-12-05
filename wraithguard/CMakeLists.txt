@@ -8,7 +8,7 @@ target_include_directories(wraithguard_core PUBLIC
 )
 target_link_libraries(wraithguard_core PUBLIC keening sunder)
 if(KEENING_ENABLE_TES3)
-    target_sources(wraithguard_core PRIVATE src/tes3_content.cpp)
+    target_sources(wraithguard_core PRIVATE src/tes3_content.cpp src/tes3_actor.cpp)
 endif()
 if(NOT MSVC)
     target_compile_options(wraithguard_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -25,6 +25,7 @@ install(FILES include/wraithguard/core/model_assets.hpp
 )
 if(KEENING_ENABLE_TES3)
     install(FILES include/wraithguard/core/tes3_content.hpp
+                  include/wraithguard/core/tes3_actor.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
     )
 endif()
