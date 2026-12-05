@@ -17,7 +17,7 @@ static func unlock(detail: Dictionary, unlocked: Dictionary) -> bool:
 	return true
 
 
-static func activate(body: Node3D, transition: Callable, states: Dictionary = {}) -> void:
+static func activate(body: Node3D, transition: Callable, states: Dictionary = {}, play_sound: Callable = Callable()) -> void:
 	if body.get_meta("kagrenac_door_busy", false):
 		return
 	var has_destination := body.has_meta("kagrenac_dest_pos")
@@ -26,9 +26,15 @@ static func activate(body: Node3D, transition: Callable, states: Dictionary = {}
 	if has_destination:
 		transition.call(body)
 		return
+	var closing := bool(body.get_meta("kagrenac_open", false))
 	var tween := toggle(body, states)
 	if tween == null:
 		return
+	var detail: Dictionary = body.get_meta("kagrenac_inspection", {})
+	var sound_key := "sound_close" if closing else "sound_open"
+	var sound_id := str(detail.get(sound_key, ""))
+	if not sound_id.is_empty() and play_sound.is_valid():
+		play_sound.call(sound_id, body.global_position)
 	await tween.finished
 
 
