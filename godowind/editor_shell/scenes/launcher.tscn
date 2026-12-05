@@ -100,6 +100,11 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Rescan"
 
+[node name="InspectSave" type="Button" parent="GamePanel/Content/PluginRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Inspect Save…"
+
 [node name="PluginList" type="Tree" parent="GamePanel/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 140)
@@ -177,7 +182,8 @@ theme_override_styles/panel = ExtResource("4_panel")
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="PluginInfo/Content"]
+[node name="PluginInfoHeading" type="Label" parent="PluginInfo/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "PLUGIN INFORMATION"
 theme_type_variation = &"PanelHeading"
@@ -212,6 +218,14 @@ theme_type_variation = &"SupportingText"
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
 
+[node name="SaveThumbnail" type="TextureRect" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+visible = false
+
 [node name="FileSection" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
@@ -226,6 +240,7 @@ theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 4
 
 [node name="FileTypeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
 text = "Kind"
@@ -266,6 +281,7 @@ theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 4
 
 [node name="VersionLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
 text = "Version"
@@ -280,6 +296,7 @@ theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
 
 [node name="HedrTypeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
 text = "HEDR type"
@@ -294,6 +311,7 @@ theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
 
 [node name="RecordCountLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
 text = "Records"
@@ -308,6 +326,7 @@ theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
 
 [node name="NextObjectIdLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
 text = "Next object ID"
@@ -322,6 +341,7 @@ theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
 
 [node name="AuthorHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 text = "AUTHOR"
@@ -334,6 +354,7 @@ layout_mode = 2
 autowrap_mode = 3
 
 [node name="DescriptionHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 text = "DESCRIPTION"
@@ -346,6 +367,7 @@ layout_mode = 2
 autowrap_mode = 3
 
 [node name="MastersHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 text = "REQUIRED MASTERS"

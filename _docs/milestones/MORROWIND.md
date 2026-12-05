@@ -90,7 +90,10 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [x] Keening identifies `.ess`, `.omwsave`, and `.kwsave` containers without treating them as plugins
 - [x] Wraithguard defines a save overlay and stable append of missing save-required plugins after the selected plugin order
 - [x] Define versioned Godowind `.kwsave` JSON for clock/date/weather, player transform/cell, plugin requirements, and door states
-- [ ] Parse required plugin lists and metadata from real Morrowind `.ess` and OpenMW `.omwsave` files
+- [x] Read OpenMW save header metadata: player/class/level, cell, in-game date, playtime, current/maximum health, dependencies, description, and JPEG thumbnail bytes (synthetic format fixture; real-save validation remains open)
+- [x] Best-effort vanilla `.ess` metadata extraction for character name, current cell, and header dependencies (synthetic format fixture; real-save validation remains open)
+- [x] Show save metadata in the launcher through the shared Save Info panel, with an OpenMW thumbnail preview
+- [ ] Verify supported fields and thumbnail decoding against real `.ess` and `.omwsave` files; extend vanilla `.ess` stats where the format permits reliable decoding
 - [ ] Apply ESS/OMW save deltas over Keening plugin data and test against real saves
 - [ ] Connect Godowind save selection, runtime restore, and save writing; extend overlay for actors, inventories, quests, and modified references
 

@@ -80,6 +80,8 @@ public:
     godot::PackedStringArray scan_plugins() const;
     /** Read HEDR and master metadata for each plugin without loading its records. */
     godot::Array inspect_plugin_headers() const;
+    /** Read character, date, playtime, health, dependencies, and thumbnail metadata from a save. */
+    godot::Dictionary inspect_save(const godot::String& path) const;
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});

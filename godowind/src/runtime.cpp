@@ -6,6 +6,7 @@
 
 #include "godowind/runtime.hpp"
 #include "godowind/kagrenac_bridge.hpp"
+#include <keening/core/save_game.hpp>
 #include <godot_cpp/core/memory.hpp>
 
 #include <godot_cpp/classes/box_mesh.hpp>
@@ -414,6 +415,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_game_id"), &GodowindRuntime::get_game_id);
     ClassDB::bind_method(D_METHOD("scan_plugins"), &GodowindRuntime::scan_plugins);
     ClassDB::bind_method(D_METHOD("inspect_plugin_headers"), &GodowindRuntime::inspect_plugin_headers);
+    ClassDB::bind_method(D_METHOD("inspect_save", "path"), &GodowindRuntime::inspect_save);
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
@@ -584,6 +586,44 @@ godot::Array GodowindRuntime::inspect_plugin_headers() const {
         headers.push_back(header);
     }
     return headers;
+}
+
+godot::Dictionary GodowindRuntime::inspect_save(const godot::String& path) const {
+    keening::SaveGameDescriptor save;
+    std::string error;
+    const bool readable = keening::SaveGameReader{}.probe(gd_to_std(path), save, error);
+    godot::Dictionary info;
+    info["readable"] = readable;
+    info["metadata_parsed"] = save.metadata_parsed;
+    info["path"] = std_to_gd(save.path.empty() ? gd_to_std(path) : save.path);
+    info["file_size"] = static_cast<int64_t>(save.file_size);
+    info["format"] = save.format == keening::SaveGameFormat::Tes3Ess ? "Morrowind ESS"
+        : save.format == keening::SaveGameFormat::OpenMwSave ? "OpenMW save"
+        : save.format == keening::SaveGameFormat::Godowind ? "Godowind save" : "Unknown save";
+    info["game"] = std_to_gd(keening::game_id_to_string(save.game));
+    info["character_name"] = std_to_gd(save.character_name);
+    info["class_name"] = std_to_gd(save.class_name);
+    info["level"] = save.level;
+    info["current_cell"] = std_to_gd(save.current_cell);
+    info["year"] = save.year;
+    info["month"] = save.month;
+    info["day"] = save.day;
+    info["game_hour"] = save.game_hour;
+    info["time_played_seconds"] = save.time_played_seconds;
+    info["current_health"] = save.current_health;
+    info["maximum_health"] = save.maximum_health;
+    info["description"] = std_to_gd(save.description);
+    godot::PackedStringArray dependencies;
+    for (const std::string& plugin : save.required_plugins)
+        dependencies.push_back(std_to_gd(plugin));
+    info["required_plugins"] = dependencies;
+    godot::PackedByteArray screenshot;
+    screenshot.resize(static_cast<int64_t>(save.screenshot.size()));
+    for (std::size_t i = 0; i < save.screenshot.size(); ++i)
+        screenshot.set(static_cast<int64_t>(i), save.screenshot[i]);
+    info["screenshot_jpeg"] = screenshot;
+    info["error"] = std_to_gd(error);
+    return info;
 }
 
 bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {

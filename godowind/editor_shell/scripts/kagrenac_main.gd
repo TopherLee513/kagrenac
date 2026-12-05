@@ -104,6 +104,7 @@ func _ready() -> void:
 	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
 	runtime.name = "GodowindRuntime"
 	add_child(runtime)
+	menu.set_runtime(runtime)
 	if runtime.has_signal("load_progress"):
 		runtime.load_progress.connect(_on_runtime_load_progress)
 	runtime.set_debug_mode(debug_mode)
