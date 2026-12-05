@@ -87,6 +87,12 @@ static func install_path_for(data: Dictionary) -> String:
 	return str(data.get(key, ""))
 
 
+static func data_files_path(path: String) -> String:
+	var selected := path.strip_edges().trim_suffix("/").trim_suffix("\\")
+	var nested := selected.path_join("Data Files")
+	return nested if DirAccess.dir_exists_absolute(nested) else selected
+
+
 static func preferred_plugins(game_id: String, scanned: PackedStringArray) -> PackedStringArray:
 	var names := PackedStringArray(["Oblivion.esm"])
 	if normalize_game_id(game_id) != "tes4":

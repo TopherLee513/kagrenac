@@ -31,19 +31,20 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Media
 
-- [ ] BSA and loose Data Files discovery
+- [x] Discover loose Data Files folders and `.bsa` archives
 - [ ] Per-category skip/copy/extract/convert/bake
-- [ ] Copy Music
-- [ ] Copy Sound
-- [ ] Extract archive audio
+- [x] Copy Music
+- [x] Copy Sound
+- [x] Copy audio files directly from BSA entries through Sunder's archive stream
 - [ ] Convert supported videos
 - [ ] Convert textures
-- [ ] Icons, Splash and BookArt
+- [x] Copy Icons, Splash and BookArt folders (conversion remains open)
 - [ ] Convert NIF meshes
 - [ ] Resolve mesh textures and materials
 - [ ] Collision extraction
 - [ ] KF animations
-- [ ] Relative paths and provenance
+- [x] Preserve relative paths for loose and archived files
+- [ ] Record source archive/file provenance
 - [ ] Cross-archive deduplication
 - [ ] Skip unchanged assets
 - [ ] Shared Vivec pipeline
@@ -55,5 +56,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 |---|---|---|
 | `feature/editor-dock-expansion` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless `addons/godowind/tests/editor_dock_smoke.gd` | Scrollable Game & Load Order tab, with the status panel kept visible. Terrain controls remain in this tab pending the terrain feature. |
 | `feature/editor-terrain-baking` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/bake smoke check | Added Terrain tab and compressed per-grid ArrayMesh resources plus `terrain_region.tscn`. Synthetic mesh save/reload, outside-project path rejection, and overwrite refusal pass. Real Morrowind streamed-versus-baked visual/material/collision parity remains unverified. |
-| `feature/editor-media-pipeline` (in progress) | Desktop build; Godot 4.3 headless dock/media-copy smoke check; 12/12 CTest | Initial loose-file slice copies selected Data Files categories with original bytes and relative paths, skips existing files, and restricts output to `res://`. BSA access, conversions, provenance, and full category workflow are still pending. |
+| `feature/editor-media-pipeline` (in progress) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/media-copy smoke check | Copies selected loose folders or entries from one selected BSA, preserves bytes/relative paths, rejects traversal, skips existing files, and restricts output to `res://`. Sunder owns BSA parsing/streaming. Conversion, provenance, deduplication, and end-to-end Godot import checks remain open. |
 | | | |

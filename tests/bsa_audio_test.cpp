@@ -4,6 +4,7 @@
  */
 
 #include <sunder/bsa_reader.hpp>
+#include <sunder/stream.hpp>
 
 #include <cassert>
 #include <cstdint>
@@ -145,6 +146,13 @@ int main() {
     const auto music = sunder::BSAScanner::extract(bsa.string(), "Music\\test.mp3");
     assert(sound == std::vector<uint8_t>({'W','A','V'}));
     assert(music == std::vector<uint8_t>({'M','P','3'}));
+
+    auto archive = sunder::stream_bsa(bsa.string());
+    assert(archive && archive->is_open());
+    const auto streamed_files = archive->list_files();
+    assert(streamed_files.size() == 2);
+    auto streamed_sound = archive->open_entry("Sound\\Fx\\test.wav");
+    assert(streamed_sound && streamed_sound->read_all() == std::vector<uint8_t>({'W','A','V'}));
 
     const fs::path tes4_bsa = root / "Oblivion - Test.bsa";
     write_test_tes4_bsa(tes4_bsa);

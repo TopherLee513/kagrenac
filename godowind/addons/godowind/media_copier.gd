@@ -31,6 +31,61 @@ static func copy_categories(data_files: String, destination: String, categories:
 	}
 
 
+static func copy_archive(runtime: Object, destination: String, categories: PackedStringArray) -> Dictionary:
+	var output := destination.simplify_path()
+	if not output.begins_with("res://") or output.contains("/../"):
+		return {"ok": false, "error": "Media output must be inside the Godot project (res://)."}
+	var selected := {}
+	for category in categories:
+		selected[category.to_lower()] = true
+	var summary := {"copied": 0, "skipped": 0, "errors": PackedStringArray()}
+	var output_base := output.trim_suffix("/") if output != "res://" else "res://"
+	var separator := "" if output_base.ends_with("/") else "/"
+	var entries: PackedStringArray = runtime.call("list_media_archive_entries")
+	for entry in entries:
+		var relative := entry.replace("\\", "/")
+		if relative.begins_with("/") or relative.contains(":"):
+			summary["errors"].append("Skipped unsafe archive path: %s" % entry)
+			continue
+		var parts := relative.split("/", false)
+		if parts.size() < 2 or parts.has(".") or parts.has("..") or not selected.has(parts[0].to_lower()):
+			continue
+		relative = "/".join(parts)
+		var destination_file := "%s%s%s" % [output_base, separator, relative]
+		if FileAccess.file_exists(destination_file):
+			summary["skipped"] += 1
+			continue
+		var parent := destination_file.get_base_dir()
+		var mkdir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(parent))
+		if mkdir_error != OK:
+			summary["errors"].append("Could not create %s (error %d)." % [parent, mkdir_error])
+			continue
+		var bytes: PackedByteArray = runtime.call("read_media_archive_entry", entry)
+		if bytes.is_empty():
+			summary["errors"].append(str(runtime.call("get_last_error")))
+			continue
+		var file := FileAccess.open(destination_file, FileAccess.WRITE)
+		if file == null:
+			summary["errors"].append("Could not write %s." % destination_file)
+			continue
+		file.store_buffer(bytes)
+		var write_error := file.get_error()
+		file.close()
+		if write_error != OK:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(destination_file))
+			summary["errors"].append("Write failed for %s (error %d)." % [destination_file, write_error])
+		else:
+			summary["copied"] += 1
+	var errors: PackedStringArray = summary["errors"]
+	return {
+		"ok": int(summary["copied"]) > 0 or int(summary["skipped"]) > 0,
+		"copied": summary["copied"],
+		"skipped": summary["skipped"],
+		"errors": errors,
+		"destination": output,
+	}
+
+
 static func _copy_folder(source: String, destination: String, summary: Dictionary) -> void:
 	var source_dir := DirAccess.open(source)
 	if source_dir == null:

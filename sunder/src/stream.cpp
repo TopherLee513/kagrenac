@@ -122,7 +122,10 @@ public:
     }
     
     std::vector<std::string> list_files() const override {
-        return BSAScanner::list_files(path_);
+        std::vector<std::string> files;
+        files.reserve(info_.files.size());
+        for (const auto& entry : info_.files) files.push_back(entry.name);
+        return files;
     }
     
     bool has_file(const std::string& internal_path) const override {

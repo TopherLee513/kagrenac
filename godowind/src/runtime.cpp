@@ -419,6 +419,9 @@ void GodowindRuntime::_bind_methods() {
                          DEFVAL(godot::PackedStringArray()));
     ClassDB::bind_method(D_METHOD("open_bsa", "bsa_filename"), &GodowindRuntime::open_bsa, DEFVAL(String()));
     ClassDB::bind_method(D_METHOD("mount_all_bsas"), &GodowindRuntime::mount_all_bsas);
+    ClassDB::bind_method(D_METHOD("open_media_archive", "archive_path"), &GodowindRuntime::open_media_archive);
+    ClassDB::bind_method(D_METHOD("list_media_archive_entries"), &GodowindRuntime::list_media_archive_entries);
+    ClassDB::bind_method(D_METHOD("read_media_archive_entry", "entry_path"), &GodowindRuntime::read_media_archive_entry);
     ClassDB::bind_method(D_METHOD("set_debug_mode", "enabled"), &GodowindRuntime::set_debug_mode);
     ClassDB::bind_method(D_METHOD("get_debug_mode"), &GodowindRuntime::get_debug_mode);
     ClassDB::bind_method(D_METHOD("get_gmst_float", "setting_id", "fallback"), &GodowindRuntime::get_gmst_float);
@@ -469,6 +472,7 @@ void GodowindRuntime::_bind_methods() {
 
 void GodowindRuntime::set_data_files(const godot::String& path) {
     finish_cell_asset_prefetch();
+    m_media_archive.reset();
     m_data_files = gd_to_std(path);
     while (!m_data_files.empty() && (m_data_files.back() == '/' || m_data_files.back() == '\\'))
         m_data_files.pop_back();
@@ -865,7 +869,7 @@ bool GodowindRuntime::open_bsa(const godot::String& bsa_filename) {
         return false;
     }
     auto archive = sunder::stream_bsa(path.string());
-    if (!archive || !archive->open(path.string())) {
+    if (!archive || !archive->is_open()) {
         m_last_error = archive ? archive->last_error() : "stream_bsa failed";
         return false;
     }
@@ -874,6 +878,53 @@ bool GodowindRuntime::open_bsa(const godot::String& bsa_filename) {
     godot::UtilityFunctions::print("GodowindRuntime: mounted BSA ", std_to_gd(path.string()),
         " files=", static_cast<int64_t>(m_bsas.back()->file_count()));
     return true;
+}
+
+bool GodowindRuntime::open_media_archive(const godot::String& archive_path) {
+    m_last_error.clear();
+    const std::string path = gd_to_std(archive_path);
+    if (path.empty() || !fs::is_regular_file(path)) {
+        m_media_archive.reset();
+        m_last_error = "BSA archive path is empty or does not exist";
+        return false;
+    }
+    m_media_archive = sunder::stream_bsa(path);
+    if (!m_media_archive || !m_media_archive->is_open()) {
+        m_media_archive.reset();
+        m_last_error = "Sunder could not open the BSA archive: " + path;
+        return false;
+    }
+    return true;
+}
+
+godot::PackedStringArray GodowindRuntime::list_media_archive_entries() const {
+    godot::PackedStringArray entries;
+    if (!m_media_archive || !m_media_archive->is_open()) return entries;
+    for (const auto& name : m_media_archive->list_files())
+        entries.push_back(std_to_gd(name));
+    return entries;
+}
+
+godot::PackedByteArray GodowindRuntime::read_media_archive_entry(const godot::String& entry_path) {
+    godot::PackedByteArray output;
+    m_last_error.clear();
+    if (!m_media_archive || !m_media_archive->is_open()) {
+        m_last_error = "No media BSA archive is open";
+        return output;
+    }
+    auto stream = m_media_archive->open_entry(gd_to_std(entry_path));
+    if (!stream || !stream->good()) {
+        m_last_error = "Could not read BSA entry: " + gd_to_std(entry_path);
+        return output;
+    }
+    const auto bytes = stream->read_all();
+    if (bytes.empty()) {
+        m_last_error = "BSA entry is empty or unreadable: " + gd_to_std(entry_path);
+        return output;
+    }
+    output.resize(static_cast<int64_t>(bytes.size()));
+    std::memcpy(output.ptrw(), bytes.data(), bytes.size());
+    return output;
 }
 
 bool GodowindRuntime::mount_all_bsas() {

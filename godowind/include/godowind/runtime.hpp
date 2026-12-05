@@ -30,6 +30,7 @@
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/string.hpp>
@@ -102,6 +103,13 @@ public:
 
     /** Mount BSAs for the selected plugin load order, skipping unrelated archives. */
     bool mount_all_bsas();
+
+    /** Open one archive for the editor media workflow without changing gameplay mounts. */
+    bool open_media_archive(const godot::String& archive_path);
+    /** List normalized entry paths from the currently opened media archive. */
+    godot::PackedStringArray list_media_archive_entries() const;
+    /** Read one entry from the currently opened media archive through Sunder. */
+    godot::PackedByteArray read_media_archive_entry(const godot::String& entry_path);
 
     /** Show editor marker meshes in streamed cells for debugging. */
     void set_debug_mode(bool enabled);
@@ -205,6 +213,7 @@ private:
     std::string m_last_error;
     std::string m_bsa_path;
     std::vector<std::unique_ptr<sunder::BsaArchive>> m_bsas;
+    std::unique_ptr<sunder::BsaArchive> m_media_archive;
     std::string m_plugin_path;
     std::vector<std::string> m_plugin_load_order;
     keening::tes3::WorldData m_world;

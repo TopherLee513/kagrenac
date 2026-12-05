@@ -5,6 +5,23 @@ const TerrainBaker = preload("res://addons/godowind/terrain_baker.gd")
 const MediaCopier = preload("res://addons/godowind/media_copier.gd")
 
 
+class ArchiveFixture extends RefCounted:
+	func list_media_archive_entries() -> PackedStringArray:
+		return PackedStringArray([
+			"Music\\Special\\from_archive.ogg",
+			"Music/../escape.ogg",
+			"Textures/unselected.dds",
+		])
+
+	func read_media_archive_entry(entry: String) -> PackedByteArray:
+		if entry == "Music\\Special\\from_archive.ogg":
+			return PackedByteArray([9, 8, 7])
+		return PackedByteArray()
+
+	func get_last_error() -> String:
+		return "fixture entry is unavailable"
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -106,6 +123,23 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(source_file.get_base_dir()))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(source.path_join("Music")))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(source))
+	var archive_output := "res://generated/archive_smoke_%s" % suffix
+	var archive_copy: Dictionary = MediaCopier.copy_archive(
+		ArchiveFixture.new(), archive_output, PackedStringArray(["Music"]))
+	if not bool(archive_copy.get("ok", false)) or int(archive_copy.get("copied", 0)) != 1:
+		_fail("archive media copier did not copy the selected entry")
+		return
+	var archive_bytes := FileAccess.get_file_as_bytes(archive_output + "/Music/Special/from_archive.ogg")
+	if archive_bytes != PackedByteArray([9, 8, 7]):
+		_fail("archive copy changed bytes or relative path")
+		return
+	if FileAccess.file_exists("res://generated/escape.ogg"):
+		_fail("archive path traversal escaped the selected category")
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music/Special/from_archive.ogg"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music/Special"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output + "/Music"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_output))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
 	baked = null
 	terrain.free()

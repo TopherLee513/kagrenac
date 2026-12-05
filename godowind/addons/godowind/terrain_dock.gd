@@ -23,6 +23,7 @@ var _output_dialog: FileDialog
 var _output_path: LineEdit
 var _media_output_dialog: FileDialog
 var _media_output_path: LineEdit
+var _archive_choice: OptionButton
 var _media_categories: Dictionary = {}
 var _tabs: TabContainer
 
@@ -34,6 +35,7 @@ func setup(editor_plugin: EditorPlugin) -> void:
 	_build_ui()
 	_apply_settings_to_fields()
 	_scan_plugins()
+	_scan_archives()
 
 
 func _build_ui() -> void:
@@ -176,6 +178,15 @@ func _build_ui() -> void:
 	media_hint.text = "Copy loose files from the configured Data Files folder. Original formats and relative paths are retained. BSA extraction and conversions are not wired into this dock yet."
 	media_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	media_content.add_child(media_hint)
+	_archive_choice = OptionButton.new()
+	_archive_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scan_archives := Button.new()
+	scan_archives.text = "Rescan"
+	scan_archives.pressed.connect(_scan_archives)
+	var archive_row := HBoxContainer.new()
+	archive_row.add_child(_archive_choice)
+	archive_row.add_child(scan_archives)
+	media_content.add_child(_labeled("BSA archive", archive_row))
 	for category in ["Music", "Sound", "Video", "Textures", "Icons", "Splash", "BookArt", "Meshes"]:
 		var option := CheckBox.new()
 		option.text = category
@@ -197,6 +208,10 @@ func _build_ui() -> void:
 	copy_button.text = "Copy selected loose assets"
 	copy_button.pressed.connect(_copy_loose_media)
 	media_content.add_child(copy_button)
+	var copy_archive_button := Button.new()
+	copy_archive_button.text = "Copy selected assets from BSA"
+	copy_archive_button.pressed.connect(_copy_bsa_media)
+	media_content.add_child(copy_archive_button)
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
@@ -259,6 +274,7 @@ func _on_game_selected(index: int) -> void:
 	_settings["game_id"] = _game_id
 	_path_edit.text = Loader.install_path_for(_settings)
 	_scan_plugins()
+	_scan_archives()
 	if _game_id != "tes3":
 		_status.text = "Oblivion's path is saved. Terrain streaming is still Morrowind LAND and LTEX."
 
@@ -273,6 +289,7 @@ func _on_dir_selected(path: String) -> void:
 	_capture_path()
 	Loader.save_settings(_settings)
 	_scan_plugins()
+	_scan_archives()
 
 
 func _on_output_dir_selected(path: String) -> void:
@@ -316,6 +333,25 @@ func _scan_plugins() -> void:
 		_status.text = "No plugins found in that folder."
 	else:
 		_status.text = "Found %d plugin(s)." % scanned.size()
+
+
+func _scan_archives() -> void:
+	if _archive_choice == null:
+		return
+	_archive_choice.clear()
+	var path := Loader.data_files_path(Loader.install_path_for(_settings)).strip_edges()
+	if path.is_empty() or path.begins_with("${"):
+		return
+	var directory := DirAccess.open(path)
+	if directory == null:
+		return
+	var archives := PackedStringArray()
+	for filename in directory.get_files():
+		if filename.to_lower().ends_with(".bsa"):
+			archives.append(filename)
+	archives.sort()
+	for filename in archives:
+		_archive_choice.add_item(filename)
 
 
 func _preview() -> void:
@@ -425,10 +461,48 @@ func _copy_loose_media() -> void:
 	if categories.is_empty():
 		_status.text = "Select at least one loose media category."
 		return
-	var result: Dictionary = MediaCopier.copy_categories(Loader.install_path_for(_settings), destination, categories)
+	var result: Dictionary = MediaCopier.copy_categories(
+		Loader.data_files_path(Loader.install_path_for(_settings)), destination, categories)
 	var errors: PackedStringArray = result.get("errors", PackedStringArray())
 	if not bool(result.get("ok", false)):
 		_status.text = str(errors[0]) if not errors.is_empty() else str(result.get("error", "No loose assets were copied."))
 		return
 	_status.text = "Copied %d file(s), skipped %d existing file(s), %d issue(s)." % [
+		int(result.get("copied", 0)), int(result.get("skipped", 0)), errors.size()]
+
+
+func _copy_bsa_media() -> void:
+	_capture_path()
+	Loader.save_settings(_settings)
+	if _archive_choice.item_count == 0 or _archive_choice.selected < 0:
+		_status.text = "No BSA archive is selected. Rescan the configured Data Files folder."
+		return
+	var destination := _media_output_path.text.strip_edges().simplify_path()
+	if not destination.begins_with("res://") or destination.contains("/../"):
+		_status.text = "Choose a media destination inside this project (res://)."
+		return
+	var categories := PackedStringArray()
+	for category in _media_categories:
+		if (_media_categories[category] as CheckBox).button_pressed:
+			categories.append(category)
+	if categories.is_empty():
+		_status.text = "Select at least one media category."
+		return
+	var data_path := Loader.data_files_path(Loader.install_path_for(_settings))
+	var archive_path := data_path.path_join(_archive_choice.get_item_text(_archive_choice.selected))
+	if not ClassDB.class_exists("GodowindRuntime"):
+		_status.text = "Godowind GDExtension is not loaded."
+		return
+	var runtime: Node = ClassDB.instantiate("GodowindRuntime")
+	if not runtime.call("open_media_archive", archive_path):
+		_status.text = str(runtime.call("get_last_error"))
+		runtime.free()
+		return
+	var result: Dictionary = MediaCopier.copy_archive(runtime, destination, categories)
+	runtime.free()
+	var errors: PackedStringArray = result.get("errors", PackedStringArray())
+	if not bool(result.get("ok", false)):
+		_status.text = str(errors[0]) if not errors.is_empty() else "No matching files were copied from the selected archive."
+		return
+	_status.text = "Copied %d BSA file(s), skipped %d existing file(s), %d issue(s)." % [
 		int(result.get("copied", 0)), int(result.get("skipped", 0)), errors.size()]

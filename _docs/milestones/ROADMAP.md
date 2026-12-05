@@ -10,7 +10,7 @@ Use accepted predecessor branches; never directly push to main. Stop for review 
 - [x] `feature/platform-xbox360-rexglue` (SDK feasibility reviewed; no native Xbox 360 toolchain claimed)
 - [x] `feature/editor-dock-expansion` (scrollable Game & Load Order tab; headless Godot dock smoke check and 12/12 CTest pass)
 - [x] `feature/editor-terrain-baking` (Terrain tab, region preview and compressed per-grid ArrayMesh bake; smoke check and 12/12 CTest pass; real-game visual parity remains open)
-- [ ] `feature/editor-media-pipeline` (in progress: loose Data Files folder copy with path preservation and no-overwrite behavior; BSA and conversion stages remain)
+- [ ] `feature/editor-media-pipeline` (in progress: loose and selected-BSA category copy through Sunder; conversions, provenance, and end-to-end Godot import remain)
 - [ ] `feature/tes3-world-completion`
 - [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering; Godot smoke check and 12/12 CTest pass)
 - [ ] `feature/tes3-character-system`

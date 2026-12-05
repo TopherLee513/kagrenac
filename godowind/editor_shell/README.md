@@ -10,7 +10,7 @@ The launcher shows `splash.png` behind the Game & Load Order and Plugin Info pan
 
 In the Godot Editor, the Godowind plugin keeps game/install selection and plugin load order in a scrollable `Game & Load Order` tab. The dock can be resized with the editor; its status panel stays visible while tabs scroll. The `Terrain` tab previews a Morrowind exterior grid region or saves the current LAND `ArrayMesh` resources and a reusable `terrain_region.tscn` under a project `res://` directory. Baking refuses to overwrite existing outputs. Real-game texture and collision parity still needs visual verification.
 
-The `Media` tab can copy selected loose `Music`, `Sound`, `Video`, `Textures`, `Icons`, `Splash`, `BookArt`, and `Meshes` folders from the configured Data Files directory to `res://`, preserving relative paths and leaving existing destination files untouched. It does not yet read BSA archives or convert assets.
+The `Media` tab can copy selected loose `Music`, `Sound`, `Video`, `Textures`, `Icons`, `Splash`, `BookArt`, and `Meshes` folders or matching entries from one discovered BSA to `res://`, preserving relative paths and leaving existing destination files untouched. Sunder owns BSA parsing and streams. Asset conversions and import validation are still planned.
 
 The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3`. The main menu buttons appear directly over the game art or video. `mw_logo.bik` transitions into looping `mw_menu.bik`. New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. Sunder converts these BIK assets to OGV for playback.
 
