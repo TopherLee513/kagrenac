@@ -29,12 +29,13 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Modularization
 
-- [ ] Independent TES3 build
-- [ ] Independent TES4 build
+- [x] Independent TES3 build and test suite
+- [x] Independent TES4 build and test suite
 - [ ] Independent FO3 build
 - [ ] Independent FNV build
+- [ ] Fallout 3 and New Vegas game modules implemented and independently built
 - [ ] Shared parsers without duplication
-- [ ] No Godot dependency in portable libraries
+- [x] No Godot dependency in portable library presets
 
 ## Verification log
 
@@ -45,3 +46,4 @@ All items are initially unchecked. Mark complete only with implementation and ve
 | `dd7206f` + local changes | `library-wiiu`, devkitPPC GCC 16.2, target zlib 1.3.1, C++20, `-O0`. Built and installed Keening, Sunder and Wraithguard core. Linked a consumer calling `ModelIndex::model_path` as a big-endian PowerPC ELF. | Used a compatible host loader for the SDK tools and static CMake probes. Hardware execution and game-data endianness remain unverified. |
 | `dd7206f` + local changes | `cmake --build --preset cli-desktop` and `ctest --preset cli-desktop`: 10/10 passed, including the solo-zlib decompression regression. | Desktop regression suite passed. |
 | `dd7206f` + local changes | `cmake --build --preset godot-desktop --parallel 2` and `ctest --preset godot-desktop`: 12/12 passed. Godowind editor project staging completed. | Desktop Godot build and registered tests passed. |
+| `00fafac` + local changes | `library-tes3` built Keening, Sunder, and Wraithguard core with Godot/CLI disabled; 8/8 tests passed. `library-tes4` built Keening, Sunder, and Wraithguard core with TES3/Godot/CLI disabled; 7/7 tests passed. | Independent TES3 and TES4 build switches work. FO3/FNV semantics do not exist yet and remain planned, not buildable targets. Shared parsing and library responsibilities still need the full loader audit. |

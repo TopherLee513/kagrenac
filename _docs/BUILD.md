@@ -20,7 +20,9 @@ Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources 
 | `godot-desktop` | Full native pipeline and Godowind extension, built against Godot 4.3 API. |
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
 | `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
-| `library-desktop`, `library-wasm` | Standalone Wraithguard core and dependencies. |
+| `library-desktop` | Standalone TES3 and TES4 Keening plus Sunder and Wraithguard core. |
+| `library-tes3`, `library-tes4` | Portable TES3-only or TES4-only libraries with matching test suites. |
+| `library-wasm` | Standalone TES3 Wraithguard core and dependencies for Emscripten. |
 | `godot-wasm` (also `godot-web`) | Threaded Godot WebAssembly extension. |
 | `library-wiiu`, `library-ps3`, `library-xbox` | Experimental portable library builds for devkitPro, PS3DEV and original Xbox nxdk. See the console build notes below. |
 | `library-360` | Xbox 360. Set `XBOX360_TOOLCHAIN_FILE` to a C++20 toolchain with target zlib. |

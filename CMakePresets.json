@@ -132,6 +132,28 @@
       "inherits": "library-base"
     },
     {
+      "name": "library-tes3",
+      "displayName": "Portable libraries (TES3 only)",
+      "description": "TES3 Keening semantics and Wraithguard content with shared Sunder assets.",
+      "inherits": "library-base",
+      "cacheVariables": {
+        "KEENING_ENABLE_TES3": "ON",
+        "KEENING_ENABLE_TES4": "OFF",
+        "ENABLE_TESTS": "ON"
+      }
+    },
+    {
+      "name": "library-tes4",
+      "displayName": "Portable libraries (TES4 only)",
+      "description": "TES4 Keening semantics with shared Sunder assets and no TES3 content core.",
+      "inherits": "library-base",
+      "cacheVariables": {
+        "KEENING_ENABLE_TES3": "OFF",
+        "KEENING_ENABLE_TES4": "ON",
+        "ENABLE_TESTS": "ON"
+      }
+    },
+    {
       "name": "library-wasm",
       "displayName": "Portable libraries (Emscripten)",
       "description": "Engine-neutral TES3 archives for wasm32.",
@@ -231,6 +253,16 @@
       "jobs": 2
     },
     {
+      "name": "library-tes3",
+      "configurePreset": "library-tes3",
+      "jobs": 2
+    },
+    {
+      "name": "library-tes4",
+      "configurePreset": "library-tes4",
+      "jobs": 2
+    },
+    {
       "name": "library-wasm",
       "configurePreset": "library-wasm",
       "jobs": 2
@@ -284,6 +316,20 @@
     {
       "name": "cli-termux",
       "configurePreset": "cli-termux",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "library-tes3",
+      "configurePreset": "library-tes3",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "library-tes4",
+      "configurePreset": "library-tes4",
       "output": {
         "outputOnFailure": true
       }

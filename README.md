@@ -22,7 +22,9 @@ Stream mode is the recommended path on low-memory PCs. Terrain, references, and 
 | `godot-desktop` | Full native stack, Godot 4.3 API | Fetches or reuses the pinned `godot-cpp` 4.3 source and build cache |
 | `cli-termux` | Native Termux CLI, no GUI or Godot | Preset; not built here |
 | `godot-android` | Android NDK arm64 Godowind extension | Arm64 APK export with bundled FFmpeg |
-| `library-desktop`, `library-wasm` | Standalone Wraithguard core and dependencies | Desktop compiler or Emscripten |
+| `library-desktop` | TES3/TES4 Keening, Sunder, and Wraithguard core | Desktop compiler |
+| `library-tes3`, `library-tes4` | Game-specific portable libraries and test suites | Desktop compiler |
+| `library-wasm` | TES3 Wraithguard core and dependencies | Emscripten |
 | `library-wiiu`, `library-ps3`, `library-xbox`, `library-360` | Standalone console libraries | Requires the corresponding target SDK and zlib |
 | `godot-wasm` | Threaded WebAssembly GDExtension | Godot Web export with extension and thread support |
 
