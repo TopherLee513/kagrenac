@@ -58,5 +58,38 @@ int main() {
         || definition.skills.get(Skill::LongBlade) != 15 || definition.health != 83)
         return 4;
 
+    keening::tes3::WorldData world;
+    world.npcs.push_back(npc);
+    auto& base_race = world.races.emplace_back();
+    base_race.editor_id = "dark_elf";
+    base_race.display_name = "Dark Elf (old)";
+    auto& override_race = world.races.emplace_back();
+    override_race.editor_id = "DARK_ELF";
+    override_race.display_name = "Dark Elf";
+    auto& character_class = world.classes.emplace_back();
+    character_class.editor_id = "warrior";
+    character_class.display_name = "Warrior";
+    auto& faction = world.factions.emplace_back();
+    faction.editor_id = "fighters_guild";
+    faction.display_name = "Fighters Guild";
+    auto& birthsign = world.birthsigns.emplace_back();
+    birthsign.editor_id = "the_warrior";
+    birthsign.display_name = "The Warrior";
+    auto& skill = world.skills.emplace_back();
+    skill.index = static_cast<std::int32_t>(Skill::Marksman);
+    skill.editor_id = "marksman";
+    skill.description = "Skill fixture";
+
+    CharacterCatalog catalog;
+    catalog.rebuild(world);
+    const auto resolved = catalog.npc_definition("FIXTURE_NPC");
+    if (!resolved || resolved->race_name != "Dark Elf" || resolved->class_name != "Warrior"
+        || resolved->faction_name != "Fighters Guild"
+        || catalog.find_race("dark_elf") != &override_race
+        || catalog.find_birthsign("THE_WARRIOR") != &birthsign
+        || catalog.find_skill(static_cast<std::int32_t>(Skill::Marksman)) != &skill
+        || catalog.find_npc("missing") != nullptr)
+        return 5;
+
     return 0;
 }

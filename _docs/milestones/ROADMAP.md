@@ -13,7 +13,7 @@ Use accepted predecessor branches; never directly push to main. Stop for review 
 - [ ] `feature/editor-media-pipeline` (in progress: loose/BSA copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and import validation remain)
 - [ ] `feature/tes3-world-completion` (in progress: persist door open/closed state across cell unload/reload; save/load and broad world checklist remain)
 - [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering; Godot smoke check and 12/12 CTest pass; runtime cell-reload persistence is being completed in `feature/tes3-world-completion`)
-- [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state foundation for NPC attributes, skills, and current resources; gameplay calculations and Godowind spawning remain)
+- [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state and effective RACE/CLAS/BSGN/FACT/SKIL lookup; player birthsign/gender, gameplay calculations, and Godowind spawning remain)
 - [ ] `feature/tes3-character-rendering`
 - [ ] `feature/tes3-inventory-system`
 - [ ] `feature/player-controller`

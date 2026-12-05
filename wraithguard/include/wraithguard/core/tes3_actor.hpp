@@ -1,11 +1,16 @@
 #pragma once
 
 #include <keening/tes3/records.hpp>
+#include <keening/tes3/world_data.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 namespace wraithguard::tes3 {
 
@@ -42,8 +47,11 @@ struct ActorDefinition {
     std::string name;
     std::string model_path;
     std::string race_id;
+    std::string race_name;
     std::string class_id;
+    std::string class_name;
     std::string faction_id;
+    std::string faction_name;
     std::int32_t level = 1;
     AttributeValues attributes;
     SkillValues skills;
@@ -65,5 +73,33 @@ struct ActorState {
 
 /** Convert parsed NPC data into an engine-neutral definition for runtime systems. */
 ActorDefinition actor_definition(const keening::tes3::NPCRecord& npc);
+
+/**
+ * Effective record lookup for character-facing data. The catalog borrows its
+ * records; rebuild it after mutating WorldData and do not outlive that data.
+ */
+class CharacterCatalog {
+public:
+    void rebuild(const keening::tes3::WorldData& world);
+
+    const keening::tes3::NPCRecord* find_npc(std::string_view id) const;
+    const keening::tes3::RaceRecord* find_race(std::string_view id) const;
+    const keening::tes3::ClassRecord* find_class(std::string_view id) const;
+    const keening::tes3::FactionRecord* find_faction(std::string_view id) const;
+    const keening::tes3::BirthsignRecord* find_birthsign(std::string_view id) const;
+    const keening::tes3::SkillRecord* find_skill(std::int32_t index) const;
+    std::optional<ActorDefinition> npc_definition(std::string_view id) const;
+
+private:
+    template <typename Record>
+    using IdIndex = std::unordered_map<std::string, const Record*>;
+
+    IdIndex<keening::tes3::NPCRecord> m_npcs;
+    IdIndex<keening::tes3::RaceRecord> m_races;
+    IdIndex<keening::tes3::ClassRecord> m_classes;
+    IdIndex<keening::tes3::FactionRecord> m_factions;
+    IdIndex<keening::tes3::BirthsignRecord> m_birthsigns;
+    std::unordered_map<std::int32_t, const keening::tes3::SkillRecord*> m_skills;
+};
 
 } // namespace wraithguard::tes3

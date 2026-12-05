@@ -39,7 +39,7 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [x] All 27 TES3 skills represented by typed Wraithguard indices
 - [x] Health, Magicka and Fatigue base/current values in portable actor state
 - [ ] Encumbrance calculations and inventory weight integration
-- [ ] RACE, CLAS, BSGN, FACT and SKIL
+- [x] Wraithguard resolves RACE, CLAS, BSGN, FACT and SKIL records for character consumers; player birthsign selection and gender remain open
 - [ ] NPC_ and CREA including auto-calculated stats
 - [ ] BODY assembly, head and hair
 - [ ] First-person player model
