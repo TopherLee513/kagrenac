@@ -169,6 +169,11 @@ json RecordSerializer::npc_to_json(const tes3::NPCRecord& npc) {
     j["editor_id"] = npc.editor_id;
     j["display_name"] = npc.display_name;
     j["model_path"] = npc.model_path;
+    j["race_id"] = npc.race_id;
+    j["class_id"] = npc.class_id;
+    j["faction_id"] = npc.faction_id;
+    j["flags"] = npc.flags;
+    j["female"] = npc.female;
     
     j["attributes"] = {
         {"level", npc.attributes.level},
@@ -219,6 +224,11 @@ bool RecordSerializer::npc_from_json(const json& j, tes3::NPCRecord& npc) {
         npc.editor_id = j.value("editor_id", "");
         npc.display_name = j.value("display_name", "");
         npc.model_path = j.value("model_path", "");
+        npc.race_id = j.value("race_id", "");
+        npc.class_id = j.value("class_id", "");
+        npc.faction_id = j.value("faction_id", "");
+        npc.flags = j.value("flags", 0u);
+        npc.female = j.value("female", (npc.flags & 0x1u) != 0);
         
         if (j.contains("attributes")) {
             const auto& a = j["attributes"];

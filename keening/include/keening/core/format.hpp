@@ -19,6 +19,16 @@ enum class EsmFormat : uint8_t {
     TES5,
 };
 
+/** Recognized save-container families; these are not plugin formats. */
+enum class SaveGameFormat : uint8_t {
+    Unknown = 0,
+    Tes3Ess,
+    OpenMwSave,
+    Godowind,
+};
+
+SaveGameFormat save_game_format_from_path(const std::string& path);
+
 enum class GameId : uint8_t {
     Unknown = 0,
     Tes3,

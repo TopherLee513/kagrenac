@@ -52,12 +52,20 @@ struct ActorDefinition {
     std::string class_name;
     std::string faction_id;
     std::string faction_name;
+    bool female = false;
     std::int32_t level = 1;
     AttributeValues attributes;
     SkillValues skills;
     std::int32_t health = 100;
     std::int32_t magicka = 100;
     std::int32_t fatigue = 100;
+};
+
+/** A race- and gender-selected TES3 skin mesh used to assemble a basic NPC. */
+struct ActorBodyPart {
+    std::uint8_t part = 0;
+    std::string record_id;
+    std::string model_path;
 };
 
 /** Per-instance state; mutable current values are deliberately separate from Keening records. */
@@ -89,6 +97,7 @@ public:
     const keening::tes3::BirthsignRecord* find_birthsign(std::string_view id) const;
     const keening::tes3::SkillRecord* find_skill(std::int32_t index) const;
     std::optional<ActorDefinition> npc_definition(std::string_view id) const;
+    std::vector<ActorBodyPart> npc_body_parts(std::string_view id) const;
 
 private:
     template <typename Record>
@@ -99,6 +108,7 @@ private:
     IdIndex<keening::tes3::ClassRecord> m_classes;
     IdIndex<keening::tes3::FactionRecord> m_factions;
     IdIndex<keening::tes3::BirthsignRecord> m_birthsigns;
+    std::vector<const keening::tes3::BodyPartRecord*> m_body_parts;
     std::unordered_map<std::int32_t, const keening::tes3::SkillRecord*> m_skills;
 };
 

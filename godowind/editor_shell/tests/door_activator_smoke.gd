@@ -66,14 +66,15 @@ func _run() -> void:
 	root.add_child(destination_door)
 	destination_door.set_meta("kagrenac_dest_pos", Vector3.ZERO)
 	destination_door.set_meta("kagrenac_inspection", {"kind": "door"})
-	await DoorActivator.activate(destination_door, Callable(self, "_on_transition"))
+	var destination_states := {}
+	await DoorActivator.activate(destination_door, Callable(self, "_on_transition"), destination_states)
 	if transition_count != 1:
-		_fail("destination door did not transition after opening")
-	if not destination_door.get_meta("kagrenac_open", false):
-		_fail("destination door transitioned before reaching its open state")
-	await DoorActivator.activate(destination_door, Callable(self, "_on_transition"))
+		_fail("destination door did not transition immediately")
+	if destination_door.get_meta("kagrenac_open", false) or not destination_states.is_empty():
+		_fail("destination door played or persisted a local open animation state")
+	await DoorActivator.activate(destination_door, Callable(self, "_on_transition"), destination_states)
 	if transition_count != 2:
-		_fail("already-open destination door did not transition")
+		_fail("destination door could not be activated again")
 
 	print("DOOR_ACTIVATOR_PASS")
 	quit(0)

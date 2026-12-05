@@ -39,6 +39,7 @@ std::pair<int, int> exterior_grid(const keening::tes3::Vector3& position) {
 
 void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
     m_models.clear();
+    m_actor_body_parts.clear();
     auto add = [&](const auto& records) {
         // Maintain the streaming class priority, and newest-first ordering
         // within each class. Exact spelling remains preferable within a class.
@@ -71,6 +72,13 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
     add(world.body_parts);
     add(world.npcs);
     add(world.creatures);
+
+    CharacterCatalog characters;
+    characters.rebuild(world);
+    for (const auto& npc : world.npcs) {
+        auto parts = characters.npc_body_parts(npc.editor_id);
+        if (!parts.empty()) m_actor_body_parts[fold_id(npc.editor_id)] = std::move(parts);
+    }
 }
 
 std::string ModelIndex::model_path(std::string_view object_id) const {
@@ -82,6 +90,15 @@ std::string ModelIndex::model_path(std::string_view object_id) const {
     if (entry == m_models.end()) return {};
     const auto exact = entry->second.exact_paths.find(std::string(object_id));
     return exact == entry->second.exact_paths.end() ? entry->second.fallback : exact->second;
+}
+
+std::vector<ActorBodyPart> ModelIndex::actor_body_parts(std::string_view object_id) const {
+    auto entry = m_actor_body_parts.find(fold_id(object_id));
+    if (entry == m_actor_body_parts.end()) {
+        const auto base_id = base_reference_id(object_id);
+        if (!base_id.empty()) entry = m_actor_body_parts.find(base_id);
+    }
+    return entry == m_actor_body_parts.end() ? std::vector<ActorBodyPart>{} : entry->second;
 }
 
 PreparedModel ModelIndex::prepare(const sunder::AssetResolver& resolver,
@@ -143,6 +160,10 @@ CellContent resolve_cell_content(const keening::tes3::WorldData& world,
         content.reference = &reference;
         content.object_placement = placement(reference);
         content.model_path = model_index.model_path(reference.object_id);
+        content.actor_body_parts = model_index.actor_body_parts(reference.object_id);
+        if (const auto* creature = find_record(world.creatures, reference.object_id);
+            creature && creature->has_scale)
+            content.model_scale = creature->scale;
         content.light = find_light(world, reference.object_id);
         content.has_transition = wraithguard::tes3::has_transition(reference);
         std::string_view sound_id = reference.sound_id;

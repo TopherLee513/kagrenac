@@ -13,6 +13,7 @@ set(KEENING_SOURCES
     src/core/manipulator.cpp
     src/core/plugin.cpp
     src/core/plugin_binary.cpp
+    src/core/save_game.cpp
     src/core/record_api.cpp
     src/core/stream.cpp
 )

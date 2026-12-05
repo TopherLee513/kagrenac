@@ -21,16 +21,15 @@ static func activate(body: Node3D, transition: Callable, states: Dictionary = {}
 	if body.get_meta("kagrenac_door_busy", false):
 		return
 	var has_destination := body.has_meta("kagrenac_dest_pos")
-	var mesh := body.get_meta("kagrenac_door_mesh", null) as MeshInstance3D
-	if has_destination and (mesh == null or bool(body.get_meta("kagrenac_open", false))):
+	# Cell-transition doors are triggers. Their source game does not animate a
+	# local open/close state, and that transient state must not enter the cache.
+	if has_destination:
 		transition.call(body)
 		return
 	var tween := toggle(body, states)
 	if tween == null:
 		return
 	await tween.finished
-	if has_destination and is_instance_valid(body):
-		transition.call(body)
 
 
 static func toggle(body: Node3D, states: Dictionary = {}) -> Tween:
@@ -54,6 +53,8 @@ static func toggle(body: Node3D, states: Dictionary = {}) -> Tween:
 
 
 static func restore_state(body: Node3D, states: Dictionary) -> void:
+	if body.has_meta("kagrenac_dest_pos"):
+		return
 	var state_id := _state_id(body)
 	if state_id.is_empty() or not states.has(state_id):
 		return

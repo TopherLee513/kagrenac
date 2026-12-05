@@ -39,9 +39,11 @@ libraries and must not acquire Godot includes.
   `ActorDefinition`, provides typed TES3 attribute and skill indices, creates
   independent mutable `ActorState`, and indexes effective NPC/RACE/CLAS/FACT/
   BSGN/SKIL records through `CharacterCatalog`. The catalog borrows records
-  from `WorldData`; rebuild it after changing that data. Godowind spawning,
-  player gender/birthsign selection, derived gameplay formulas, encumbrance,
-  and character model assembly remain open work.
+  from `WorldData`; rebuild it after changing that data. Godowind currently
+  renders placed NPC body parts and creature models when their assets resolve.
+  Full actor spawning, player gender/birthsign selection, derived gameplay
+  formulas, encumbrance, and complete equipment/head/hair model assembly remain
+  open work.
 - `wraithguard/core/model_assets.hpp` prepares Sunder model results and keeps
   selected/alternate asset provenance and structured diagnostics. It does not
   construct engine objects.
