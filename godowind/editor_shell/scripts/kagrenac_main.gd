@@ -68,6 +68,7 @@ var _streaming_grid := false
 var _light_effect_clock := 0.0
 var _debug_hud_clock := 0.0
 var _debug_unlocked := {}
+var _door_states := {}
 var _render_distance := 8000.0
 var _title_menu: TitleMenu
 var _options_menu: OptionsMenu
@@ -643,10 +644,14 @@ func _debug_unlock_target() -> void:
 
 
 func _activate_door(body: Node3D) -> void:
-	DoorActivator.activate(body, Callable(self, "_enter_door"))
+	DoorActivator.activate(body, Callable(self, "_enter_door"), _door_states)
 
 
 func _attach_cell_data(cell: Node3D):
+	for door in cell.find_children("*", "StaticBody3D", true, false):
+		var detail: Dictionary = door.get_meta("kagrenac_inspection", {})
+		if detail.get("kind") == "door":
+			DoorActivator.restore_state(door, _door_states)
 	return CellManager.attach_cell_data(cell)
 
 

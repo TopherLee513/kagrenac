@@ -14,6 +14,7 @@ func _run() -> void:
 	root.add_child(local_door)
 	var unlocked := {}
 	var inspection := {"locked": true, "lock_id": "fixture:door"}
+	local_door.set_meta("kagrenac_inspection", inspection)
 	var unlock_event := InputEventKey.new()
 	unlock_event.keycode = KEY_U
 	unlock_event.pressed = true
@@ -30,7 +31,8 @@ func _run() -> void:
 		_fail("debug unlock did not unlock the targeted door")
 	if DoorActivator.is_locked(inspection, unlocked):
 		_fail("debug-unlocked door remained locked")
-	var open_tween := DoorActivator.toggle(local_door)
+	var door_states := {}
+	var open_tween := DoorActivator.toggle(local_door, door_states)
 	if open_tween == null:
 		_fail("unlocked local door did not start opening")
 	await open_tween.finished
@@ -41,8 +43,15 @@ func _run() -> void:
 	var local_mesh := local_door.get_meta("kagrenac_door_mesh") as MeshInstance3D
 	if not is_equal_approx(local_mesh.rotation.y, PI / 2.0):
 		_fail("door mesh did not reach the open state")
+	var reloaded_door := _make_door()
+	reloaded_door.set_meta("kagrenac_inspection", inspection)
+	root.add_child(reloaded_door)
+	DoorActivator.restore_state(reloaded_door, door_states)
+	if not reloaded_door.get_meta("kagrenac_open", false) \
+		or not is_equal_approx(reloaded_door.rotation.y, PI / 2.0):
+		_fail("door open state did not survive a simulated cell unload and reload")
 
-	var close_tween := DoorActivator.toggle(local_door)
+	var close_tween := DoorActivator.toggle(local_door, door_states)
 	if close_tween == null:
 		_fail("open local door did not start closing")
 	await close_tween.finished
@@ -50,6 +59,8 @@ func _run() -> void:
 		_fail("local door did not close")
 	if not is_equal_approx(local_door.rotation.y, 0.0):
 		_fail("door collision did not return to the closed state")
+	if bool(door_states.get("fixture:door", true)):
+		_fail("closed state was not saved for the next cell reload")
 
 	var destination_door := _make_door()
 	root.add_child(destination_door)
@@ -79,6 +90,7 @@ func _make_door() -> StaticBody3D:
 	body.add_child(mesh)
 	body.set_meta("kagrenac_door_mesh", mesh)
 	body.set_meta("kagrenac_closed_yaw", 0.0)
+	body.set_meta("kagrenac_inspection", {"kind": "door", "lock_id": "fixture:door"})
 	return body
 
 

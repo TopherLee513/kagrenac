@@ -11,8 +11,8 @@ Use accepted predecessor branches; never directly push to main. Stop for review 
 - [x] `feature/editor-dock-expansion` (scrollable Game & Load Order tab; headless Godot dock smoke check and 12/12 CTest pass)
 - [x] `feature/editor-terrain-baking` (Terrain tab, region preview and compressed per-grid ArrayMesh bake; smoke check and 12/12 CTest pass; real-game visual parity remains open)
 - [ ] `feature/editor-media-pipeline` (in progress: loose/BSA copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and import validation remain)
-- [ ] `feature/tes3-world-completion`
-- [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering; Godot smoke check and 12/12 CTest pass)
+- [ ] `feature/tes3-world-completion` (in progress: persist door open/closed state across cell unload/reload; save/load and broad world checklist remain)
+- [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering; Godot smoke check and 12/12 CTest pass; runtime cell-reload persistence is being completed in `feature/tes3-world-completion`)
 - [ ] `feature/tes3-character-system`
 - [ ] `feature/tes3-character-rendering`
 - [ ] `feature/tes3-inventory-system`

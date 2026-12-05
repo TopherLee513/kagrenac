@@ -28,7 +28,7 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Collision
 - [ ] Doors and transitions
 - [x] Interior DOOR activation opens/closes the placed door mesh and collision consistently (Godot 4.3 headless smoke check)
-- [ ] Door open state and lock/debug unlock survive streaming; current smoke check covers lock state and key gating but not persistence across cell unload/reload
+- [x] Door open/closed state and debug unlock survive a cell unload/reload (Godot 4.3 headless smoke check; runtime state is keyed by stable door lock/reference identity)
 - [x] Destination doors preserve cell transitions, with door animation/state exercised separately (opens before transition; already-open doors transition immediately)
 - [ ] Streaming, baked and hybrid modes
 
@@ -117,4 +117,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| | Godot 4.3 headless `editor_shell/tests/door_activator_smoke.gd`; `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` | Door state is restored when the same cell is loaded again. This is in-memory runtime persistence only; save/load serialization and visual verification against a real Morrowind install remain open. |
 | | | |
