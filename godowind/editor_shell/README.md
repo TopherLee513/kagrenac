@@ -8,6 +8,8 @@ Godowind streams Morrowind CELL/LAND/LTEX content from the selected load order, 
 
 The launcher shows `splash.png` behind the Game & Load Order and Plugin Info panels. Checkboxes control which plugins load. Selecting a filename updates Plugin Info independently, including its version, record count, author, description, and required masters. Keening uses `Morrowind.ini` to order selected files and loads required masters ahead of their dependents.
 
+In the Godot Editor, the Godowind plugin keeps game/install selection, plugin selection and load order, and terrain preview in a scrollable `Game & Load Order` tab. The dock can be resized with the editor; its status panel stays visible while the tab scrolls. A separate Terrain tab and terrain baking workflow are planned.
+
 The opening sequence uses the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3`. The main menu buttons appear directly over the game art or video. `mw_logo.bik` transitions into looping `mw_menu.bik`. New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. Sunder converts these BIK assets to OGV for playback.
 
 Options opens a separate panel from the launcher and main menu. It saves master volume, resolution, fullscreen, and render distance in `user://godowind.cfg`. Display-mode changes are skipped in headless runs.

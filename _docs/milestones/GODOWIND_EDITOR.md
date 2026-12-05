@@ -4,9 +4,9 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Dock
 
-- [ ] Resizable scrollable tabbed dock
+- [x] Resizable scrollable tabbed dock (Godot's dock sizing plus a scrollable Game & Load Order tab)
 - [ ] Game installation and workspace settings
-- [ ] Game/Load Order tab or separate tabs
+- [x] Game/Load Order tab or separate tabs
 - [ ] Master dependency validation
 - [ ] Enable, disable and reorder plugins
 - [ ] Persistent settings
@@ -53,4 +53,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `feature/editor-dock-expansion` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless `addons/godowind/tests/editor_dock_smoke.gd` | Scrollable Game & Load Order tab, with the status panel kept visible. Terrain controls remain in this tab pending the terrain feature. |
 | | | |

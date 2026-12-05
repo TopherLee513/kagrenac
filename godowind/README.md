@@ -25,6 +25,8 @@ Copy `addons/godowind` plus `scenes/` and `scripts/` into another project
 when `_godot` is only a staging folder. Oblivion can be selected and its
 path is saved; TES4 terrain streaming is not implemented yet.
 
+The Godot Editor plugin presents game selection, installation path, plugin selection, load order, and terrain preview in a resizable, scrollable `Game & Load Order` dock tab. Its status panel stays visible while the tab content scrolls. Terrain baking and a dedicated Terrain tab remain planned.
+
 ## Godot API compatibility
 
 The default binding is `godot-cpp` `godot-4.3-stable`, with extension minimum 4.3. Build the C++ extension, Wraithguard, and godot-cpp against the same API. Changing only `compatibility_minimum` does not change a compiled binary's interface. A 4.3-built extension can be used with later Godot 4.x minor versions; an extension built against a newer API cannot be loaded by Godot 4.3.

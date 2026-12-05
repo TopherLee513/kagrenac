@@ -17,6 +17,7 @@ var _grid_y: LineEdit
 var _radius: SpinBox
 var _status: Label
 var _file_dialog: FileDialog
+var _tabs: TabContainer
 
 
 func setup(editor_plugin: EditorPlugin) -> void:
@@ -29,7 +30,7 @@ func setup(editor_plugin: EditorPlugin) -> void:
 
 
 func _build_ui() -> void:
-	custom_minimum_size = Vector2(280, 0)
+	custom_minimum_size = Vector2(340, 0)
 	add_theme_constant_override("separation", 8)
 
 	var title := Label.new()
@@ -37,10 +38,33 @@ func _build_ui() -> void:
 	title.add_theme_font_size_override("font_size", 18)
 	add_child(title)
 
+	_tabs = TabContainer.new()
+	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_tabs)
+	var game_tab := VBoxContainer.new()
+	game_tab.name = "Game & Load Order"
+	game_tab.add_theme_constant_override("separation", 8)
+	_tabs.add_child(game_tab)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	game_tab.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 8)
+	scroll.add_child(content)
+	var status_bar := PanelContainer.new()
+	add_child(status_bar)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.text = "Open scenes/main.tscn, or press F5."
+	status_bar.add_child(_status)
+
 	var hint := Label.new()
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.text = "Morrowind streams LAND and LTEX behind the menu. Oblivion keeps its install path. Sky, weather, and statics come next. Fallout 3 / New Vegas use game ids fo3 and fnv when that runtime exists."
-	add_child(hint)
+	content.add_child(hint)
 
 	_game_choice = OptionButton.new()
 	_game_choice.add_item("Morrowind", 0)
@@ -48,7 +72,7 @@ func _build_ui() -> void:
 	_game_choice.add_item("Oblivion", 1)
 	_game_choice.set_item_metadata(1, "tes4")
 	_game_choice.item_selected.connect(_on_game_selected)
-	add_child(_labeled("Game", _game_choice))
+	content.add_child(_labeled("Game", _game_choice))
 
 	_path_edit = LineEdit.new()
 	_path_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -59,18 +83,22 @@ func _build_ui() -> void:
 	var path_row := HBoxContainer.new()
 	path_row.add_child(_path_edit)
 	path_row.add_child(browse)
-	add_child(path_row)
+	content.add_child(path_row)
+	var load_order_heading := Label.new()
+	load_order_heading.text = "Load Order"
+	load_order_heading.add_theme_font_size_override("font_size", 15)
+	content.add_child(load_order_heading)
 
 	var scan := Button.new()
 	scan.text = "Scan plugins"
 	scan.pressed.connect(_scan_plugins)
-	add_child(scan)
+	content.add_child(scan)
 
 	_plugin_list = ItemList.new()
 	_plugin_list.custom_minimum_size = Vector2(0, 140)
 	_plugin_list.select_mode = ItemList.SELECT_MULTI
 	_plugin_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_plugin_list)
+	content.add_child(_plugin_list)
 
 	_grid_x = LineEdit.new()
 	_grid_x.custom_minimum_size = Vector2(64, 0)
@@ -84,17 +112,12 @@ func _build_ui() -> void:
 	grid.add_child(_grid_x)
 	grid.add_child(_grid_y)
 	grid.add_child(_radius)
-	add_child(_labeled("Cell X  Y  radius", grid))
+	content.add_child(_labeled("Cell X  Y  radius", grid))
 
 	var show_terrain := Button.new()
 	show_terrain.text = "Preview terrain in open scene"
 	show_terrain.pressed.connect(_preview)
-	add_child(show_terrain)
-
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.text = "Open scenes/main.tscn, or press F5."
-	add_child(_status)
+	content.add_child(show_terrain)
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
