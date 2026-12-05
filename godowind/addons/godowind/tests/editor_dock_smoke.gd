@@ -2,6 +2,7 @@ extends SceneTree
 
 const TerrainDock = preload("res://addons/godowind/terrain_dock.gd")
 const TerrainBaker = preload("res://addons/godowind/terrain_baker.gd")
+const MediaCopier = preload("res://addons/godowind/media_copier.gd")
 
 
 func _initialize() -> void:
@@ -13,8 +14,8 @@ func _run() -> void:
 	root.add_child(dock)
 	dock._build_ui()
 	var tabs := dock.get_child(1) as TabContainer
-	if tabs == null or tabs.get_tab_count() != 2:
-		_fail("dock did not create Game & Load Order and Terrain tabs")
+	if tabs == null or tabs.get_tab_count() != 3:
+		_fail("dock did not create Game & Load Order, Terrain, and Media tabs")
 		return
 	if tabs.get_tab_title(0) != "Game & Load Order":
 		_fail("game and load order content is not in its named tab")
@@ -28,6 +29,9 @@ func _run() -> void:
 		return
 	if tabs.get_tab_title(1) != "Terrain" or tabs.get_child(1).get_child(0) is not ScrollContainer:
 		_fail("terrain controls are not in a scrollable Terrain tab")
+		return
+	if tabs.get_tab_title(2) != "Media" or tabs.get_child(2).get_child(0) is not ScrollContainer:
+		_fail("media controls are not in a scrollable Media tab")
 		return
 	var terrain := Node3D.new()
 	var tile := Node3D.new()
@@ -71,6 +75,37 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output + "/-3_7.res"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output + "/terrain_region.tscn"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
+	var suffix := str(Time.get_ticks_usec())
+	var source := "user://kagrenac_media_smoke_%s" % suffix
+	var source_file := source.path_join("Music").path_join("Special").path_join("theme.ogg")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(source_file.get_base_dir()))
+	var source_stream := FileAccess.open(source_file, FileAccess.WRITE)
+	source_stream.store_buffer(PackedByteArray([0, 1, 2, 255]))
+	source_stream.close()
+	var media_output := "res://generated/media_smoke_%s" % suffix
+	var copied: Dictionary = MediaCopier.copy_categories(
+		ProjectSettings.globalize_path(source), media_output, PackedStringArray(["Music"]))
+	if not bool(copied.get("ok", false)) or int(copied.get("copied", 0)) != 1:
+		_fail("loose media copier failed: %s" % str(copied.get("errors", [])))
+		return
+	var copied_bytes := FileAccess.get_file_as_bytes(media_output + "/Music/Special/theme.ogg")
+	if copied_bytes != PackedByteArray([0, 1, 2, 255]):
+		_fail("loose media copy did not preserve bytes and relative path")
+		return
+	var repeated: Dictionary = MediaCopier.copy_categories(
+		ProjectSettings.globalize_path(source), media_output, PackedStringArray(["Music"]))
+	if int(repeated.get("copied", -1)) != 0 or int(repeated.get("skipped", 0)) != 1:
+		_fail("loose media copier overwrote an existing file")
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(media_output + "/Music/Special/theme.ogg"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(media_output + "/Music/Special"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(media_output + "/Music"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(media_output))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(source_file))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(source_file.get_base_dir()))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(source.path_join("Music")))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(source))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
 	baked = null
 	terrain.free()

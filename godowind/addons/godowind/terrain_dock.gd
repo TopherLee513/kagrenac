@@ -6,6 +6,7 @@ extends VBoxContainer
 
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const TerrainBaker = preload("res://addons/godowind/terrain_baker.gd")
+const MediaCopier = preload("res://addons/godowind/media_copier.gd")
 
 var _plugin: EditorPlugin
 var _game_id := "tes3"
@@ -20,6 +21,9 @@ var _status: Label
 var _file_dialog: FileDialog
 var _output_dialog: FileDialog
 var _output_path: LineEdit
+var _media_output_dialog: FileDialog
+var _media_output_path: LineEdit
+var _media_categories: Dictionary = {}
 var _tabs: TabContainer
 
 
@@ -156,6 +160,43 @@ func _build_ui() -> void:
 	bake_button.text = "Bake LAND ArrayMeshes"
 	bake_button.pressed.connect(_bake_terrain)
 	terrain_content.add_child(bake_button)
+	var media_tab := VBoxContainer.new()
+	media_tab.name = "Media"
+	media_tab.add_theme_constant_override("separation", 8)
+	_tabs.add_child(media_tab)
+	var media_scroll := ScrollContainer.new()
+	media_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	media_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	media_tab.add_child(media_scroll)
+	var media_content := VBoxContainer.new()
+	media_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	media_content.add_theme_constant_override("separation", 6)
+	media_scroll.add_child(media_content)
+	var media_hint := Label.new()
+	media_hint.text = "Copy loose files from the configured Data Files folder. Original formats and relative paths are retained. BSA extraction and conversions are not wired into this dock yet."
+	media_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	media_content.add_child(media_hint)
+	for category in ["Music", "Sound", "Video", "Textures", "Icons", "Splash", "BookArt", "Meshes"]:
+		var option := CheckBox.new()
+		option.text = category
+		option.button_pressed = category in ["Music", "Sound"]
+		_media_categories[category] = option
+		media_content.add_child(option)
+	_media_output_path = LineEdit.new()
+	_media_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_media_output_path.placeholder_text = "res://generated/media"
+	_media_output_path.text = str(_settings.get("media_output", "res://generated/media"))
+	var choose_media_output := Button.new()
+	choose_media_output.text = "Browse"
+	choose_media_output.pressed.connect(_browse_media_output)
+	var media_output_row := HBoxContainer.new()
+	media_output_row.add_child(_media_output_path)
+	media_output_row.add_child(choose_media_output)
+	media_content.add_child(_labeled("Copy destination", media_output_row))
+	var copy_button := Button.new()
+	copy_button.text = "Copy selected loose assets"
+	copy_button.pressed.connect(_copy_loose_media)
+	media_content.add_child(copy_button)
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
@@ -169,6 +210,12 @@ func _build_ui() -> void:
 	_output_dialog.title = "Select a project folder for baked terrain"
 	_output_dialog.dir_selected.connect(_on_output_dir_selected)
 	add_child(_output_dialog)
+	_media_output_dialog = FileDialog.new()
+	_media_output_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	_media_output_dialog.access = FileDialog.ACCESS_RESOURCES
+	_media_output_dialog.title = "Select a project folder for copied media"
+	_media_output_dialog.dir_selected.connect(_on_media_output_dir_selected)
+	add_child(_media_output_dialog)
 
 
 func _labeled(text: String, control: Control) -> Control:
@@ -199,6 +246,7 @@ func _capture_path() -> void:
 	_settings["grid_y"] = int(_grid_y.text)
 	_settings["radius"] = int(_radius.value)
 	_settings["terrain_output"] = _output_path.text.strip_edges()
+	_settings["media_output"] = _media_output_path.text.strip_edges()
 	var selected := PackedStringArray()
 	for index in _plugin_list.get_selected_items():
 		selected.append(_plugin_list.get_item_text(index))
@@ -229,6 +277,16 @@ func _on_dir_selected(path: String) -> void:
 
 func _on_output_dir_selected(path: String) -> void:
 	_output_path.text = path
+	_capture_path()
+	Loader.save_settings(_settings)
+
+
+func _browse_media_output() -> void:
+	_media_output_dialog.popup_centered_ratio(0.7)
+
+
+func _on_media_output_dir_selected(path: String) -> void:
+	_media_output_path.text = path
 	_capture_path()
 	Loader.save_settings(_settings)
 
@@ -351,3 +409,26 @@ func _bake_terrain() -> void:
 		return
 	_status.text = "Saved %d ArrayMesh tile(s); skipped %d non-LAND tile(s) to %s." % [
 		int(result.get("saved", 0)), int(result.get("skipped", 0)), destination]
+
+
+func _copy_loose_media() -> void:
+	_capture_path()
+	Loader.save_settings(_settings)
+	var destination := _media_output_path.text.strip_edges().simplify_path()
+	if not destination.begins_with("res://") or destination.contains("/../"):
+		_status.text = "Choose a media destination inside this project (res://)."
+		return
+	var categories := PackedStringArray()
+	for category in _media_categories:
+		if (_media_categories[category] as CheckBox).button_pressed:
+			categories.append(category)
+	if categories.is_empty():
+		_status.text = "Select at least one loose media category."
+		return
+	var result: Dictionary = MediaCopier.copy_categories(Loader.install_path_for(_settings), destination, categories)
+	var errors: PackedStringArray = result.get("errors", PackedStringArray())
+	if not bool(result.get("ok", false)):
+		_status.text = str(errors[0]) if not errors.is_empty() else str(result.get("error", "No loose assets were copied."))
+		return
+	_status.text = "Copied %d file(s), skipped %d existing file(s), %d issue(s)." % [
+		int(result.get("copied", 0)), int(result.get("skipped", 0)), errors.size()]

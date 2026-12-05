@@ -29,6 +29,8 @@ The Godot Editor plugin presents game selection, installation path, and plugin l
 
 The Terrain tab selects a Morrowind exterior grid center and radius, previews it in the edited scene, or bakes the runtime's LAND meshes as compressed `ArrayMesh` resources under a `res://` directory. It also writes a `terrain_region.tscn` that references those resources. Existing outputs are never overwritten; choose a new output folder for another bake. The headless smoke test verifies resource and scene save/reload using a synthetic mesh. A real-install visual check of texture bindings, collision, and parity with streamed terrain is still needed.
 
+The Media tab currently copies selected loose folders (`Music`, `Sound`, `Video`, `Textures`, `Icons`, `Splash`, `BookArt`, and `Meshes`) from the configured Data Files directory into a project `res://` destination while preserving paths and skipping existing files. BSA browsing/extraction, media conversion, provenance, and packed output validation are not implemented in this first increment.
+
 ## Godot API compatibility
 
 The default binding is `godot-cpp` `godot-4.3-stable`, with extension minimum 4.3. Build the C++ extension, Wraithguard, and godot-cpp against the same API. Changing only `compatibility_minimum` does not change a compiled binary's interface. A 4.3-built extension can be used with later Godot 4.x minor versions; an extension built against a newer API cannot be loaded by Godot 4.3.
