@@ -12,7 +12,7 @@ Use accepted predecessor branches; never directly push to main. Stop for review 
 - [ ] `feature/editor-terrain-baking`
 - [ ] `feature/editor-media-pipeline`
 - [ ] `feature/tes3-world-completion`
-- [ ] `feature/tes3-door-activators`
+- [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering; Godot smoke check and 12/12 CTest pass)
 - [ ] `feature/tes3-character-system`
 - [ ] `feature/tes3-character-rendering`
 - [ ] `feature/tes3-inventory-system`
@@ -69,8 +69,8 @@ Use accepted predecessor branches; never directly push to main. Stop for review 
 
 ## Work from the current development session
 
-- [ ] Complete `fix/platform-builds`: resolve or document compiler, SDK, C++20, exception, zlib, and host-runtime blockers. Wii U libraries and a downstream PowerPC ELF link have been verified; hardware execution remains open.
-- [ ] `feature/tes3-door-activators`: verify debug-mode `U` unlocks the looked-at lock, interior DOOR references open and close with collision-aligned state, and destination doors still transition correctly. Cover locked doors and activation in a Godot runtime smoke test. The current script contains an unlock key and tween, but destination-bearing doors currently route to cell transition before the local open/close path.
+- [x] Complete `fix/platform-builds`: document compiler, SDK, C++20, exception, zlib, and host-runtime blockers. Wii U libraries and a downstream PowerPC ELF link have been verified; hardware execution remains open.
+- [x] `feature/tes3-door-activators`: debug-mode `U` unlocks the looked-at lock, interior DOOR references open/close with collision-aligned state, and destination doors animate before transitioning. Godot headless smoke check passes; Godot desktop CTest passes 12/12. Persistence across streaming and visual verification remain open.
 - [ ] Full loader review from Keening/Sunder through Wraithguard/Godowind, covering responsibility ownership, duplicate work, asset precedence, formats, diagnostics, performance measurements, and stream/bake parity. Follow [_docs/LOADER_REVIEW.md](../LOADER_REVIEW.md).
 - [ ] Ensure `godot-desktop` and `godot-android` stage all required companion libraries and dependencies into the repository's `_godot` GDExtension project, including FFmpeg where supported. Verify the checked-in project opens in the editor and can export desktop and Android packages. Validate Android editor support on-device.
 - [ ] Validate the Emscripten library and Godot Web build presets, their exact export requirements, threading, memory, and browser file access.

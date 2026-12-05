@@ -27,9 +27,9 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Fog
 - [ ] Collision
 - [ ] Doors and transitions
-- [ ] Interior DOOR activation opens/closes the placed door mesh and collision consistently
-- [ ] Door open state and lock/debug unlock survive streaming and are covered by a Godot smoke test
-- [ ] Destination doors preserve cell transitions, with door animation/state exercised separately
+- [x] Interior DOOR activation opens/closes the placed door mesh and collision consistently (Godot 4.3 headless smoke check)
+- [ ] Door open state and lock/debug unlock survive streaming; current smoke check covers lock state and key gating but not persistence across cell unload/reload
+- [x] Destination doors preserve cell transitions, with door animation/state exercised separately (opens before transition; already-open doors transition immediately)
 - [ ] Streaming, baked and hybrid modes
 
 ## Characters

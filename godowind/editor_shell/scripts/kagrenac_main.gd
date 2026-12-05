@@ -12,6 +12,7 @@ const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
+const DoorActivator = preload("res://addons/godowind/tes3/door_activator.gd")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 const TES3_PRISON_START_POSITION := Vector3(0.87155, 0.34291, 1.92885)
 const TES3_PRISON_START_YAW := 0.34906585
@@ -623,16 +624,14 @@ func _try_use() -> void:
 	var detail: Dictionary = target.get_meta("kagrenac_inspection")
 	if _is_locked(detail):
 		return
-	if target.has_meta("kagrenac_dest_pos"):
-		_enter_door(target)
-	elif detail.get("kind") == "door":
-		_toggle_door(target)
+	if detail.get("kind") == "door":
+		_activate_door(target)
 	elif detail.get("kind") == "activator":
 		activator_used.emit(str(detail["id"]), str(detail["script"]))
 
 
 func _is_locked(detail: Dictionary) -> bool:
-	return detail.get("locked", false) and not _debug_unlocked.has(detail.get("lock_id", ""))
+	return DoorActivator.is_locked(detail, _debug_unlocked)
 
 
 func _debug_unlock_target() -> void:
@@ -640,26 +639,11 @@ func _debug_unlock_target() -> void:
 	if target == null or not target.has_meta("kagrenac_inspection"):
 		return
 	var detail: Dictionary = target.get_meta("kagrenac_inspection")
-	if _is_locked(detail):
-		_debug_unlocked[detail["lock_id"]] = true
+	DoorActivator.unlock(detail, _debug_unlocked)
 
 
-func _toggle_door(body: Node3D) -> void:
-	if body.get_meta("kagrenac_door_busy", false):
-		return
-	var mesh := body.get_meta("kagrenac_door_mesh", null) as MeshInstance3D
-	if mesh == null:
-		return
-	var opening := not bool(body.get_meta("kagrenac_open", false))
-	var yaw := float(body.get_meta("kagrenac_closed_yaw", body.rotation.y))
-	if opening:
-		yaw += PI / 2.0
-	body.set_meta("kagrenac_open", opening)
-	body.set_meta("kagrenac_door_busy", true)
-	var tween := body.create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
-	tween.tween_property(body, "rotation:y", yaw, 0.35)
-	tween.tween_property(mesh, "rotation:y", yaw, 0.35)
-	tween.finished.connect(func() -> void: body.set_meta("kagrenac_door_busy", false))
+func _activate_door(body: Node3D) -> void:
+	DoorActivator.activate(body, Callable(self, "_enter_door"))
 
 
 func _attach_cell_data(cell: Node3D):
@@ -1030,7 +1014,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_skip_video()
 			get_viewport().set_input_as_handled()
 		return
-	if debug_mode and _on_foot and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_U:
+	if DoorActivator.is_unlock_key(event, debug_mode, _on_foot):
 		_debug_unlock_target()
 		get_viewport().set_input_as_handled()
 		return
