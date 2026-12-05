@@ -1,6 +1,7 @@
 extends Node3D
 
 signal activator_used(object_id: String, script_id: String)
+signal actor_interacted(object_id: String, actor_kind: String)
 
 const LoadingScreen = preload("res://scripts/loading_screen.gd")
 const InspectionHud = preload("res://scripts/inspection_hud.gd")
@@ -13,6 +14,8 @@ const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
 const DoorActivator = preload("res://addons/godowind/tes3/door_activator.gd")
+const WorldClock = preload("res://scripts/world_clock.gd")
+const WeatherRules = preload("res://scripts/weather_rules.gd")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 const TES3_PRISON_START_POSITION := Vector3(0.87155, 0.34291, 1.92885)
 const TES3_PRISON_START_YAW := 0.34906585
@@ -24,6 +27,9 @@ const TES3_PRISON_START_YAW := 0.34906585
 @export var radius: int = 1
 @export var debug_mode: bool = false
 @export_range(0.0, 24.0) var game_hour: float = 8.0
+@export_range(1, 30) var game_day: int = 16
+@export_range(1, 12) var game_month: int = 8
+@export_range(1, 9999) var game_year: int = 427
 @export_range(0.0, 240.0) var game_time_scale: float = 30.0
 
 @onready var terrain: Node3D = $World/Terrain
@@ -33,6 +39,7 @@ const TES3_PRISON_START_YAW := 0.34906585
 @onready var install_path_edit: LineEdit = menu.install_path_edit
 @onready var game_choice: OptionButton = menu.game_choice
 @onready var file_dialog: FileDialog = $InstallDialog
+@onready var weather_effects: Node3D = $World/WeatherEffects
 
 var runtime: Node3D
 var morrowind_ini
@@ -67,6 +74,12 @@ var _streamed_grid := Vector2i(2147483647, 2147483647)
 var _streaming_grid := false
 var _light_effect_clock := 0.0
 var _debug_hud_clock := 0.0
+var _world_clock = WorldClock.new()
+var _weather_rng := RandomNumberGenerator.new()
+var _active_weather := 0
+var _weather_region := ""
+var _weather_day := -1
+var _clock_hud: Label
 var _debug_unlocked := {}
 var _door_states := {}
 var _render_distance := 8000.0
@@ -76,6 +89,11 @@ var _options_layer: CanvasLayer
 
 
 func _ready() -> void:
+	_world_clock.hour = clampf(game_hour, 0.0, 23.999)
+	_world_clock.day = clampi(game_day, 1, 30)
+	_world_clock.month = clampi(game_month, 1, 12)
+	_world_clock.year = maxi(game_year, 1)
+	_weather_rng.randomize()
 	get_tree().debug_collisions_hint = false
 	if install_path.begins_with("${"):
 		install_path = ""
@@ -86,6 +104,7 @@ func _ready() -> void:
 	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
 	runtime.name = "GodowindRuntime"
 	add_child(runtime)
+	menu.set_runtime(runtime)
 	if runtime.has_signal("load_progress"):
 		runtime.load_progress.connect(_on_runtime_load_progress)
 	runtime.set_debug_mode(debug_mode)
@@ -616,6 +635,10 @@ func _physics_process(_delta: float) -> void:
 		action = "E  Close" if target.get_meta("kagrenac_open", false) else "E  Open"
 	elif detail.get("kind") == "activator":
 		action = "E  Activate"
+	elif detail.get("kind") == "actor":
+		action = "E  Talk"
+	elif detail.get("kind") == "creature":
+		action = "E  Inspect"
 	_inspection_hud.show_target(walking, detail, action)
 
 
@@ -632,6 +655,8 @@ func _try_use() -> void:
 		_activate_door(target)
 	elif detail.get("kind") == "activator":
 		activator_used.emit(str(detail["id"]), str(detail["script"]))
+	elif detail.get("kind") in ["actor", "creature"]:
+		actor_interacted.emit(str(detail["id"]), str(detail["kind"]))
 
 
 func _is_locked(detail: Dictionary) -> bool:
@@ -692,6 +717,7 @@ func _set_interior_mood(cell: Node3D) -> void:
 	var sun: DirectionalLight3D = $World/Sun
 	_exterior_lighting = not _in_interior or (cell_data != null and cell_data.behave_like_exterior)
 	if _exterior_lighting:
+		_apply_weather_for_cell(cell_data)
 		env.background_mode = Environment.BG_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -701,6 +727,7 @@ func _set_interior_mood(cell: Node3D) -> void:
 		sun.shadow_enabled = true
 		_update_day_night(0.0)
 		return
+	weather_effects.call("set_weather", -1, false, player if _on_foot else camera)
 
 	var has_ambient: bool = cell_data != null and cell_data.has_ambient
 	env.background_mode = Environment.BG_COLOR
@@ -720,23 +747,65 @@ func _set_interior_mood(cell: Node3D) -> void:
 	sun.shadow_enabled = false
 
 
-func _update_day_night(delta: float) -> void:
+func _update_day_night(_delta: float) -> void:
 	if not _exterior_lighting:
 		return
-	if delta > 0.0 and runtime != null:
-		var time_scale: float = maxf(0.0, runtime.get_gmst_float("fTimeScale", game_time_scale))
-		game_hour = fposmod(game_hour + delta * time_scale / 3600.0, 24.0)
 	var daylight := clampf(sin((game_hour - 6.0) * TAU / 24.0), 0.0, 1.0)
 	var sun: DirectionalLight3D = $World/Sun
 	sun.rotation_degrees.x = -90.0 * sin((game_hour - 6.0) * TAU / 24.0)
-	sun.light_energy = 0.035 + daylight * 1.25
+	var weather_sunlight := float(weather_effects.call("sunlight_multiplier"))
+	sun.light_energy = 0.035 + daylight * 1.25 * weather_sunlight
 	sun.light_color = Color(1.0, 0.94, 0.82)
 	var env: Environment = $World/Environment.environment
-	env.ambient_light_energy = 0.12 + daylight * 0.82
+	env.ambient_light_energy = 0.12 + daylight * 0.82 * lerpf(weather_sunlight, 1.0, 0.32)
+	var weather_fog := float(weather_effects.call("fog_density"))
+	env.fog_enabled = weather_fog > 0.0
+	if env.fog_enabled:
+		env.fog_light_color = Color(0.42, 0.24, 0.18) if _active_weather == 7 else Color(0.48, 0.49, 0.52)
+		env.fog_density = weather_fog
 	var sky := env.sky.sky_material as ProceduralSkyMaterial if env.sky != null else null
 	if sky != null:
-		sky.sky_top_color = Color(0.012, 0.018, 0.055).lerp(Color(0.24, 0.43, 0.78), daylight)
-		sky.sky_horizon_color = Color(0.025, 0.025, 0.045).lerp(Color(0.78, 0.72, 0.62), daylight)
+		sky.sky_top_color = Color(0.012, 0.018, 0.055).lerp(Color(0.24, 0.43, 0.78), daylight * weather_sunlight)
+		sky.sky_horizon_color = Color(0.025, 0.025, 0.045).lerp(Color(0.78, 0.72, 0.62), daylight * weather_sunlight)
+
+
+func _apply_weather_for_cell(cell_data) -> void:
+	var region := str(cell_data.region_name) if cell_data != null else ""
+	if region != _weather_region or _world_clock.elapsed_days != _weather_day:
+		_weather_region = region
+		_weather_day = _world_clock.elapsed_days
+		_active_weather = WeatherRules.choose_weather(
+			cell_data.weather_chances if cell_data != null else PackedByteArray(), _weather_rng)
+	var anchor: Node3D = player if _on_foot and is_instance_valid(player) else camera
+	weather_effects.call("set_weather", _active_weather, true, anchor)
+
+
+func _advance_world_clock(delta: float) -> void:
+	if not _on_foot or _playing_video or runtime == null:
+		return
+	var time_scale: float = maxf(0.0, runtime.get_gmst_float("fTimeScale", game_time_scale))
+	var previous_day: int = _world_clock.elapsed_days
+	_world_clock.advance(delta, time_scale)
+	game_hour = _world_clock.hour
+	game_day = _world_clock.day
+	game_month = _world_clock.month
+	game_year = _world_clock.year
+	if _world_clock.elapsed_days != previous_day:
+		_weather_day = -1
+		var active_cell := _current_cell_node()
+		if _exterior_lighting and active_cell != null:
+			_apply_weather_for_cell(active_cell.get_meta("tes3_cell_data", null))
+	if _exterior_lighting:
+		_update_day_night(0.0)
+	_update_clock_hud()
+
+
+func _update_clock_hud() -> void:
+	if not is_instance_valid(_clock_hud):
+		return
+	_clock_hud.visible = hud.visible
+	_clock_hud.text = "%s   %s   %s" % [
+		_world_clock.time_text(), _world_clock.date_text(), str(weather_effects.call("weather_name"))]
 
 
 func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
@@ -884,6 +953,22 @@ func _build_hud() -> void:
 	var hud_layer := CanvasLayer.new()
 	hud_layer.layer = 10
 	hud_layer.add_child(hud)
+	_clock_hud = Label.new()
+	_clock_hud.name = "WorldClockHud"
+	_clock_hud.visible = false
+	_clock_hud.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock_hud.offset_left = -520
+	_clock_hud.offset_top = 14
+	_clock_hud.offset_right = -18
+	_clock_hud.offset_bottom = 48
+	_clock_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock_hud.add_theme_font_size_override("font_size", 17)
+	_clock_hud.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	_clock_hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_clock_hud.add_theme_constant_override("shadow_offset_x", 2)
+	_clock_hud.add_theme_constant_override("shadow_offset_y", 2)
+	_clock_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_layer.add_child(_clock_hud)
 	hud_layer.add_child(debug_hud)
 	add_child(hud_layer)
 	_inspection_hud = InspectionHud.new()
@@ -1073,8 +1158,7 @@ func _process(delta: float) -> void:
 		var grid_y := grid.y
 		if _streamed_grid != grid and not _streaming_grid:
 			_stream_exterior_grid(grid_x, grid_y)
-	if _on_foot:
-		_update_day_night(delta)
+	_advance_world_clock(delta)
 	if _on_foot or _playing_video or (_options_layer != null and _options_layer.visible):
 		return
 	var focus := get_viewport().gui_get_focus_owner()

@@ -1,5 +1,7 @@
 #include <wraithguard/core/tes3_actor.hpp>
 
+#include <map>
+
 namespace wraithguard::tes3 {
 
 namespace {
@@ -22,6 +24,22 @@ std::string folded(std::string_view value) {
         if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     }
     return result;
+}
+
+std::string compact(std::string_view value) {
+    std::string result;
+    result.reserve(value.size());
+    for (unsigned char c : value) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<unsigned char>(c + ('a' - 'A'));
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) result.push_back(static_cast<char>(c));
+    }
+    return result;
+}
+
+bool has_gender_token(std::string_view id, bool female) {
+    const auto value = folded(id);
+    const std::string token = female ? "_f_" : "_m_";
+    return value.find(token) != std::string::npos;
 }
 
 template <typename Record>
@@ -76,6 +94,7 @@ ActorDefinition actor_definition(const keening::tes3::NPCRecord& npc) {
     result.race_id = npc.race_id;
     result.class_id = npc.class_id;
     result.faction_id = npc.faction_id;
+    result.female = npc.female;
     result.level = npc.attributes.level;
     result.attributes.values = {
         npc.attributes.strength,
@@ -100,6 +119,9 @@ void CharacterCatalog::rebuild(const keening::tes3::WorldData& world) {
     index_records(world.classes, m_classes);
     index_records(world.factions, m_factions);
     index_records(world.birthsigns, m_birthsigns);
+    m_body_parts.clear();
+    m_body_parts.reserve(world.body_parts.size());
+    for (const auto& body_part : world.body_parts) m_body_parts.push_back(&body_part);
     m_skills.clear();
     for (const auto& skill : world.skills) m_skills[skill.index] = &skill;
 }
@@ -138,6 +160,38 @@ std::optional<ActorDefinition> CharacterCatalog::npc_definition(std::string_view
         result.class_name = class_record->display_name;
     if (const auto* faction = find_faction(npc->faction_id))
         result.faction_name = faction->display_name;
+    return result;
+}
+
+std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id) const {
+    const auto* npc = find_npc(id);
+    if (!npc) return {};
+    const auto* race = find_race(npc->race_id);
+    const std::string race_id = compact(npc->race_id);
+    const std::string race_name = race ? compact(race->display_name) : std::string{};
+
+    std::map<std::uint8_t, ActorBodyPart> selected;
+    for (const auto* body : m_body_parts) {
+        if (!body || body->part_type != 0 || body->vampire != 0 || body->model_path.empty()) continue;
+        if (!has_gender_token(body->editor_id, npc->female)) continue;
+
+        const std::string part_race = compact(body->race_name);
+        const std::string part_id = compact(body->editor_id);
+        const bool race_matches = (!part_race.empty() && (part_race == race_id || part_race == race_name))
+            || (!race_id.empty() && part_id.find(race_id) != std::string::npos);
+        if (!race_matches) continue;
+
+        // Later plugin layers are appended after masters, so assigning by part
+        // keeps the effective, latest matching model for each body slot.
+        selected[body->part] = {body->part, body->editor_id, body->model_path};
+    }
+
+    std::vector<ActorBodyPart> result;
+    result.reserve(selected.size());
+    for (auto& [part, body] : selected) {
+        (void)part;
+        result.push_back(std::move(body));
+    }
     return result;
 }
 

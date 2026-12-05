@@ -70,7 +70,7 @@ Use accepted predecessor branches; never directly push to main. Stop for review 
 ## Work from the current development session
 
 - [x] Complete `fix/platform-builds`: document compiler, SDK, C++20, exception, zlib, and host-runtime blockers. Wii U libraries and a downstream PowerPC ELF link have been verified; hardware execution remains open.
-- [x] `feature/tes3-door-activators`: debug-mode `U` unlocks the looked-at lock, interior DOOR references open/close with collision-aligned state, and destination doors animate before transitioning. Godot headless smoke check passes; Godot desktop CTest passes 12/12. Persistence across streaming and visual verification remain open.
+- [x] `feature/tes3-door-activators`: debug-mode `U` unlocks the looked-at lock; local door activators animate and retain state across cell reloads; destination doors transition immediately without animation/state. Updated Godot smoke coverage is present; runtime verification is pending.
 - [ ] Full loader review from Keening/Sunder through Wraithguard/Godowind, covering responsibility ownership, duplicate work, asset precedence, formats, diagnostics, performance measurements, and stream/bake parity. Follow [_docs/LOADER_REVIEW.md](../LOADER_REVIEW.md).
 - [ ] Ensure `godot-desktop` and `godot-android` stage all required companion libraries and dependencies into the repository's `_godot` GDExtension project, including FFmpeg where supported. Verify the checked-in project opens in the editor and can export desktop and Android packages. Validate Android editor support on-device.
 - [ ] Validate the Emscripten library and Godot Web build presets, their exact export requirements, threading, memory, and browser file access.

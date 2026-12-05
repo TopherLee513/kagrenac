@@ -1,8 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/kagrenac_main.gd" id="1_script"]
 
 [ext_resource type="PackedScene" path="res://scenes/launcher.tscn" id="2_launcher"]
+
+[ext_resource type="Script" path="res://scripts/weather_effects.gd" id="3_weather"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.28, 0.46, 0.76, 1)
@@ -28,6 +30,9 @@ script = ExtResource("1_script")
 [node name="Cells" type="Node3D" parent="World"]
 
 [node name="Terrain" type="Node3D" parent="World"]
+
+[node name="WeatherEffects" type="Node3D" parent="World"]
+script = ExtResource("3_weather")
 
 [node name="Camera3D" type="Camera3D" parent="World"]
 transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 40, 80)

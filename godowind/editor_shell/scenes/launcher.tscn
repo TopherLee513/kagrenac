@@ -100,12 +100,17 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Rescan"
 
+[node name="InspectSave" type="Button" parent="GamePanel/Content/PluginRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Inspect Save…"
+
 [node name="PluginList" type="Tree" parent="GamePanel/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
-columns = 2
+columns = 3
 hide_root = true
 hide_folding = true
 select_mode = 1
@@ -177,9 +182,10 @@ theme_override_styles/panel = ExtResource("4_panel")
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="PluginInfo/Content"]
+[node name="PluginInfoHeading" type="Label" parent="PluginInfo/Content"]
+unique_name_in_owner = true
 layout_mode = 2
-text = "Plugin Info"
+text = "PLUGIN INFORMATION"
 theme_type_variation = &"PanelHeading"
 
 [node name="Divider" type="HSeparator" parent="PluginInfo/Content"]
@@ -194,34 +200,182 @@ horizontal_scroll_mode = 0
 [node name="Details" type="VBoxContainer" parent="PluginInfo/Content/InfoScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="PluginTitle" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"SectionLabel"
 
-[node name="PluginMetadata" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+[node name="PluginFilename" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"SupportingText"
 theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
 
-[node name="PluginDescription" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+[node name="SaveThumbnail" type="TextureRect" parent="PluginInfo/Content/InfoScroll/Details"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+visible = false
+
+[node name="FileSection" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+text = "FILE"
+theme_type_variation = &"SectionLabel"
+
+[node name="FileGrid" type="GridContainer" parent="PluginInfo/Content/InfoScroll/Details"]
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 4
+
+[node name="FileTypeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 30)
+layout_mode = 2
+text = "Kind"
+theme_type_variation = &"SupportingText"
+
+[node name="FileTypeValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SectionLabel"
+
+[node name="FileSizeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
+custom_minimum_size = Vector2(96, 30)
+layout_mode = 2
+text = "File size"
+theme_type_variation = &"SupportingText"
+
+[node name="FileSizeValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+
+[node name="HeaderSection" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+text = "HEDR HEADER"
+theme_type_variation = &"SectionLabel"
+
+[node name="HeaderGrid" type="GridContainer" parent="PluginInfo/Content/InfoScroll/Details"]
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 4
+
+[node name="VersionLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 30)
+layout_mode = 2
+text = "Version"
+theme_type_variation = &"SupportingText"
+
+[node name="VersionValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+
+[node name="HedrTypeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 30)
+layout_mode = 2
+text = "HEDR type"
+theme_type_variation = &"SupportingText"
+
+[node name="HedrTypeValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+
+[node name="RecordCountLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 30)
+layout_mode = 2
+text = "Records"
+theme_type_variation = &"SupportingText"
+
+[node name="RecordCountValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+
+[node name="NextObjectIdLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 30)
+layout_mode = 2
+text = "Next object ID"
+theme_type_variation = &"SupportingText"
+
+[node name="NextObjectIdValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+
+[node name="AuthorHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+text = "AUTHOR"
+theme_type_variation = &"SectionLabel"
+
+[node name="AuthorValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="DescriptionHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+text = "DESCRIPTION"
+theme_type_variation = &"SectionLabel"
+
+[node name="DescriptionValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 78)
 layout_mode = 2
 autowrap_mode = 3
 
 [node name="MastersHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
-text = "Required Masters"
+text = "REQUIRED MASTERS"
 theme_type_variation = &"SectionLabel"
 
-[node name="PluginMasters" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+[node name="MastersValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 autowrap_mode = 3
 theme_override_fonts/font = ExtResource("5_mono")

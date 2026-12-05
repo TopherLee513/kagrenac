@@ -29,20 +29,22 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [x] Parse and retain CELL water flags/heights for runtime and baked cell data
 - [ ] Render water and verify placement/materials against Morrowind
 - [x] Parse region weather tables and expose them in cell snapshots and baked metadata
-- [ ] Implement weather selection, transitions, precipitation, and weather-driven audio
-- [ ] Sky, sun, moons and stars
-- [x] Preserve CELL ambient, sun, and fog values; runtime day/night and interior environment have initial behavior
+- [x] Select outdoor weather from region WEAT probabilities; provide basic fog, sunlight, rain, ash/blight, and snow effects (weather transitions, weather audio, and full visual parity remain open)
+- [ ] Sky, moons and stars
+- [x] Preserve CELL ambient, sun, and fog values; runtime clock drives a basic outdoor day/night cycle
+- [x] Display in-game time, day, month, year, and current weather in the HUD; advance time while exploring on foot
 - [ ] Verify complete directional lighting, time-of-day color, and sky parity
 - [x] Place supported point lights with source range/color data
 - [ ] Implement light flicker and VFX lighting behaviors
 - [x] Apply current CELL fog metadata in runtime interior mood setup
 - [ ] Verify fog density/color across interiors, exteriors, and weather
 - [x] Generate collision for terrain and supported static scene geometry
+- [x] Give rendered NPC and creature references basic interaction collision; Talk/Inspect currently emits an actor interaction signal
 - [ ] Verify collision behavior for all NIF shapes, animated objects, and gameplay actors
 - [x] Basic interior door activation, open/close animation, debug unlock, and destination-cell transitions
 - [x] Interior DOOR activation opens/closes the placed door mesh and collision consistently (Godot 4.3 headless smoke check)
 - [x] Door open/closed state and debug unlock survive a cell unload/reload (Godot 4.3 headless smoke check; runtime state is keyed by stable door lock/reference identity)
-- [x] Destination doors preserve cell transitions, with door animation/state exercised separately (opens before transition; already-open doors transition immediately)
+- [x] Destination doors transition immediately without local open/close animation or cached state; non-transitioning door activators animate and retain state across cell reloads (Godot smoke check)
 - [x] Generate streamed, baked, and hybrid project modes; the CTest mode fixture checks their output layout
 - [ ] Verify streamed/baked/hybrid resource and behavior parity with a real installation
 - [x] Cache decoded NIF meshes and LAND textures; prefetch exterior cell asset bytes on a worker before walking-region construction
@@ -57,11 +59,12 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [ ] Encumbrance calculations and inventory weight integration
 - [x] Wraithguard resolves RACE, CLAS, BSGN, FACT and SKIL records for character consumers; player birthsign selection and gender remain open
 - [x] Keening parses NPC_ and CREA record data; Wraithguard maps NPC records to portable actor definitions
-- [ ] Spawn NPC_/CREA instances and calculate runtime stats from race/class/game rules
-- [ ] BODY assembly, head and hair
+- [x] Render placed creature MODL meshes and NPC race/gender BODY part assemblies when source assets resolve
+- [ ] Complete NPC_/CREA gameplay spawning, AI, and runtime stats from race/class/game rules
+- [ ] Complete BODY assembly, head and hair selection, equipment, and visual validation against a real install
 - [ ] First-person player model
 - [ ] Third-person player model
-- [ ] Skeletons and skinning
+- [ ] Skeletons, skinning, and character animation
 - [ ] Equipment models and animations
 - [ ] Character creation
 
@@ -81,6 +84,18 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [ ] Leveled inventories
 - [ ] Merchant trading
 - [ ] Persistent containers
+
+## Saves
+
+- [x] Keening identifies `.ess`, `.omwsave`, and `.kwsave` containers without treating them as plugins
+- [x] Wraithguard defines a save overlay and stable append of missing save-required plugins after the selected plugin order
+- [x] Define versioned Godowind `.kwsave` JSON for clock/date/weather, player transform/cell, plugin requirements, and door states
+- [x] Read OpenMW save header metadata: player/class/level, cell, in-game date, playtime, current/maximum health, dependencies, description, and JPEG thumbnail bytes (synthetic format fixture; real-save validation remains open)
+- [x] Best-effort vanilla `.ess` metadata extraction for character name, current cell, and header dependencies (synthetic format fixture; real-save validation remains open)
+- [x] Show save metadata in the launcher through the shared Save Info panel, with an OpenMW thumbnail preview
+- [ ] Verify supported fields and thumbnail decoding against real `.ess` and `.omwsave` files; extend vanilla `.ess` stats where the format permits reliable decoding
+- [ ] Apply ESS/OMW save deltas over Keening plugin data and test against real saves
+- [ ] Connect Godowind save selection, runtime restore, and save writing; extend overlay for actors, inventories, quests, and modified references
 
 ## Player and UI
 
@@ -137,6 +152,6 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
-| `5190c9f` | Godot 4.3 headless `editor_shell/tests/door_activator_smoke.gd`; `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12) | Door state is restored when the same cell is loaded again. This is in-memory runtime persistence only; save/load serialization and visual verification against a real Morrowind install remain open. |
+| `5190c9f` | Godot 4.3 headless `addons/godowind/tests/door_activator_smoke.gd`; `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12) | Door state is restored when the same cell is loaded again. This is in-memory runtime persistence only; save/load serialization and visual verification against a real Morrowind install remain open. |
 | `122db57`, `188ac24` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `cmake --build --preset cli-desktop --parallel 2`; `ctest --test-dir build/cli-desktop --output-on-failure` (11/11) | Added Wraithguard NPC record conversion, independent instance state, and latest-wins RACE/CLAS/FACT/BSGN/SKIL lookup. Godowind NPC spawning, player birthsign/gender, calculated stats, encumbrance, and models remain open. |
 | `286ea44` (`dev`) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Output layout and pipeline assertions pass. Godot CLI was unavailable for this checkpoint, so editor/door smoke checks were not rerun; Godot resource import and real-game parity remain open. |

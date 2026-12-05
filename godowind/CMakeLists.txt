@@ -238,9 +238,6 @@ add_custom_target(godowind_project ALL
     DEPENDS godowind
     COMMENT "Staging Godowind editor project"
     VERBATIM)
-# Explicit target builds also refresh the project when the binary changes.
-add_custom_command(TARGET godowind POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" ${_stage_project_args} VERBATIM)
 install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" \"$<JOIN:${_stage_project_args},\" \">\" COMMAND_ERROR_IS_FATAL ANY)")
 
 message(STATUS "Godowind: Godot-facing game/editor layer over Wraithguard")

@@ -17,6 +17,10 @@ bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out)
         n.death_item = rec.get_string("ANAM");
         n.class_id = rec.get_string("CLAS");
         n.race_id = rec.get_string("RACE");
+        if (const auto* flags = rec.find("FLAG")) {
+            n.flags = read_uint32(flags, 0);
+            n.female = (n.flags & 0x1u) != 0;
+        }
         n.faction_id = rec.get_string("FACT");
         if (const auto* npdt = rec.find("NPDT")) {
             if (npdt->data.size() >= 52) {
@@ -97,7 +101,9 @@ bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRec
         c.class_id = rec.get_string("CLAS");
         c.race_id = rec.get_string("RACE");
         if (const auto* ctdt = rec.find("NPDT")) {
-            if (ctdt->data.size() >= 24) {
+            // Creature NPDT fields through combat angle occupy 48 bytes.
+            // Do not read the trailing fields from a short or malformed record.
+            if (ctdt->data.size() >= 48) {
                 c.attributes.level = read_int32(ctdt, 8);
                 c.attributes.health = read_int32(ctdt, 16);
                 c.attributes.strength = read_int32(ctdt, 0);

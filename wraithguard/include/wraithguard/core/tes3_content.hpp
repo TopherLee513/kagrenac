@@ -1,6 +1,7 @@
 #pragma once
 
 #include <wraithguard/core/model_assets.hpp>
+#include <wraithguard/core/tes3_actor.hpp>
 #include <keening/tes3/world_data.hpp>
 
 #include <unordered_map>
@@ -28,6 +29,8 @@ struct CellReferenceContent {
     const keening::tes3::CellReference* reference = nullptr;
     Placement object_placement;
     std::string model_path;
+    std::vector<ActorBodyPart> actor_body_parts;
+    float model_scale = 1.0f;
     const keening::tes3::LightRecord* light = nullptr;
     const keening::tes3::SoundRecord* sound = nullptr;
     bool has_transition = false;
@@ -53,6 +56,7 @@ class ModelIndex {
 public:
     void rebuild(const keening::tes3::WorldData& world);
     std::string model_path(std::string_view object_id) const;
+    std::vector<ActorBodyPart> actor_body_parts(std::string_view object_id) const;
 
     /** Resolve a cell reference to a decoded model and its Sunder dependencies. */
     PreparedModel prepare(const sunder::AssetResolver& resolver,
@@ -64,6 +68,7 @@ private:
         std::string fallback;
     };
     std::unordered_map<std::string, Entry> m_models;
+    std::unordered_map<std::string, std::vector<ActorBodyPart>> m_actor_body_parts;
 };
 
 /** Borrowed results remain valid while the corresponding world vectors stay unchanged. */

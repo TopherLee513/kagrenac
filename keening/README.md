@@ -44,6 +44,11 @@ application rather than silently fabricated by the parser.
   `Morrowind.ini` support.
 - `keening/tes4/`: Oblivion records and `WorldData`, GRUP/parent context,
   parser/registry, and zlib-backed TES4 container handling.
+- `SaveGameReader`: separate, read-only metadata inspection for TES3-family
+  saves. OpenMW headers expose character/class/level, cell, in-game date,
+  playtime, health, dependencies and JPEG thumbnail bytes. Vanilla `.ess`
+  inspection currently extracts only the known character and cell fields plus
+  header dependencies; its save format is only partly documented.
 - `keening/fo3/` and `keening/fnv/`: reserved game-specific areas; they do not
   imply Fallout 3 or New Vegas support today.
 

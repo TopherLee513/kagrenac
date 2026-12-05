@@ -35,11 +35,16 @@ godot::Dictionary hedr_to_dict(const keening::HEDRData& h, bool is_master,
     d["plugin_name"] = godot::String(plugin_name.c_str());
     d["file_path"] = godot::String(path.c_str());
     d["version"] = h.version;
+    d["file_type"] = static_cast<int64_t>(h.file_type);
     d["author"] = godot::String(h.author.c_str());
     d["description"] = godot::String(h.description.c_str());
     d["num_records"] = static_cast<int32_t>(h.num_records);
+    d["next_object_id"] = static_cast<int64_t>(h.next_object_id);
     d["is_master"] = is_master;
     d["masters"] = masters_to_array(h);
+    std::error_code ec;
+    const auto file_size = fs::file_size(path, ec);
+    d["file_size"] = ec ? int64_t{0} : static_cast<int64_t>(file_size);
     return d;
 }
 

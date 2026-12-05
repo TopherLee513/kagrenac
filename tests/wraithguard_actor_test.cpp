@@ -1,7 +1,10 @@
 #include <wraithguard/core/tes3_actor.hpp>
+#include <wraithguard/core/tes3_content.hpp>
+#include <keening/tes3/record_parser.hpp>
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 int main() {
     using namespace wraithguard::tes3;
@@ -13,6 +16,8 @@ int main() {
     npc.race_id = "dark_elf";
     npc.class_id = "warrior";
     npc.faction_id = "fighters_guild";
+    npc.female = true;
+    npc.flags = 1;
     npc.attributes.level = 12;
     npc.attributes.health = 83;
     npc.attributes.magicka = 47;
@@ -33,6 +38,7 @@ int main() {
         || definition.model_path != "meshes\\actors\\fixture.nif"
         || definition.race_id != "dark_elf" || definition.class_id != "warrior"
         || definition.faction_id != "fighters_guild" || definition.level != 12
+        || !definition.female
         || definition.health != 83 || definition.magicka != 47 || definition.fatigue != 106)
         return 1;
 
@@ -59,6 +65,8 @@ int main() {
         return 4;
 
     keening::tes3::WorldData world;
+    // Typical placed NPCs are assembled from BODY parts rather than an NPC MODL.
+    npc.model_path.clear();
     world.npcs.push_back(npc);
     auto& base_race = world.races.emplace_back();
     base_race.editor_id = "dark_elf";
@@ -79,6 +87,29 @@ int main() {
     skill.index = static_cast<std::int32_t>(Skill::Marksman);
     skill.editor_id = "marksman";
     skill.description = "Skill fixture";
+    auto& female_head = world.body_parts.emplace_back();
+    female_head.editor_id = "b_n_dark_elf_f_head_01";
+    female_head.race_name = "Dark Elf";
+    female_head.part = 1;
+    female_head.part_type = 0;
+    female_head.model_path = R"(meshes\b_n_dark_elf_f_head_01.nif)";
+    auto& female_body = world.body_parts.emplace_back();
+    female_body.editor_id = "b_n_dark_elf_f_chest_01";
+    female_body.race_name = "dark_elf";
+    female_body.part = 4;
+    female_body.part_type = 0;
+    female_body.model_path = R"(meshes\b_n_dark_elf_f_chest_01.nif)";
+    auto& male_head = world.body_parts.emplace_back();
+    male_head.editor_id = "b_n_dark_elf_m_head_01";
+    male_head.race_name = "Dark Elf";
+    male_head.part = 1;
+    male_head.model_path = R"(meshes\b_n_dark_elf_m_head_01.nif)";
+    auto& clothed_head = world.body_parts.emplace_back();
+    clothed_head.editor_id = "b_n_dark_elf_f_head_clothing_01";
+    clothed_head.race_name = "Dark Elf";
+    clothed_head.part = 1;
+    clothed_head.part_type = 1;
+    clothed_head.model_path = R"(meshes\clothed_head.nif)";
 
     CharacterCatalog catalog;
     catalog.rebuild(world);
@@ -90,6 +121,58 @@ int main() {
         || catalog.find_skill(static_cast<std::int32_t>(Skill::Marksman)) != &skill
         || catalog.find_npc("missing") != nullptr)
         return 5;
+    const auto body_parts = catalog.npc_body_parts("FIXTURE_NPC");
+    if (body_parts.size() != 2 || body_parts[0].part != 1
+        || body_parts[0].model_path != "meshes\\b_n_dark_elf_f_head_01.nif"
+        || body_parts[1].part != 4
+        || body_parts[1].model_path != "meshes\\b_n_dark_elf_f_chest_01.nif")
+        return 6;
+
+    keening::ESMRecord creature_record;
+    creature_record.type = "CREA";
+    keening::SubRecord short_npdt;
+    short_npdt.type = "NPDT";
+    short_npdt.data.resize(24, 0xff);
+    creature_record.subrecords.push_back(std::move(short_npdt));
+    std::vector<keening::tes3::CreatureRecord> creatures;
+    keening::tes3::RecordParser parser;
+    if (!parser.ingest_creature(creature_record, creatures) || creatures.size() != 1
+        || creatures.front().attributes.level != 1 || creatures.front().attributes.health != 100)
+        return 7;
+
+    keening::ESMRecord npc_record;
+    npc_record.type = "NPC_";
+    keening::SubRecord npc_name;
+    npc_name.type = "NAME";
+    npc_name.data = {'f', 'i', 'x', 't', 'u', 'r', 'e', 0};
+    keening::SubRecord npc_flags;
+    npc_flags.type = "FLAG";
+    npc_flags.data = {1, 0, 0, 0};
+    npc_record.subrecords = {npc_name, npc_flags};
+    std::vector<keening::tes3::NPCRecord> parsed_npcs;
+    if (!parser.ingest_npc(npc_record, parsed_npcs) || parsed_npcs.size() != 1
+        || !parsed_npcs.front().female || parsed_npcs.front().flags != 1)
+        return 9;
+
+    auto& creature = world.creatures.emplace_back();
+    creature.editor_id = "cliff_racer";
+    creature.model_path = R"(meshes\c\cliff_racer.nif)";
+    creature.scale = 1.25f;
+    creature.has_scale = true;
+    auto& actor_cell = world.cells.emplace_back();
+    actor_cell.editor_id = "Actor Fixture";
+    actor_cell.references.emplace_back().object_id = "fixture_npc_01";
+    actor_cell.references.emplace_back().object_id = "cliff_racer_01";
+    ModelIndex model_index;
+    model_index.rebuild(world);
+    const auto content = resolve_cell_content(world, model_index, actor_cell);
+    if (content.references.size() != 2 || !content.references[0].model_path.empty()
+        || content.references[0].actor_body_parts.size() != 2
+        || content.references[0].actor_body_parts[0].model_path
+            != R"(meshes\b_n_dark_elf_f_head_01.nif)"
+        || content.references[1].model_path != R"(meshes\c\cliff_racer.nif)"
+        || content.references[1].model_scale != 1.25f)
+        return 8;
 
     return 0;
 }

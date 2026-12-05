@@ -424,6 +424,8 @@ struct NPCRecord {
     EditorID race_id;                   // RACE - race
     EditorID faction_id;                // FACT - faction
     int32_t faction_rank = -1;          // RNAM - faction rank
+    uint32_t flags = 0;                 // FLAG - actor flags (bit 0: female)
+    bool female = false;
     std::string hair_color;             // HCOL - hair color
     std::string eye_color;              // ECOL - eye color
     EditorID head_texture;              // HNAM - head texture

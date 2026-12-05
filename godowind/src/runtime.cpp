@@ -6,10 +6,12 @@
 
 #include "godowind/runtime.hpp"
 #include "godowind/kagrenac_bridge.hpp"
+#include <keening/core/save_game.hpp>
 #include <godot_cpp/core/memory.hpp>
 
 #include <godot_cpp/classes/box_mesh.hpp>
 #include <godot_cpp/classes/box_shape3d.hpp>
+#include <godot_cpp/classes/capsule_shape3d.hpp>
 #include <godot_cpp/classes/area3d.hpp>
 #include <godot_cpp/classes/cylinder_mesh.hpp>
 #include <godot_cpp/classes/dir_access.hpp>
@@ -59,6 +61,7 @@
 #include <sunder/dds_decoder.hpp>
 #include <sunder/terrain.hpp>
 #include <sunder/world_scale.hpp>
+#include <sunder/nif_converter.hpp>
 #include <wraithguard/asset_builder.hpp>
 
 #include <algorithm>
@@ -412,6 +415,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_game_id"), &GodowindRuntime::get_game_id);
     ClassDB::bind_method(D_METHOD("scan_plugins"), &GodowindRuntime::scan_plugins);
     ClassDB::bind_method(D_METHOD("inspect_plugin_headers"), &GodowindRuntime::inspect_plugin_headers);
+    ClassDB::bind_method(D_METHOD("inspect_save", "path"), &GodowindRuntime::inspect_save);
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
@@ -582,6 +586,44 @@ godot::Array GodowindRuntime::inspect_plugin_headers() const {
         headers.push_back(header);
     }
     return headers;
+}
+
+godot::Dictionary GodowindRuntime::inspect_save(const godot::String& path) const {
+    keening::SaveGameDescriptor save;
+    std::string error;
+    const bool readable = keening::SaveGameReader{}.probe(gd_to_std(path), save, error);
+    godot::Dictionary info;
+    info["readable"] = readable;
+    info["metadata_parsed"] = save.metadata_parsed;
+    info["path"] = std_to_gd(save.path.empty() ? gd_to_std(path) : save.path);
+    info["file_size"] = static_cast<int64_t>(save.file_size);
+    info["format"] = save.format == keening::SaveGameFormat::Tes3Ess ? "Morrowind ESS"
+        : save.format == keening::SaveGameFormat::OpenMwSave ? "OpenMW save"
+        : save.format == keening::SaveGameFormat::Godowind ? "Godowind save" : "Unknown save";
+    info["game"] = std_to_gd(keening::game_id_to_string(save.game));
+    info["character_name"] = std_to_gd(save.character_name);
+    info["class_name"] = std_to_gd(save.class_name);
+    info["level"] = save.level;
+    info["current_cell"] = std_to_gd(save.current_cell);
+    info["year"] = save.year;
+    info["month"] = save.month;
+    info["day"] = save.day;
+    info["game_hour"] = save.game_hour;
+    info["time_played_seconds"] = save.time_played_seconds;
+    info["current_health"] = save.current_health;
+    info["maximum_health"] = save.maximum_health;
+    info["description"] = std_to_gd(save.description);
+    godot::PackedStringArray dependencies;
+    for (const std::string& plugin : save.required_plugins)
+        dependencies.push_back(std_to_gd(plugin));
+    info["required_plugins"] = dependencies;
+    godot::PackedByteArray screenshot;
+    screenshot.resize(static_cast<int64_t>(save.screenshot.size()));
+    for (std::size_t i = 0; i < save.screenshot.size(); ++i)
+        screenshot.set(static_cast<int64_t>(i), save.screenshot[i]);
+    info["screenshot_jpeg"] = screenshot;
+    info["error"] = std_to_gd(error);
+    return info;
 }
 
 bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
@@ -1228,8 +1270,11 @@ bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
     for (const auto* source_cell : cells_to_prefetch) {
         const auto portable_cell = wraithguard::tes3::resolve_cell_content(
             m_world, m_model_index, *source_cell);
-        for (const auto& reference : portable_cell.references)
+        for (const auto& reference : portable_cell.references) {
             if (!reference.model_path.empty()) unique_paths.insert(reference.model_path);
+            for (const auto& body_part : reference.actor_body_parts)
+                if (!body_part.model_path.empty()) unique_paths.insert(body_part.model_path);
+        }
     }
     unique_paths.emplace(wraithguard::tes3::kMissingMeshFallbackPath);
     std::vector<std::string> paths(unique_paths.begin(), unique_paths.end());
@@ -1242,9 +1287,13 @@ bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
     m_cell_prefetch_current.store(0);
     m_cell_prefetch_total.store(static_cast<int>(paths.size()));
     m_cell_prefetch_running.store(true);
-    m_cell_prefetch_thread = std::thread([this, paths = std::move(paths)]() {
+    m_cell_prefetch_thread = std::thread([this, paths = std::move(paths)]() mutable {
         try {
-            for (const auto& path : paths) {
+            constexpr size_t max_prefetch_bytes = 128u * 1024u * 1024u;
+            size_t prefetched_bytes = 0;
+            std::set<std::string> unique(paths.begin(), paths.end());
+            for (size_t index = 0; index < paths.size(); ++index) {
+                const auto& path = paths[index];
                 {
                     const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
                     m_cell_prefetch_item = path;
@@ -1253,11 +1302,27 @@ bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
                 if (stream && stream->good()) {
                     auto bytes = stream->read_all();
                     if (!bytes.empty()) {
-                        const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
-                        m_prefetched_asset_bytes.emplace(wraithguard::normalize_asset_path(path), std::move(bytes));
+                        if (lower_copy(path).ends_with(".nif")) {
+                            sunder::NIFConverter converter;
+                            sunder::NIFInfo info;
+                            if (converter.parse(bytes, info)) {
+                                for (const auto& [texture_key, texture_value] : info.texture_lookup) {
+                                    const std::string texture_path = wraithguard::normalize_asset_path(
+                                        texture_value.empty() ? texture_key : texture_value);
+                                    if (!texture_path.empty() && unique.insert(texture_path).second)
+                                        paths.push_back(texture_path);
+                                }
+                            }
+                        }
+                        if (bytes.size() <= max_prefetch_bytes - prefetched_bytes) {
+                            prefetched_bytes += bytes.size();
+                            const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+                            m_prefetched_asset_bytes.emplace(wraithguard::normalize_asset_path(path), std::move(bytes));
+                        }
                     }
                 }
                 m_cell_prefetch_current.fetch_add(1);
+                m_cell_prefetch_total.store(static_cast<int>(paths.size()));
             }
         } catch (const std::exception& error) {
             const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
@@ -1295,11 +1360,14 @@ void GodowindRuntime::finish_cell_asset_prefetch() {
 
 std::vector<uint8_t> GodowindRuntime::take_prefetched_asset_bytes(const std::string& asset_path) {
     const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
-    const auto it = m_prefetched_asset_bytes.find(wraithguard::normalize_asset_path(asset_path));
-    if (it == m_prefetched_asset_bytes.end()) return {};
-    auto bytes = std::move(it->second);
-    m_prefetched_asset_bytes.erase(it);
-    return bytes;
+    for (const auto& candidate : wraithguard::asset_lookup_keys(asset_path)) {
+        const auto it = m_prefetched_asset_bytes.find(wraithguard::normalize_asset_path(candidate));
+        if (it == m_prefetched_asset_bytes.end()) continue;
+        auto bytes = std::move(it->second);
+        m_prefetched_asset_bytes.erase(it);
+        return bytes;
+    }
+    return {};
 }
 
 godot::Node3D* GodowindRuntime::load_cell(const godot::String& cell_id) {
@@ -1377,6 +1445,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             std::memcpy(gd_bytes.ptrw(), bytes.data(), bytes.size());
             auto mesh = builder->build_nif_bytes_with_textures(gd_bytes, std_to_gd(path),
                 [&](const std::string& texture_path) {
+                    auto prefetched = take_prefetched_asset_bytes(texture_path);
+                    if (!prefetched.empty()) return prefetched;
                     auto stream = open_asset_stream(texture_path);
                     if (stream && stream->good()) return stream->read_all();
                     add_missing_asset("Texture " + texture_path + " (mesh " + path +
@@ -1465,7 +1535,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         center += origin;
         ++center_count;
         godot::Basis basis = wraithguard::tes3_rotation_to_godot(placement.rotation);
-        basis = basis.scaled(godot::Vector3(placement.scale, placement.scale, placement.scale));
+        const float actor_scale = resolved_reference.model_scale;
+        const float world_scale = placement.scale * actor_scale;
+        basis = basis.scaled(godot::Vector3(world_scale, world_scale, world_scale));
         godot::Transform3D xf(basis, origin);
         mi->set_transform(xf);
 
@@ -1539,6 +1611,11 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         }
         const Inspection* info = inspection == inspections.end() ? nullptr : &inspection->second;
         const bool actor = info && (info->kind == "actor" || info->kind == "creature");
+        if (actor) {
+            mi->set_meta("kagrenac_actor_kind", std_to_gd(info->kind));
+            mi->set_meta("kagrenac_actor_name", std_to_gd(info->name));
+            mi->set_meta("kagrenac_model_scale", actor_scale);
+        }
         const auto model_name = fs::path(wraithguard::normalize_asset_path(modl)).stem().string();
         const bool marker = object_key.starts_with("marker") || object_key.ends_with("marker")
             || model_name.starts_with("marker");
@@ -1549,6 +1626,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         }
 
         godot::Ref<godot::ArrayMesh> mesh;
+        bool actor_body_loaded = false;
         if (!modl.empty()) {
             mi->set_meta("modl", std_to_gd(modl));
             ++with_modl;
@@ -1565,6 +1643,32 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 }
             }
             if (!mesh.is_valid()) mesh = load_mesh(modl, ref.object_id);
+        }
+        if (actor && info->kind == "actor" && modl.empty()) {
+            godot::PackedStringArray loaded_parts;
+            for (const auto& body_part : resolved_reference.actor_body_parts) {
+                auto part_mesh = load_mesh(body_part.model_path, ref.object_id + ":" + body_part.record_id);
+                if (!part_mesh.is_valid() || part_mesh->get_surface_count() == 0) {
+                    add_missing_asset("NPC body part " + body_part.record_id + " (" + body_part.model_path + ")");
+                    continue;
+                }
+                auto* part_instance = memnew(godot::MeshInstance3D);
+                part_instance->set_name(std_to_gd("BodyPart_" + sanitize_node_name(body_part.record_id)));
+                part_instance->set_mesh(part_mesh);
+                part_instance->set_meta("tes3_body_part_id", std_to_gd(body_part.record_id));
+                part_instance->set_meta("modl", std_to_gd(body_part.model_path));
+                part_instance->set_meta("nif_decoded", true);
+                part_instance->set_meta("asset_streamed_in_memory", true);
+                mi->add_child(part_instance);
+                loaded_parts.push_back(std_to_gd(body_part.record_id));
+                actor_body_loaded = true;
+                ++streamed;
+            }
+            if (actor_body_loaded) {
+                mi->set_meta("kagrenac_body_parts", loaded_parts);
+                mi->set_meta("nif_decoded", true);
+                mi->set_meta("asset_streamed_in_memory", true);
+            }
         }
         if (mesh.is_valid()) {
             if (mesh->get_surface_count() > 0) mi->set_mesh(mesh);
@@ -1592,10 +1696,11 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 }
             }
         }
-        if (modl.empty() && !marker && !resolved_reference.light &&
+        if (modl.empty() && !actor_body_loaded && !marker && !resolved_reference.light &&
             (!info || (info->kind != "activator" && info->kind != "door"))) {
             add_missing_asset("Mesh " + ref.object_id + (actor
                 ? " (no standalone actor model)" : " (no matching model path)"));
+            if (actor) mi->set_meta("kagrenac_missing_mesh", true);
         } else if (mesh.is_valid() && mesh->get_surface_count() == 0 && actor) {
             add_missing_asset("Mesh " + ref.object_id + " (actor NIF contains collision only: " + modl + ")");
         }
@@ -1604,21 +1709,30 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const bool teleports = resolved_reference.has_transition;
         const bool door = info && info->kind == "door";
         const bool activator = info && info->kind == "activator";
-        const bool selectable = !marker && (teleports || door || activator || (info && mesh.is_valid()));
+        const bool selectable = !marker && (teleports || door || activator
+            || (info && (mesh.is_valid() || actor_body_loaded)));
         const bool solid = !marker && (teleports || door ||
             (mesh.is_valid() && (environment_collision_ids.contains(object_key)
-                || mi->has_meta("kagrenac_collision") || (actor && mesh->get_surface_count() > 0))));
+                || mi->has_meta("kagrenac_collision") || (actor && mesh->get_surface_count() > 0)))
+            || (actor && actor_body_loaded));
         godot::CollisionObject3D* hit_target = nullptr;
         if (solid) {
             godot::PackedVector3Array faces;
             if (mi->has_meta("kagrenac_collision")) faces = mi->get_meta("kagrenac_collision");
             if (faces.is_empty() && mesh.is_valid()) faces = collision_faces_for(mesh);
-            if (!faces.is_empty() || door || teleports) {
+            if (!faces.is_empty() || door || teleports || (actor && actor_body_loaded)) {
                 auto* body = memnew(godot::StaticBody3D);
                 body->set_name(std_to_gd(n + "_Collision"));
                 body->set_transform(xf);
                 auto* shape_node = memnew(godot::CollisionShape3D);
-                if (faces.is_empty()) {
+                if (actor && actor_body_loaded && faces.is_empty()) {
+                    godot::Ref<godot::CapsuleShape3D> shape;
+                    shape.instantiate();
+                    shape->set_radius(0.32f);
+                    shape->set_height(1.7f);
+                    shape_node->set_position(godot::Vector3(0, 0.85f, 0));
+                    shape_node->set_shape(shape);
+                } else if (faces.is_empty()) {
                     godot::Ref<godot::BoxShape3D> shape;
                     shape.instantiate();
                     shape->set_size(godot::Vector3(0.8f, 1.8f, 0.12f));

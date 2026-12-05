@@ -80,6 +80,11 @@ if(KEENING_ENABLE_TES3)
     target_link_libraries(wraithguard_actor_test PRIVATE wraithguard_core)
     target_compile_features(wraithguard_actor_test PRIVATE cxx_std_20)
     add_test(NAME wraithguard_actor COMMAND wraithguard_actor_test)
+
+    add_executable(wraithguard_save_support_test wraithguard_save_support_test.cpp)
+    target_link_libraries(wraithguard_save_support_test PRIVATE wraithguard_core)
+    target_compile_features(wraithguard_save_support_test PRIVATE cxx_std_20)
+    add_test(NAME wraithguard_save_support COMMAND wraithguard_save_support_test)
 endif()
 
 add_executable(inflate_buffer_test inflate_buffer_test.cpp)
