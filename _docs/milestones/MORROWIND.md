@@ -18,6 +18,7 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [x] Decode DDS textures for supported runtime terrain/material paths and provide DDS-to-PNG conversion; copy icon, splash, and book-art paths
 - [ ] Cover all game texture formats/material cases and validate Godot import and visual results
 - [x] Resolve loose/BSA music and sound; provide runtime audio-node playback paths and BIK-to-OGV conversion when FFmpeg is available
+- [x] Play TES3 sound records through a decoded-stream cache; add player footstep hooks and animated door open/close sound routing (record-name selection and audible output still require real-install verification)
 - [ ] Verify audible playback and real-install BIK conversion on desktop and Android
 
 ## World
@@ -104,8 +105,9 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [ ] Gamepad and deadzones
 - [ ] Touch input groundwork
 - [ ] First/third-person camera
-- [ ] HUD and interaction prompts
-- [ ] Pause menu
+- [x] HUD and interaction prompts for current target types; actor actions are signals pending dialogue and actor systems
+- [x] Pause menu with Escape/controller Start, Resume, New Game, Save, Load, Main Menu, Launcher, Options, Debug, and Quit actions; Save/Load writing and restoration remain unimplemented
+- [x] Debug panel exposes runtime status and latest error; F3 marker toggle and debug `U` unlock remain available
 - [ ] PlayerScreen attributes and skills
 - [ ] Inventory and equipment
 - [ ] Diseases, buffs and debuffs
@@ -155,3 +157,4 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 | `5190c9f` | Godot 4.3 headless `addons/godowind/tests/door_activator_smoke.gd`; `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12) | Door state is restored when the same cell is loaded again. This is in-memory runtime persistence only; save/load serialization and visual verification against a real Morrowind install remain open. |
 | `122db57`, `188ac24` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `cmake --build --preset cli-desktop --parallel 2`; `ctest --test-dir build/cli-desktop --output-on-failure` (11/11) | Added Wraithguard NPC record conversion, independent instance state, and latest-wins RACE/CLAS/FACT/BSGN/SKIL lookup. Godowind NPC spawning, player birthsign/gender, calculated stats, encumbrance, and models remain open. |
 | `286ea44` (`dev`) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Output layout and pipeline assertions pass. Godot CLI was unavailable for this checkpoint, so editor/door smoke checks were not rerun; Godot resource import and real-game parity remain open. |
+| `6fca08a`, `6695006` | `cmake --build --preset godot-desktop --target godowind --parallel 4`; `ctest --test-dir build/godot-desktop --output-on-failure` (14/14); Godot 4.3 script checks and two-frame headless project startup | Added cached sound-record playback, footsteps, local animated-door sounds, pause/menu controls and safe quit. Headless checks do not establish audible output, controller hardware behavior, or save/load support. |
