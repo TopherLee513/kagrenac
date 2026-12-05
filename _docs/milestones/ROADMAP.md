@@ -7,7 +7,7 @@ Use accepted predecessor branches; never directly push to main. Stop for review 
 - [x] `feature/wraithguard-engine-neutral` (PR #1, merged in `c1e4ab5`)
 - [x] `fix/platform-builds` (desktop and Godot desktop suites pass; Wii U archives and downstream link pass; hardware and Xbox/PS3 toolchain limitations remain documented)
 - [x] `feature/platform-and-game-modularization` (TES3-only and TES4-only library presets; 8/8 and 7/7 tests pass)
-- [ ] `feature/platform-xbox360-rexglue`
+- [x] `feature/platform-xbox360-rexglue` (SDK feasibility reviewed; no native Xbox 360 toolchain claimed)
 - [ ] `feature/editor-dock-expansion`
 - [ ] `feature/editor-terrain-baking`
 - [ ] `feature/editor-media-pipeline`

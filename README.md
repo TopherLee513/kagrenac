@@ -34,6 +34,10 @@ Console hardware execution remains unverified. The PS3 preset currently needs
 a C++20 PPU toolchain. The nxdk preset still encounters exception-handling
 requirements in Keening and Sunder. See the [platform build results](_docs/milestones/PLATFORM_SUPPORT.md).
 
+Xbox 360 ReXGlue is an optional host-side recompilation/reference path, not a
+native Xbox 360 build target. Its licensing and integration limits are in the
+[ReXGlue milestone](_docs/milestones/XBOX360_REXGLUE.md).
+
 ```sh
 ./build.sh --preset cli-desktop
 ./build.sh --preset godot-desktop
