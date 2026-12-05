@@ -8,6 +8,7 @@ const InspectionHud = preload("res://scripts/inspection_hud.gd")
 const Launcher = preload("res://scripts/launcher.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
 const OptionsMenu = preload("res://scripts/options_menu.gd")
+const PauseMenu = preload("res://scripts/pause_menu.gd")
 const SPLASH_TEXTURE = preload("res://splash.png")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
@@ -86,9 +87,15 @@ var _render_distance := 8000.0
 var _title_menu: TitleMenu
 var _options_menu: OptionsMenu
 var _options_layer: CanvasLayer
+var _pause_menu: PauseMenu
+var _options_from_pause := false
+var _paused_was_on_foot := false
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	$World.process_mode = Node.PROCESS_MODE_PAUSABLE
+	menu.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_world_clock.hour = clampf(game_hour, 0.0, 23.999)
 	_world_clock.day = clampi(game_day, 1, 30)
 	_world_clock.month = clampi(game_month, 1, 12)
@@ -103,6 +110,7 @@ func _ready() -> void:
 		return
 	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
 	runtime.name = "GodowindRuntime"
+	runtime.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(runtime)
 	menu.set_runtime(runtime)
 	if runtime.has_signal("load_progress"):
@@ -123,8 +131,10 @@ func _ready() -> void:
 	_build_video()
 	_build_title()
 	_build_options()
+	_build_pause_menu()
 	_build_hud()
 	add_child(loading)
+	loading.process_mode = Node.PROCESS_MODE_PAUSABLE
 	file_dialog.dir_selected.connect(_install_selected)
 	_settings = Loader.load_settings()
 	if str(_settings.get("morrowind_install", "")).is_empty() and not install_path.is_empty():
@@ -395,10 +405,14 @@ func _show_title_menu() -> void:
 
 
 func _open_options() -> void:
+	_options_from_pause = _pause_menu != null and _pause_menu.visible
+	if _options_from_pause:
+		_pause_menu.close()
 	if title_layer.visible:
 		_title_menu.hide()
 	else:
 		menu.process_mode = Node.PROCESS_MODE_DISABLED
+	_options_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	_options_layer.show()
 	_options_menu.open(_settings)
 
@@ -406,7 +420,11 @@ func _open_options() -> void:
 func _close_options() -> void:
 	_options_menu.hide()
 	_options_layer.hide()
-	if title_layer.visible:
+	if _options_from_pause:
+		_options_from_pause = false
+		_pause_menu.open(_pause_debug_text())
+		_pause_menu.focus_options()
+	elif title_layer.visible:
 		_title_menu.show()
 		_title_menu.focus_options()
 	else:
@@ -623,7 +641,7 @@ func _look_target() -> CollisionObject3D:
 
 
 func _physics_process(_delta: float) -> void:
-	if _inspection_hud == null:
+	if get_tree().paused or _inspection_hud == null:
 		return
 	var walking := _on_foot and not _playing_video
 	var target := _look_target() if walking else null
@@ -849,6 +867,7 @@ func _build_player() -> void:
 
 func _build_video() -> void:
 	video_layer = CanvasLayer.new()
+	video_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	video_layer.visible = false
 	video_layer.layer = 20
 	var backdrop := ColorRect.new()
@@ -871,6 +890,7 @@ func _build_video() -> void:
 
 func _build_title() -> void:
 	title_layer = CanvasLayer.new()
+	title_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	title_layer.visible = false
 	title_layer.layer = 15
 	var backdrop := ColorRect.new()
@@ -921,6 +941,19 @@ func _build_options() -> void:
 	add_child(_options_layer)
 
 
+func _build_pause_menu() -> void:
+	_pause_menu = PauseMenu.new()
+	_pause_menu.resume_requested.connect(_resume_game)
+	_pause_menu.new_game_requested.connect(_pause_new_game)
+	_pause_menu.save_game_requested.connect(_pause_save_game)
+	_pause_menu.load_game_requested.connect(_pause_load_game)
+	_pause_menu.main_menu_requested.connect(_pause_main_menu)
+	_pause_menu.launcher_requested.connect(_pause_launcher)
+	_pause_menu.options_requested.connect(_open_options)
+	_pause_menu.quit_requested.connect(quit_game)
+	add_child(_pause_menu)
+
+
 func _build_hud() -> void:
 	hud = Label.new()
 	hud.name = "CellHud"
@@ -953,6 +986,7 @@ func _build_hud() -> void:
 	debug_hud.add_theme_constant_override("shadow_offset_y", 2)
 	debug_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hud_layer := CanvasLayer.new()
+	hud_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud_layer.layer = 10
 	hud_layer.add_child(hud)
 	_clock_hud = Label.new()
@@ -974,6 +1008,7 @@ func _build_hud() -> void:
 	hud_layer.add_child(debug_hud)
 	add_child(hud_layer)
 	_inspection_hud = InspectionHud.new()
+	_inspection_hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_inspection_hud)
 
 
@@ -1085,6 +1120,15 @@ func _sync_look_from_camera() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _is_pause_event(event):
+		if _options_layer != null and _options_layer.visible:
+			_close_options()
+		elif _pause_menu.visible:
+			_resume_game()
+		elif _on_foot or _flying:
+			_open_pause_menu()
+		get_viewport().set_input_as_handled()
+		return
 	if _options_layer != null and _options_layer.visible and event.is_action_pressed("ui_cancel"):
 		_close_options()
 		get_viewport().set_input_as_handled()
@@ -1152,6 +1196,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if get_tree().paused:
+		return
 	_update_light_effects(delta)
 	_update_cell_hud()
 	if not _in_interior and _on_foot:
@@ -1202,4 +1248,107 @@ func _update_light_effects(delta: float) -> void:
 
 
 func _exit_game() -> void:
+	quit_game()
+
+
+func quit_game() -> void:
+	get_tree().paused = false
+	_on_foot = false
+	_flying = false
+	if player != null:
+		player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if video_player != null:
+		video_player.stop()
+	if menu_player != null:
+		menu_player.stop()
+	if runtime != null:
+		runtime.stop_background_music()
+		if runtime.has_method("is_cell_asset_prefetch_running") and runtime.is_cell_asset_prefetch_running():
+			runtime.finish_cell_asset_prefetch()
+		runtime.unload_cells()
+		runtime.unload_terrain()
 	get_tree().quit()
+
+
+func _is_pause_event(event: InputEvent) -> bool:
+	var start_pressed: bool = event is InputEventJoypadButton and event.pressed \
+		and event.button_index == JOY_BUTTON_START
+	return event.is_action_pressed("ui_cancel") or start_pressed
+
+
+func _open_pause_menu() -> void:
+	_paused_was_on_foot = _on_foot
+	if player != null:
+		player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_pause_menu.open(_pause_debug_text())
+	get_tree().paused = true
+
+
+func _resume_game() -> void:
+	get_tree().paused = false
+	_pause_menu.close()
+	if _paused_was_on_foot and player != null:
+		player.active = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_paused_was_on_foot = false
+
+
+func _pause_new_game() -> void:
+	get_tree().paused = false
+	_pause_menu.close()
+	_new_game()
+
+
+func _pause_save_game() -> void:
+	_pause_menu.show_message("Save writing is not available yet. Save-file metadata reading is implemented.")
+
+
+func _pause_load_game() -> void:
+	_pause_menu.show_message("Save loading is not available yet. Save inspection is available in the launcher.")
+
+
+func _pause_main_menu() -> void:
+	get_tree().paused = false
+	_pause_menu.close()
+	_on_foot = false
+	_flying = false
+	if player != null:
+		player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if runtime != null:
+		runtime.stop_background_music()
+	_show_title_menu()
+
+
+func _pause_launcher() -> void:
+	get_tree().paused = false
+	_pause_menu.close()
+	_on_foot = false
+	_flying = false
+	if player != null:
+		player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	title_layer.visible = false
+	menu.set_preview(true)
+	menu.visible = true
+	hud.visible = false
+	status_label.text = "Returned to the game launcher."
+
+
+func _pause_debug_text() -> String:
+	var lines := PackedStringArray([
+		"Runtime debug output",
+		"Debug markers: %s" % ("on" if debug_mode else "off"),
+	])
+	if runtime != null:
+		var status := str(runtime.get_status())
+		var error := str(runtime.get_last_error())
+		if not status.is_empty():
+			lines.append(status)
+		lines.append("Last error: " + (error if not error.is_empty() else "none"))
+	lines.append("Clock: %s" % _world_clock.display_text())
+	return "\n".join(lines)
