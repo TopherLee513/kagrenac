@@ -4,40 +4,42 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 
 ## Data and assets
 
-- [x] TES3 ESM container reading, typed record parsing, and layered CELL/reference override behavior are covered by synthetic regression tests
-- [ ] Complete TES3 record coverage and base-game/mod validation
-- [x] Runtime and Wraithguard build the selected plugin/master order and apply later plugin layers
-- [ ] Full missing-master, duplicate-master, and conflicting asset precedence diagnostics
-- [x] Stream/resolve selected BSA and loose assets through Sunder; preserve source archive/file information in the portable resolver
-- [ ] Full BSA variant, mixed-case, loose-vs-archive precedence, and large-archive install audit
-- [x] Sunder NIF decoding and glTF conversion paths plus KF conversion tests are present
-- [ ] Complete NIF/KF block, animation, skin, and game-install coverage
-- [x] Runtime LAND textures, menu/splash image paths, and DDS-to-PNG conversion paths exist
-- [ ] Complete texture format, material, icon, splash, and import validation
-- [x] Loose/BSA music and sound paths, BIK-to-OGV conversion, and runtime audio/video plumbing are present
+- [x] Read TES3 ESM containers and parse the implemented record set into typed data; synthetic fixtures cover core records and layered CELL/reference overrides
+- [ ] Complete TES3 record coverage and validate against the base game and representative mods
+- [x] Apply selected plugin/master order in runtime and Wraithguard; later plugin layers override earlier data
+- [x] Discover missing assets and report missing-model/conversion failures with explicit fallback behavior
+- [ ] Add complete missing/duplicate-master and conflicting plugin/asset precedence diagnostics
+- [x] Resolve loose Data Files assets and mounted BSA entries through Sunder; retain source path/archive provenance in the portable resolver
+- [x] Index, stream, extract, and resolve the supported TES3 BSA format; editor media copy preserves relative paths and scopes expanded entries by archive name
+- [ ] Audit unusual BSA variants, mixed-case and loose-vs-archive precedence, and large real-game archives
+- [x] Decode supported Morrowind NIF scene data and export supported meshes to glTF
+- [x] Parse supported KF animation data and provide conversion/export paths
+- [ ] Complete NIF/KF block, animation, skinning, and real-install coverage
+- [x] Decode DDS textures for supported runtime terrain/material paths and provide DDS-to-PNG conversion; copy icon, splash, and book-art paths
+- [ ] Cover all game texture formats/material cases and validate Godot import and visual results
+- [x] Resolve loose/BSA music and sound; provide runtime audio-node playback paths and BIK-to-OGV conversion when FFmpeg is available
 - [ ] Verify audible playback and real-install BIK conversion on desktop and Android
-- [x] Missing-model and conversion diagnostics are preserved with an explicit fallback path
 
 ## World
 
-- [x] Stream TES3 exterior LAND grids and assemble cell references; terrain meshes include collision
-- [ ] Verify baked terrain texture/material/collision parity and adjacent seams on a real install
-- [x] Load interior cells and place static references through Godowind's runtime loader
+- [x] Stream TES3 exterior LAND grids, build terrain meshes with collision, and assemble placed cell references
+- [x] Load interior cells and create supported static references through Godowind's runtime loader
+- [ ] Verify baked/streamed terrain texture, material, collision parity, and adjacent seams on a real install
 - [ ] Complete animated references, KF playback, and full NIF controller behavior
-- [x] Parse and retain CELL water flags/heights
+- [x] Parse and retain CELL water flags/heights for runtime and baked cell data
 - [ ] Render water and verify placement/materials against Morrowind
-- [x] Parse region weather tables and expose them in cell snapshots/baked metadata
+- [x] Parse region weather tables and expose them in cell snapshots and baked metadata
 - [ ] Implement weather selection, transitions, precipitation, and weather-driven audio
 - [ ] Sky, sun, moons and stars
-- [x] Preserve CELL ambient/sun/fog values; runtime day/night and interior environment have initial behavior
+- [x] Preserve CELL ambient, sun, and fog values; runtime day/night and interior environment have initial behavior
 - [ ] Verify complete directional lighting, time-of-day color, and sky parity
-- [x] Place point lights with source range/color data
+- [x] Place supported point lights with source range/color data
 - [ ] Implement light flicker and VFX lighting behaviors
 - [x] Apply current CELL fog metadata in runtime interior mood setup
 - [ ] Verify fog density/color across interiors, exteriors, and weather
 - [x] Generate collision for terrain and supported static scene geometry
 - [ ] Verify collision behavior for all NIF shapes, animated objects, and gameplay actors
-- [ ] Doors and transitions
+- [x] Basic interior door activation, open/close animation, debug unlock, and destination-cell transitions
 - [x] Interior DOOR activation opens/closes the placed door mesh and collision consistently (Godot 4.3 headless smoke check)
 - [x] Door open/closed state and debug unlock survive a cell unload/reload (Godot 4.3 headless smoke check; runtime state is keyed by stable door lock/reference identity)
 - [x] Destination doors preserve cell transitions, with door animation/state exercised separately (opens before transition; already-open doors transition immediately)
@@ -137,4 +139,4 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 |---|---|---|
 | `5190c9f` | Godot 4.3 headless `editor_shell/tests/door_activator_smoke.gd`; `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12) | Door state is restored when the same cell is loaded again. This is in-memory runtime persistence only; save/load serialization and visual verification against a real Morrowind install remain open. |
 | `122db57`, `188ac24` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `cmake --build --preset cli-desktop --parallel 2`; `ctest --test-dir build/cli-desktop --output-on-failure` (11/11) | Added Wraithguard NPC record conversion, independent instance state, and latest-wins RACE/CLAS/FACT/BSGN/SKIL lookup. Godowind NPC spawning, player birthsign/gender, calculated stats, encumbrance, and models remain open. |
-| `dev` integration | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Updated output-layout and pipeline assertions pass. Godot CLI is not installed in this environment, so editor dock and door smoke checks were not rerun for this revision; Godot resource import and real-game parity remain open. |
+| `286ea44` (`dev`) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Output layout and pipeline assertions pass. Godot CLI was unavailable for this checkpoint, so editor/door smoke checks were not rerun; Godot resource import and real-game parity remain open. |
