@@ -420,6 +420,7 @@ func _open_options() -> void:
 func _close_options() -> void:
 	_options_menu.hide()
 	_options_layer.hide()
+	menu.process_mode = Node.PROCESS_MODE_PAUSABLE
 	if _options_from_pause:
 		_options_from_pause = false
 		_pause_menu.open(_pause_debug_text())
@@ -428,7 +429,6 @@ func _close_options() -> void:
 		_title_menu.show()
 		_title_menu.focus_options()
 	else:
-		menu.process_mode = Node.PROCESS_MODE_INHERIT
 		menu.options_button.grab_focus()
 
 
