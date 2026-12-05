@@ -4,6 +4,7 @@
  */
 
 // keening/src/core/esm_reader.cpp
+#include "console_output.hpp"
 #include "keening/core/esm_reader.hpp"
 
 #include <algorithm>
@@ -12,7 +13,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
-#include <zlib.h>
+#include "inflate_buffer.hpp"
 
 namespace fs = std::filesystem;
 
@@ -157,8 +158,8 @@ bool ESMReader::parse_tes3_header_record(std::ifstream& f, uint32_t size) {
             std::memcpy(&m_hedr.file_type, sr.data.data() + 4, 4);
             const char* author = reinterpret_cast<const char*>(sr.data.data() + 8);
             const char* desc = reinterpret_cast<const char*>(sr.data.data() + 40);
-            m_hedr.author.assign(author, strnlen(author, 32));
-            m_hedr.description.assign(desc, strnlen(desc, 256));
+            m_hedr.author.assign(author, std::find(author, author + 32, '\0'));
+            m_hedr.description.assign(desc, std::find(desc, desc + 256, '\0'));
             std::memcpy(&m_hedr.num_records, sr.data.data() + 296, 4);
         } else if (sr.type == "MAST") {
             MasterInfo m;
@@ -329,7 +330,7 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
         }
         std::vector<uint8_t> decoded(uncomp_size);
         uLongf dest_len = uncomp_size;
-        int z = ::uncompress(decoded.data(), &dest_len, buf + 4, static_cast<uLong>(len - 4));
+        int z = kagrenac::inflate_buffer(decoded.data(), &dest_len, buf + 4, static_cast<uLong>(len - 4));
         if (z != Z_OK) {
             m_error = "TES4 zlib decompress failed in " + rec.type + " code=" + std::to_string(z);
             return false;
@@ -601,10 +602,10 @@ size_t ESMReader::count_of(const std::string& type) const {
 
 void ESMReader::print_info() const {
     if (!m_loaded) {
-        std::cout << "No plugin loaded\n";
+        kagrenac::console_output() << "No plugin loaded\n";
         return;
     }
-    std::cout << "=== Header ===\n"
+    kagrenac::console_output() << "=== Header ===\n"
               << "  File:        " << m_file_path << "\n"
               << "  Name:        " << m_plugin_name << "\n"
               << "  Format:      " << esm_format_string(m_format) << "\n"
@@ -615,31 +616,31 @@ void ESMReader::print_info() const {
               << "  Description: " << m_hedr.description << "\n"
               << "  Num records: " << m_hedr.num_records << "\n";
     if (m_format == EsmFormat::TES4)
-        std::cout << "  NextObjId:   " << m_hedr.next_object_id << "\n";
+        kagrenac::console_output() << "  NextObjId:   " << m_hedr.next_object_id << "\n";
     if (!m_hedr.masters.empty()) {
-        std::cout << "  Masters:\n";
+        kagrenac::console_output() << "  Masters:\n";
         for (const auto& m : m_hedr.masters)
-            std::cout << "    - " << m.name << " (" << m.size << " bytes)\n";
+            kagrenac::console_output() << "    - " << m.name << " (" << m.size << " bytes)\n";
     } else {
-        std::cout << "  Masters:     (none)\n";
+        kagrenac::console_output() << "  Masters:     (none)\n";
     }
     if (!m_records.empty())
-        std::cout << "  Stored records: " << m_records.size() << "\n";
+        kagrenac::console_output() << "  Stored records: " << m_records.size() << "\n";
 }
 
 void ESMReader::print_type_summary() const {
     if (m_type_counts.empty()) {
-        std::cout << "No type counts (header-only load?)\n";
+        kagrenac::console_output() << "No type counts (header-only load?)\n";
         return;
     }
     std::map<std::string, size_t> sorted(m_type_counts.begin(), m_type_counts.end());
-    std::cout << "=== Record types in file ===\n";
+    kagrenac::console_output() << "=== Record types in file ===\n";
     size_t total = 0;
     for (const auto& [t, c] : sorted) {
-        std::cout << "  " << t << ": " << c << "\n";
+        kagrenac::console_output() << "  " << t << ": " << c << "\n";
         total += c;
     }
-    std::cout << "  TOTAL: " << total << "\n";
+    kagrenac::console_output() << "  TOTAL: " << total << "\n";
 }
 
 bool ESMReader::save_header_json(const std::string& output_path) const {

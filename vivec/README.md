@@ -1,5 +1,13 @@
 # Vivec
 
+The planned cross-game GUI is tracked in the [roadmap](../_docs/milestones/ROADMAP.md)
+and [construction-set checklist](../_docs/milestones/CONSTRUCTION_SET.md). It
+will build on Wraithguard to browse and preview archived assets, extract and
+convert assets while preserving paths, and inspect/edit plugins. TES3, TES4,
+Fallout 3, and New Vegas support, optional Godot baking, desktop console-debug
+front ends, and Android support each need separate implementation and
+verification. This GUI is not implemented by the current Raylib target.
+
 Vivec is the project CLI/TUI and the front end for Keening, Sunder, and the optional Wraithguard pipeline. The optional `vivec-gui` executable is a Raylib desktop GUI that calls the same command functions; the current CMake target is not an Android GUI.
 
 ## Workspace and default plugin

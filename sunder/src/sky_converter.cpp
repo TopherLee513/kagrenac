@@ -4,6 +4,7 @@
  */
 
 // sunder/src/sky_converter.cpp
+#include "console_output.hpp"
 #include "sunder/sky_converter.hpp"
 #include "sunder/bsa_reader.hpp"
 #include "sunder/image_converter.hpp"
@@ -78,7 +79,7 @@ bool SkyConverter::extract_sky_textures(const std::string& bsa_path, const std::
         }
     }
     
-    std::cout << "Extracted " << extracted << " sky textures to " << output_dir << "\n";
+    kagrenac::console_output() << "Extracted " << extracted << " sky textures to " << output_dir << "\n";
     return extracted > 0;
 }
 

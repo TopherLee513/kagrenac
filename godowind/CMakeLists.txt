@@ -29,6 +29,7 @@ if(EMSCRIPTEN)
     target_compile_options(godowind PRIVATE -fPIC)
     target_link_options(godowind PRIVATE
         -sSIDE_MODULE=2
+        -sWASM_BIGINT=1
         -sSUPPORT_LONGJMP=wasm
         "-sEXPORTED_FUNCTIONS=['_godowind_init']"
     )

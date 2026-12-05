@@ -26,6 +26,12 @@ Stream mode is the recommended path on low-memory PCs. Terrain, references, and 
 | `library-wiiu`, `library-ps3`, `library-xbox`, `library-360` | Standalone console libraries | Requires the corresponding target SDK and zlib |
 | `godot-wasm` | Threaded WebAssembly GDExtension | Godot Web export with extension and thread support |
 
+The Wii U preset has built and installed Keening, Sunder, and Wraithguard
+archives, and a downstream Wraithguard consumer has linked as a PowerPC ELF.
+Console hardware execution remains unverified. The PS3 preset currently needs
+a C++20 PPU toolchain. The nxdk preset still encounters exception-handling
+requirements in Keening and Sunder. See the [platform build results](_docs/milestones/PLATFORM_SUPPORT.md).
+
 ```sh
 ./build.sh --preset cli-desktop
 ./build.sh --preset godot-desktop
@@ -40,6 +46,14 @@ Raylib is desktop-only in this tree. Godowind uses the Godot editor to export An
 Development merges target `dev`, the default branch. CI builds Debug artifacts on development refs and Release artifacts on pushes to `main`. Release promotion is a separate merge.
 
 [Loader review prompt and GUI roadmap](_docs/LOADER_REVIEW.md) · [Third-party provenance review](_docs/PROVENANCE.md)
+
+**License note:** Kagrenac's root license is MIT. That does not cover every
+bundled dependency or asset. The vendored NifTools schema is identified with
+upstream GPL-3.0 provenance, and the Godowind font files retain their own
+licenses. The current review found OpenMW format references and attributed
+fonts, but did not identify OpenMW or NifSkope engine source files. Historical
+line-by-line authorship is not established. See the [dependency provenance
+review](_docs/PROVENANCE.md) before redistribution.
 
 ## Engine-neutral architecture
 

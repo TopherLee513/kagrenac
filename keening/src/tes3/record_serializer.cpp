@@ -4,6 +4,7 @@
  */
 
 // keening/src/tes3/record_serializer.cpp
+#include "console_output.hpp"
 #include "keening/tes3/record_serializer.hpp"
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -743,7 +744,7 @@ size_t RecordSerializer::export_world_semantic_dir(const tes3::WorldData& world,
         if (!ofs) return;
         safe_dump(ofs, root);
         total += arr.size();
-        std::cout << "  defs/" << type_name << " -> " << file.string()
+        kagrenac::console_output() << "  defs/" << type_name << " -> " << file.string()
                   << " (" << arr.size() << ")\n";
     };
 
@@ -940,9 +941,9 @@ size_t RecordSerializer::export_world_semantic_dir(const tes3::WorldData& world,
         safe_dump(ofs, manifest);
     }
 
-    std::cout << "  indexes/exterior.json (" << exterior_index.size() << " tiles)\n";
-    std::cout << "  indexes/interior.json (" << interior_index.size() << " cells)\n";
-    std::cout << "  manifest.json\n";
+    kagrenac::console_output() << "  indexes/exterior.json (" << exterior_index.size() << " tiles)\n";
+    kagrenac::console_output() << "  indexes/interior.json (" << interior_index.size() << " cells)\n";
+    kagrenac::console_output() << "  manifest.json\n";
 
     return total;
 }

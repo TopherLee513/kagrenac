@@ -4,6 +4,7 @@
  */
 
 // sunder/src/stream_loader.cpp
+#include "console_output.hpp"
 #include "sunder/stream_loader.hpp"
 #include "sunder/bsa_reader.hpp"
 
@@ -213,7 +214,7 @@ bool StreamLoader::open() {
     }
     
     m_is_open = true;
-    std::cout << "BSA opened: " << clean_path << " (" << m_bsa_files.size() << " files)\n";
+    kagrenac::console_output() << "BSA opened: " << clean_path << " (" << m_bsa_files.size() << " files)\n";
     
     return true;
 }

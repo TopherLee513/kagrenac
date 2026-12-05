@@ -5,6 +5,7 @@
 
 // sunder/src/gltf_exporter.cpp
 // LAND (65×65) → glTF terrain tiles via GltfWriter.
+#include "console_output.hpp"
 #include "sunder/gltf_exporter.hpp"
 #include "sunder/gltf_writer.hpp"
 #include "sunder/world_scale.hpp"
@@ -273,7 +274,7 @@ bool GLTFExporter::export_lands(const std::vector<LandTile>& lands,
     size_t exported = 0, skipped = 0, failed = 0;
     const size_t total = lands.size();
     if (total == 0) {
-        std::cout << "[GLTFExporter] No LAND records (nothing to do).\n";
+        kagrenac::console_output() << "[GLTFExporter] No LAND records (nothing to do).\n";
         return true;
     }
 
@@ -296,7 +297,7 @@ bool GLTFExporter::export_lands(const std::vector<LandTile>& lands,
         }
     }
 
-    std::cout << "[GLTFExporter] exported=" << exported
+    kagrenac::console_output() << "[GLTFExporter] exported=" << exported
               << " skipped=" << skipped << " failed=" << failed << "\n";
     return failed == 0;
 }
@@ -305,7 +306,7 @@ bool GLTFExporter::export_combined(const std::vector<LandTile>& lands,
                                    const std::string& output_path,
                                    const GLTFExportOptions& options) {
     if (lands.empty()) {
-        std::cout << "[GLTFExporter] combined: no LANDs\n";
+        kagrenac::console_output() << "[GLTFExporter] combined: no LANDs\n";
         return true;
     }
 

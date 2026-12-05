@@ -14,6 +14,7 @@
 #include <iomanip>
 #include <sstream>
 #include <filesystem>
+#include <algorithm>
 #include <cstring>
 
 namespace fs = std::filesystem;
@@ -205,7 +206,7 @@ bool WorldSerializer::deserialize_binary(const std::string& path,WorldData& worl
     char htype[4];uint32_t hp=0;if(!f.read(htype,4)||std::memcmp(htype,"TES3",4)!=0||!read_u32(f,hp)||!read_u32(f,world.raw_header_record.auxiliary)||!read_u32(f,world.raw_header_record.flags)||hp>(1u<<30))return false;
     world.raw_header_record.type="TES3";uint32_t rem=hp;while(rem>=8){char st[4];uint32_t n=0;if(!f.read(st,4)||!read_u32(f,n))return false;rem-=8;if(n>rem)return false;SubRecord s;s.type.assign(st,4);s.data.resize(n);if(n&&!f.read(reinterpret_cast<char*>(s.data.data()),n))return false;rem-=n;world.raw_header_record.subrecords.push_back(std::move(s));}if(rem)return false;
     // Reconstruct canonical HEDR metadata from its retained raw HEDR/MAST/DATA subrecords.
-    for(size_t i=0;i<world.raw_header_record.subrecords.size();++i){const auto& s=world.raw_header_record.subrecords[i];if(s.type=="HEDR"&&s.data.size()>=300){std::memcpy(&world.header.version,s.data.data(),4);std::memcpy(&world.header.file_type,s.data.data()+4,4);const char* a=reinterpret_cast<const char*>(s.data.data()+8);const char* d=reinterpret_cast<const char*>(s.data.data()+40);world.header.author.assign(a,strnlen(a,32));world.header.description.assign(d,strnlen(d,256));std::memcpy(&world.header.num_records,s.data.data()+296,4);}else if(s.type=="MAST"){MasterInfo m;m.name=s.as_string();world.header.masters.push_back(std::move(m));}else if(s.type=="DATA"&&!world.header.masters.empty()&&s.data.size()>=8){std::memcpy(&world.header.masters.back().size,s.data.data(),8);}}
+    for(size_t i=0;i<world.raw_header_record.subrecords.size();++i){const auto& s=world.raw_header_record.subrecords[i];if(s.type=="HEDR"&&s.data.size()>=300){std::memcpy(&world.header.version,s.data.data(),4);std::memcpy(&world.header.file_type,s.data.data()+4,4);const char* a=reinterpret_cast<const char*>(s.data.data()+8);const char* d=reinterpret_cast<const char*>(s.data.data()+40);world.header.author.assign(a,std::find(a, a + 32, '\0'));world.header.description.assign(d,std::find(d, d + 256, '\0'));std::memcpy(&world.header.num_records,s.data.data()+296,4);}else if(s.type=="MAST"){MasterInfo m;m.name=s.as_string();world.header.masters.push_back(std::move(m));}else if(s.type=="DATA"&&!world.header.masters.empty()&&s.data.size()>=8){std::memcpy(&world.header.masters.back().size,s.data.data(),8);}}
     uint32_t groups=0;if(!read_u32(f,groups)||groups>(1u<<16))return false;uint64_t indexed=0;for(uint32_t i=0;i<groups;++i){char type[4];uint32_t n=0;if(!f.read(type,4)||!read_u32(f,n)||n>count)return false;indexed+=n;}if(indexed!=count)return false;
     if (!read_raw_records(f, count, world)) return false;
     rebuild_semantics(world);

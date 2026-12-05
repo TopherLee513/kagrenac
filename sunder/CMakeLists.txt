@@ -120,11 +120,15 @@ if(SUNDER_BUILD_VIDEO)
 endif()
 
 # ─── Thread Safety ────────────────────────────────────────────────────────
-find_package(Threads REQUIRED)
-target_link_libraries(sunder PRIVATE Threads::Threads)
+# nxdk provides Win32 synchronization through its C++ runtime.
+if(NOT NXDK)
+    find_package(Threads REQUIRED)
+    target_link_libraries(sunder PRIVATE Threads::Threads)
+endif()
 
 # PRIVATE so shared libz.so.1 is not forced into GDExtension link lines.
 # Godowind links zlib itself (static on Android).
+target_include_directories(sunder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 target_link_libraries(sunder PRIVATE ZLIB::ZLIB)
 if(TARGET ZLIB::ZLIB)
     target_include_directories(sunder PUBLIC $<TARGET_PROPERTY:ZLIB::ZLIB,INTERFACE_INCLUDE_DIRECTORIES>)

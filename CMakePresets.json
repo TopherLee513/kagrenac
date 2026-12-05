@@ -162,7 +162,8 @@
         "NXDK_DIR": "$env{NXDK}"
       },
       "cacheVariables": {
-        "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY"
+        "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY",
+        "CMAKE_USER_MAKE_RULES_OVERRIDE": "${sourceDir}/cmake/nxdk_archive_suffix.cmake"
       }
     },
     {

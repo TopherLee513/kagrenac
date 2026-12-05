@@ -1,0 +1,117 @@
+# MORROWIND
+
+All items are initially unchecked. Mark complete only with implementation and verification evidence.
+
+## Data and assets
+
+- [ ] TES3 record coverage
+- [ ] Master dependencies
+- [ ] Overrides and load order
+- [ ] BSA and loose assets
+- [ ] NIF and KF
+- [ ] Textures, icons and splash
+- [ ] Music, sound and video
+- [ ] Missing asset diagnostics
+
+## World
+
+- [ ] Exterior terrain
+- [ ] Interior cells
+- [ ] Static and animated references
+- [ ] Water
+- [ ] Weather
+- [ ] Sky, sun, moons and stars
+- [ ] Ambient and directional lighting
+- [ ] Point and flickering lights
+- [ ] VFX lighting
+- [ ] Fog
+- [ ] Collision
+- [ ] Doors and transitions
+- [ ] Streaming, baked and hybrid modes
+
+## Characters
+
+- [ ] Portable actor definitions and mutable state
+- [ ] Eight TES3 attributes
+- [ ] All 27 TES3 skills
+- [ ] Health, Magicka, Fatigue and encumbrance
+- [ ] RACE, CLAS, BSGN, FACT and SKIL
+- [ ] NPC_ and CREA including auto-calculated stats
+- [ ] BODY assembly, head and hair
+- [ ] First-person player model
+- [ ] Third-person player model
+- [ ] Skeletons and skinning
+- [ ] Equipment models and animations
+- [ ] Character creation
+
+## Inventory
+
+- [ ] CONT records
+- [ ] NPC and creature inventories
+- [ ] Item definitions and instances
+- [ ] Stack splitting and merging
+- [ ] Atomic transfers
+- [ ] Equipment slots
+- [ ] Ownership
+- [ ] Condition and charges
+- [ ] Pickup and dropping
+- [ ] Capacity and encumbrance
+- [ ] Leveled inventories
+- [ ] Merchant trading
+- [ ] Persistent containers
+
+## Player and UI
+
+- [ ] Keyboard and mouse
+- [ ] Gamepad and deadzones
+- [ ] Touch input groundwork
+- [ ] First/third-person camera
+- [ ] HUD and interaction prompts
+- [ ] Pause menu
+- [ ] PlayerScreen attributes and skills
+- [ ] Inventory and equipment
+- [ ] Diseases, buffs and debuffs
+- [ ] Two-inventory transfer screen
+- [ ] Minimap
+- [ ] Local map
+- [ ] World map
+- [ ] Journal and dialogue UI
+
+## Gameplay
+
+- [ ] Melee and ranged combat
+- [ ] Hit chance, damage and armor rules
+- [ ] Blocking and fatigue
+- [ ] Magic and effects
+- [ ] Enchanting
+- [ ] Alchemy
+- [ ] Diseases and cures
+- [ ] Leveling and skill progression
+- [ ] Stealth and crime
+- [ ] NPC AI and pathgrids
+- [ ] Dialogue and persuasion
+- [ ] Factions and reputation
+- [ ] Merchant and travel services
+- [ ] TES3 scripts and opcode coverage
+- [ ] Quests and journal
+- [ ] Resting and waiting
+- [ ] Save/load and persistent world state
+
+## Release
+
+- [ ] Base campaign verified
+- [ ] Tribunal verified
+- [ ] Bloodmoon verified
+- [ ] Representative mods
+- [ ] Long-duration testing
+- [ ] Save/load regression
+- [ ] Streaming/baking parity
+- [ ] Performance and memory optimization
+- [ ] Desktop and Android verification
+- [ ] Document differences from Morrowind.exe and OpenMW
+
+## Verification log
+
+| Commit | Build/test evidence | Status or blocker |
+|---|---|---|
+| | | |

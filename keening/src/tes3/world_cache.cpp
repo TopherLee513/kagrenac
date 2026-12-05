@@ -4,6 +4,7 @@
  */
 
 // keening/src/tes3/world_cache.cpp
+#include "console_output.hpp"
 #include "keening/tes3/world_cache.hpp"
 #include <algorithm>
 #include "keening/tes3/record_parser.hpp"
@@ -25,11 +26,11 @@ WorldCache::WorldCache(const std::string& cache_dir)
 
 bool WorldCache::load_or_parse(const std::string& plugin_path, tes3::WorldData& world) {
     if (load(plugin_path, world)) {
-        std::cout << "[Cache] Loaded from cache: " << plugin_path << "\n";
+        kagrenac::console_output() << "[Cache] Loaded from cache: " << plugin_path << "\n";
         return true;
     }
     
-    std::cout << "[Cache] Not in cache, parsing: " << plugin_path << "\n";
+    kagrenac::console_output() << "[Cache] Not in cache, parsing: " << plugin_path << "\n";
     
     tes3::RecordParser parser;
     if (!parser.parse_all(plugin_path, world)) {
@@ -38,7 +39,7 @@ bool WorldCache::load_or_parse(const std::string& plugin_path, tes3::WorldData& 
     }
     
     save(plugin_path, world);
-    std::cout << "[Cache] Parsed and cached: " << plugin_path << "\n";
+    kagrenac::console_output() << "[Cache] Parsed and cached: " << plugin_path << "\n";
     
     return true;
 }
@@ -106,7 +107,7 @@ void WorldCache::clear_all() {
         }
     }
     
-    std::cout << "[Cache] Cleared all cache\n";
+    kagrenac::console_output() << "[Cache] Cleared all cache\n";
 }
 
 std::vector<std::string> WorldCache::list_entries() const {

@@ -1,5 +1,12 @@
 # Godowind
 
+For the wider plan, see the [Godowind editor milestones](../_docs/milestones/GODOWIND_EDITOR.md),
+[Morrowind support checklist](../_docs/milestones/MORROWIND.md), and [loader review
+plan](../_docs/LOADER_REVIEW.md). The plan covers a tabbed game/load-order,
+terrain, and media dock; Godot terrain-array baking; asset copy and conversion;
+reviewing `kagrenac_main.gd` responsibilities; and a wide-screen loading panel
+with contextual hints. These items remain planned until implemented and verified.
+
 Use `godot-desktop`, `godot-android`, or `godot-wasm` for the extension. Native builds collect available companion binaries under `_godot/addons/godowind/bin/`. The loading overlay owns art and hints; the player controller owns movement. Android Browse requests shared-storage access for the native reader. See the [export and signing guide](../_docs/BUILD.md).
 
 Godowind is the Godot 4 GDExtension and runtime. It loads selected plugins and their masters, mounts matching BSAs, resolves loose files, and streams cells and terrain into Godot nodes. Stream mode keeps converted game assets out of the project; baked and hybrid project generation is owned by Vivec/Wraithguard.

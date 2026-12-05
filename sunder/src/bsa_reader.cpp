@@ -12,7 +12,7 @@
 #include <cctype>
 #include <cstring>
 #include <fstream>
-#include <zlib.h>
+#include "inflate_buffer.hpp"
 
 namespace sunder {
 
@@ -356,7 +356,7 @@ bool TES4BSAParser::extract_file(const BSAInfo& info, const std::string& archive
     }
     output.resize(e.size);
     uLongf dest=e.size;
-    const int z=uncompress(output.data(),&dest,compressed.data(),compressed.size());
+    const int z=kagrenac::inflate_buffer(output.data(),&dest,compressed.data(),compressed.size());
     if(z!=Z_OK || dest!=e.size){output.clear();return false;}
     return true;
 }

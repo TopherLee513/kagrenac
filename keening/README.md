@@ -1,5 +1,12 @@
 # Keening
 
+Keening owns plugin containers, typed record data, load-order semantics, and
+native plugin serialization. It does not open BSA archives or create engine
+resources. Sunder owns archive and media decoding. Wraithguard joins plugin
+records with resolved assets for portable consumers. See the [loader review
+plan](../_docs/LOADER_REVIEW.md), [platform milestones](../_docs/milestones/PLATFORM_SUPPORT.md),
+and [provenance review](../_docs/PROVENANCE.md).
+
 Wraithguard consumes Keening’s typed CELL, LAND, LTEX and base records. Keep display-name and reference semantics here or in the portable content queries. Verify the parser without Godot using the desktop CLI tests.
 
 Engine-neutral plugin/data layer for Bethesda Gamebryo / Creation Engine ESM/ESP files. Keening parses plugin containers and records without depending on Godot or Sunder.
@@ -99,7 +106,7 @@ TES3 is the active runtime target. TES4 parsing is under development; Fallout
 
 ## Build
 
-Requires C++20, zlib, Threads. Prefer being added via the parent Kagrenac `CMakeLists.txt`:
+Requires C++20 and zlib. Prefer being added via the parent Kagrenac `CMakeLists.txt`:
 
 ```cmake
 add_subdirectory(keening)

@@ -22,7 +22,7 @@ Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources 
 | `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
 | `library-desktop`, `library-wasm` | Standalone Wraithguard core and dependencies. |
 | `godot-wasm` (also `godot-web`) | Threaded Godot WebAssembly extension. |
-| `library-wiiu`, `library-ps3`, `library-xbox` | Portable libraries for devkitPro, PS3DEV and original Xbox nxdk. |
+| `library-wiiu`, `library-ps3`, `library-xbox` | Experimental portable library builds for devkitPro, PS3DEV and original Xbox nxdk. See the console build notes below. |
 | `library-360` | Xbox 360. Set `XBOX360_TOOLCHAIN_FILE` to a C++20 toolchain with target zlib. |
 | `cli-debug` | Desktop CLI debug build. |
 
@@ -38,6 +38,25 @@ ctest --preset cli-desktop
 ```
 
 `build.sh` builds and installs to `_app/` (Android installs under `_app/android-arm64/`). Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
+
+## Console library builds
+
+Run the wrapper from the checkout with the matching SDK environment variable set.
+
+| Wrapper | SDK root | Verified build stage |
+|---|---|---|
+| `./build_wiiu.sh` | `DEVKITPRO` | devkitPPC GCC 16.2 requires host glibc 2.36. With a compatible loader, all three archives built and installed, and a Wraithguard consumer linked as a 32-bit big-endian PowerPC ELF. Hardware execution is pending. |
+| `./build_ps3.sh` | `PS3DEV` | The installed PPU compiler requires host glibc 2.38. With a compatible loader, GCC 7.2 still rejects `-std=c++20`. A C++20 PPU toolchain is required. |
+| `./build_xbox.sh` | `NXDK` | A fresh configure succeeds with the installed nxdk and Clang 14. This SDK disables C++ exceptions. Keening’s record serializer and Sunder’s NIF schema reader still require exception handling. |
+
+For Wii U and PS3, run the SDK compiler's `--version` on the build host before configuring. A loader error identifying a missing glibc version requires a compatible host environment or a toolchain built for that host. These versions describe the installed compiler binaries.
+
+For the original Xbox, build nxdk's zlib archive under `$NXDK/lib/libzlib.lib`. Kagrenac uses nxdk's `Z_SOLO` interface for compressed plugin records and BSA entries. If a previous configure reported that Clang has no known compile features, select a fresh build tree to repeat compiler detection:
+
+```sh
+cmake --preset library-xbox -B build/library-xbox-clean
+cmake --build build/library-xbox-clean
+```
 
 ## Godot 4.3 extension
 

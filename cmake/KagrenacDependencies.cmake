@@ -80,6 +80,16 @@ if(EMSCRIPTEN)
     # Side modules need an explicit archive link to resolve uncompress.
     target_link_libraries(kagrenac_emscripten_zlib INTERFACE z)
     add_library(ZLIB::ZLIB ALIAS kagrenac_emscripten_zlib)
+elseif(NXDK)
+    find_file(NXDK_ZLIB_ARCHIVE libzlib.lib PATHS "${NXDK_DIR}/lib"
+        NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    find_path(NXDK_ZLIB_INCLUDE_DIR zlib.h PATHS "${NXDK_DIR}/lib/zlib/zlib"
+        NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    add_library(ZLIB::ZLIB STATIC IMPORTED)
+    set_target_properties(ZLIB::ZLIB PROPERTIES
+        IMPORTED_LOCATION "${NXDK_ZLIB_ARCHIVE}"
+        INTERFACE_INCLUDE_DIRECTORIES "${NXDK_ZLIB_INCLUDE_DIR}"
+        INTERFACE_COMPILE_DEFINITIONS Z_SOLO)
 else()
     find_package(ZLIB REQUIRED)
 endif()

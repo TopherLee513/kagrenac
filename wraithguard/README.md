@@ -1,5 +1,12 @@
 # Wraithguard
 
+Wraithguard keeps portable record-to-asset associations in its core. Its
+optional Godot adapter creates Godot resources and scenes. Godowind owns the
+runtime scene tree, streaming lifecycle, input, and presentation. Vivec uses
+the portable pipeline for command-line workflows. Keep format parsing in
+Keening and archive/media decoding in Sunder. The [loader review plan](../_docs/LOADER_REVIEW.md)
+tracks ownership, duplication, diagnostics, performance, and parity checks.
+
 Build the standalone content archives with `./build.sh --preset library-desktop` or `./build_wasm.sh`. Godowind links the optional Godot adapter. Future GUI and console consumers can link the core without pulling Godot into the process.
 
 Wraithguard prepares game content for adapters. Keening reads plugins and preserves their existing binary and JSON workflows. Sunder resolves and decodes archives, loose files, and media. The Wraithguard core associates records with assets and exposes source-space placement and decoded scenes. The Godot adapter builds Godot meshes and writes resources, scenes, and projects. Godowind owns GDExtension registration, scene-tree integration, player behavior, and playback. Vivec provides CLI, TUI, and optional Raylib workflows.

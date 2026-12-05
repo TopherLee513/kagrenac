@@ -1,5 +1,12 @@
 # Sunder
 
+Sunder owns BSA access, loose-file and asset resolution, and engine-neutral
+media decoding/conversion. It does not own ESM/ESP record interpretation or
+Godot resource creation. Wraithguard consumes its resolved asset results.
+The bundled NifTools schema and generated NIF declarations have a separate
+provenance and licensing review. See the [loader review plan](../_docs/LOADER_REVIEW.md)
+and [third-party provenance inventory](../_docs/PROVENANCE.md).
+
 Wraithguard uses the asset resolver for loose files and archive entries. Render visibility and collision geometry are distinct outputs. Preserve collision geometry when suppressing debug meshes. The NIF reader currently depends on the repository schema. See the [provenance review](../_docs/PROVENANCE.md).
 
 Engine-neutral archive and asset-conversion layer. Sunder handles assets, not
