@@ -25,7 +25,9 @@ Copy `addons/godowind` plus `scenes/` and `scripts/` into another project
 when `_godot` is only a staging folder. Oblivion can be selected and its
 path is saved; TES4 terrain streaming is not implemented yet.
 
-The Godot Editor plugin presents game selection, installation path, plugin selection, load order, and terrain preview in a resizable, scrollable `Game & Load Order` dock tab. Its status panel stays visible while the tab content scrolls. Terrain baking and a dedicated Terrain tab remain planned.
+The Godot Editor plugin presents game selection, installation path, and plugin load order in a resizable, scrollable `Game & Load Order` dock tab. Its status panel stays visible while tab content scrolls.
+
+The Terrain tab selects a Morrowind exterior grid center and radius, previews it in the edited scene, or bakes the runtime's LAND meshes as compressed `ArrayMesh` resources under a `res://` directory. It also writes a `terrain_region.tscn` that references those resources. Existing outputs are never overwritten; choose a new output folder for another bake. The headless smoke test verifies resource and scene save/reload using a synthetic mesh. A real-install visual check of texture bindings, collision, and parity with streamed terrain is still needed.
 
 ## Godot API compatibility
 

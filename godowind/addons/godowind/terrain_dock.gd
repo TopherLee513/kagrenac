@@ -5,6 +5,7 @@ extends VBoxContainer
 ## Preview loads LAND and LTEX into the open scene's Terrain node.
 
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
+const TerrainBaker = preload("res://addons/godowind/terrain_baker.gd")
 
 var _plugin: EditorPlugin
 var _game_id := "tes3"
@@ -17,6 +18,8 @@ var _grid_y: LineEdit
 var _radius: SpinBox
 var _status: Label
 var _file_dialog: FileDialog
+var _output_dialog: FileDialog
+var _output_path: LineEdit
 var _tabs: TabContainer
 
 
@@ -100,24 +103,59 @@ func _build_ui() -> void:
 	_plugin_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_plugin_list)
 
+	var terrain_tab := VBoxContainer.new()
+	terrain_tab.name = "Terrain"
+	terrain_tab.add_theme_constant_override("separation", 8)
+	_tabs.add_child(terrain_tab)
+	var terrain_scroll := ScrollContainer.new()
+	terrain_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	terrain_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	terrain_tab.add_child(terrain_scroll)
+	var terrain_content := VBoxContainer.new()
+	terrain_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	terrain_content.add_theme_constant_override("separation", 8)
+	terrain_scroll.add_child(terrain_content)
+	var terrain_hint := Label.new()
+	terrain_hint.text = "Select an exterior grid center and radius. Preview adds streamed tiles to the open scene; baking saves each LAND ArrayMesh under the selected res:// folder."
+	terrain_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	terrain_content.add_child(terrain_hint)
+
 	_grid_x = LineEdit.new()
 	_grid_x.custom_minimum_size = Vector2(64, 0)
+	_grid_x.placeholder_text = "Grid X"
 	_grid_y = LineEdit.new()
 	_grid_y.custom_minimum_size = Vector2(64, 0)
+	_grid_y.placeholder_text = "Grid Y"
 	_radius = SpinBox.new()
 	_radius.min_value = 0
 	_radius.max_value = 8
 	_radius.step = 1
+	_radius.tooltip_text = "Number of cells from the center in each direction"
 	var grid := HBoxContainer.new()
 	grid.add_child(_grid_x)
 	grid.add_child(_grid_y)
 	grid.add_child(_radius)
-	content.add_child(_labeled("Cell X  Y  radius", grid))
+	terrain_content.add_child(_labeled("Cell X  Y  radius", grid))
 
 	var show_terrain := Button.new()
 	show_terrain.text = "Preview terrain in open scene"
 	show_terrain.pressed.connect(_preview)
-	content.add_child(show_terrain)
+	terrain_content.add_child(show_terrain)
+	_output_path = LineEdit.new()
+	_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_output_path.placeholder_text = "res://generated/terrain"
+	_output_path.text = str(_settings.get("terrain_output", "res://generated/terrain"))
+	var choose_output := Button.new()
+	choose_output.text = "Browse"
+	choose_output.pressed.connect(func() -> void: _output_dialog.popup_centered_ratio(0.7))
+	var output_row := HBoxContainer.new()
+	output_row.add_child(_output_path)
+	output_row.add_child(choose_output)
+	terrain_content.add_child(_labeled("Bake destination", output_row))
+	var bake_button := Button.new()
+	bake_button.text = "Bake LAND ArrayMeshes"
+	bake_button.pressed.connect(_bake_terrain)
+	terrain_content.add_child(bake_button)
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
@@ -125,6 +163,12 @@ func _build_ui() -> void:
 	_file_dialog.title = "Select game folder or Data Files"
 	_file_dialog.dir_selected.connect(_on_dir_selected)
 	add_child(_file_dialog)
+	_output_dialog = FileDialog.new()
+	_output_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	_output_dialog.access = FileDialog.ACCESS_RESOURCES
+	_output_dialog.title = "Select a project folder for baked terrain"
+	_output_dialog.dir_selected.connect(_on_output_dir_selected)
+	add_child(_output_dialog)
 
 
 func _labeled(text: String, control: Control) -> Control:
@@ -154,6 +198,7 @@ func _capture_path() -> void:
 	_settings["grid_x"] = int(_grid_x.text)
 	_settings["grid_y"] = int(_grid_y.text)
 	_settings["radius"] = int(_radius.value)
+	_settings["terrain_output"] = _output_path.text.strip_edges()
 	var selected := PackedStringArray()
 	for index in _plugin_list.get_selected_items():
 		selected.append(_plugin_list.get_item_text(index))
@@ -180,6 +225,12 @@ func _on_dir_selected(path: String) -> void:
 	_capture_path()
 	Loader.save_settings(_settings)
 	_scan_plugins()
+
+
+func _on_output_dir_selected(path: String) -> void:
+	_output_path.text = path
+	_capture_path()
+	Loader.save_settings(_settings)
 
 
 func _scan_plugins() -> void:
@@ -252,3 +303,51 @@ func _preview() -> void:
 	if camera != null:
 		Loader.frame_camera(camera, terrain)
 	_status.text = "Previewed %d terrain tile(s). %s" % [count, str(runtime.call("get_status"))]
+
+
+func _bake_terrain() -> void:
+	_capture_path()
+	Loader.save_settings(_settings)
+	if _game_id != "tes3":
+		_status.text = "Terrain baking currently supports Morrowind LAND records only."
+		return
+	var destination := _output_path.text.strip_edges().simplify_path()
+	if not destination.begins_with("res://") or destination.contains("/../"):
+		_status.text = "Choose a destination inside this project, such as res://generated/terrain."
+		return
+	if not ClassDB.class_exists("GodowindRuntime"):
+		_status.text = "Godowind GDExtension is not loaded. Build godot-desktop and reopen this project."
+		return
+	var data_path := Loader.install_path_for(_settings)
+	if data_path.is_empty() or data_path.begins_with("${"):
+		_status.text = "Set the Morrowind Data Files path in Game & Load Order first."
+		return
+	_status.text = "Loading LAND records and baking the selected region..."
+	await get_tree().process_frame
+	var runtime: Node = ClassDB.instantiate("GodowindRuntime")
+	runtime.set("game_id", _game_id)
+	runtime.call("set_data_files", data_path)
+	var plugins: PackedStringArray = _settings.get("plugins", PackedStringArray())
+	if not runtime.call("load_terrain_data", plugins):
+		_status.text = str(runtime.call("get_last_error"))
+		runtime.free()
+		return
+	var staging := Node3D.new()
+	var count := int(runtime.call("load_terrain_region", int(_settings["grid_x"]), int(_settings["grid_y"]), int(_settings["radius"]), staging))
+	if count <= 0:
+		_status.text = str(runtime.call("get_last_error"))
+		runtime.call("unload_terrain")
+		await get_tree().process_frame
+		staging.free()
+		runtime.free()
+		return
+	var result: Dictionary = TerrainBaker.bake_array_meshes(staging, destination)
+	runtime.call("unload_terrain")
+	await get_tree().process_frame
+	staging.free()
+	runtime.free()
+	if not bool(result.get("ok", false)):
+		_status.text = str(result.get("error", "Terrain bake failed."))
+		return
+	_status.text = "Saved %d ArrayMesh tile(s); skipped %d non-LAND tile(s) to %s." % [
+		int(result.get("saved", 0)), int(result.get("skipped", 0)), destination]

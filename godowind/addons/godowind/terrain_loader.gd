@@ -32,6 +32,7 @@ static func load_settings() -> Dictionary:
 		"grid_x": -2,
 		"grid_y": -9,
 		"radius": 1,
+		"terrain_output": "res://generated/terrain",
 		"audio_volume": 1.0,
 		"display_width": 1280,
 		"display_height": 720,
@@ -50,6 +51,7 @@ static func load_settings() -> Dictionary:
 	data["grid_x"] = int(cfg.get_value("game", "grid_x", -2))
 	data["grid_y"] = int(cfg.get_value("game", "grid_y", -9))
 	data["radius"] = int(cfg.get_value("game", "radius", 1))
+	data["terrain_output"] = str(cfg.get_value("game", "terrain_output", "res://generated/terrain"))
 	data["audio_volume"] = clampf(float(cfg.get_value("display", "audio_volume", 1.0)), 0.0, 1.0)
 	data["display_width"] = int(cfg.get_value("display", "width", 1280))
 	data["display_height"] = int(cfg.get_value("display", "height", 720))
@@ -68,6 +70,7 @@ static func save_settings(data: Dictionary) -> void:
 	cfg.set_value("game", "grid_x", int(data.get("grid_x", -2)))
 	cfg.set_value("game", "grid_y", int(data.get("grid_y", -9)))
 	cfg.set_value("game", "radius", int(data.get("radius", 1)))
+	cfg.set_value("game", "terrain_output", str(data.get("terrain_output", "res://generated/terrain")))
 	cfg.set_value("display", "audio_volume", clampf(float(data.get("audio_volume", 1.0)), 0.0, 1.0))
 	cfg.set_value("display", "width", int(data.get("display_width", 1280)))
 	cfg.set_value("display", "height", int(data.get("display_height", 720)))

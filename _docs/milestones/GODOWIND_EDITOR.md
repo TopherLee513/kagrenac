@@ -17,8 +17,8 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Terrain
 
-- [ ] Worldspace and cell range selection
-- [ ] Bake Godot ArrayMesh
+- [x] Morrowind exterior grid center and radius selection
+- [x] Save streamed LAND meshes as compressed Godot ArrayMesh resources and a reusable region scene
 - [ ] Vertices, normals, UVs, indices and tangents
 - [ ] LAND textures and materials
 - [ ] Collision
@@ -26,7 +26,7 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Optional cell PackedScenes
 - [ ] Missing VHGT fallback
 - [ ] Adjacent cell seams
-- [ ] Incremental output and overwrite policy
+- [x] Refuse to overwrite an existing mesh or region scene; incremental update/replace remains planned
 - [ ] Verify streamed and baked terrain
 
 ## Media
@@ -54,4 +54,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
 | `feature/editor-dock-expansion` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless `addons/godowind/tests/editor_dock_smoke.gd` | Scrollable Game & Load Order tab, with the status panel kept visible. Terrain controls remain in this tab pending the terrain feature. |
+| `feature/editor-terrain-baking` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/bake smoke check | Added Terrain tab and compressed per-grid ArrayMesh resources plus `terrain_region.tscn`. Synthetic mesh save/reload, outside-project path rejection, and overwrite refusal pass. Real Morrowind streamed-versus-baked visual/material/collision parity remains unverified. |
 | | | |
