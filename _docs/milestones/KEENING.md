@@ -40,7 +40,9 @@ Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_rou
 - [ ] Expand `.ess` and `.omwsave` decoding only where the format is understood and validated against real saves.
 - [ ] Provide safe save-delta application over plugin data with provenance and conflict reporting.
 - [ ] Preserve TES3 SCPT source, compiled bytes, and metadata losslessly.
-- [ ] Add an independently implemented MWScript lexer/parser, source locations, diagnostics, and syntax tree.
+- [x] Start an independently implemented structural MWScript parser: begin/end script blocks, if/elseif/else/endif, while/endwhile, declarations, assignments, source lines, and basic diagnostics (focused CTest passes).
+- [ ] Complete MWScript lexical and expression grammar, source spans, typed syntax tree, command/reference syntax, and diagnostics.
+- [ ] Validate parser output against independently authored scripts and real plugin SCTX records; unsupported syntax must be explicit.
 - [ ] Export edited script source back into valid TES3 SCPT records with compile/round-trip checks.
 - [ ] Keep parsing/editing in Keening; place script execution semantics/runtime in Wraithguard core and platform adapters.
 - [ ] Consider GDScript translation only after MWScript syntax and command semantics are specified, with unsupported commands reported rather than silently altered.
@@ -68,3 +70,4 @@ Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_rou
 | Candidate / commit | Evidence | Remaining limits |
 |---|---|---|
 | `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | TES3 full record fidelity, TES4 completeness, FO3/FNV support, and real-install corpus are open |
+| `feature/mwscript-parser` initial stage | `cmake --preset library-desktop -DENABLE_TESTS=ON`; build `keening_mwscript_parser_test`; focused CTest 1/1 | Structural blocks only; no full expression grammar, SCPT writer/compiler, interpreter, or GDScript translation |

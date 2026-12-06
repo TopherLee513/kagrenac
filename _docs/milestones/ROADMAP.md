@@ -17,7 +17,7 @@ Use accepted predecessor branches; never directly push to main. When the user ha
 - [ ] Push the candidate and run the complete clean-build matrix; record results in the v0.1.0 verification log.
 - [ ] Resolve documented licensing/provenance blockers and confirm package obligations before tagging a public release.
 - [ ] Promote to `dev` only after the candidate stability review. Create `v0.1.0` and merge to `main` only as the explicit release step. No merge to `dev` or `main` has occurred.
-- [ ] Start `feature/mwscript-parser` from the accepted candidate after the capability docs land. Keening owns source parsing/editing and TES3 record writing; Wraithguard owns portable execution semantics; Godowind is a host adapter. Translation is a later validated phase.
+- [x] Start `feature/mwscript-parser` from the accepted candidate after the capability docs landed; first structural parser stage has a focused CTest. Keening owns source parsing/editing and TES3 record writing; Wraithguard owns portable execution semantics; Godowind is a host adapter. Compilation, execution, and translation remain later validated phases.
 
 ## Library capability checklists
 
@@ -41,6 +41,7 @@ These evidence-based checklists distinguish tested support from goals; release c
 - [x] `feature/godot-export-targets` (Linux package and signed Android debug APK verified, including both Android native libraries; Web package target defined but still awaits Emscripten validation)
 - [x] `feature/tes3-world-streaming` (worker skips already-decoded meshes and prefetches uncached LAND texture bytes; main-thread scene construction and hitch measurements remain open)
 - [x] `feature/android-rendering-touch` (Mobile Android renderer default, interior light floor, renderer preference UI, virtual stick/look/jump/use/pause controls; Android APK and host smoke tests pass, device visual/input validation pending)
+- [x] `feature/mwscript-parser` initial stage (Keening structural parser for TES3 script/control blocks and basic diagnostics; focused CTest passes; compilation/interpreter remain open)
 - [x] `feature/editor-media-pipeline` (loose/BSA media copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and Godot import validation remain open)
 - [x] `feature/tes3-world-completion` (interior door state persists across cell unload/reload in runtime memory; durable save/load remains open)
 - [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering, and runtime state persistence across cell reloads; durable save writing remains open)

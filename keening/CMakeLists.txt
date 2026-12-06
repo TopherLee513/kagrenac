@@ -34,6 +34,7 @@ if(KEENING_ENABLE_TES3)
         src/tes3/parse_data.cpp
         src/tes3/parse_dialogue.cpp
         src/tes3/parse_scripts.cpp
+        src/tes3/mwscript_parser.cpp
         src/tes3/morrowind_ini.cpp
     )
 endif()

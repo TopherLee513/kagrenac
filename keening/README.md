@@ -96,6 +96,13 @@ release gate. Current TES3 writers include lossless raw ESM writing, selected
 semantic JSON serializers, and an internal world-cache format; this does not
 yet mean that every edited typed record can be emitted as a valid plugin.
 
+The first MWScript source-parser stage is in progress on
+`feature/mwscript-parser`: it groups `begin`/`end`, `if`/`elseif`/`else`/
+`endif`, and `while`/`endwhile` blocks, recognizes declarations and `set`
+statements, and reports structural errors while retaining command text. It
+does not yet parse expression grammar, validate command signatures, emit
+compiled SCPT bytecode, or execute scripts.
+
 ## Build and test
 
 Build through the root CMake presets so shared zlib, threads, and platform
