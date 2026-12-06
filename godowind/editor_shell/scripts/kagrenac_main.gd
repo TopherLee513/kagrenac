@@ -139,6 +139,11 @@ func _ready() -> void:
 	add_child(loading)
 	loading.process_mode = Node.PROCESS_MODE_PAUSABLE
 	file_dialog.dir_selected.connect(_install_selected)
+	if OS.get_name() == "Android":
+		get_tree().on_request_permissions_result.connect(_on_android_permission_result)
+		# Godot 4.3's path-based runtime cannot consume SAF content:// URIs.
+		# Use Godot's filesystem dialog so the selection stays an absolute path.
+		file_dialog.use_native_dialog = false
 	_settings = Loader.load_settings()
 	if str(_settings.get("morrowind_install", "")).is_empty() and not install_path.is_empty():
 		_settings["morrowind_install"] = install_path
@@ -185,19 +190,30 @@ func _on_game_selected(index: int) -> void:
 func _has_shared_storage_access() -> bool:
 	if OS.get_name() != "Android":
 		return true
-	var permission := "android.permission.MANAGE_EXTERNAL_STORAGE" if OS.get_version().get_slice(".", 0).to_int() >= 11 else "android.permission.READ_EXTERNAL_STORAGE"
-	return OS.get_granted_permissions().has(permission)
+	# READ_EXTERNAL_STORAGE can be granted on Android 11+ while still being
+	# insufficient for arbitrary game folders. This app declares all-files access.
+	return OS.get_granted_permissions().has("android.permission.MANAGE_EXTERNAL_STORAGE")
+
+
+func _on_android_permission_result(permission: String, granted: bool) -> void:
+	if permission != "android.permission.MANAGE_EXTERNAL_STORAGE" and permission != "android.permission.READ_EXTERNAL_STORAGE":
+		return
+	if _has_shared_storage_access():
+		status_label.text = "Storage access granted. Tap Browse to select the game folder or Data Files."
+	else:
+		status_label.text = "Storage access is required. Allow Godowind's file access in Android Settings, then return and tap Browse."
 
 
 func _browse_install() -> void:
 	if not _has_shared_storage_access():
-		status_label.text = "Allow storage access for Godowind, then tap Browse to select Morrowind/Data Files."
+		status_label.text = "Requesting file access. If Android opens Settings, allow Godowind to manage all files, then return and tap Browse."
 		OS.request_permissions()
 		return
-	if OS.get_name() == "Android" and not DirAccess.dir_exists_absolute(install_path_edit.text):
-		file_dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).get_base_dir()
-	else:
-		file_dialog.current_path = install_path_edit.text
+	if not install_path_edit.text.strip_edges().is_empty() and DirAccess.dir_exists_absolute(install_path_edit.text.strip_edges()):
+		file_dialog.current_dir = install_path_edit.text.strip_edges()
+	elif OS.get_name() == "Android":
+		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+		file_dialog.current_dir = documents if DirAccess.dir_exists_absolute(documents) else "/storage/emulated/0"
 	file_dialog.popup_centered_ratio(0.85)
 
 
@@ -220,6 +236,11 @@ func _refresh_plugins() -> void:
 		return
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
+	var resolved_path := str(runtime.get_data_files())
+	if not DirAccess.dir_exists_absolute(resolved_path):
+		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
+		status_label.text = "Cannot access folder: %s. Check the path and Android file permission." % resolved_path
+		return
 	morrowind_ini = MorrowindIniResource.from_snapshot(runtime.read_morrowind_ini())
 	runtime.set_meta("tes3_morrowind_ini", morrowind_ini)
 	var plugins: PackedStringArray = runtime.scan_plugins()
@@ -245,7 +266,7 @@ func _refresh_plugins() -> void:
 			ordered.append(plugin)
 	menu.populate_plugins(ordered, enabled, plugin_headers)
 	if plugins.is_empty():
-		status_label.text = "No plugins found in the selected folder."
+		status_label.text = "Folder is accessible, but no .esm, .esp, or .omwaddon files were found in %s." % resolved_path
 	elif game_id == "tes3":
 		status_label.text = "%d plugin files found." % plugins.size()
 	else:
@@ -1000,6 +1021,7 @@ func _build_touch_controls() -> void:
 	_touch_controls.jump_released.connect(func() -> void: player.set_touch_jump(false))
 	_touch_controls.use_pressed.connect(_try_use)
 	_touch_controls.pause_pressed.connect(_open_pause_menu)
+	_touch_controls.debug_pressed.connect(_toggle_debug_mode)
 	add_child(_touch_controls)
 
 
@@ -1102,9 +1124,37 @@ func _update_cell_hud() -> void:
 
 
 func _build_debug_hud(cell: Node3D) -> String:
+	var mesh_nodes := cell.find_children("*", "MeshInstance3D", true, false)
+	var mesh_count := 0
+	var visible_mesh_count := 0
+	var surface_count := 0
+	var textured_surface_count := 0
+	var missing_mesh_count := 0
+	for mesh_node in mesh_nodes:
+		if not mesh_node is MeshInstance3D:
+			continue
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		mesh_count += 1
+		var mesh_surfaces := mesh_instance.mesh.get_surface_count()
+		surface_count += mesh_surfaces
+		for surface_index in mesh_surfaces:
+			var surface_material := mesh_instance.get_active_material(surface_index)
+			if surface_material is BaseMaterial3D and (surface_material as BaseMaterial3D).albedo_texture != null:
+				textured_surface_count += 1
+		if mesh_instance.is_visible_in_tree():
+			visible_mesh_count += 1
+		if mesh_instance.has_meta("kagrenac_missing_mesh"):
+			missing_mesh_count += 1
+	var environment: Environment = $World/Environment.environment
+	var sun: DirectionalLight3D = $World/Sun
 	var lines := PackedStringArray([
-		"Debug HUD · F3 to hide",
+		"Debug HUD · F3 or Dbg to hide",
 		"CELL: %s  |  Position: %s" % [str(cell.get_meta("kagrenac_cell", cell.name)), (player.global_position if _on_foot else camera.global_position)],
+		"Render: %s | FPS: %d" % [str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown")), Engine.get_frames_per_second()],
+		"Meshes: %d nodes / %d visible / %d surfaces / %d textured / %d missing" % [mesh_count, visible_mesh_count, surface_count, textured_surface_count, missing_mesh_count],
+		"Lighting: ambient %s × %.2f | sun %s × %.2f | fog %s" % [environment.ambient_light_color, environment.ambient_light_energy, str(sun.visible), sun.light_energy, str(environment.fog_enabled)],
 	])
 	var diagnostics := PackedStringArray()
 	for root_node in [$World/Cells, terrain]:
@@ -1183,12 +1233,17 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if runtime != null and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
-		debug_mode = not debug_mode
-		runtime.set_debug_mode(debug_mode)
-		_debug_hud_clock = 0.0
-		_update_cell_hud()
+		_toggle_debug_mode()
 		get_viewport().set_input_as_handled()
 		return
+
+
+func _toggle_debug_mode() -> void:
+	debug_mode = not debug_mode
+	if runtime != null:
+		runtime.set_debug_mode(debug_mode)
+	_debug_hud_clock = 0.0
+	_update_cell_hud()
 
 
 func _unhandled_input(event: InputEvent) -> void:

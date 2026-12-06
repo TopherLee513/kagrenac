@@ -7,6 +7,7 @@ signal jump_pressed
 signal jump_released
 signal use_pressed
 signal pause_pressed
+signal debug_pressed
 
 var _root: Control
 var _stick_base: Panel
@@ -14,6 +15,7 @@ var _stick_knob: Panel
 var _jump_button: Button
 var _use_button: Button
 var _pause_button: Button
+var _debug_button: Button
 var _stick_touch := -1
 var _look_touch := -1
 var _stick_origin := Vector2.ZERO
@@ -68,6 +70,9 @@ func _build_stick() -> void:
 func _build_buttons() -> void:
 	_pause_button = _button("Ⅱ", Vector2(-72, 20), Vector2(-18, 74), Control.PRESET_TOP_RIGHT)
 	_pause_button.pressed.connect(pause_pressed.emit)
+	_debug_button = _button("Dbg", Vector2(-132, 20), Vector2(-78, 74), Control.PRESET_TOP_RIGHT)
+	_debug_button.tooltip_text = "Toggle runtime diagnostics"
+	_debug_button.pressed.connect(debug_pressed.emit)
 	_use_button = _button("Use", Vector2(-178, -132), Vector2(-88, -42), Control.PRESET_BOTTOM_RIGHT)
 	_use_button.pressed.connect(use_pressed.emit)
 	_jump_button = _button("Jump", Vector2(-94, -232), Vector2(-18, -142), Control.PRESET_BOTTOM_RIGHT)
@@ -123,6 +128,7 @@ func _input(event: InputEvent) -> void:
 
 func _is_over_button(point: Vector2) -> bool:
 	return _pause_button.get_global_rect().has_point(point) \
+		or _debug_button.get_global_rect().has_point(point) \
 		or _use_button.get_global_rect().has_point(point) \
 		or _jump_button.get_global_rect().has_point(point)
 

@@ -2668,18 +2668,27 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
     const fs::path cache = fs::path(gd_to_std(user_dir)) / "video";
     fs::create_directories(cache, ec);
     const fs::path output = cache / (input.stem().string() + ".ogv");
-    if (fs::is_regular_file(output, ec)) {
+    const auto is_ogg_file = [](const fs::path& path) {
+        std::ifstream stream(path, std::ios::binary);
+        char signature[4]{};
+        stream.read(signature, sizeof(signature));
+        return stream.gcount() == static_cast<std::streamsize>(sizeof(signature)) &&
+            std::string_view(signature, sizeof(signature)) == "OggS";
+    };
+    if (fs::is_regular_file(output, ec) && is_ogg_file(output)) {
         const auto in_time = fs::last_write_time(input, ec);
         const auto out_time = fs::last_write_time(output, ec);
         if (!ec && out_time >= in_time) return std_to_gd(output.string());
     }
     sunder::BikConverter converter;
     if (!converter.is_available()) {
-        m_last_error = "ffmpeg was not found, so the intro cannot play";
+        m_last_error = "FFmpeg video support is unavailable; the BIK video cannot play";
         return {};
     }
-    if (!converter.convert_to_ogv(input.string(), output.string()) || !fs::is_regular_file(output, ec)) {
-        m_last_error = "Could not convert " + input.filename().string() + " to OGV";
+    if (!converter.convert_to_ogv(input.string(), output.string()) || !is_ogg_file(output)) {
+        fs::remove(output, ec);
+        m_last_error = "Could not create a playable Ogg/Theora stream from " +
+            input.filename().string() + "; the Android FFmpeg build needs libtheora and libvorbis encoders";
         return {};
     }
     return std_to_gd(output.string());

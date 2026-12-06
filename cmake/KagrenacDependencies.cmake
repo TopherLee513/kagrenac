@@ -289,8 +289,11 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
         INTERFACE_POSITION_INDEPENDENT_CODE ON)
 
     # Shared Android library under the historical ffmpeg_static target name.
+    # Keep the staged/runtime path in sync when callers switch FFmpeg roots.
+    # A stale cached library can otherwise be bundled beside an extension
+    # linked against a different FFmpeg ABI.
     set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "${_ffmpeg_library}" CACHE FILEPATH
-        "Android FFmpeg runtime shared library")
+        "Android FFmpeg runtime shared library" FORCE)
     message(STATUS "Android FFmpeg: ${KAGRENAC_FFMPEG_VERSION} prebuilt")
     message(STATUS "Android FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
     message(STATUS "Android FFmpeg library: ${_ffmpeg_library}")
