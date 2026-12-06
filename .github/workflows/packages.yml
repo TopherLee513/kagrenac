@@ -49,7 +49,7 @@ jobs:
           if [[ "$BUILD_TYPE" == Debug ]]; then export_mode=debug; else export_mode=release; fi
           XDG_CACHE_HOME="$RUNNER_TEMP/godot-cache" "$GODOT_BIN" --headless --path _godot \
             "--export-${export_mode}" Linux \
-            "dist/linux/Godowind${PACKAGE_SUFFIX}.x86_64"
+            "$GITHUB_WORKSPACE/dist/linux/Godowind${PACKAGE_SUFFIX}.x86_64"
           mkdir -p dist/linux/addons/godowind/bin
           cp _godot/addons/godowind/bin/libgodowind.so dist/linux/addons/godowind/bin/
           tar -czf "$RUNNER_TEMP/Godowind-linux-x86_64${PACKAGE_SUFFIX}.tar.gz" -C dist/linux .
@@ -156,7 +156,7 @@ jobs:
           if [[ "$BUILD_TYPE" == Debug ]]; then export_mode=debug; else export_mode=release; fi
           XDG_CACHE_HOME="$RUNNER_TEMP/godot-cache" "$GODOT_BIN" --headless --path _godot \
             "--export-${export_mode}" Android \
-            "dist/android/Godowind${PACKAGE_SUFFIX}.apk"
+            "$GITHUB_WORKSPACE/dist/android/Godowind${PACKAGE_SUFFIX}.apk"
           "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS_VERSION}/apksigner" \
             verify --verbose --print-certs "dist/android/Godowind${PACKAGE_SUFFIX}.apk"
 
