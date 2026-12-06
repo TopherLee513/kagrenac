@@ -1335,16 +1335,36 @@ bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
         }
     }
     std::set<std::string> unique_paths;
+    const auto add_uncached_mesh = [&](const std::string& path) {
+        if (path.empty()) return;
+        const auto key = wraithguard::normalize_asset_path(path);
+        if (!key.empty() && !m_nif_mesh_cache.contains(key)) unique_paths.insert(path);
+    };
+    const auto add_uncached_land_texture = [&](const std::string& path) {
+        if (path.empty()) return;
+        if (!m_land_texture_cache.contains(lower_copy(path))) unique_paths.insert(path);
+    };
     for (const auto* source_cell : cells_to_prefetch) {
         const auto portable_cell = wraithguard::tes3::resolve_cell_content(
             m_world, m_model_index, *source_cell);
         for (const auto& reference : portable_cell.references) {
-            if (!reference.model_path.empty()) unique_paths.insert(reference.model_path);
+            add_uncached_mesh(reference.model_path);
             for (const auto& body_part : reference.actor_body_parts)
-                if (!body_part.model_path.empty()) unique_paths.insert(body_part.model_path);
+                add_uncached_mesh(body_part.model_path);
+        }
+        if (source_cell->is_exterior()) {
+            if (const auto* land = find_land(source_cell->grid_x, source_cell->grid_y)) {
+                for (const uint16_t texture_index : land->texture_indices) {
+                    if (texture_index == 0) {
+                        add_uncached_land_texture("textures/_land_default.dds");
+                    } else if (static_cast<size_t>(texture_index - 1) < m_world.ltex.size()) {
+                        add_uncached_land_texture(m_world.ltex[texture_index - 1].texture_path);
+                    }
+                }
+            }
         }
     }
-    unique_paths.emplace(wraithguard::tes3::kMissingMeshFallbackPath);
+    add_uncached_mesh(std::string(wraithguard::tes3::kMissingMeshFallbackPath));
     std::vector<std::string> paths(unique_paths.begin(), unique_paths.end());
     {
         const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
@@ -2206,8 +2226,12 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         if (const auto it = m_land_texture_cache.find(key); it != m_land_texture_cache.end())
             return it->second;
         godot::Ref<godot::Image> image;
-        if (auto stream = open_asset_stream(path); stream && stream->good())
-            image = image_texture_from_bytes(stream->read_all(), path);
+        auto bytes = take_prefetched_asset_bytes(path);
+        if (bytes.empty()) {
+            if (auto stream = open_asset_stream(path); stream && stream->good())
+                bytes = stream->read_all();
+        }
+        if (!bytes.empty()) image = image_texture_from_bytes(bytes, path);
         if (image.is_valid()) m_land_texture_cache.emplace(key, image);
         return image;
     };

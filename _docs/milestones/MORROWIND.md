@@ -48,7 +48,8 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [x] Destination doors transition immediately without local open/close animation or cached state; non-transitioning door activators animate and retain state across cell reloads (Godot smoke check)
 - [x] Generate streamed, baked, and hybrid project modes; the CTest mode fixture checks their output layout
 - [ ] Verify streamed/baked/hybrid resource and behavior parity with a real installation
-- [x] Cache decoded NIF meshes and LAND textures; prefetch exterior cell asset bytes on a worker before walking-region construction
+- [x] Cache decoded NIF meshes and LAND textures; prefetch only uncached exterior NIF/body-part and LAND texture bytes on a worker before walking-region construction
+- [ ] Construct/attach exterior scenes in bounded main-thread batches so walking does not hitch at cell boundaries; measure warm/cold frame times and memory before choosing the neighborhood cache size
 - [ ] Move expensive scene decoding/realization into bounded asynchronous steps and measure frame-time/memory; Godot object creation currently stays on the main thread
 
 ## Characters
@@ -158,3 +159,4 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 | `122db57`, `188ac24` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `cmake --build --preset cli-desktop --parallel 2`; `ctest --test-dir build/cli-desktop --output-on-failure` (11/11) | Added Wraithguard NPC record conversion, independent instance state, and latest-wins RACE/CLAS/FACT/BSGN/SKIL lookup. Godowind NPC spawning, player birthsign/gender, calculated stats, encumbrance, and models remain open. |
 | `286ea44` (`dev`) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Output layout and pipeline assertions pass. Godot CLI was unavailable for this checkpoint, so editor/door smoke checks were not rerun; Godot resource import and real-game parity remain open. |
 | `6fca08a`, `6695006` | `cmake --build --preset godot-desktop --target godowind --parallel 4`; `ctest --test-dir build/godot-desktop --output-on-failure` (14/14); Godot 4.3 script checks and two-frame headless project startup | Added cached sound-record playback, footsteps, local animated-door sounds, pause/menu controls and safe quit. Headless checks do not establish audible output, controller hardware behavior, or save/load support. |
+| `feature/tes3-world-streaming` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (14/14); Godot 4.3 headless editor dock/media smoke; `git diff --check` | Exterior prefetch now avoids already decoded NIF meshes/LAND textures and supplies uncached terrain texture bytes to the loader. Full asynchronous scene construction, boundary scheduling, memory profiling and Android device performance remain open. |
