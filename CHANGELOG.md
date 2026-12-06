@@ -1,0 +1,103 @@
+# Changelog
+
+This changelog records user-facing changes and completed project milestones. Earlier
+history is reconstructed from the repository's Git history and milestone checklists;
+it is grouped by project milestone rather than by invented release numbers. Detailed
+completion criteria and outstanding work remain in [`_docs/milestones/ROADMAP.md`](_docs/milestones/ROADMAP.md)
+and the linked game and library checklists.
+
+## Unreleased
+
+- Continue the TES3 world-generation milestone. See
+  [`WORLD_GENERATION_AND_MODULAR_BUILDS.md`](_docs/WORLD_GENERATION_AND_MODULAR_BUILDS.md)
+  for its current scope and status.
+
+## v0.1.1 — 2026-12-06
+
+The `v0.1.1` tag marks the current `dev` state. It includes the v0.1.0 development
+milestone and the following updates:
+
+- Set Godot's Android renderer override to Compatibility (OpenGL) as a test for the
+  gray-only rendering reported on a Samsung A17 5G. The APK builds; device verification
+  is still needed.
+- Document that Godowind loads MP3 and supported PCM WAV audio directly from loose
+  files and BSA streams. Audio baking copies the original files without conversion.
+- Document the Android BIK limitation: the embedded FFmpeg fallback emits MP4, while
+  this Godot 4.3 project uses `VideoStreamTheora` for OGV playback.
+- Add CI packaging for Linux and Android. The `dev` debug package workflow and the
+  repository build workflow passed for this commit; the Android debug APK is available
+  from the [GitHub Actions run](https://github.com/TopherLee513/kagrenac/actions/runs/47675134240).
+
+**Release status:** the tag is pushed, but GitHub did not publish a v0.1.1 Release.
+The tagged package workflow needs the repository secrets `ANDROID_RELEASE_KEYSTORE_B64`,
+`ANDROID_RELEASE_KEY_ALIAS`, and `ANDROID_RELEASE_KEY_PASSWORD` to sign its release APK.
+
+## v0.1.0 development milestone — 2026-12-05
+
+This was assembled on `dev-v0.1.0` and later promoted into `dev`; no `v0.1.0` tag
+was created. It established the first versioned development baseline across the
+libraries and the Godot runtime.
+
+- Keening gained the initial structural MWScript parser and expanded TES3 plugin,
+  load-order, and save-metadata foundations.
+- Sunder and Wraithguard gained clearer format, asset-resolution, provenance, and
+  portable-content ownership boundaries. The optional Godot adapter stages resources
+  and scenes for Godowind.
+- Godowind added Morrowind world streaming, player/world exploration foundations,
+  exterior day/night and weather groundwork, animated interior door activators,
+  sound emitters and footsteps, and pause/debug UI.
+- The editor gained terrain baking and media copy/conversion workflows. CMake gained
+  Godot desktop, Android, and Web export targets; Linux and Android debug packages
+  were exercised, while Web and device checks remained open.
+- Android renderer options and touch controls were added. Their on-device graphics
+  and input behavior remained an explicit verification item.
+- Console and portable library presets were documented and exercised where local
+  SDK/toolchain support allowed. Wii U libraries and a downstream link were verified;
+  console hardware execution and several target toolchains remained open.
+
+See the [roadmap](_docs/milestones/ROADMAP.md), [Morrowind checklist](_docs/milestones/MORROWIND.md),
+and [platform checklist](_docs/milestones/PLATFORM_SUPPORT.md) for evidence and remaining
+gates. This development milestone did not complete feature support for Morrowind,
+Oblivion, Fallout 3, or Fallout: New Vegas.
+
+## Earlier project milestones
+
+These pre-release entries capture the major stages before versioned development
+milestones. They are summaries, not claims of complete format or game support.
+
+### 2026-12-04 — Portable and platform build groundwork
+
+- Split portable libraries from Godot-specific builds and added game-specific TES3
+  and TES4 presets.
+- Verified portable builds and a Wii U library/downstream consumer link; documented
+  PS3, nxdk, and other console SDK limitations.
+- Recorded dependency provenance and the remaining NifTools schema licensing review.
+
+### 2026-12-03 — First Morrowind exploration loop
+
+- Streamed exterior cells and terrain around the player, resolved world references,
+  and added collision, lights, and sound emitters.
+- Added early player control, actor state, plugin-header display, title-video flow,
+  persistent display/audio settings, and animated interior doors.
+- Continued the world-generator prototype with additional meshes and lights.
+
+### 2026-12-02 — Runtime and library separation
+
+- Separated Wraithguard's portable content model from its Godot adapter and connected
+  Keening plugin data and Sunder asset access to the Godot runtime.
+- Added the first TES3 world-streaming path and console compilation groundwork.
+
+### 2026-11-30 — Godot world prototype
+
+- Loaded the Imperial Prison Ship, added cell transitions, and rendered textured
+  terrain with collision. Added licensed font assets with their license files.
+
+### 2026-11-28 — Format and asset tooling baseline
+
+- Established working Morrowind ESM/ESP and BSA paths, archive extraction, DDS/TGA
+  to PNG conversion, BIK to OGV conversion, and initial NIF/KF to glTF conversion.
+- Recorded that the repository needed architectural cleanup and broader validation.
+
+### 2026-11-25 — Repository initialized
+
+- Created the initial Kagrenac repository and toolchain structure.

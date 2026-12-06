@@ -2,6 +2,10 @@
 
 ![Godowind running in the Godot editor](_docs/Screenshot_1.png)
 
+See [CHANGELOG.md](CHANGELOG.md) for versioned changes and the project's earlier
+development milestones. The [milestone roadmap](_docs/milestones/ROADMAP.md) tracks
+current completion status and verification evidence.
+
 Kagrenac is a C++20 toolchain for Bethesda plugin and asset data, with a Godot runtime. Keening reads ESM/ESP records, Sunder handles BSA and media assets, Vivec provides CLI/TUI plus an optional Raylib desktop GUI, Wraithguard prepares engine-neutral content and has an optional Godot adapter, and Godowind streams data at runtime.
 
 ## Morrowind workflow
@@ -76,4 +80,4 @@ Keening and Sunder are reusable format and asset libraries. The Wraithguard core
 
 For the end-to-end ownership audit, cache/streaming design, platform gaps, and prioritized roadmap, see the [pipeline architecture audit](_docs/ARCHITECTURE_AUDIT.md) and its [full-pass Codex prompt](_docs/CODEX_FULL_PIPELINE_AUDIT_PROMPT.md). The architecture diagram is available as [SVG](_docs/architecture/kagrenac-pipeline.svg).
 
-For checked output formats and dependencies, see the [capability matrix](_docs/CAPABILITY_MATRIX.md) and the [Keening](_docs/milestones/KEENING.md), [Sunder](_docs/milestones/SUNDER.md), and [Wraithguard](_docs/milestones/WRAITHGUARD.md) completion checklists. The `dev-v0.1.0` branch is a candidate assembled from `dev`, the gameplay milestone, Android renderer/touch work, and the initial MWScript structural parser; its desktop Godot/CTest gate passes, while Android device, platform, and licensing gates remain open. It has not been promoted to `dev` or `main` and has no release tag.
+For checked output formats and dependencies, see the [capability matrix](_docs/CAPABILITY_MATRIX.md) and the [Keening](_docs/milestones/KEENING.md), [Sunder](_docs/milestones/SUNDER.md), and [Wraithguard](_docs/milestones/WRAITHGUARD.md) completion checklists. The current development tag is [`v0.1.1`](https://github.com/TopherLee513/kagrenac/tree/v0.1.1) on `dev`. Android Compatibility rendering is a device test candidate; Android BIK playback and release signing remain open. The tag did not publish a GitHub Release because release keystore secrets are not configured. See the [changelog](CHANGELOG.md) and [roadmap](_docs/milestones/ROADMAP.md) for milestone history and status.
