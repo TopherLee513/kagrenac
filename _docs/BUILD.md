@@ -42,6 +42,14 @@ cmake --build --preset cli-desktop --parallel 2
 ctest --preset cli-desktop
 ```
 
+## GitHub Actions branch builds
+
+`.github/workflows/build.yml` runs on pushes to `dev` and `main` and on pull
+requests targeting either branch. A push to `dev` builds Debug; a push to
+`main` builds Release. Successful Linux x86_64 runs upload a tarball named
+with the build type and commit SHA for 30 days. `workflow_dispatch` remains
+available for a manual run on a selected branch.
+
 `build.sh` builds and installs to `_app/` (Android installs under `_app/android-arm64/`). Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
 
 ## Console library builds

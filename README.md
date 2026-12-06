@@ -50,7 +50,7 @@ Raylib is desktop-only in this tree. Godowind's CMake export presets package Lin
 
 ## GitHub builds
 
-Development merges target `dev`, the default branch. CI builds Debug artifacts on development refs and Release artifacts on pushes to `main`. Release promotion is a separate merge.
+Development merges target `dev`, the default branch. Pushes to `dev` run the Linux x86_64 Debug build; pushes to `main` run the Linux x86_64 Release build. Pull requests targeting either branch run Debug builds. Each successful run uploads a versioned-by-commit tarball artifact for 30 days. Release promotion is a separate merge.
 
 [Loader review prompt and GUI roadmap](_docs/LOADER_REVIEW.md) · [Third-party provenance review](_docs/PROVENANCE.md)
 
