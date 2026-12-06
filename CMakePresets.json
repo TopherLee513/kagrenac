@@ -248,6 +248,27 @@
       "jobs": 2
     },
     {
+      "name": "godot-export-linux",
+      "displayName": "Export Godowind desktop binary",
+      "configurePreset": "godot-desktop",
+      "targets": ["godot_export_linux"],
+      "jobs": 2
+    },
+    {
+      "name": "godot-export-android",
+      "displayName": "Export Godowind Android APK",
+      "configurePreset": "godot-android",
+      "targets": ["godot_export_android"],
+      "jobs": 2
+    },
+    {
+      "name": "godot-export-web",
+      "displayName": "Export Godowind Web package",
+      "configurePreset": "godot-web",
+      "targets": ["godot_export_web"],
+      "jobs": 2
+    },
+    {
       "name": "library-desktop",
       "configurePreset": "library-desktop",
       "jobs": 2

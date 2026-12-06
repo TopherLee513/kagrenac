@@ -240,4 +240,55 @@ add_custom_target(godowind_project ALL
     VERBATIM)
 install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" \"$<JOIN:${_stage_project_args},\" \">\" COMMAND_ERROR_IS_FATAL ANY)")
 
+# Exporting packages is a host-side operation, separate from compiling a
+# native, Android, or Web GDExtension. The build presets invoke these targets
+# after staging the project and matching platform library.
+if(NOT KAGRENAC_GODOT_EXECUTABLE)
+    find_program(_KAGRENAC_GODOT_EXECUTABLE
+        NAMES godot godot4 Godot Godot_v4.3-stable_linux.x86_64
+        HINTS "$ENV{HOME}/bin")
+    if(_KAGRENAC_GODOT_EXECUTABLE)
+        set(KAGRENAC_GODOT_EXECUTABLE "${_KAGRENAC_GODOT_EXECUTABLE}" CACHE FILEPATH
+            "Godot editor executable used by godot-export-* build targets" FORCE)
+    endif()
+endif()
+
+set(KAGRENAC_GODOT_EXPORT_DIR "${CMAKE_SOURCE_DIR}/_build_gd" CACHE PATH
+    "Output directory for Godot desktop, Android, and Web exports")
+set(_godot_export_script "${CMAKE_SOURCE_DIR}/cmake/run_godot_export.cmake")
+set(_godot_project_dir "${CMAKE_SOURCE_DIR}/_godot")
+
+function(kagrenac_add_godot_export target preset relative_output export_mode)
+    set(_required_libraries ${ARGN})
+    list(LENGTH _required_libraries _required_count)
+    set(_required_args "-DREQUIRED_LIBRARY_COUNT=${_required_count}")
+    set(_required_index 0)
+    foreach(_library IN LISTS _required_libraries)
+        math(EXPR _required_index "${_required_index} + 1")
+        list(APPEND _required_args "-DREQUIRED_LIBRARY_${_required_index}=${_library}")
+    endforeach()
+    add_custom_target(${target}
+        COMMAND "${CMAKE_COMMAND}"
+            "-DGODOT_EXECUTABLE=${KAGRENAC_GODOT_EXECUTABLE}"
+            "-DPROJECT_DIR=${_godot_project_dir}"
+            "-DEXPORT_PRESET=${preset}"
+            "-DEXPORT_MODE=${export_mode}"
+            "-DOUTPUT_FILE=${KAGRENAC_GODOT_EXPORT_DIR}/${relative_output}"
+            "-DGODOT_USER_DIR=${CMAKE_BINARY_DIR}/godot-user"
+            ${_required_args}
+            -P "${_godot_export_script}"
+        DEPENDS godowind_project
+        COMMENT "Exporting Godowind with Godot preset '${preset}'"
+        USES_TERMINAL
+        VERBATIM)
+endfunction()
+
+kagrenac_add_godot_export(godot_export_linux Linux linux/Godowind.x86_64 release
+    "${_godot_project_dir}/addons/godowind/bin/libgodowind.so")
+kagrenac_add_godot_export(godot_export_android Android android/Godowind.apk debug
+    "${_godot_project_dir}/addons/godowind/bin/libgodowind.android.arm64.so"
+    "${_godot_project_dir}/addons/godowind/bin/libffmpeg.so")
+kagrenac_add_godot_export(godot_export_web "Godowind Web" web/index.html release
+    "${_godot_project_dir}/addons/godowind/bin/libgodowind.web.threads.wasm")
+
 message(STATUS "Godowind: Godot-facing game/editor layer over Wraithguard")

@@ -52,6 +52,8 @@ if(NOT GODOTCPP_API_VERSION)
 endif()
 set(KAGRENAC_GODOT_COMPATIBILITY_MINIMUM "${GODOTCPP_API_VERSION}" CACHE STRING
     "Minimum Godot minor version accepted by the built GDExtension")
+set(KAGRENAC_GODOT_EXECUTABLE "" CACHE FILEPATH
+    "Godot editor executable used by godot-export-* build targets")
 set(GODOT_CPP_PREBUILT "" CACHE FILEPATH "Optional prebuilt godot-cpp static library for verification/builds")
 set(GODOT_CPP_PREBUILT_ROOT "" CACHE PATH "Root of a prebuilt godot-cpp build containing gen/include")
 set(SILENCE_GODOT_CPP_WARNINGS ON CACHE BOOL "Suppress warnings from godot-cpp only")

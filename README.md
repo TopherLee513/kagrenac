@@ -21,7 +21,8 @@ Stream mode is the recommended path on low-memory PCs. Terrain, references, and 
 | `cli-desktop` | Vivec CLI and optional Raylib GUI on Linux/macOS | Configures here; target build depends on Raylib |
 | `godot-desktop` | Full native stack, Godot 4.3 API | Fetches or reuses the pinned `godot-cpp` 4.3 source and build cache |
 | `cli-termux` | Native Termux CLI, no GUI or Godot | Preset; not built here |
-| `godot-android` | Android NDK arm64 Godowind extension | Arm64 APK export with bundled FFmpeg |
+| `godot-android` | Android NDK arm64 Godowind extension | Stages arm64 library and bundled FFmpeg |
+| `godot-export-linux`, `godot-export-android`, `godot-export-web` | Godot desktop binary, APK, or Web files | Calls the installed Godot editor after staging the matching extension |
 | `library-desktop` | TES3/TES4 Keening, Sunder, and Wraithguard core | Desktop compiler |
 | `library-tes3`, `library-tes4` | Game-specific portable libraries and test suites | Desktop compiler |
 | `library-wasm` | TES3 Wraithguard core and dependencies | Emscripten |
@@ -45,7 +46,7 @@ native Xbox 360 build target. Its licensing and integration limits are in the
 ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./build.sh --preset godot-android
 ```
 
-Raylib is desktop-only in this tree. Godowind uses the Godot editor to export Android and Web packages. See [_docs/BUILD.md](_docs/BUILD.md) for dependencies and build outputs.
+Raylib is desktop-only in this tree. Godowind's CMake export presets package Linux desktop, Android APK, and Web outputs through the installed Godot editor. Linux and debug Android APK exports are verified; Web export still needs validation in an activated emsdk environment. See [_docs/BUILD.md](_docs/BUILD.md) for SDK, template, signing, and hosting requirements.
 
 ## GitHub builds
 
