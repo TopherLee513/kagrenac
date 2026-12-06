@@ -4,6 +4,8 @@ This tree is what `godot-desktop` stages into `./_godot`.
 
 The Linux, Android, and Web export presets live in `export_presets.cfg`. CMake's `godot-export-linux`, `godot-export-android`, and `godot-export-web` build presets call the matching Godot editor after staging the platform extension. See [`_docs/BUILD.md`](../../_docs/BUILD.md) for editor path, SDK, export template, signing, and Web hosting requirements.
 
+Android uses the Mobile renderer by default and displays touch gameplay controls. The pause menu's renderer setting is saved for an editable project restart; changing renderer selection in an already exported APK requires rebuilding that APK.
+
 Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon, press F5, choose the Morrowind folder, and use Preview Terrain.
 
 Godowind streams Morrowind CELL/LAND/LTEX content from the selected load order, resolves model and audio assets through Sunder, and uses Keening's layered TES3 records for CELL lighting, doors, lights, GMST settings, and region metadata. F3 toggles hidden marker meshes. The runtime includes TES3-style first-person controls, exterior day/night lighting, CELL water planes, and spatial sound emitters. The Editor terrain dock and game runtime share the same Godowind extension. TES4/Fallout runtime loading and full weather simulation remain future work.

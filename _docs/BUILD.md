@@ -107,6 +107,8 @@ In this environment, the Linux preset exported a desktop executable, separate PC
 
 The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
 
+The editor shell defaults to Godot's Mobile renderer on Android while retaining Compatibility for the desktop default and Web. The renderer selector in Options writes project settings when the project file is writable. Godot initializes its renderer before game scripts run, so an exported APK cannot hot-switch renderers; change the project setting and export a new APK to apply another backend. Android interior lighting also uses a modest ambient and directional fill to avoid nearly black cells on GLES-class devices. Verify the result on the target device because this host cannot emulate its graphics driver.
+
 ## Signing an Android export
 
 Enable **Package → Signed** in the Android export preset. A debug export uses the preset credentials or the debug keystore under **Editor Settings → Export → Android**. Its alias and password must match the selected keystore. Updates require the same signing key as the installed application. Keep a private backup of the key and its credentials if you intend to install future builds over this one.

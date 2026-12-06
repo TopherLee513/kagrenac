@@ -51,6 +51,14 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Shared Vivec pipeline
 - [ ] Verify Godot output
 
+## Android runtime
+
+- [x] Default Android export to Godot's Mobile renderer, with Compatibility available for devices that need OpenGL ES
+- [x] Add pause-menu renderer selection and explain restart/re-export requirements
+- [x] Add a small Android interior ambient and directional light floor for cells that render nearly black
+- [x] Add virtual movement stick, drag-to-look, Jump, Use, and Pause controls on touch devices
+- [ ] Verify interior lighting, controller input, and touch hit areas on the target Android device
+
 ## Verification log
 
 | Commit | Build/test evidence | Status or blocker |
@@ -58,3 +66,4 @@ All items are initially unchecked. Mark complete only with implementation and ve
 | `feature/editor-dock-expansion` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless `addons/godowind/tests/editor_dock_smoke.gd` | Scrollable Game & Load Order tab, with the status panel kept visible. Terrain controls remain in this tab pending the terrain feature. |
 | `feature/editor-terrain-baking` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/bake smoke check | Added Terrain tab and compressed per-grid ArrayMesh resources plus `terrain_region.tscn`. Synthetic mesh save/reload, outside-project path rejection, and overwrite refusal pass. Real Morrowind streamed-versus-baked visual/material/collision parity remains unverified. |
 | `dev` integration | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Canonical `data_files/<game-id>` routing, source BSA copies, plugin-scoped baked CELL scenes, and asset-byte prefetch are integrated. Godot CLI is unavailable here, so editor smoke checks were not rerun after these changes. Full Godot import validation, source provenance manifests, cross-archive deduplication, real BIK playback, and non-DDS image conversion remain open. |
+| `feature/android-rendering-touch` | Android debug APK signed/verified and contains arm64 Godowind plus FFmpeg; `ctest --preset godot-desktop` (14/14); Godot 4.3 `mobile_controls_smoke.gd`, `editor_dock_smoke.gd`, and headless startup pass | Added Android Mobile renderer default, Android interior fill lighting, renderer preference controls, and virtual touch movement/look/jump/use/pause. Android hardware visuals, Vulkan support, and touch interaction still need device verification. |
