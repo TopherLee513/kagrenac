@@ -5,6 +5,10 @@ module boundaries, data formats, and the TES3 Godot adapter.
 
 ## Architecture and builds
 
+- [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md) - end-to-end responsibility audit and prioritized implementation plan.
+- [CODEX_FULL_PIPELINE_AUDIT_PROMPT.md](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md) - reusable full-pass prompt.
+- [architecture/kagrenac-pipeline.svg](architecture/kagrenac-pipeline.svg) - current and planned data-flow image.
+
 - [ARCHITECTURE.md](ARCHITECTURE.md) - component boundaries and dependency flow.
 - [BUILD.md](BUILD.md) - supported presets and developer setup.
 - [PROJECT_GOALS.md](PROJECT_GOALS.md) - current project scope and target direction.

@@ -12,10 +12,11 @@ BSA/NIF/images ──> Sunder ────────┘
 
 ## Current components
 
-- **Keening** reads plugin containers and provides TES3 and developing TES4 record/world data. It preserves raw bytes for data it does not understand. It has no renderer or Godot dependency.
-- **Sunder** reads BSA and asset formats and converts supported data into scene, image, audio/video, terrain, and glTF forms. It does not own ESM semantics and has no Godot dependency.
-- **Wraithguard** is a Godot-bound resource, scene, and project builder. It uses godot-cpp and consumes Keening/Sunder results.
-- **Godowind** is the Godot GDExtension/runtime facade. Its streaming path mounts selected plugin masters and their archives and creates live Godot nodes.
+- **Keening** owns plugin/save containers, TES3 and developing TES4 record/world data, load order and record semantics. It preserves raw bytes for data it does not understand. It has no renderer or Godot dependency.
+- **Sunder** owns BSA/loose-file streams, asset provenance, and supported NIF/KF/image/audio/video parsing and conversion. It does not own plugin semantics and has no Godot dependency.
+- **Wraithguard core** joins Keening's effective records to Sunder's assets as portable cell, actor, model and asset data. It is engine-neutral.
+- **Wraithguard Godot adapter** converts portable results to Godot resources, scenes, and baked project output. It uses godot-cpp but is separate from the core.
+- **Godowind** is the Godot GDExtension/runtime facade. It loads selected plugin masters, streams assets and creates live Godot nodes; GDScript coordinates menus, input and high-level gameplay.
 - **Vivec** orchestrates those libraries through the CLI/TUI and optional desktop Raylib GUI.
 
 Godowind and Wraithguard use the same configured Godot API. The default is Godot 4.3; build both and godot-cpp against that API if the project must open in Godot 4.3. `compatibility_minimum` describes a binary's compatibility; it cannot downgrade the binary.
@@ -62,6 +63,8 @@ Sunder  -/-> Keening, Godot, or renderer APIs
 ```
 
 See [`BUILD.md`](BUILD.md) for the native, Termux, Android NDK, and experimental Emscripten configurations.
+
+See [`ARCHITECTURE_AUDIT.md`](ARCHITECTURE_AUDIT.md) for the detailed current pipeline, responsibilities, gaps, cache strategy, and feature order. A reusable Codex prompt is in [`CODEX_FULL_PIPELINE_AUDIT_PROMPT.md`](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md).
 ## World generation and next modularization boundaries
 
 See [World generation and future modular builds](WORLD_GENERATION_AND_MODULAR_BUILDS.md)

@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name TES3Player
 
+signal footstep_requested(position: Vector3)
+
 ## TES3 player controller and portable actor-state snapshot.
 ## Speeds are Godot metres per second; the adapter supplies TES3 GMST values.
 
@@ -28,6 +30,7 @@ var game_runtime: Node
 var view_camera: Camera3D
 var active: bool = false
 var sneaking: bool = false
+var _footstep_distance: float = 0.0
 
 
 func configure(runtime: Node, camera: Camera3D) -> void:
@@ -73,6 +76,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= maxf(1.0, absf(_gmst("fGravity", 800.0)) / 69.99) * delta
 	move_and_slide()
+	if is_on_floor():
+		var traveled := Vector2(velocity.x, velocity.z).length() * delta
+		_footstep_distance += traveled
+		if _footstep_distance >= 1.8:
+			_footstep_distance = fmod(_footstep_distance, 1.8)
+			footstep_requested.emit(global_position)
+	else:
+		_footstep_distance = 0.0
 
 
 func _gmst(setting_name: String, fallback: float) -> float:
