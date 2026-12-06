@@ -53,7 +53,8 @@ jobs:
             "dist/linux/Godowind${PACKAGE_SUFFIX}.x86_64"
           mkdir -p dist/linux/addons/godowind/bin
           cp _godot/addons/godowind/bin/libgodowind.so dist/linux/addons/godowind/bin/
-          tar -czf "Godowind-linux-x86_64${PACKAGE_SUFFIX}.tar.gz" -C dist/linux .
+          tar -czf "$RUNNER_TEMP/Godowind-linux-x86_64${PACKAGE_SUFFIX}.tar.gz" -C dist/linux .
+          mv "$RUNNER_TEMP/Godowind-linux-x86_64${PACKAGE_SUFFIX}.tar.gz" dist/linux/
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,12 +63,13 @@ jobs:
             dist/linux/Godowind${{ env.PACKAGE_SUFFIX }}.x86_64
             dist/linux/Godowind${{ env.PACKAGE_SUFFIX }}.pck
             dist/linux/addons/godowind/bin/libgodowind.so
-            Godowind-linux-x86_64${{ env.PACKAGE_SUFFIX }}.tar.gz
+            dist/linux/Godowind-linux-x86_64${{ env.PACKAGE_SUFFIX }}.tar.gz
           if-no-files-found: error
           retention-days: 30
 
   android-arm64:
     name: Godowind Android arm64 APK
+    needs: [linux-x86_64]
     runs-on: ubuntu-24.04
     env:
       BUILD_TYPE: ${{ github.ref_name == 'dev' && 'Debug' || 'Release' }}
@@ -78,6 +80,11 @@ jobs:
       ANDROID_BUILD_TOOLS_VERSION: '34.0.0'
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Godowind-linux-x86_64${{ env.PACKAGE_SUFFIX }}-${{ github.sha }}
+          path: desktop-artifact
 
       - uses: actions/setup-java@v4
         with:
@@ -110,6 +117,11 @@ jobs:
 
       - name: Build Android extension and stage project
         run: cmake --build build/godot-android --target godowind_project --parallel 2
+
+      - name: Stage desktop host extension for Godot editor
+        run: |
+          mkdir -p _godot/addons/godowind/bin
+          cp desktop-artifact/addons/godowind/bin/libgodowind.so _godot/addons/godowind/bin/
 
       - name: Prepare Android signing key
         env:
