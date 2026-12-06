@@ -21,6 +21,7 @@ Use accepted predecessor branches; never directly push to main. When the user ha
 - [x] `feature/pause-menu` (Escape/controller Start, pause/debug UI, options return path and safe quit; 14/14 CTest and headless Godot startup pass; Save/Load are explicit placeholders)
 - [x] `feature/architecture-audit-docs` (end-to-end responsibilities, cache plan, platform/export gaps, flow image, Codex implementation prompt, and updated library/runtime READMEs)
 - [x] `feature/godot-export-targets` (Linux package and signed Android debug APK verified, including both Android native libraries; Web package target defined but still awaits Emscripten validation)
+- [x] `feature/tes3-world-streaming` (worker skips already-decoded meshes and prefetches uncached LAND texture bytes; main-thread scene construction and hitch measurements remain open)
 - [ ] `feature/editor-media-pipeline` (in progress: loose/BSA copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and import validation remain)
 - [ ] `feature/tes3-world-completion` (in progress: persist door open/closed state across cell unload/reload; save/load and broad world checklist remain)
 - [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering; Godot smoke check and 12/12 CTest pass; runtime cell-reload persistence is being completed in `feature/tes3-world-completion`)

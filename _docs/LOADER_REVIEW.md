@@ -21,6 +21,8 @@ For the full requirements covering ownership, optimizations, licensing, branches
 
 Keep player movement in the existing player controller. The loading screen now owns its layout, image rotation and hints. Scene transitions and streaming still share runtime state in the main controller. Moving archive reads to a worker requires defining ownership of the archive handle, handling cancellation when cells change, and dispatching scene creation back to the Godot main thread.
 
+The current exterior worker prefetches model and actor-body-part assets for the target region and destination-door neighborhoods. It now skips NIF meshes already decoded into the runtime mesh cache and includes uncached LAND texture bytes so the terrain loader can consume prefetched data instead of reopening archives. This removes repeat reads for neighboring regions. The current call path still awaits prefetch and then constructs terrain meshes, Godot resources, physics and scene nodes synchronously on the main thread; it does not yet guarantee seamless walking. Measure asset bytes, cache-hit ratio, peak memory and frame-time hitches on the same interior/exterior route before deciding whether to add batched scene realization or a bounded persistent neighborhood cache.
+
 ## Kagrenac-GUI roadmap
 
 1. Build a desktop reference browser against Wraithguard core. Browse entries, read a mesh and its textures in memory, and preview the result before extraction. Use the same portable fixtures with the desktop and Wasm libraries.
