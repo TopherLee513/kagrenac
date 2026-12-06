@@ -1,5 +1,7 @@
 # Sunder
 
+Sunder owns BSA/loose-file streams, asset provenance, and asset parsing/conversion. It does not interpret plugin record semantics or create Godot nodes/resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract.
+
 Sunder is Kagrenac's archive and asset library. It reads BSA files and loose
 assets, resolves asset sources, decodes supported Gamebryo data, and converts
 media into portable outputs. Its public APIs do not create Godot objects or
@@ -69,6 +71,12 @@ Other focused interfaces include DDS/image conversion, KF conversion,
 BIK-to-OGV when FFmpeg is available. Browser/Wasm builds disable video
 conversion. Console availability depends on the target toolchain and external
 dependencies; do not infer console support from desktop builds.
+
+See the [Sunder feature-complete checklist](../_docs/milestones/SUNDER.md)
+for format-by-format output coverage, dependencies, licensing gates, and the
+release criteria. Current conversion claims are limited to implemented reader
+and converter paths; an available output extension does not imply complete
+decoding of every source file variant.
 
 ## Asset layout and ownership
 

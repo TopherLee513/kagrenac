@@ -1,5 +1,7 @@
 # Keening
 
+Keening owns plugin/save containers, TES record parsing, load order, and record semantics. It stays engine-neutral and does not read BSA internals or create Godot resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract.
+
 Keening is Kagrenac's plugin-data library. It reads ESM/ESP containers, parses
 game records into typed C++ data, applies plugin layers, and supports native
 plugin/world serialization. It has no Godot, renderer, BSA, NIF, or media
@@ -87,6 +89,19 @@ record-to-model and record-to-cell associations.
 Check `tests/` and `_docs/milestones/{MORROWIND,OBLIVION,FALLOUT3,FALLOUTNV}.md`
 for the current evidence. A checked parser item does not imply full game
 compatibility.
+
+See the [Keening feature-complete checklist](../_docs/milestones/KEENING.md)
+for supported output formats, export limits, dependency requirements, and the
+release gate. Current TES3 writers include lossless raw ESM writing, selected
+semantic JSON serializers, and an internal world-cache format; this does not
+yet mean that every edited typed record can be emitted as a valid plugin.
+
+The first MWScript source-parser stage is in progress on
+`feature/mwscript-parser`: it groups `begin`/`end`, `if`/`elseif`/`else`/
+`endif`, and `while`/`endwhile` blocks, recognizes declarations and `set`
+statements, and reports structural errors while retaining command text. It
+does not yet parse expression grammar, validate command signatures, emit
+compiled SCPT bytecode, or execute scripts.
 
 ## Build and test
 

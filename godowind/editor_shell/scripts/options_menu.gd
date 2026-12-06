@@ -7,6 +7,7 @@ var _volume_slider: HSlider
 var _volume_value: Label
 var _resolution_choice: OptionButton
 var _fullscreen_toggle: CheckButton
+var _render_backend_choice: OptionButton
 var _render_distance_slider: HSlider
 var _render_distance_value: Label
 var _options_status: Label
@@ -64,6 +65,22 @@ func _ready() -> void:
 	_fullscreen_toggle = CheckButton.new()
 	_fullscreen_toggle.text = "Fullscreen"
 	box.add_child(_fullscreen_toggle)
+	var backend_row := HBoxContainer.new()
+	var backend_label := Label.new()
+	backend_label.text = "Rendering backend"
+	backend_label.custom_minimum_size.x = 150
+	_render_backend_choice = OptionButton.new()
+	_render_backend_choice.name = "RenderingBackendChoice"
+	_render_backend_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for backend in ["mobile", "gl_compatibility", "forward_plus"]:
+		_render_backend_choice.add_item(_backend_name(backend))
+		_render_backend_choice.set_item_metadata(_render_backend_choice.item_count - 1, backend)
+		if OS.get_name() == "Android" and backend == "forward_plus":
+			_render_backend_choice.set_item_disabled(_render_backend_choice.item_count - 1, true)
+	_render_backend_choice.tooltip_text = "Godot selects its renderer at startup. On exported Android apps, changing this requires a new APK."
+	backend_row.add_child(backend_label)
+	backend_row.add_child(_render_backend_choice)
+	box.add_child(backend_row)
 	var render_row := HBoxContainer.new()
 	var render_label := Label.new()
 	render_label.text = "Render distance"
@@ -136,6 +153,9 @@ func open(settings: Dictionary) -> void:
 			_resolution_choice.select(index)
 			break
 	_fullscreen_toggle.button_pressed = bool(settings.get("fullscreen", false))
+	var setting_name := "rendering/renderer/rendering_method.mobile" if OS.get_name() == "Android" else "rendering/renderer/rendering_method"
+	var backend := str(settings.get("preferred_rendering_backend", ProjectSettings.get_setting(setting_name, "gl_compatibility")))
+	_select_backend(backend)
 	_render_distance_slider.value = float(settings.get("render_distance", 8000.0))
 	_cell_x.value = int(settings.get("grid_x", -2))
 	_cell_y.value = int(settings.get("grid_y", -9))
@@ -147,17 +167,37 @@ func open(settings: Dictionary) -> void:
 
 func _save() -> void:
 	var resolution: Vector2i = _resolution_choice.get_item_metadata(_resolution_choice.selected)
+	_options_status.text = "Settings saved."
 	save_requested.emit({
 		"audio_volume": _volume_slider.value,
 		"display_width": resolution.x,
 		"display_height": resolution.y,
 		"fullscreen": _fullscreen_toggle.button_pressed,
+		"preferred_rendering_backend": str(_render_backend_choice.get_item_metadata(_render_backend_choice.selected)),
 		"render_distance": _render_distance_slider.value,
 		"grid_x": int(_cell_x.value),
 		"grid_y": int(_cell_y.value),
 		"radius": int(_cell_radius.value),
 	})
-	_options_status.text = "Settings saved."
+
+
+func set_backend_status(message: String) -> void:
+	_options_status.text = message
+
+
+func _backend_name(backend: String) -> String:
+	match backend:
+		"mobile": return "Mobile (Vulkan)"
+		"forward_plus": return "Forward+ (Desktop)"
+		_: return "Compatibility (OpenGL)"
+
+
+func _select_backend(backend: String) -> void:
+	for index in _render_backend_choice.item_count:
+		if str(_render_backend_choice.get_item_metadata(index)) == backend:
+			_render_backend_choice.select(index)
+			return
+	_render_backend_choice.select(0)
 
 
 func _update_volume_label(value: float) -> void:

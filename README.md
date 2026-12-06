@@ -21,7 +21,8 @@ Stream mode is the recommended path on low-memory PCs. Terrain, references, and 
 | `cli-desktop` | Vivec CLI and optional Raylib GUI on Linux/macOS | Configures here; target build depends on Raylib |
 | `godot-desktop` | Full native stack, Godot 4.3 API | Fetches or reuses the pinned `godot-cpp` 4.3 source and build cache |
 | `cli-termux` | Native Termux CLI, no GUI or Godot | Preset; not built here |
-| `godot-android` | Android NDK arm64 Godowind extension | Arm64 APK export with bundled FFmpeg |
+| `godot-android` | Android NDK arm64 Godowind extension | Stages arm64 library and bundled FFmpeg |
+| `godot-export-linux`, `godot-export-android`, `godot-export-web` | Godot desktop binary, APK, or Web files | Calls the installed Godot editor after staging the matching extension |
 | `library-desktop` | TES3/TES4 Keening, Sunder, and Wraithguard core | Desktop compiler |
 | `library-tes3`, `library-tes4` | Game-specific portable libraries and test suites | Desktop compiler |
 | `library-wasm` | TES3 Wraithguard core and dependencies | Emscripten |
@@ -45,11 +46,11 @@ native Xbox 360 build target. Its licensing and integration limits are in the
 ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./build.sh --preset godot-android
 ```
 
-Raylib is desktop-only in this tree. Godowind uses the Godot editor to export Android and Web packages. See [_docs/BUILD.md](_docs/BUILD.md) for dependencies and build outputs.
+Raylib is desktop-only in this tree. Godowind's CMake export presets package Linux desktop, Android APK, and Web outputs through the installed Godot editor. Linux and debug Android APK exports are verified; Web export still needs validation in an activated emsdk environment. See [_docs/BUILD.md](_docs/BUILD.md) for SDK, template, signing, and hosting requirements.
 
 ## GitHub builds
 
-Development merges target `dev`, the default branch. CI builds Debug artifacts on development refs and Release artifacts on pushes to `main`. Release promotion is a separate merge.
+Development merges target `dev`, the default branch. Pushes to `dev` run the Linux x86_64 Debug build; pushes to `main` run the Linux x86_64 Release build. Pull requests targeting either branch run Debug builds. Each successful run uploads a versioned-by-commit tarball artifact for 30 days. Release promotion is a separate merge.
 
 [Loader review prompt and GUI roadmap](_docs/LOADER_REVIEW.md) · [Third-party provenance review](_docs/PROVENANCE.md)
 
@@ -64,3 +65,7 @@ review](_docs/PROVENANCE.md) before redistribution.
 ## Engine-neutral architecture
 
 Keening and Sunder are reusable format and asset libraries. The Wraithguard core combines their data for portable consumers. The Wraithguard Godot adapter handles Godot resource conversion, and Godowind hosts the runtime. See the [Wraithguard architecture and build guide](wraithguard/README.md). No Bethesda game assets are included.
+
+For the end-to-end ownership audit, cache/streaming design, platform gaps, and prioritized roadmap, see the [pipeline architecture audit](_docs/ARCHITECTURE_AUDIT.md) and its [full-pass Codex prompt](_docs/CODEX_FULL_PIPELINE_AUDIT_PROMPT.md). The architecture diagram is available as [SVG](_docs/architecture/kagrenac-pipeline.svg).
+
+For checked output formats and dependencies, see the [capability matrix](_docs/CAPABILITY_MATRIX.md) and the [Keening](_docs/milestones/KEENING.md), [Sunder](_docs/milestones/SUNDER.md), and [Wraithguard](_docs/milestones/WRAITHGUARD.md) completion checklists. The `dev-v0.1.0` branch is a candidate assembled from `dev`, the gameplay milestone, Android renderer/touch work, and the initial MWScript structural parser; its desktop Godot/CTest gate passes, while Android device, platform, and licensing gates remain open. It has not been promoted to `dev` or `main` and has no release tag.

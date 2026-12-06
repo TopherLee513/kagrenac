@@ -43,7 +43,9 @@ endif()
 # Restore existing companion builds into a fresh editor project.
 foreach(_companion IN ITEMS godot-desktop/godowind/libgodowind.so
         godot-desktop/godowind/libgodowind.dylib godot-desktop/godowind/godowind.dll
-        godot-android/godowind/libgodowind.android.arm64.so godot-android/godowind/libffmpeg.so)
+        godot-android/godowind/libgodowind.android.arm64.so godot-android/godowind/libffmpeg.so
+        godot-web/godowind/libgodowind.web.threads.wasm
+        godot-wasm/godowind/libgodowind.web.threads.wasm)
     if(EXISTS "${PRESET_ROOT}/${_companion}")
         get_filename_component(_name "${_companion}" NAME)
         file(COPY_FILE "${PRESET_ROOT}/${_companion}" "${DEST}/addons/godowind/bin/${_name}" ONLY_IF_DIFFERENT)

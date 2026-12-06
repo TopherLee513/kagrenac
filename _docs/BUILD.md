@@ -20,6 +20,9 @@ Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources 
 | `godot-desktop` | Full native pipeline and Godowind extension, built against Godot 4.3 API. |
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
 | `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
+| `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_build_gd/linux/Godowind.x86_64`. |
+| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_build_gd/android/Godowind.apk`. |
+| `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_build_gd/web/index.html` and companion files. |
 | `library-desktop` | Standalone TES3 and TES4 Keening plus Sunder and Wraithguard core. |
 | `library-tes3`, `library-tes4` | Portable TES3-only or TES4-only libraries with matching test suites. |
 | `library-wasm` | Standalone TES3 Wraithguard core and dependencies for Emscripten. |
@@ -38,6 +41,14 @@ ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./build.sh --preset godot-android
 cmake --build --preset cli-desktop --parallel 2
 ctest --preset cli-desktop
 ```
+
+## GitHub Actions branch builds
+
+`.github/workflows/build.yml` runs on pushes to `dev` and `main` and on pull
+requests targeting either branch. A push to `dev` builds Debug; a push to
+`main` builds Release. Successful Linux x86_64 runs upload a tarball named
+with the build type and commit SHA for 30 days. `workflow_dispatch` remains
+available for a manual run on a selected branch.
 
 `build.sh` builds and installs to `_app/` (Android installs under `_app/android-arm64/`). Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
 
@@ -76,7 +87,35 @@ Do not lower only `compatibility_minimum`: it does not change the GDExtension in
 
 A desktop `godowind` build also copies the editor shell and `libgodowind.so` into `./_godot`. Open that folder in Godot 4.3+, or copy `addons/godowind`, `scenes/`, and `scripts/` into another Godowind project. The main scene streams Morrowind LAND and LTEX; Oblivion only stores its install path so far.
 
-The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. Open the staged project in the editor and export with the Android preset. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
+### Exporting Godot packages with CMake
+
+The `godot-export-*` build presets invoke the Godot editor after the matching extension is built and staged. Linux and Web use `--export-release`; Android uses `--export-debug` for a locally installable test APK. CMake searches `PATH` and `~/bin`; set `KAGRENAC_GODOT_EXECUTABLE` to an explicit executable during configure when needed. Export targets check that their platform library exists before Godot runs. Android additionally requires the staged `libffmpeg.so` used for BIK conversion. Godot must be able to write its editor settings and cache, and its user settings must point to the Android SDK/JDK and debug signing key for Android exports.
+
+```sh
+# Linux desktop binary
+cmake --preset godot-desktop \
+  -DKAGRENAC_GODOT_EXECUTABLE="$HOME/bin/Godot_v4.3-stable_linux.x86_64"
+cmake --build --preset godot-export-linux
+
+# Android APK (requires Android SDK/NDK, export templates, and signing setup)
+ANDROID_NDK_ROOT=/path/to/ndk cmake --preset godot-android \
+  -DKAGRENAC_GODOT_EXECUTABLE="$HOME/bin/Godot_v4.3-stable_linux.x86_64"
+cmake --build --preset godot-export-android
+
+# Web files (requires activated emsdk, compatible Godot Web export templates,
+# and a browser deployment configured for cross-origin isolation)
+cmake --preset godot-web \
+  -DKAGRENAC_GODOT_EXECUTABLE="$HOME/bin/Godot_v4.3-stable_linux.x86_64"
+cmake --build --preset godot-export-web
+```
+
+Each configure preset builds its extension for one platform. The staging step copies already-built desktop, Android, Web, and FFmpeg companions into `_godot/addons/godowind/bin/`; build the matching preset first on a fresh checkout. Build outputs are ignored under `_build_gd/`. The Android export uses Godot's debug export mode and configured debug keystore, suitable for local installation/testing. A release for distribution must be exported with the release keystore and credentials protected outside the repository. An Android export is not complete until the APK is created and verified; compiling the extension alone does not validate signing or packaging. The Web export enables extension and thread support; serve threaded output over HTTPS or localhost with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Building `library-wasm` alone does not provide a Godot Web runtime.
+
+In this environment, the Linux preset exported a desktop executable, separate PCK, and extension successfully. The Android NDK extension and bundled FFmpeg staged successfully; a debug APK exported, passed APK signature verification, and contains both native libraries. The test used a temporary local keystore in the ignored build tree. The Emscripten SDK is not installed here, so the Web export preset has not yet been exercised end to end.
+
+The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
+
+The editor shell defaults to Godot's Mobile renderer on Android while retaining Compatibility for the desktop default and Web. The renderer selector in Options writes project settings when the project file is writable. Godot initializes its renderer before game scripts run, so an exported APK cannot hot-switch renderers; change the project setting and export a new APK to apply another backend. Android interior lighting also uses a modest ambient and directional fill to avoid nearly black cells on GLES-class devices. Verify the result on the target device because this host cannot emulate its graphics driver.
 
 ## Signing an Android export
 

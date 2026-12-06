@@ -1,5 +1,7 @@
 # Wraithguard
 
+See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the end-to-end division of work and the exterior-cell caching plan.
+
 Wraithguard is Kagrenac's portable content layer and optional Godot adapter.
 It joins Keening's parsed records to Sunder's asset resolution and decoding,
 then exposes reusable content operations to Godowind and Vivec. Its core does
@@ -119,6 +121,12 @@ their dependencies explicitly. `library-wasm` builds libraries; browser file
 providers and complete Godot Web export support require separate validation.
 See [`_docs/BUILD.md`](../_docs/BUILD.md) and the
 [loader responsibility review](../_docs/LOADER_REVIEW.md).
+
+The [Wraithguard feature-complete checklist](../_docs/milestones/WRAITHGUARD.md)
+tracks portable content, Godot scene/resource exports, dependencies, and
+evidence. The Godot adapter currently writes supported `.tscn` and `.tres`
+forms; binary `.scn`/`.res`, complete resource parity, and self-contained
+reconstruction are goals, not blanket current guarantees.
 
 ## Third-party references
 

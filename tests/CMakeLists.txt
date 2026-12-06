@@ -23,6 +23,14 @@ add_executable(keening_tes3_semantic_coverage_test tes3_semantic_coverage_test.c
 target_link_libraries(keening_tes3_semantic_coverage_test PRIVATE keening)
 target_compile_features(keening_tes3_semantic_coverage_test PRIVATE cxx_std_20)
 endif()
+if(KEENING_ENABLE_TES3)
+add_executable(keening_mwscript_parser_test mwscript_parser_test.cpp)
+target_link_libraries(keening_mwscript_parser_test PRIVATE keening)
+target_compile_features(keening_mwscript_parser_test PRIVATE cxx_std_20)
+target_compile_options(keening_mwscript_parser_test PRIVATE
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME keening_mwscript_parser COMMAND keening_mwscript_parser_test)
+endif()
 
 add_executable(sunder_kf_converter_test kf_converter_test.cpp)
 target_link_libraries(sunder_kf_converter_test PRIVATE sunder)

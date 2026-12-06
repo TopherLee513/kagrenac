@@ -34,6 +34,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 
 #include <keening/tes3/world_data.hpp>
 
@@ -126,6 +127,10 @@ public:
     /** Play a supported music asset from loose files or mounted BSA archives. */
     bool play_background_music(const godot::String& asset_path);
     void stop_background_music();
+    /** Play one TES3 sound record at a world position. */
+    bool play_sound_effect(const godot::String& sound_id, const godot::Vector3& position);
+    /** Play the next installed sound whose record/path identifies it as a footstep. */
+    bool play_footstep(const godot::Vector3& position);
 
     /** Interior cell editor ids. */
     godot::PackedStringArray list_interior_cells() const;
@@ -230,6 +235,8 @@ private:
     std::vector<godot::Node3D*> m_terrain_roots;
     std::map<std::string, godot::Ref<godot::Image>> m_land_texture_cache;
     std::map<std::string, godot::Ref<godot::ArrayMesh>> m_nif_mesh_cache;
+    std::map<std::string, godot::Ref<godot::AudioStream>> m_sound_stream_cache;
+    std::size_t m_footstep_sound_cursor = 0;
     godot::Ref<godot::Shader> m_land_shader;
     godot::AudioStreamPlayer* m_music_player = nullptr;
     std::thread m_cell_prefetch_thread;

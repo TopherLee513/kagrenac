@@ -2,6 +2,8 @@
 
 ## Reusable review prompt
 
+For the full requirements covering ownership, optimizations, licensing, branches, and proof standards, use the [full pipeline audit prompt](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md). The shorter prompt below remains useful for a focused cell/door trace.
+
 > Trace one exterior CELL and one interior door transition from launcher selection through plugin/master ordering, Keening records, Sunder archive and loose-file reads, Wraithguard resolution, and Godowind rendering and physics. Follow the actual CLI, editor and exported-game entry points. Record the owning file and function at each boundary. Identify duplicate reads, path normalization, decompression, copies, caches, and blocking work on the render thread. Check missing masters, mixed-case paths, conflicting overrides, deleted references, numbered IDs, missing assets, and switching installs. For LAND/LTEX, meshes, collisions, animations, lights, markers, and sounds, distinguish missing source data from a conversion error or deliberately hidden object.
 >
 > Measure cold and warm cell loads on the same fixture. Report bytes read, elapsed time, peak memory and cache invalidation behavior when measurements are available. Fix demonstrated regressions at the owning layer and verify downstream behavior through normal entry points. Use synthetic fixtures in Git and privately installed game files for local checks. Verify library-desktop and library-wasm first, then exercise Godot desktop, Android and Web packaging. Identify device-only checks explicitly. Use OpenMW, NifSkope and NifTools only to check format behavior. Write independent implementations and record the provenance of dependencies. Return findings sorted by severity with reproductions, changes, test results and remaining gaps.
@@ -18,6 +20,8 @@
 | Vivec | User commands | Inspection and batch conversion using the relevant libraries |
 
 Keep player movement in the existing player controller. The loading screen now owns its layout, image rotation and hints. Scene transitions and streaming still share runtime state in the main controller. Moving archive reads to a worker requires defining ownership of the archive handle, handling cancellation when cells change, and dispatching scene creation back to the Godot main thread.
+
+The current exterior worker prefetches model and actor-body-part assets for the target region and destination-door neighborhoods. It now skips NIF meshes already decoded into the runtime mesh cache and includes uncached LAND texture bytes so the terrain loader can consume prefetched data instead of reopening archives. This removes repeat reads for neighboring regions. The current call path still awaits prefetch and then constructs terrain meshes, Godot resources, physics and scene nodes synchronously on the main thread; it does not yet guarantee seamless walking. Measure asset bytes, cache-hit ratio, peak memory and frame-time hitches on the same interior/exterior route before deciding whether to add batched scene realization or a bounded persistent neighborhood cache.
 
 ## Kagrenac-GUI roadmap
 
