@@ -72,6 +72,12 @@ BIK-to-OGV when FFmpeg is available. Browser/Wasm builds disable video
 conversion. Console availability depends on the target toolchain and external
 dependencies; do not infer console support from desktop builds.
 
+See the [Sunder feature-complete checklist](../_docs/milestones/SUNDER.md)
+for format-by-format output coverage, dependencies, licensing gates, and the
+release criteria. Current conversion claims are limited to implemented reader
+and converter paths; an available output extension does not imply complete
+decoding of every source file variant.
+
 ## Asset layout and ownership
 
 Sunder resolves and decodes assets but does not choose their Godot project

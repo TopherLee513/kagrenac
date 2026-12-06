@@ -122,6 +122,12 @@ providers and complete Godot Web export support require separate validation.
 See [`_docs/BUILD.md`](../_docs/BUILD.md) and the
 [loader responsibility review](../_docs/LOADER_REVIEW.md).
 
+The [Wraithguard feature-complete checklist](../_docs/milestones/WRAITHGUARD.md)
+tracks portable content, Godot scene/resource exports, dependencies, and
+evidence. The Godot adapter currently writes supported `.tscn` and `.tres`
+forms; binary `.scn`/`.res`, complete resource parity, and self-contained
+reconstruction are goals, not blanket current guarantees.
+
 ## Third-party references
 
 The NIFTools schema/generated declarations have a separate provenance review.

@@ -9,6 +9,24 @@ Use accepted predecessor branches; never directly push to main. When the user ha
 - `main` is reserved for major feature milestones (`0.1.0`, `0.2.0`, …). Do not merge any branch into `main` unless the user explicitly changes that instruction.
 - The user authorized the current branch switches, commits, pushes, and milestone merges in this project conversation. Do not ask for the same permission again for those operations.
 
+## `v0.1.0` candidate
+
+- [x] Create `dev-v0.1.0` from the latest `dev` tip (`358b2c5`).
+- [x] Merge `milestone/gameplay-runtime-tes3`, which already contains the architecture audit, Godot export targets, interaction/debug fixes, audio, pause menu, and streaming optimization.
+- [x] Merge `feature/android-rendering-touch` after host-side Godot smoke checks and CTest passed; Android on-device lighting and touch validation remain a release gate.
+- [ ] Push the candidate and run the complete clean-build matrix; record results in the v0.1.0 verification log.
+- [ ] Resolve documented licensing/provenance blockers and confirm package obligations before tagging a public release.
+- [ ] Promote to `dev` only after the candidate stability review. Create `v0.1.0` and merge to `main` only as the explicit release step. No merge to `dev` or `main` has occurred.
+- [ ] Start `feature/mwscript-parser` from the accepted candidate after the capability docs land. Keening owns source parsing/editing and TES3 record writing; Wraithguard owns portable execution semantics; Godowind is a host adapter. Translation is a later validated phase.
+
+## Library capability checklists
+
+- [Keening](KEENING.md): plugin/save parsing, load-order semantics, editing/writing, JSON/binary interchange, and MWScript syntax.
+- [Sunder](SUNDER.md): archive and loose-file access, asset decode/conversion, provenance, and dependencies.
+- [Wraithguard](WRAITHGUARD.md): portable content joining, Godot resource/scene baking, and runtime/cache contracts.
+
+These evidence-based checklists distinguish tested support from goals; release completeness is not inferred from a file extension or successful compile alone.
+
 ## Branch sequence
 
 - [x] `feature/wraithguard-engine-neutral` (PR #1, merged in `c1e4ab5`)
@@ -23,9 +41,9 @@ Use accepted predecessor branches; never directly push to main. When the user ha
 - [x] `feature/godot-export-targets` (Linux package and signed Android debug APK verified, including both Android native libraries; Web package target defined but still awaits Emscripten validation)
 - [x] `feature/tes3-world-streaming` (worker skips already-decoded meshes and prefetches uncached LAND texture bytes; main-thread scene construction and hitch measurements remain open)
 - [x] `feature/android-rendering-touch` (Mobile Android renderer default, interior light floor, renderer preference UI, virtual stick/look/jump/use/pause controls; Android APK and host smoke tests pass, device visual/input validation pending)
-- [ ] `feature/editor-media-pipeline` (in progress: loose/BSA copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and import validation remain)
-- [ ] `feature/tes3-world-completion` (in progress: persist door open/closed state across cell unload/reload; save/load and broad world checklist remain)
-- [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering; Godot smoke check and 12/12 CTest pass; runtime cell-reload persistence is being completed in `feature/tes3-world-completion`)
+- [x] `feature/editor-media-pipeline` (loose/BSA media copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and Godot import validation remain open)
+- [x] `feature/tes3-world-completion` (interior door state persists across cell unload/reload in runtime memory; durable save/load remains open)
+- [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering, and runtime state persistence across cell reloads; durable save writing remains open)
 - [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state and effective RACE/CLAS/BSGN/FACT/SKIL lookup; player birthsign/gender, gameplay calculations, and Godowind spawning remain)
 - [ ] `feature/tes3-character-rendering`
 - [ ] `feature/tes3-inventory-system`

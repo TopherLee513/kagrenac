@@ -29,6 +29,9 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [ ] Complete animated references, KF playback, and full NIF controller behavior
 - [x] Parse and retain CELL water flags/heights for runtime and baked cell data
 - [ ] Render water and verify placement/materials against Morrowind
+- [ ] Add low-cost water material/shader with configurable quality and verify transparency, reflections, and mobile cost
+- [ ] Cull water planes whose surface lies below the lowest terrain vertex for the corresponding terrain cell; validate shoreline and underwater edge cases
+- [ ] Add distant terrain LOD meshes with density selected by distance and consistent height/texture seams
 - [x] Parse region weather tables and expose them in cell snapshots and baked metadata
 - [x] Select outdoor weather from region WEAT probabilities; provide basic fog, sunlight, rain, ash/blight, and snow effects (weather transitions, weather audio, and full visual parity remain open)
 - [ ] Sky, moons and stars
@@ -104,7 +107,7 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [x] First-person keyboard movement, sprint/sneak/jump, mouse look, and interaction input
 - [ ] Rebindable input actions, configurable deadzones, and robust focus/modal handling
 - [ ] Gamepad and deadzones
-- [ ] Touch input groundwork
+- [x] Android touch input groundwork: virtual move stick, drag-look, Jump, Use, and Pause controls (host smoke and Android APK export verified; touch ergonomics/device rendering remain unverified)
 - [ ] First/third-person camera
 - [x] HUD and interaction prompts for current target types; actor actions are signals pending dialogue and actor systems
 - [x] Pause menu with Escape/controller Start, Resume, New Game, Save, Load, Main Menu, Launcher, Options, Debug, and Quit actions; Save/Load writing and restoration remain unimplemented

@@ -90,6 +90,12 @@ Check `tests/` and `_docs/milestones/{MORROWIND,OBLIVION,FALLOUT3,FALLOUTNV}.md`
 for the current evidence. A checked parser item does not imply full game
 compatibility.
 
+See the [Keening feature-complete checklist](../_docs/milestones/KEENING.md)
+for supported output formats, export limits, dependency requirements, and the
+release gate. Current TES3 writers include lossless raw ESM writing, selected
+semantic JSON serializers, and an internal world-cache format; this does not
+yet mean that every edited typed record can be emitted as a valid plugin.
+
 ## Build and test
 
 Build through the root CMake presets so shared zlib, threads, and platform

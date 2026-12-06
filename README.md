@@ -67,3 +67,5 @@ review](_docs/PROVENANCE.md) before redistribution.
 Keening and Sunder are reusable format and asset libraries. The Wraithguard core combines their data for portable consumers. The Wraithguard Godot adapter handles Godot resource conversion, and Godowind hosts the runtime. See the [Wraithguard architecture and build guide](wraithguard/README.md). No Bethesda game assets are included.
 
 For the end-to-end ownership audit, cache/streaming design, platform gaps, and prioritized roadmap, see the [pipeline architecture audit](_docs/ARCHITECTURE_AUDIT.md) and its [full-pass Codex prompt](_docs/CODEX_FULL_PIPELINE_AUDIT_PROMPT.md). The architecture diagram is available as [SVG](_docs/architecture/kagrenac-pipeline.svg).
+
+For checked output formats and dependencies, see the [capability matrix](_docs/CAPABILITY_MATRIX.md) and the [Keening](_docs/milestones/KEENING.md), [Sunder](_docs/milestones/SUNDER.md), and [Wraithguard](_docs/milestones/WRAITHGUARD.md) completion checklists. The `dev-v0.1.0` branch is a candidate assembled from `dev`, the gameplay milestone, and the Android renderer/touch feature; it has not been promoted to `dev` or `main` and has no release tag.

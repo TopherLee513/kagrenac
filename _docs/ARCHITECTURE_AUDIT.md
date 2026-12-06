@@ -4,6 +4,11 @@
 
 This audit follows the source files from game install and plugin selection through runtime or bake output. It documents current ownership and known overlap, then lays out the order to close gaps without creating a second parser or asset pipeline in each frontend.
 
+For the verified output/dependency matrix and release gates, see
+[`CAPABILITY_MATRIX.md`](CAPABILITY_MATRIX.md). Per-library completion checklists
+are maintained in `milestones/KEENING.md`, `milestones/SUNDER.md`, and
+`milestones/WRAITHGUARD.md`.
+
 ## Current end-to-end paths
 
 ### Streamed Godowind runtime
