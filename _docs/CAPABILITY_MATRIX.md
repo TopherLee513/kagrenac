@@ -60,7 +60,7 @@ SDL2, Raylib, SDL_image, SDL_mixer, and ImGui are not current Kagrenac core depe
 
 ## Candidate release gates
 
-- [ ] Desktop clean configure/build/CTest and Godot script/project smoke checks.
+- [x] Candidate desktop Godot build/staging, Godot mobile-controls/editor/door smoke checks, project startup, and CTest 15/15 (`44af550`).
 - [ ] Android arm64 extension and APK packaging from candidate; install on target Android device to verify interiors, touch controls, audio, storage, and frame behavior.
 - [ ] Linux Godot project export; Web target only advertised after Emscripten and Godot Web export succeeds end to end.
 - [ ] TES3-only/TES4-only library builds and platform builds that have toolchains available; record unavailable SDKs as unverified.

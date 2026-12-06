@@ -14,7 +14,9 @@ Use accepted predecessor branches; never directly push to main. When the user ha
 - [x] Create `dev-v0.1.0` from the latest `dev` tip (`358b2c5`).
 - [x] Merge `milestone/gameplay-runtime-tes3`, which already contains the architecture audit, Godot export targets, interaction/debug fixes, audio, pause menu, and streaming optimization.
 - [x] Merge `feature/android-rendering-touch` after host-side Godot smoke checks and CTest passed; Android on-device lighting and touch validation remain a release gate.
-- [ ] Push the candidate and run the complete clean-build matrix; record results in the v0.1.0 verification log.
+- [x] Push the candidate branch for review/build testing.
+- [x] Candidate desktop Godot build/staging and test gate: Godot 4.3 project staged; mobile-controls, editor-dock, door-activator, and headless startup checks passed; CTest 15/15 passed, including the MWScript parser.
+- [ ] Run the complete clean-build/platform matrix (Android APK/device, Linux package, Emscripten/Web, and available console SDKs); record actual results below.
 - [ ] Resolve documented licensing/provenance blockers and confirm package obligations before tagging a public release.
 - [ ] Promote to `dev` only after the candidate stability review. Create `v0.1.0` and merge to `main` only as the explicit release step. No merge to `dev` or `main` has occurred.
 - [x] Start `feature/mwscript-parser` from the accepted candidate after the capability docs landed; first structural parser stage has a focused CTest. Keening owns source parsing/editing and TES3 record writing; Wraithguard owns portable execution semantics; Godowind is a host adapter. Compilation, execution, and translation remain later validated phases.
@@ -26,6 +28,12 @@ Use accepted predecessor branches; never directly push to main. When the user ha
 - [Wraithguard](WRAITHGUARD.md): portable content joining, Godot resource/scene baking, and runtime/cache contracts.
 
 These evidence-based checklists distinguish tested support from goals; release completeness is not inferred from a file extension or successful compile alone.
+
+### `dev-v0.1.0` verification log
+
+| Candidate commit | Build/test evidence | Gate still open |
+|---|---|---|
+| `44af550` | `godot-desktop` target `godowind_project` staged `_godot`; Godot 4.3 smoke scripts `mobile_controls_smoke.gd`, `editor_dock_smoke.gd`, and `door_activator_smoke.gd` passed; headless project startup passed; `ctest --preset godot-desktop` 15/15 passed | Android device graphics/touch/audio/storage; candidate APK rebuild/install; clean Linux export; Emscripten/Web; console SDKs; NifTools provenance and FFmpeg redistribution review |
 
 ## Branch sequence
 
