@@ -87,4 +87,6 @@ Thumbs.db
 *.pck
 *.apk
 *.aab
+*.keystore
+*.jks
 .godot/

@@ -52,6 +52,37 @@ available for a manual run on a selected branch.
 
 `build.sh` builds and installs to `_app/` (Android installs under `_app/android-arm64/`). Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
 
+### GitHub Godowind packages and releases
+
+`.github/workflows/packages.yml` exports the staged Godowind project for Linux x86_64 and Android arm64. Pushes to `dev` export debug builds named `Godowind_debug.x86_64` and `Godowind_debug.apk`; the Linux PCK and extension are also included (the `.x86_64` executable needs them). These are GitHub Actions artifacts retained for 30 days. Pushes to `main` make release-mode packages without the `_debug` suffix. A pushed `v*` tag builds the same release packages and publishes them as assets in a GitHub Release, but only when the tagged commit is already reachable from `main`.
+
+Main and tag APK exports require the three Actions repository secrets below. Configure them under **Settings → Secrets and variables → Actions** before relying on those builds:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_RELEASE_KEYSTORE_B64` | Base64 encoding of the release `.jks` file, with no line wrapping. |
+| `ANDROID_RELEASE_KEY_ALIAS` | Alias of the signing key inside the keystore. |
+| `ANDROID_RELEASE_KEY_PASSWORD` | Key password. Godot 4.3 expects this to match the keystore password. |
+
+The forgotten password for an old keystore cannot be reset. Create a replacement signing key locally and keep both it and its password in a secure backup. Never add the key or password to Git. For Godot 4.3, use matching store and key passwords:
+
+```sh
+keytool -genkeypair -v -keystore kagrenac-release.jks -storetype JKS \
+  -alias kagrenac-release -keyalg RSA -keysize 2048 -validity 10000
+base64 -w 0 kagrenac-release.jks
+```
+
+Copy the base64 output into `ANDROID_RELEASE_KEYSTORE_B64`, then add the alias and password as the other two Actions secrets. On macOS, use `base64 < kagrenac-release.jks | tr -d '\n'` instead of `base64 -w 0`. The new signing identity differs from the forgotten key, so Android generally will not install these builds as updates over an app signed with the old key; uninstall that app first or use a different application ID.
+
+After release packages have passed their builds and checks, create and push a semantic version tag from a commit on `main` to publish a GitHub Release:
+
+```sh
+git tag -a v0.1.0 -m "Kagrenac v0.1.0"
+git push origin v0.1.0
+```
+
+Tags are intentionally not created by branch builds. A tag push starts both platform builds, verifies the APK signature, checks that the tag points to `main`, then creates the GitHub Release and attaches the generated package assets.
+
 ## Console library builds
 
 Run the wrapper from the checkout with the matching SDK environment variable set.
