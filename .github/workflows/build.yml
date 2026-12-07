@@ -17,8 +17,9 @@ concurrency:
 jobs:
   linux-x86_64:
     name: Linux x86_64 build
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     env:
-      BUILD_TYPE: ${{ github.ref_name == 'main' && 'Release' || 'Debug' }}
+      BUILD_TYPE: ${{ (github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main') && 'Release' || 'Debug' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
