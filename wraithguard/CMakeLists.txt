@@ -1,3 +1,5 @@
+project(wraithguard VERSION 0.1.0 LANGUAGES CXX)
+
 add_library(wraithguard_core src/model_assets.cpp)
 add_library(Kagrenac::wraithguard_core ALIAS wraithguard_core)
 
@@ -21,6 +23,7 @@ install(TARGETS wraithguard_core
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 install(FILES include/wraithguard/core/model_assets.hpp
+              include/wraithguard/core/types.hpp
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
 )
 if(KEENING_ENABLE_TES3)

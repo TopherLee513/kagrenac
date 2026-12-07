@@ -7,6 +7,19 @@ It joins Keening's parsed records to Sunder's asset resolution and decoding,
 then exposes reusable content operations to Godowind and Vivec. Its core does
 not own plugin parsing, archive implementation, editor UI, or player controls.
 
+Shared math values, transforms, colors, bounds, and deterministic typed
+collections are declared in `include/wraithguard/core/types.hpp`. They are
+plain C++ values; target adapters perform coordinate, unit, and representation
+conversion. Reuse Sunder's `sunder::scene::Scene` for decoded NIF/KF hierarchy
+and mesh data rather than maintaining another scene graph. See the
+[portable types milestone](../_docs/milestones/WRAITHGUARD_TYPES.md).
+
+The Godot adapter exposes `<wraithguard/godot_types.hpp>` as the conversion
+boundary for portable Wraithguard values and Godot built-ins. It converts math
+values and bounds while leaving source-game axis and unit conversion in
+game-specific adapter functions. This header depends on Godot and must not be
+included by `wraithguard_core` consumers.
+
 ## Responsibility boundary
 
 | Component | Owns | Calls / provides |

@@ -343,7 +343,7 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
                     if (!mesh_hint.empty()) scene << "metadata/kagrenac_mesh = \"" << mesh_hint << "\"\n";
                 }
                 write_reference_metadata(scene, ref, model_index.model_path(ref.object_id));
-                const auto origin = tes3_point_to_godot(placement.position);
+                const auto origin = tes3_point_to_godot(placement.translation);
                 const auto basis = tes3_rotation_to_godot(placement.rotation);
                 scene << "transform = Transform3D(";
                 for (int axis = 0; axis < 3; ++axis) {
