@@ -107,8 +107,8 @@ if(EMSCRIPTEN)
     add_library(kagrenac_emscripten_zlib INTERFACE)
     target_compile_options(kagrenac_emscripten_zlib INTERFACE "-sUSE_ZLIB=1")
     target_link_options(kagrenac_emscripten_zlib INTERFACE "-sUSE_ZLIB=1")
-    # Side modules need an explicit archive link to resolve uncompress.
-    target_link_libraries(kagrenac_emscripten_zlib INTERFACE z)
+    # Emscripten's port injects its target archive through USE_ZLIB; a Unix
+    # `-lz` would instead ask wasm-ld for a standalone library it cannot find.
     add_library(ZLIB::ZLIB ALIAS kagrenac_emscripten_zlib)
 elseif(NXDK)
     find_file(NXDK_ZLIB_ARCHIVE libzlib.lib PATHS "${NXDK_DIR}/lib"
