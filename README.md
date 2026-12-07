@@ -18,6 +18,8 @@ Kagrenac is a C++20 toolchain for Bethesda plugin and asset data, with a Godot r
 
 Stream mode is the recommended path on low-memory PCs. Terrain, references, and NIF transforms share the TES3-to-Godot scale. The Godowind extension is built against the Godot 4.3 API by default; that binary can target later Godot 4.x minors, while a newer API build cannot be used by a 4.3 editor.
 
+![Godowind running in the Godot editor](_docs/Screenshot_2.png)
+
 ## Build configurations
 
 | Preset / script | Builds | Status |
