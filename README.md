@@ -1,6 +1,6 @@
 # Kagrenac
 
-![Godowind running in the Godot editor](_docs/Screenshot_0.png)
+![Godowind running in the Godot editor](_docs/Screenshot_1.png)
 
 See [CHANGELOG.md](CHANGELOG.md) for versioned changes and the project's earlier
 development milestones. The [milestone roadmap](_docs/milestones/ROADMAP.md) tracks
