@@ -37,6 +37,14 @@ target_link_libraries(sunder_kf_converter_test PRIVATE sunder)
 target_compile_features(sunder_kf_converter_test PRIVATE cxx_std_20)
 add_test(NAME sunder_kf_converter COMMAND sunder_kf_converter_test)
 
+if(TARGET wraithguard_core)
+    add_executable(wraithguard_animation_test wraithguard_animation_test.cpp)
+    target_link_libraries(wraithguard_animation_test PRIVATE wraithguard_core)
+    target_compile_features(wraithguard_animation_test PRIVATE cxx_std_20)
+    add_test(NAME wraithguard_animation COMMAND wraithguard_animation_test
+        "${CMAKE_CURRENT_BINARY_DIR}/wraithguard-animation-fixture")
+endif()
+
 
 # Asset index partitioning is exercised by the standalone writer test through
 # the Vivec library objects when available as a static target in future builds.
@@ -72,11 +80,18 @@ add_executable(sunder_bsa_audio_test bsa_audio_test.cpp)
 target_link_libraries(sunder_bsa_audio_test PRIVATE sunder)
 target_compile_features(sunder_bsa_audio_test PRIVATE cxx_std_20)
 add_test(NAME sunder_bsa_audio COMMAND sunder_bsa_audio_test)
+
+add_executable(sunder_format_detection_test sunder_format_detection_test.cpp)
+target_link_libraries(sunder_format_detection_test PRIVATE sunder)
+target_compile_features(sunder_format_detection_test PRIVATE cxx_std_20)
+add_test(NAME sunder_format_detection COMMAND sunder_format_detection_test)
 if(KEENING_ENABLE_TES4)
 add_executable(keening_tes4_oblivion_parser_test tes4_oblivion_parser_test.cpp)
 target_link_libraries(keening_tes4_oblivion_parser_test PRIVATE keening)
 target_compile_features(keening_tes4_oblivion_parser_test PRIVATE cxx_std_20)
 add_test(NAME keening_tes4_oblivion_parser COMMAND keening_tes4_oblivion_parser_test)
+add_test(NAME keening_fo3_dispatch COMMAND keening_tes4_oblivion_parser_test --family fo3)
+add_test(NAME keening_fnv_dispatch COMMAND keening_tes4_oblivion_parser_test --family fnv)
 endif()
 
 if(KEENING_ENABLE_TES3)
@@ -100,3 +115,15 @@ target_compile_definitions(inflate_buffer_test PRIVATE Z_SOLO)
 target_include_directories(inflate_buffer_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 target_link_libraries(inflate_buffer_test PRIVATE ZLIB::ZLIB)
 add_test(NAME inflate_buffer_solo COMMAND inflate_buffer_test)
+
+# Keep CTest selectors aligned to the independently selectable game families.
+get_property(_KAGRENAC_TESTS DIRECTORY PROPERTY TESTS)
+foreach(_test IN LISTS _KAGRENAC_TESTS)
+    if(_test MATCHES "tes3|plugin_binary|mwscript|wraithguard_(content|actor|save_support)")
+        set_tests_properties(${_test} PROPERTIES LABELS "tes3")
+    elseif(_test MATCHES "tes4|fo3|fnv")
+        set_tests_properties(${_test} PROPERTIES LABELS "${CMAKE_MATCH_0}")
+    else()
+        set_tests_properties(${_test} PROPERTIES LABELS "core")
+    endif()
+endforeach()

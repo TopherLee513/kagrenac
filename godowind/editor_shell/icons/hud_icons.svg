@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="480" height="240" viewBox="0 0 480 240">
+  <defs>
+    <g id="cloud" fill="none" stroke="#d9e1df" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-21 9h38a12 12 0 0 0 1-24 17 17 0 0 0-32-4 11 11 0 0 0-7 20"/>
+    </g>
+    <g id="sun" fill="none" stroke="#efc778" stroke-width="4" stroke-linecap="round">
+      <circle r="11"/><path d="M0-27v7m0 40v7m27-27h-7m-40 0h-7m46-19-5 5m-28 28-5 5m0-38 5 5m28 28 5 5"/>
+    </g>
+  </defs>
+  <!-- Weather, row 1 -->
+  <g transform="translate(40 40)"><use xlink:href="#sun"/></g>
+  <g transform="translate(120 40)"><use xlink:href="#sun" transform="translate(10 -9) scale(.72)"/><use xlink:href="#cloud" transform="translate(-3 7) scale(.78)"/></g>
+  <g transform="translate(200 40)" fill="none" stroke="#b9c9ca" stroke-width="4" stroke-linecap="round"><use xlink:href="#cloud"/><path d="M-24 20h48m-42 8h36"/></g>
+  <g transform="translate(280 40)"><use xlink:href="#cloud" transform="scale(1.12)"/></g>
+  <g transform="translate(360 40)"><use xlink:href="#cloud"/><g stroke="#83c8e5" stroke-width="4" stroke-linecap="round"><path d="m-14 20-4 9m16-9-4 9m16-9-4 9"/></g></g>
+  <g transform="translate(440 40)"><use xlink:href="#cloud"/><path d="m4 13-11 15h9l-5 12 16-19h-9l5-8" fill="#f0c35e" stroke="#f0c35e" stroke-linejoin="round"/></g>
+  <!-- Weather, row 2 -->
+  <g transform="translate(40 120)"><use xlink:href="#cloud"/><g fill="#c7a776"><circle cx="-20" cy="24" r="2.7"/><circle cx="-4" cy="30" r="2.3"/><circle cx="14" cy="23" r="3"/><circle cx="25" cy="30" r="2"/></g></g>
+  <g transform="translate(120 120)"><use xlink:href="#cloud" stroke="#bd91df"/><circle cx="-22" cy="20" r="4" fill="#b988d5"/><circle cx="-2" cy="28" r="3" fill="#db9ba6"/><circle cx="18" cy="20" r="4" fill="#9e8bd0"/></g>
+  <g transform="translate(200 120)" fill="none" stroke="#a9d8ef" stroke-width="3.5" stroke-linecap="round"><path d="M0-27v54M-23-13l46 26M23-13-23 13M-7-20l7 7 7-7M-7 20l7-7 7 7M-23-5l10-1-3-9m39 30-10 1 3 9M23-5 13-6l3-9M-23 5l10 1-3 9"/></g>
+  <g transform="translate(280 120)" fill="none" stroke="#d5e9f4" stroke-width="3" stroke-linecap="round"><path d="M0-25v50M-22-13l44 26M22-13-22 13M-7-19l7 7 7-7M-7 19l7-7 7 7"/><path d="M-31 21q12 8 24 0t24 0" stroke="#8abfd4"/></g>
+  <!-- Day and night phases -->
+  <g transform="translate(360 120)" fill="none" stroke="#efbd70" stroke-width="4" stroke-linecap="round"><path d="M-25 14h50M-15 14a15 15 0 0 1 30 0"/><path d="M0-26v7m-20 1 5 5m35-5-5 5"/></g>
+  <g transform="translate(440 120)"><use xlink:href="#sun"/></g>
+  <g transform="translate(40 200)" fill="none" stroke="#e5a978" stroke-width="4" stroke-linecap="round"><path d="M-26 14h52M-16 14a16 16 0 0 1 32 0"/><path d="M-21-3 0-17 21-3"/></g>
+  <g transform="translate(120 200)" fill="#c6d2e9"><path d="M8-25a24 24 0 1 0 18 37A21 21 0 0 1 8-25Z"/><circle cx="-15" cy="-14" r="2"/><circle cx="-23" cy="1" r="1.7"/></g>
+  <!-- Interior and location -->
+  <g transform="translate(200 200)" fill="none" stroke="#d4b778" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-22 22h44M-16 22V-2L0-14 16-2v24M-5 22V7h10v15"/><path d="M0-8v9m-5-5 5-4 5 4"/></g>
+  <g transform="translate(280 200)" fill="none" stroke="#efc778" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M0 29S-21 8-21-5a21 21 0 1 1 42 0C21 8 0 29 0 29Z"/><circle cy="-6" r="6"/></g>
+</svg>

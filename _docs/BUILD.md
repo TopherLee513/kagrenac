@@ -10,7 +10,21 @@ Kagrenac uses CMake 3.22+, C++20, and Ninja (Make also works). Keep build trees 
 - Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
-Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources and `build/<preset>/_deps/godot-cpp` outputs keep API/platform builds separate. FetchContent state and normal build outputs live under `build/<preset>/`. Do not place game assets in either tree or commit them.
+Dependency source checkouts and source archives are cached under `_deps/`. Generated dependency projects and build outputs are isolated under each configured `build/<preset>/` tree; `FETCHCONTENT_BASE_DIR` defaults there and should only be overridden with another target-specific directory. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in either tree or commit them.
+
+### Target-specific dependency selection
+
+Each preset resolves and links dependencies for its target toolchain. Cross builds use their toolchain's sysroot and package configuration; host packages are not used as fallbacks for target libraries.
+
+| Target | Dependency source and link policy |
+|---|---|
+| Native Linux/macOS/Windows | Target zlib from the native package manager; optional host `ffmpeg` executable; Raylib only for native desktop `vivec-gui`; Godot bindings fetched/built only when `ENABLE_GODOT=ON`. |
+| Termux CLI | Termux zlib and optional Termux `ffmpeg`; no Android NDK libraries or desktop Raylib. |
+| Android arm64-v8a | Android NDK/sysroot dependencies; matching arm64 FFmpeg shared library only when embedding is enabled; no host `ffmpeg` executable or Raylib. Other Android ABIs must disable the arm64 FFmpeg bundle until a matching build is supplied. |
+| Emscripten/WebAssembly | Emscripten zlib port and Emscripten-built dependencies; no host FFmpeg executable or Raylib. Godot Web bindings are acquired only by the Godot Web preset. |
+| Wii U, PS3, original Xbox, Xbox 360 | SDK/toolchain headers and libraries, including target zlib where required; no desktop GUI, host FFmpeg executable, Android FFmpeg, or Godot dependency in the portable library presets. |
+
+Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings, object files, and linked libraries are built in the selected platform's binary tree. Set `GODOT_CPP_PREBUILT` only to a library built for the same compiler, target platform, architecture, and Godot API as the current preset.
 
 ## Build matrix
 
@@ -42,6 +56,8 @@ cmake --build --preset cli-desktop --parallel 2
 ctest --preset cli-desktop
 ```
 
+CTest suites can also be selected by format family with `ctest --test-dir build/portable -L core`, `-L tes3`, `-L tes4`, `-L fo3`, or `-L fnv`. The TES4 parser is shared across Oblivion and Fallout 3/New Vegas containers; FO3/FNV selections currently verify the explicit family context and its archive-version policy, not independent game-specific record semantics. TES4 plugin headers alone do not distinguish those three games, so callers must provide the game context when the installation or filename cannot identify it.
+
 ## GitHub Actions branch builds
 
 `.github/workflows/build.yml` runs on pushes to `dev` and `main` and on pull
@@ -54,7 +70,7 @@ available for a manual run on a selected branch.
 
 ### GitHub Godowind packages and releases
 
-`.github/workflows/packages.yml` exports the staged Godowind project for Linux x86_64 and Android arm64. Pushes to `dev` and `dev-v*` candidate branches export debug packages named `Godowind_debug.x86_64` and `Godowind_debug.apk`; the Linux PCK and extension are also included (the `.x86_64` executable needs them). These are downloadable GitHub Actions artifacts retained for 30 days. Pushes to `main` make release-mode packages without the `_debug` suffix. A pushed `v*` semantic-version tag builds signed release packages and publishes them as assets in a GitHub Release, but only when the tagged commit is already reachable from `main`.
+`.github/workflows/packages.yml` exports the staged Godowind project for Linux x86_64, Android arm64, and WebAssembly. Pushes to `dev` and `dev-v*` candidate branches export debug Linux and Android packages; the Linux PCK and extension are included (the `.x86_64` executable needs them). Platform outputs are downloadable GitHub Actions artifacts retained for 30 days. A pushed `v*` semantic-version tag builds Linux, Android, and Web release packages and publishes all three as GitHub Release assets only when the tagged commit is already reachable from `dev`. Tagged Android release builds require the Android release keystore secrets listed below.
 
 Main and tag APK exports require the three Actions repository secrets below. Configure them under **Settings → Secrets and variables → Actions** before relying on those builds:
 

@@ -3,6 +3,7 @@
  * @brief Regression test for complete ESM/ESP binary export.
  */
 #include <keening/esm_reader.hpp>
+#include <keening/core/game_reader.hpp>
 #include <keening/plugin_binary.hpp>
 #include <keening/tes3/record_parser.hpp>
 #include <keening/tes3/record_serializer.hpp>
@@ -80,7 +81,19 @@ int main() {
 
     keening::ESMReader reader;
     if (!reader.load(plugin.string())) return 1;
+    if (reader.format() != keening::EsmFormat::TES3 || reader.game_id() != keening::GameId::Tes3)
+        return 9;
     if (reader.get_records().size() != 2) return 2;
+    keening::GameAwareReader detected_reader;
+    if (!detected_reader.load(plugin.string()) || detected_reader.game_id() != keening::GameId::Tes3)
+        return 10;
+    keening::ESMReader incompatible_reader;
+    if (incompatible_reader.load(plugin.string(), keening::GameId::Fnv)) return 11;
+    const fs::path misleading_extension = dir / "Fixture.esp";
+    fs::copy_file(plugin, misleading_extension, fs::copy_options::overwrite_existing);
+    keening::ESMReader header_selected_reader;
+    if (!header_selected_reader.load(misleading_extension.string()) ||
+        header_selected_reader.format() != keening::EsmFormat::TES3) return 12;
     keening::tes3::WorldData world;
     keening::tes3::RecordParser record_parser;
     if (!record_parser.parse_all(reader, world) || world.lights.size() != 1
@@ -100,6 +113,9 @@ int main() {
     char magic[4]{};
     in.read(magic, 4);
     if (std::string(magic, 4) != "KPLG") return 5;
+    std::uint32_t container_version = 0;
+    in.read(reinterpret_cast<char*>(&container_version), sizeof(container_version));
+    if (container_version != keening::PluginBinarySerializer::VERSION) return 8;
     fs::remove_all(dir);
     std::cout << "PLUGIN_BINARY_PASS\n";
     return 0;

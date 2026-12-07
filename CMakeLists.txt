@@ -33,7 +33,7 @@ option(GODOT_CPP_FETCH "Fetch godot-cpp when it is not already in _deps" ON)
 option(KEENING_ENABLE_TES3 "Build The Elder Scrolls III / Morrowind support" ON)
 option(KEENING_ENABLE_TES4 "Build The Elder Scrolls IV / Oblivion support" ON)
 
-set(KAGRENAC_DEPS_DIR "${CMAKE_SOURCE_DIR}/_deps" CACHE PATH "Persistent dependency source/build directory")
+set(KAGRENAC_DEPS_DIR "${CMAKE_SOURCE_DIR}/_deps" CACHE PATH "Persistent dependency source/archive directory")
 set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_fetchcontent" CACHE PATH "FetchContent state for this build tree")
 set(GODOT_CPP_TAG "godot-4.3-stable" CACHE STRING "godot-cpp Git tag/branch")
 set(GODOT_CPP_PATH "" CACHE PATH "Existing godot-cpp checkout; empty selects a tag-specific source directory")

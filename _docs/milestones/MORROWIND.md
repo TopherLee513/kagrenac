@@ -18,7 +18,7 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [x] Decode DDS textures for supported runtime terrain/material paths and provide DDS-to-PNG conversion; copy icon, splash, and book-art paths
 - [ ] Cover all game texture formats/material cases and validate Godot import and visual results
 - [x] Resolve loose/BSA music and sound; provide runtime audio-node playback paths and BIK-to-OGV conversion when FFmpeg is available
-- [x] Play TES3 sound records through a decoded-stream cache; add player footstep hooks and animated door open/close sound routing (record-name selection and audible output still require real-install verification)
+- [x] Play TES3 sound records through a decoded-stream cache; alternate the explicit `FootBareLeft` / `FootBareRight` records for player footsteps; route animated door open/close sounds (live audible output remains to verify; equipment/material-specific footstep selection is not implemented)
 - [ ] Verify audible playback and real-install BIK conversion on desktop and Android
 
 ## World
@@ -66,11 +66,11 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [x] Keening parses NPC_ and CREA record data; Wraithguard maps NPC records to portable actor definitions
 - [x] Render placed creature MODL meshes and NPC race/gender BODY part assemblies when source assets resolve
 - [ ] Complete NPC_/CREA gameplay spawning, AI, and runtime stats from race/class/game rules
-- [ ] Complete BODY assembly, head and hair selection, equipment, and visual validation against a real install
+- [ ] Complete NPC head/hair composition, skeletal rigs, and supported idle/locomotion playback; track in [TES3 NPC Rendering and Animation](TES3_NPC_RENDERING_ANIMATION.md)
+- [ ] Verify NPC appearances and equipment presentation against a real install; player first-/third-person models and character creation remain separate work
 - [ ] First-person player model
 - [ ] Third-person player model
-- [ ] Skeletons, skinning, and character animation
-- [ ] Equipment models and animations
+- [ ] Player skeleton, skinning, and equipment animation
 - [ ] Character creation
 
 ## Inventory

@@ -1,6 +1,6 @@
 # Kagrenac
 
-![Godowind running in the Godot editor](_docs/Screenshot_1.png)
+![Godowind running in the Godot editor](_docs/Screenshot_0.png)
 
 See [CHANGELOG.md](CHANGELOG.md) for versioned changes and the project's earlier
 development milestones. The [milestone roadmap](_docs/milestones/ROADMAP.md) tracks
@@ -56,13 +56,11 @@ Raylib is desktop-only in this tree. Godowind's CMake export presets package Lin
 
 Development merges target `dev`, the default branch. Pushes to `dev` run the Linux x86_64 Debug build; pushes to `main` run the Linux x86_64 Release build. Pull requests targeting either branch run Debug builds. Each successful run uploads a versioned-by-commit tarball artifact for 30 days. Release promotion is a separate merge.
 
-The Godowind package workflow also exports `Godowind_debug.apk` and
-`Godowind_debug.x86_64` on `dev` (plus the Linux PCK and extension), and
-unsigned-suffix release-named packages on `main`. Main APK builds require the
-Android release signing secrets described in [_docs/BUILD.md](_docs/BUILD.md).
-Pushing a `v*` tag on a commit already in `main` creates a GitHub Release with
-the Android APK and Linux package assets. Branch builds remain downloadable
-from the Actions run artifacts.
+The Godowind package workflow exports Linux x86_64, Android arm64 APK, and Web
+packages. Development branch builds are downloadable from Actions run artifacts.
+Pushing a `v*` tag on a commit already in `dev` creates a GitHub Release with all
+three platform packages. Tagged Android release builds require the signing
+secrets described in [_docs/BUILD.md](_docs/BUILD.md).
 
 [Loader review prompt and GUI roadmap](_docs/LOADER_REVIEW.md) · [Third-party provenance review](_docs/PROVENANCE.md)
 

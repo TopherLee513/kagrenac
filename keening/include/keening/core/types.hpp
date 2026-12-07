@@ -52,6 +52,14 @@ struct SubRecord {
     }
 };
 
+/** Raw TES4-family GRUP header fields, retained in outer-to-inner order. */
+struct Tes4GroupHeader {
+    uint32_t label = 0;
+    uint32_t type = 0;
+    uint16_t stamp = 0;
+    uint16_t unknown = 0;
+};
+
 /** Raw record: type + flags + form_id + subrecords. */
 struct ESMRecord {
     std::string type;
@@ -62,6 +70,8 @@ struct ESMRecord {
     uint32_t auxiliary = 0;
     /** Owning cell (or other parent) FormID from GRUP context. TES4+ only. */
     uint32_t parent_form_id = 0;
+    /** GRUP headers that contain this record; empty for TES3 records. */
+    std::vector<Tes4GroupHeader> group_path;
     std::vector<SubRecord> subrecords;
 
     const SubRecord* find(const std::string& t) const {

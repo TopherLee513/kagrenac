@@ -17,6 +17,7 @@ endif()
 
 # ─── Sources ──────────────────────────────────────────────────────────────
 set(SUNDER_SOURCES
+    src/asset_format.cpp
     src/asset_exporter.cpp
     src/asset_manager.cpp
     src/asset_resolver.cpp
@@ -104,14 +105,11 @@ if(SUNDER_BUILD_VIDEO)
         set(_SUNDER_HAVE_FFMPEG TRUE)
         message(STATUS "Sunder: bundling Android FFmpeg for the GDExtension")
     endif()
-    if(SUNDER_USE_SYSTEM_FFMPEG)
-        find_program(FFMPEG_EXECUTABLE ffmpeg)
-        if(FFMPEG_EXECUTABLE)
-            target_compile_definitions(sunder PRIVATE SUNDER_USE_FFMPEG_EXECUTABLE=1)
-            target_compile_definitions(sunder PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
-            set(_SUNDER_HAVE_FFMPEG TRUE)
-            message(STATUS "Sunder: system ffmpeg executable: ${FFMPEG_EXECUTABLE}")
-        endif()
+    if(SUNDER_USE_SYSTEM_FFMPEG AND KAGRENAC_SYSTEM_FFMPEG_ALLOWED AND FFMPEG_EXECUTABLE)
+        target_compile_definitions(sunder PRIVATE SUNDER_USE_FFMPEG_EXECUTABLE=1)
+        target_compile_definitions(sunder PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
+        set(_SUNDER_HAVE_FFMPEG TRUE)
+        message(STATUS "Sunder: system ffmpeg executable: ${FFMPEG_EXECUTABLE}")
     endif()
     if(NOT _SUNDER_HAVE_FFMPEG)
         target_compile_definitions(sunder PRIVATE SUNDER_NO_VIDEO=1)

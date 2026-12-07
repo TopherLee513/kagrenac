@@ -19,7 +19,7 @@ namespace keening {
 GameAwareReader::GameAwareReader() = default;
 GameAwareReader::~GameAwareReader() = default;
 
-bool GameAwareReader::detect_game(const std::string& path) {
+bool GameAwareReader::detect_game(const std::string& path, GameId game_hint) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
         m_error = "Cannot open: " + path;
@@ -34,7 +34,16 @@ bool GameAwareReader::detect_game(const std::string& path) {
     }
     
     std::string mag(magic, 4);
-    m_context = GameContext::create_from_magic(mag);
+    if (game_hint != GameId::Unknown) {
+        m_context = GameContext::create(game_hint);
+    } else if (mag == "TES4") {
+        // TES4 is shared by Oblivion, Fallout 3, and New Vegas. Prefer the
+        // legacy path hint when available; callers can pass an explicit hint
+        // for renamed plugins or ambiguous directories.
+        m_context = GameContext::create(detect_game_id(path));
+    } else {
+        m_context = GameContext::create_from_magic(mag);
+    }
     
     if (!m_context) {
         // Try fallback: detect game from extension/path
@@ -69,14 +78,18 @@ bool GameAwareReader::detect_game(const std::string& path) {
 }
 
 bool GameAwareReader::load(const std::string& path) {
+    return load(path, GameId::Unknown);
+}
+
+bool GameAwareReader::load(const std::string& path, GameId game_hint) {
     m_error.clear();
     m_loaded = false;
     
-    if (!detect_game(path)) {
+    if (!detect_game(path, game_hint)) {
         return false;
     }
     
-    if (!m_reader.load(path)) {
+    if (!m_reader.load(path, game_hint)) {
         m_error = m_reader.last_error();
         return false;
     }
@@ -86,14 +99,18 @@ bool GameAwareReader::load(const std::string& path) {
 }
 
 bool GameAwareReader::load_header_only(const std::string& path) {
+    return load_header_only(path, GameId::Unknown);
+}
+
+bool GameAwareReader::load_header_only(const std::string& path, GameId game_hint) {
     m_error.clear();
     m_loaded = false;
     
-    if (!detect_game(path)) {
+    if (!detect_game(path, game_hint)) {
         return false;
     }
     
-    if (!m_reader.load_header_only(path)) {
+    if (!m_reader.load_header_only(path, game_hint)) {
         m_error = m_reader.last_error();
         return false;
     }
@@ -103,14 +120,19 @@ bool GameAwareReader::load_header_only(const std::string& path) {
 }
 
 bool GameAwareReader::load_types(const std::string& path, const std::set<std::string>& types) {
+    return load_types(path, types, GameId::Unknown);
+}
+
+bool GameAwareReader::load_types(const std::string& path, const std::set<std::string>& types,
+                                 GameId game_hint) {
     m_error.clear();
     m_loaded = false;
     
-    if (!detect_game(path)) {
+    if (!detect_game(path, game_hint)) {
         return false;
     }
     
-    if (!m_reader.load_types(path, types)) {
+    if (!m_reader.load_types(path, types, game_hint)) {
         m_error = m_reader.last_error();
         return false;
     }

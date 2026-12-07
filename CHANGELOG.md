@@ -8,6 +8,45 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Separate build dependency resolution and artifacts by target platform, prevent
+  host FFmpeg/Raylib from leaking into cross-build links, and add tagged Web
+  package builds alongside Linux and Android. Version-tag releases are gated on
+  the commit being present in `dev`, keeping release promotion off `main`.
+
+- Avoid the Android start-game crash at BIK preparation by skipping native BIK
+  conversion in the Android start/title flow and continuing without cinematic
+  playback. Add a Wraithguard KF preparation and NIF-node binding interface,
+  preserve KF asset provenance, and export referenced `.kf` files as glTF during
+  Godot baking. Android FFmpeg repair, full NIF/KF controller coverage, direct
+  skeleton animation baking, and runtime playback remain open.
+
+- Audit Keening against the installed Morrowind, Tribunal, and Bloodmoon masters:
+  all 79,069 records dispatched through TES3 semantic handlers, and all three files
+  round-tripped byte-for-byte. Add TES4 `XXXX` handling, retain TES4 header and GRUP
+  ancestry, interpret GRUP labels by group type, and accept explicit Oblivion/FO3/FNV
+  identity hints. Update the internal KPLG container to version 2 to retain group
+  context. Synthetic TES4 and filtered Oblivion.esm/Knights.esp/DLCFrostcrag.esp
+  checks pass, and the full desktop CTest suite passes 15/15. A full in-memory
+  Oblivion.esm load exceeded this environment's practical resource budget; broad
+  TES4 semantics and all TES4 writing remain open.
+
+- Improve New Game startup by prefetching only the prison ship cell while the intro
+  plays and deferring exterior terrain work until the player reaches an exterior.
+  Cell transitions and exterior streaming now report asset-prefetch progress on the
+  loading overlay.
+- Fix the pause menu's debug clock access so the menu opens reliably, and resolve
+  Morrowind sound effects through Wraithguard's case-insensitive record lookup. Set
+  spatial audio positions after adding players to the scene tree, and report missing
+  or unreadable sound assets with actionable diagnostics.
+- Desktop build, 15 CTest cases, pause-menu smoke check, and a vanilla BSA sound
+  resolution smoke check passed. Android APK export and signature verification
+  passed; on-device behavior still needs user testing.
+- Replace the plain HUD labels with framed location and world-status cards, including
+  a custom weather icon atlas, day/dawn/dusk/night indicators, and Morrowind date/time.
+  Add snow and blizzard to weather selection so their existing runtime effects and
+  new HUD icons can be reached. Godot scene and HUD icon smoke checks passed; visual
+  testing in the Editor remains pending.
+
 - Continue the TES3 world-generation milestone. See
   [`WORLD_GENERATION_AND_MODULAR_BUILDS.md`](_docs/WORLD_GENERATION_AND_MODULAR_BUILDS.md)
   for its current scope and status.

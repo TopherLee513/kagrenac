@@ -2,6 +2,7 @@ extends RefCounted
 
 const WEATHER_NAMES := [
 	"Clear", "Cloudy", "Fog", "Overcast", "Rain", "Thunderstorm", "Ashstorm", "Blight",
+	"Snow", "Blizzard",
 ]
 
 

@@ -32,10 +32,16 @@ public:
 
     /** Header only — TES3 HEDR/MAST or TES4 HEDR/CNAM/SNAM/MAST/DATA. */
     bool load_header_only(const std::string& file_path);
+    /** Load a plugin with an explicit game identity (needed for TES4-family files). */
+    bool load_header_only(const std::string& file_path, GameId game_hint);
 
     /** All records (TES3) or GRUP-aware scan (TES4 type counts + optional bodies). */
     bool load(const std::string& file_path);
+    /** Load with an explicit game identity when the container magic is ambiguous. */
+    bool load(const std::string& file_path, GameId game_hint);
     bool load_types(const std::string& file_path, const std::set<std::string>& types);
+    bool load_types(const std::string& file_path, const std::set<std::string>& types,
+                    GameId game_hint);
     bool load_type(const std::string& file_path, const std::string& type) {
         return load_types(file_path, std::set<std::string>{type});
     }
@@ -47,7 +53,7 @@ public:
     const std::string& get_file_path() const { return m_file_path; }
     const std::string& get_plugin_name() const { return m_plugin_name; }
     const HEDRData& get_hedr() const { return m_hedr; }
-    /** The complete TES3 header record, including unknown header subrecords. */
+    /** Complete TES3 or TES4 header record, including unknown subrecords. */
     const ESMRecord& get_header_record() const { return m_header_record; }
     const std::vector<ESMRecord>& get_records() const { return m_records; }
     const std::string& last_error() const { return m_error; }
@@ -82,9 +88,12 @@ private:
     bool parse_tes4_header_record(std::ifstream& f, uint32_t data_size);
     bool parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_t data_size);
 
-    bool load_filtered(const std::string& file_path, const std::set<std::string>* filter);
+    bool load_filtered(const std::string& file_path, const std::set<std::string>* filter,
+                       GameId game_hint = GameId::Unknown);
     bool walk_tes4(std::ifstream& f, const std::set<std::string>* filter, int depth,
-                  std::streamoff end_pos = -1, uint32_t parent_form_id = 0);
+                  std::streamoff end_pos = -1, uint32_t parent_form_id = 0,
+                  std::vector<Tes4GroupHeader> group_path = {},
+                  std::streamoff file_end = -1);
 };
 
 } // namespace keening

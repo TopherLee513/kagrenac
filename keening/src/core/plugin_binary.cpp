@@ -11,9 +11,12 @@ namespace keening {
 namespace {
 namespace fs = std::filesystem;
 constexpr char kMagic[] = "KPLG";
-constexpr std::uint32_t kHeaderVersion = 1;
+constexpr std::uint32_t kHeaderVersion = 2;
 
 void write_u8(std::ofstream& out, std::uint8_t value) {
+    out.write(reinterpret_cast<const char*>(&value), sizeof(value));
+}
+void write_u16(std::ofstream& out, std::uint16_t value) {
     out.write(reinterpret_cast<const char*>(&value), sizeof(value));
 }
 void write_u32(std::ofstream& out, std::uint32_t value) {
@@ -31,6 +34,14 @@ void write_record(std::ofstream& out, const ESMRecord& record) {
     write_u32(out, record.form_id);
     write_u32(out, record.auxiliary);
     write_u32(out, record.flags);
+    write_u32(out, record.parent_form_id);
+    write_u32(out, static_cast<std::uint32_t>(record.group_path.size()));
+    for (const auto& group : record.group_path) {
+        write_u32(out, group.label);
+        write_u32(out, group.type);
+        write_u16(out, group.stamp);
+        write_u16(out, group.unknown);
+    }
     write_u32(out, static_cast<std::uint32_t>(record.subrecords.size()));
     for (const auto& sub : record.subrecords) {
         out.write(sub.type.data(), 4);

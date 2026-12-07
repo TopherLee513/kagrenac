@@ -82,9 +82,9 @@ record-to-model and record-to-cell associations.
 
 | Game | Container and parser status | Verification limits |
 |---|---|---|
-| TES3 / Morrowind | Broad typed record coverage, layered CELL references, writers and world helpers | Synthetic regression fixtures and the Godowind runtime path; complete game/mod compatibility is not claimed |
-| TES4 / Oblivion | GRUP parsing, typed record coverage under development, zlib support | Synthetic parser fixtures pass; a real-install audit remains |
-| Fallout 3 / New Vegas | Detection/planning only | Semantic record support is not implemented |
+| TES3 / Morrowind | Raw ESM/ESP record and subrecord preservation, byte-preserving TES3 writer, typed handlers for all record types encountered in the official masters, layered records and world helpers | Morrowind.esm, Tribunal.esm, and Bloodmoon.esm were parsed, semantically dispatched, and byte-round-tripped locally. This does not cover every third-party plugin, malformed input, or every typed-field interpretation. |
+| TES4 / Oblivion | TES4 header preservation, zlib record decoding, `XXXX` extended subrecords, GRUP ancestry and typed-label parent context; partial typed record semantics | Synthetic fixtures cover extended payloads, group context, and the current semantic subset. A full Oblivion.esm in-memory semantic pass exceeded this environment's practical memory/time budget; filtered real-install verification remains in progress. No TES4 plugin writer exists. |
+| Fallout 3 / New Vegas | Shared TES4-family container foundations; callers can set explicit FO3/FNV identity for `TES4` files | Game-specific record semantics, FormID/master remapping, and writers are not implemented. TES4 magic alone cannot distinguish these games. |
 
 Check `tests/` and `_docs/milestones/{MORROWIND,OBLIVION,FALLOUT3,FALLOUTNV}.md`
 for the current evidence. A checked parser item does not imply full game

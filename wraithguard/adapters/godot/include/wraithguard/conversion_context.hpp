@@ -195,6 +195,7 @@ struct ConversionReport {
     std::string header_path;
     size_t records_written = 0;
     size_t meshes_converted = 0;
+    size_t animations_converted = 0;
     size_t textures_converted = 0;
     size_t videos_converted = 0;
     size_t audio_copied = 0;

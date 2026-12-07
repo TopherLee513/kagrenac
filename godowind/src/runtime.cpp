@@ -442,7 +442,9 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("list_exterior_cells"), &GodowindRuntime::list_exterior_cells);
     ClassDB::bind_method(D_METHOD("load_cell", "cell_id"), &GodowindRuntime::load_cell);
     ClassDB::bind_method(D_METHOD("load_cell_into", "cell_id", "parent"), &GodowindRuntime::load_cell_into);
-    ClassDB::bind_method(D_METHOD("start_cell_asset_prefetch", "cell_id"), &GodowindRuntime::start_cell_asset_prefetch);
+    ClassDB::bind_method(D_METHOD("start_cell_asset_prefetch", "cell_id", "include_transition_destinations"),
+                         &GodowindRuntime::start_cell_asset_prefetch,
+                         DEFVAL(true));
     ClassDB::bind_method(D_METHOD("is_cell_asset_prefetch_running"), &GodowindRuntime::is_cell_asset_prefetch_running);
     ClassDB::bind_method(D_METHOD("get_cell_asset_prefetch_status"), &GodowindRuntime::get_cell_asset_prefetch_status);
     ClassDB::bind_method(D_METHOD("finish_cell_asset_prefetch"), &GodowindRuntime::finish_cell_asset_prefetch);
@@ -1133,33 +1135,39 @@ void GodowindRuntime::stop_background_music() {
 
 bool GodowindRuntime::play_sound_effect(const godot::String& sound_id_value,
                                         const godot::Vector3& position) {
+    m_last_error.clear();
     const std::string sound_id = lower_copy(gd_to_std(sound_id_value));
-    const keening::tes3::SoundRecord* selected = nullptr;
-    for (const auto& sound : m_world.sounds) {
-        if (lower_copy(sound.editor_id) == sound_id) {
-            selected = &sound;
-            break;
-        }
-    }
-    if (!selected || selected->sound_path.empty()) return false;
+    const auto fail = [&](const std::string& reason) {
+        m_last_error = reason;
+        godot::UtilityFunctions::push_warning(std_to_gd("GodowindRuntime: " + reason));
+        return false;
+    };
+    const auto* selected = wraithguard::tes3::find_sound(m_world, sound_id);
+    if (!selected)
+        return fail("Sound record not found in loaded plugins: " + gd_to_std(sound_id_value));
+    if (selected->sound_path.empty())
+        return fail("Sound record has no asset path: " + selected->editor_id);
 
-    const std::string cache_key = lower_copy(selected->sound_path);
+    const std::string cache_key = wraithguard::normalize_asset_path(selected->sound_path);
     godot::Ref<godot::AudioStream> audio;
     const auto cached = m_sound_stream_cache.find(cache_key);
     if (cached != m_sound_stream_cache.end()) {
         audio = cached->second;
     } else {
         auto stream = open_asset_stream(selected->sound_path);
-        if (!stream || !stream->good()) return false;
+        if (!stream || !stream->good())
+            return fail("Sound asset not found: " + selected->sound_path +
+                        " (record " + selected->editor_id + ")");
         audio = decode_audio_stream(stream->read_all(), selected->sound_path, false);
-        if (!audio.is_valid()) return false;
+        if (!audio.is_valid())
+            return fail("Unsupported or invalid sound asset: " + selected->sound_path +
+                        " (record " + selected->editor_id + ")");
         m_sound_stream_cache.emplace(cache_key, audio);
     }
 
     auto* player = memnew(godot::AudioStreamPlayer3D);
     player->set_name(std_to_gd("Sound_" + sanitize_node_name(sound_id)));
     player->set_stream(audio);
-    player->set_global_position(position);
     if (selected->max_distance > 0)
         player->set_max_distance(sunder::to_godot(static_cast<float>(selected->max_distance)));
     if (selected->min_distance > 0)
@@ -1167,22 +1175,34 @@ bool GodowindRuntime::play_sound_effect(const godot::String& sound_id_value,
     if (selected->volume < 1.0f)
         player->set_volume_db(20.0f * std::log10(std::max(selected->volume, 0.0001f)));
     add_child(player);
+    player->set_global_position(position);
     player->connect("finished", godot::Callable(player, "queue_free"));
     player->play();
+    m_last_error.clear();
     return true;
 }
 
 bool GodowindRuntime::play_footstep(const godot::Vector3& position) {
-    std::vector<std::string> candidates;
-    for (const auto& sound : m_world.sounds) {
-        const std::string key = lower_copy(sound.editor_id + " " + sound.sound_path);
-        if (key.find("foot") != std::string::npos || key.find("step") != std::string::npos)
-            candidates.push_back(sound.editor_id);
+    // TES3's SOUN table contains several unrelated foot sounds (swimming,
+    // landing, animals, and material-specific sets). Selecting by substring
+    // played those randomly. Until actor equipment/material context is
+    // available, use only Morrowind's explicit bare-foot left/right pair.
+    constexpr std::array<const char*, 2> kBareFootsteps = {
+        "footbareleft", "footbareright"
+    };
+    const std::size_t preferred_index = m_footstep_sound_cursor++ % kBareFootsteps.size();
+    const auto* sound = wraithguard::tes3::find_sound(m_world, kBareFootsteps[preferred_index]);
+    if (!sound || sound->sound_path.empty()) {
+        const auto* alternate = wraithguard::tes3::find_sound(
+            m_world, kBareFootsteps[(preferred_index + 1) % kBareFootsteps.size()]);
+        if (!alternate || alternate->sound_path.empty()) {
+            godot::UtilityFunctions::push_warning(
+                "GodowindRuntime: TES3 bare-footstep sound records are unavailable");
+            return false;
+        }
+        sound = alternate;
     }
-    if (candidates.empty()) return false;
-    const std::string& sound_id = candidates[m_footstep_sound_cursor % candidates.size()];
-    ++m_footstep_sound_cursor;
-    return play_sound_effect(std_to_gd(sound_id), position);
+    return play_sound_effect(std_to_gd(sound->editor_id), position);
 }
 
 godot::PackedStringArray GodowindRuntime::list_interior_cells() const {
@@ -1286,7 +1306,8 @@ sunder::ByteStreamPtr GodowindRuntime::open_asset_stream(const std::string& asse
     return {};
 }
 
-bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
+bool GodowindRuntime::start_cell_asset_prefetch(
+    const godot::String& cell_id, bool include_transition_destinations) {
     m_last_error.clear();
     if (!m_world_loaded) {
         m_last_error = "No plugin loaded";
@@ -1307,7 +1328,7 @@ bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
 
     std::vector<const keening::tes3::CellRecord*> cells_to_prefetch{cell};
     std::set<std::pair<int, int>> exterior_grids;
-    if (cell->is_interior) {
+    if (cell->is_interior && include_transition_destinations) {
         for (const auto& reference : cell->references) {
             if (!wraithguard::tes3::has_transition(reference)) continue;
             if (reference.has_destination_grid) {
@@ -1320,7 +1341,7 @@ bool GodowindRuntime::start_cell_asset_prefetch(const godot::String& cell_id) {
                 exterior_grids.insert(wraithguard::tes3::exterior_grid(reference.destination_position));
             }
         }
-    } else {
+    } else if (!cell->is_interior) {
         exterior_grids.emplace(cell->grid_x, cell->grid_y);
     }
     // A door's destination neighborhood is the world shown immediately after

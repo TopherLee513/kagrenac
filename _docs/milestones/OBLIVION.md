@@ -2,6 +2,14 @@
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
+Keening's shared TES4 container groundwork currently preserves the TES4 header,
+decodes `XXXX` extended subrecords, retains record GRUP ancestry, and can use an
+explicit Oblivion game hint. This is not complete Oblivion plugin compatibility:
+FormID remapping, full record semantics, lossless TES4 writing, and a successful
+full-install audit remain open. Focused scans passed for Oblivion.esm (9,245
+selected records), Knights.esp (69), and DLCFrostcrag.esp (45); only selected
+record bodies were parsed, so this does not establish broad compatibility.
+
 ## Formats
 
 - [ ] TES4 headers and GRUP

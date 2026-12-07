@@ -19,7 +19,10 @@ int main(int argc, char** argv) {
     if (doc.format() != keening::EsmFormat::TES3) return 1;
     const auto before = read_all(argv[1]);
     const auto out = (std::filesystem::temp_directory_path() / "kagrenac-tes3-roundtrip.esm").string();
-    if (!doc.save(out, true)) { std::cerr << doc.error() << "\n"; return 1; }
+    // A byte-exact round trip must preserve the source HEDR record count. Some
+    // community plugins have stale counts that are intentionally normalized
+    // only when callers explicitly request an updated count.
+    if (!doc.save(out, false)) { std::cerr << doc.error() << "\n"; return 1; }
     const auto after = read_all(out);
     std::filesystem::remove(out);
     if (before != after) {

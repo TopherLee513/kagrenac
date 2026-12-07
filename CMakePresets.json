@@ -121,6 +121,7 @@
         "ANDROID_ABI": "arm64-v8a",
         "ANDROID_PLATFORM": "android-28",
         "ANDROID_STL": "c++_static",
+        "KAGRENAC_TARGET_PLATFORM": "android-arm64-v8a",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-arm64",
         "KAGRENAC_BUILD_DOCS": "OFF"
       }
@@ -158,21 +159,30 @@
       "displayName": "Portable libraries (Emscripten)",
       "description": "Engine-neutral TES3 archives for wasm32.",
       "inherits": "library-cross",
-      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "wasm32-emscripten"
+      }
     },
     {
       "name": "library-wiiu",
       "displayName": "Portable libraries (Wii U)",
       "description": "Experimental TES3 archives using devkitPPC.",
       "inherits": "library-cross",
-      "toolchainFile": "$env{DEVKITPRO}/cmake/WiiU.cmake"
+      "toolchainFile": "$env{DEVKITPRO}/cmake/WiiU.cmake",
+      "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "wiiu-devkitppc"
+      }
     },
     {
       "name": "library-ps3",
       "displayName": "Portable libraries (PS3)",
       "description": "Experimental TES3 archives using PS3DEV.",
       "inherits": "library-cross",
-      "toolchainFile": "$env{PS3DEV}/ps3.toolchain.cmake"
+      "toolchainFile": "$env{PS3DEV}/ps3.toolchain.cmake",
+      "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "ps3-pspdev"
+      }
     },
     {
       "name": "library-xbox",
@@ -184,6 +194,7 @@
         "NXDK_DIR": "$env{NXDK}"
       },
       "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "xbox-original-nxdk",
         "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY",
         "CMAKE_USER_MAKE_RULES_OVERRIDE": "${sourceDir}/cmake/nxdk_archive_suffix.cmake"
       }
@@ -198,7 +209,10 @@
         "lhs": "$env{XBOX360_TOOLCHAIN_FILE}",
         "rhs": ""
       },
-      "toolchainFile": "$env{XBOX360_TOOLCHAIN_FILE}"
+      "toolchainFile": "$env{XBOX360_TOOLCHAIN_FILE}",
+      "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "xbox360-xenon"
+      }
     },
     {
       "name": "godot-web",
@@ -211,6 +225,7 @@
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
       "cacheVariables": {
         "ENABLE_GODOT": "ON",
+        "KAGRENAC_TARGET_PLATFORM": "wasm32-emscripten",
         "KEENING_ENABLE_TES4": "ON",
         "CMAKE_BUILD_TYPE": "MinSizeRel"
       }
