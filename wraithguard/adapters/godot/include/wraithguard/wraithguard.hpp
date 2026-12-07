@@ -6,6 +6,9 @@
 // wraithguard/include/wraithguard/wraithguard.hpp
 #pragma once
 
+#include "wraithguard/godot_types.hpp"
+#include "wraithguard/core/types.hpp"
+
 /**
  * Wraithguard public surface.
  *

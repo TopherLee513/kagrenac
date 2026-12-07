@@ -1,3 +1,5 @@
+project(wraithguard-gd VERSION 0.1.0 LANGUAGES CXX)
+
 # ─── Sources ──────────────────────────────────────────────────────────────
 set(WRAITHGUARD_SOURCES
     src/pipeline.cpp

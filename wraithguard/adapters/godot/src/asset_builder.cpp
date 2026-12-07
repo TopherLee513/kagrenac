@@ -4,6 +4,7 @@
  */
 
 #include "wraithguard/asset_builder.hpp"
+#include <wraithguard/godot_types.hpp>
 #include <sunder/nif_converter.hpp>
 #include <sunder/dds_decoder.hpp>
 #include <sunder/world_scale.hpp>
@@ -40,9 +41,11 @@ void AssetBuilder::_bind_methods() {
 godot::String AssetBuilder::last_error() const { return godot::String(m_last_error.c_str()); }
 
 static godot::Transform3D scene_node_transform(const sunder::scene::Node& n) {
-    godot::Quaternion q(n.rotation[0], n.rotation[1], n.rotation[2], n.rotation[3]);
-    return godot::Transform3D(godot::Basis(q).scaled(godot::Vector3(n.scale, n.scale, n.scale)),
-                              godot::Vector3(n.translation[0], n.translation[1], n.translation[2]));
+    const types::Transform3 transform{
+        {n.translation[0], n.translation[1], n.translation[2]},
+        {n.rotation[0], n.rotation[1], n.rotation[2], n.rotation[3]},
+        {n.scale, n.scale, n.scale}};
+    return godot_types::to_godot(transform);
 }
 
 // Hierarchy stays in NIF Z-up space. The finished point is then mapped the
@@ -50,7 +53,8 @@ static godot::Transform3D scene_node_transform(const sunder::scene::Node& n) {
 // transform and applying it to an unconverted vertex leaves identity nodes
 // on their side, which is why the prison hull never stood around the clutter.
 static godot::Vector3 nif_point_to_godot(const godot::Vector3& nif) {
-    return godot::Vector3(nif.x, nif.z, -nif.y) * sunder::tes3_to_godot;
+    const types::Vector3 source = godot_types::from_godot(nif);
+    return godot_types::to_godot(types::Vector3{source.x, source.z, -source.y}) * sunder::tes3_to_godot;
 }
 
 static godot::Vector3 nif_normal_to_godot(const godot::Vector3& nif) {
@@ -81,7 +85,8 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         const auto& src = scene.materials[i];
         godot::Ref<godot::StandardMaterial3D> mat;
         mat.instantiate();
-        godot::Color albedo(src.base_color[0], src.base_color[1], src.base_color[2], src.base_color[3]);
+        godot::Color albedo = godot_types::to_godot(types::Color{
+            src.base_color[0], src.base_color[1], src.base_color[2], src.base_color[3]});
         if (!src.base_color_texture.empty() && albedo.r < 0.02f && albedo.g < 0.02f && albedo.b < 0.02f)
             albedo = godot::Color(1, 1, 1, albedo.a);
         mat->set_albedo(albedo);
@@ -96,7 +101,8 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         // Interior walls are viewed from inside the hull. Morrowind does not
         // cull those faces; culling them leaves only the loose props visible.
         mat->set_cull_mode(godot::BaseMaterial3D::CULL_DISABLED);
-        mat->set_emission(godot::Color(src.emissive[0], src.emissive[1], src.emissive[2], 1.0f));
+        mat->set_emission(godot_types::to_godot(types::Color{
+            src.emissive[0], src.emissive[1], src.emissive[2], 1.0f}));
         mat->set_emission_energy_multiplier(1.0f);
 
         if (texture_loader && !src.base_color_texture.empty()) {
@@ -217,10 +223,14 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         const bool src_uvs = src.uvs.size() == static_cast<size_t>(count) * 2u;
         const godot::Basis normal_basis = local.basis.inverse().transposed();
         for (int i = 0; i < count; ++i) {
-            const godot::Vector3 p(src.positions[i * 3], src.positions[i * 3 + 1], src.positions[i * 3 + 2]);
+            const types::Vector3 portable_position{
+                src.positions[i * 3], src.positions[i * 3 + 1], src.positions[i * 3 + 2]};
+            const godot::Vector3 p = godot_types::to_godot(portable_position);
             batch.vertices.push_back(nif_point_to_godot(local.xform(p)));
             if (src_normals) {
-                const godot::Vector3 n(src.normals[i * 3], src.normals[i * 3 + 1], src.normals[i * 3 + 2]);
+                const types::Vector3 portable_normal{
+                    src.normals[i * 3], src.normals[i * 3 + 1], src.normals[i * 3 + 2]};
+                const godot::Vector3 n = godot_types::to_godot(portable_normal);
                 batch.normals.push_back(nif_normal_to_godot(normal_basis.xform(n)));
             } else {
                 batch.normals.push_back(godot::Vector3(0, 1, 0));

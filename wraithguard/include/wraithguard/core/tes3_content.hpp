@@ -2,6 +2,7 @@
 
 #include <wraithguard/core/model_assets.hpp>
 #include <wraithguard/core/tes3_actor.hpp>
+#include <wraithguard/core/types.hpp>
 #include <keening/tes3/world_data.hpp>
 
 #include <unordered_map>
@@ -14,8 +15,8 @@ namespace wraithguard::tes3 {
 
 /** Source-space placement. Rotation stores the original TES3 Euler angles in radians. */
 struct Placement {
-    keening::tes3::Vector3 position;
-    keening::tes3::Vector3 rotation;
+    types::Vector3 translation;
+    types::EulerAngles rotation;
     float scale;
 };
 

@@ -1647,7 +1647,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         mi->set_name(std_to_gd(n));
 
         const auto& placement = resolved_reference.object_placement;
-        godot::Vector3 origin = wraithguard::tes3_point_to_godot(placement.position);
+        godot::Vector3 origin = wraithguard::tes3_point_to_godot(placement.translation);
         center += origin;
         ++center_count;
         godot::Basis basis = wraithguard::tes3_rotation_to_godot(placement.rotation);

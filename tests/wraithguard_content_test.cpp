@@ -199,12 +199,12 @@ int main(int argc, char** argv) {
         || resolved_cell.references.front().reference != &reference
         || resolved_cell.references.front().model_path != "Example.NIF"
         || resolved_cell.references.front().object_placement.scale != 1.0f
-        || resolved_cell.references.front().object_placement.position.x != -1.0f
+        || resolved_cell.references.front().object_placement.translation.x != -1.0f
         || resolved_cell.references.front().light != &light_record
         || resolved_cell.references.front().sound != &sound_record
         || !resolved_cell.references.front().has_transition) return 22;
     auto transform = wraithguard::tes3::placement(reference);
-    if (transform.scale != 1 || transform.position.x != -1 || transform.rotation.z != 1) return 8;
+    if (transform.scale != 1 || transform.translation.x != -1 || transform.rotation.z != 1) return 8;
     reference.has_scale = true;
     if (wraithguard::tes3::placement(reference).scale != 3) return 9;
     if (wraithguard::tes3::exterior_grid(reference.position) != std::pair{-1, 0}) return 10;

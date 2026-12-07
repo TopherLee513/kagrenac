@@ -24,7 +24,11 @@ static std::string base_reference_id(std::string_view id) {
 }
 
 Placement placement(const keening::tes3::CellReference& reference) {
-    return {reference.position, reference.rotation, reference.has_scale ? reference.scale : 1.0f};
+    return {
+        {reference.position.x, reference.position.y, reference.position.z},
+        {reference.rotation.x, reference.rotation.y, reference.rotation.z},
+        reference.has_scale ? reference.scale : 1.0f
+    };
 }
 
 bool has_transition(const keening::tes3::CellReference& reference) {
