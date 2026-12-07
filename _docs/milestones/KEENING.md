@@ -7,15 +7,18 @@ Keening owns engine-neutral plugin/save containers, TES record decoding, load-or
 - [x] Read TES3 plugin headers, records, subrecords, and preserve raw record data for round-trip writing.
 - [x] Parse the currently implemented TES3 record set into typed records and `WorldData`.
 - [x] Apply ordered TES3 plugin layers and rebuild latest-wins lookup indexes.
+- [x] Retain each ordered TES3 plugin's source path, header, and record-range boundary; export the layers back as separate ESM/ESP files.
+- [x] Persist retained TES3 layer provenance in the version 3 world-cache container while continuing to read version 2 caches.
 - [x] Export semantic JSON for the record families with explicit serializers and read/write helpers.
 - [x] Serialize the typed TES3 world and selected world sections to Kagrenac binary cache files.
 - [x] Read plugin header/master metadata and inspect selected save metadata without treating saves as plugins.
 - [x] Parse TES4 container/GRUP structures and the currently implemented typed record subset.
 - [x] Preserve TES4 header subrecords and per-record GRUP ancestry; decode `XXXX` extended-size subrecords and use the GRUP type (not printable-byte heuristics) to interpret parent labels.
 - [x] Allow explicit TES4-family game identity hints for Oblivion, Fallout 3, and New Vegas when the shared `TES4` magic is ambiguous.
+- [x] Share the raw 32-bit `keening::FormID` between the format-neutral record container and `keening::tes4::FormID`; typed TES4 cell references retain both placed-reference and base-record IDs unchanged.
 - [x] Build and test the Keening core independently of Godot.
 
-Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_roundtrip`, `keening_tes3_semantic_coverage`, `keening_tes4_oblivion_parser`, and `wraithguard_save_support` CTest targets where enabled. These synthetic tests do not establish full game compatibility.
+Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_roundtrip`, `keening_tes3_semantic_coverage`, `keening_tes4_oblivion_parser`, and `wraithguard_save_support` CTest targets where enabled. The current load-order API has an additional synthetic two-plugin preservation/export test (`keening_tes3_load_order`). These tests do not establish full game compatibility.
 
 ## TES3 completion
 
@@ -30,6 +33,11 @@ Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_rou
 - [ ] Add fuzzing, resource limits, corruption diagnostics, and deterministic parse/serialize regression tests.
 
 ## TES4, FO3, and FNV foundations
+
+TES4 FormIDs are currently retained as raw 32-bit values. Resolving their
+load-order high byte to a particular source plugin, remapping IDs for export,
+and applying override semantics remain future work. TES3 keeps its distinct
+FRMR/reference-index representation rather than being forced into TES4 IDs.
 
 - [ ] Complete TES4 record/subrecord semantics, FormID remapping, compressed records, group hierarchy, and override behavior.
 - [ ] Add explicit TES4 plugin writer and JSON/binary interchange with round-trip guarantees.
@@ -74,3 +82,5 @@ Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_rou
 | `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | TES3 full record fidelity, TES4 completeness, FO3/FNV support, and real-install corpus are open |
 | `feature/mwscript-parser` initial stage | `cmake --preset library-desktop -DENABLE_TESTS=ON`; build `keening_mwscript_parser_test`; focused CTest 1/1 | Structural blocks only; no full expression grammar, SCPT writer/compiler, interpreter, or GDScript translation |
 | Current audit (working tree on `feature/runtime-loading-pause-audio`) | Installed Morrowind.esm, Tribunal.esm, and Bloodmoon.esm: 79,069 total records, semantic dispatch of every encountered record type, and exact byte-for-byte TES3 read/write round trips. Synthetic TES4 regression covers 70,000-byte `XXXX`, TES4 header retention, group ancestry, printable FormID labels, and explicit TES4/FO3/FNV hints. Focused real-install scans passed for Oblivion.esm (9,245 selected records), Knights.esp (69), and DLCFrostcrag.esp (45). | This evidence does not prove compatibility with every community TES3 plugin. A full 277 MB Oblivion.esm load caused sustained swapping and was stopped; filtered scans parse only selected record bodies. No TES4 writer, complete TES4 semantics, Fallout-specific semantics, or console compatibility is established. |
+| `feature/wraithguard-types` working tree | New `RecordParser::parse_load_order` / `save_load_order` retains per-plugin source headers and raw record ranges; synthetic two-plugin ESM/ESP parse-export-reload test and TES3 CTest label pass (6/6). World cache v3 preserves plugin boundaries and v2 remains readable; serializer round-trip test passes. | This is not 100% semantic TES3 coverage. Unknown records/subrecords stay lossless in generic raw C++ structures but do not yet receive typed per-field interpretations. TES4 LAND/CELL/WRLD have Keening parsing groundwork; there is not yet Wraithguard TES4 world/terrain construction. |
+| `keening/parser-optimizations` working tree | Corrected/tested selected TES3 typed field layouts; synthetic TES4 reference fixture now asserts raw placed/base FormID retention. Local Oblivion.esm header inspection identifies the file as TES4/Oblivion. | The updated TES4 fixture and filtered real Oblivion semantic pass have not been rebuilt/run in this no-CMake-build work segment. Raw FormIDs are preserved but not load-order-resolved or remapped. |

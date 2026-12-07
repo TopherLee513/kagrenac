@@ -22,10 +22,10 @@ bool RecordParser::ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>
             if (wpdt->data.size() >= 32) {
                 w.weight = read_float(wpdt, 0);
                 w.value = static_cast<float>(read_int32(wpdt, 4));
-                w.weapon_type = read_uint8(wpdt, 8);
-                w.health = read_uint16(wpdt, 10);
-                w.speed = static_cast<uint16_t>(read_float(wpdt, 12));
-                w.reach = static_cast<uint16_t>(read_float(wpdt, 16));
+                w.weapon_type = read_uint16(wpdt, 8);
+                w.health = read_int16(wpdt, 10);
+                w.speed = read_float(wpdt, 12);
+                w.reach = read_float(wpdt, 16);
                 w.enchantment = read_uint16(wpdt, 20);
                 w.chop_min = read_uint8(wpdt, 22);
                 w.chop_max = read_uint8(wpdt, 23);
@@ -58,14 +58,27 @@ bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& 
         a.display_name = rec.get_string("FNAM");
         if (const auto* aodt = rec.find("AODT")) {
             if (aodt->data.size() >= 24) {
-                a.armor_type = read_uint8(aodt, 0);
+                a.armor_type = read_int32(aodt, 0);
                 a.weight = read_float(aodt, 4);
                 a.value = static_cast<float>(read_int32(aodt, 8));
-                a.health = static_cast<uint16_t>(read_int32(aodt, 12));
-                a.enchantment = static_cast<uint16_t>(read_int32(aodt, 16));
-                a.armor_value = static_cast<uint16_t>(read_int32(aodt, 20));
+                a.health = read_int32(aodt, 12);
+                a.enchantment = read_int32(aodt, 16);
+                a.armor_value = read_int32(aodt, 20);
             }
         }
+        ArmorRecord::BodyPart* armor_part = nullptr;
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "INDX" && sub.data.size() >= 4) {
+                a.body_parts.emplace_back();
+                armor_part = &a.body_parts.back();
+                armor_part->index = read_uint32(&sub, 0);
+            } else if (armor_part && sub.type == "BNAM") {
+                armor_part->male_model = sub.as_string();
+            } else if (armor_part && sub.type == "CNAM") {
+                armor_part->female_model = sub.as_string();
+            }
+        }
+        if (!a.body_parts.empty()) a.body_part = static_cast<uint8_t>(a.body_parts.front().index);
         out.push_back(std::move(a));
     return true;
 }
@@ -88,13 +101,25 @@ bool RecordParser::ingest_clothing(const ESMRecord& rec, std::vector<ClothingRec
         c.display_name = rec.get_string("FNAM");
         if (const auto* ctdt = rec.find("CTDT")) {
             if (ctdt->data.size() >= 12) {
-                c.body_part = read_uint8(ctdt, 0);
-                c.clothing_type = read_uint8(ctdt, 1);
+                c.clothing_type = read_int32(ctdt, 0);
                 c.weight = read_float(ctdt, 4);
-                c.value = static_cast<float>(read_uint16(ctdt, 8));
-                c.enchantment = read_uint16(ctdt, 10);
+                c.value = static_cast<float>(read_int16(ctdt, 8));
+                c.enchantment = read_int16(ctdt, 10);
             }
         }
+        ClothingRecord::BodyPart* clothing_part = nullptr;
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "INDX" && sub.data.size() >= 4) {
+                c.body_parts.emplace_back();
+                clothing_part = &c.body_parts.back();
+                clothing_part->index = read_uint32(&sub, 0);
+            } else if (clothing_part && sub.type == "BNAM") {
+                clothing_part->male_model = sub.as_string();
+            } else if (clothing_part && sub.type == "CNAM") {
+                clothing_part->female_model = sub.as_string();
+            }
+        }
+        if (!c.body_parts.empty()) c.body_part = static_cast<uint8_t>(c.body_parts.front().index);
         out.push_back(std::move(c));
     return true;
 }

@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace fs = std::filesystem;
 namespace keening::tes3 {
@@ -26,7 +27,7 @@ constexpr char kMagic[] = "KAGR";
 constexpr char kLandMagic[] = "KLAND";
 constexpr char kRefsMagic[] = "KREF";
 constexpr char kPgrdMagic[] = "KPGR";
-constexpr uint32_t kContainerVersion = 2;
+constexpr uint32_t kContainerVersion = 3;
 constexpr uint32_t kSpatialVersion = 1;
 
 void write_u64(std::ofstream& f, uint64_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); }
@@ -63,6 +64,45 @@ bool read_bytes(std::ifstream& f, std::vector<uint8_t>& b) {
     if (!read_u32(f, n) || n > (1u << 30)) return false;
     b.resize(n);
     return n == 0 || static_cast<bool>(f.read(reinterpret_cast<char*>(b.data()), n));
+}
+
+void write_plugin_header(std::ofstream& f, const ESMRecord& record) {
+    uint64_t payload = 0;
+    for (const auto& subrecord : record.subrecords) payload += 8ull + subrecord.data.size();
+    f.write(record.type.data(), 4);
+    write_u32(f, static_cast<uint32_t>(payload));
+    write_u32(f, record.auxiliary);
+    write_u32(f, record.flags);
+    for (const auto& subrecord : record.subrecords) {
+        f.write(subrecord.type.data(), 4);
+        write_u32(f, static_cast<uint32_t>(subrecord.data.size()));
+        if (!subrecord.data.empty())
+            f.write(reinterpret_cast<const char*>(subrecord.data.data()),
+                    static_cast<std::streamsize>(subrecord.data.size()));
+    }
+}
+
+bool read_plugin_header(std::ifstream& f, ESMRecord& record) {
+    char type[4];
+    uint32_t payload = 0;
+    if (!f.read(type, 4) || !read_u32(f, payload) || !read_u32(f, record.auxiliary)
+        || !read_u32(f, record.flags) || payload > (1u << 30)) return false;
+    record.type.assign(type, 4);
+    uint32_t remaining = payload;
+    while (remaining >= 8) {
+        char sub_type[4];
+        uint32_t size = 0;
+        if (!f.read(sub_type, 4) || !read_u32(f, size)) return false;
+        remaining -= 8;
+        if (size > remaining) return false;
+        SubRecord subrecord;
+        subrecord.type.assign(sub_type, 4);
+        subrecord.data.resize(size);
+        if (size && !f.read(reinterpret_cast<char*>(subrecord.data.data()), size)) return false;
+        remaining -= size;
+        record.subrecords.push_back(std::move(subrecord));
+    }
+    return remaining == 0;
 }
 
 uint64_t fnv1a64(const std::string& s) {
@@ -185,6 +225,11 @@ bool WorldSerializer::read_raw_records(std::ifstream& f,uint32_t count,WorldData
 }
 
 bool WorldSerializer::serialize_binary(const WorldData& world,const std::string& path){
+    for (const auto& layer : world.plugin_layers) {
+        if (layer.header_record.type != "TES3"
+            || layer.first_record > world.raw_records.size()
+            || layer.record_count > world.raw_records.size() - layer.first_record) return false;
+    }
     ensure_parent(path); std::ofstream f(path,std::ios::binary); if(!f)return false;
     std::map<std::string,uint32_t> groups; for(const auto& r:world.raw_records)++groups[r.type];
     f.write(kMagic,4); write_u32(f,kContainerVersion); write_u32(f,static_cast<uint32_t>(world.raw_records.size()));
@@ -193,6 +238,25 @@ bool WorldSerializer::serialize_binary(const WorldData& world,const std::string&
     f.write("TES3",4); uint32_t hp=0; for(const auto& s:world.raw_header_record.subrecords) hp += 8u + static_cast<uint32_t>(s.data.size());
     write_u32(f,hp); write_u32(f,world.raw_header_record.auxiliary); write_u32(f,world.raw_header_record.flags);
     for(const auto& s:world.raw_header_record.subrecords){f.write(s.type.data(),4);write_u32(f,static_cast<uint32_t>(s.data.size()));if(!s.data.empty())f.write(reinterpret_cast<const char*>(s.data.data()),static_cast<std::streamsize>(s.data.size()));}
+    write_u32(f, static_cast<uint32_t>(world.plugin_layers.size()));
+    for (const auto& layer : world.plugin_layers) {
+        write_string_raw(f, layer.path);
+        write_string_raw(f, layer.name);
+        write_u64(f, layer.first_record);
+        write_u64(f, layer.record_count);
+        write_plugin_header(f, layer.header_record);
+        write_f32(f, layer.header.version);
+        write_u32(f, layer.header.file_type);
+        write_string_raw(f, layer.header.author);
+        write_string_raw(f, layer.header.description);
+        write_u32(f, layer.header.num_records);
+        write_u32(f, layer.header.next_object_id);
+        write_u32(f, static_cast<uint32_t>(layer.header.masters.size()));
+        for (const auto& master : layer.header.masters) {
+            write_string_raw(f, master.name);
+            write_u64(f, master.size);
+        }
+    }
     // Compact type directory. Counts permit fast type-level planning; the record
     // stream remains in original source order so mod/load-order semantics survive.
     write_u32(f,static_cast<uint32_t>(groups.size())); for(const auto& [type,count]:groups){f.write(type.data(),4);write_u32(f,count);}
@@ -201,14 +265,43 @@ bool WorldSerializer::serialize_binary(const WorldData& world,const std::string&
 
 bool WorldSerializer::deserialize_binary(const std::string& path,WorldData& world){
     std::ifstream f(path,std::ios::binary);if(!f)return false; char magic[4]; uint32_t version=0,count=0;
-    if(!f.read(magic,4)||std::memcmp(magic,kMagic,4)!=0||!read_u32(f,version)||version!=kContainerVersion||!read_u32(f,count))return false;
+    if(!f.read(magic,4)||std::memcmp(magic,kMagic,4)!=0||!read_u32(f,version)||(version!=2&&version!=kContainerVersion)||!read_u32(f,count))return false;
     world=WorldData{};
     char htype[4];uint32_t hp=0;if(!f.read(htype,4)||std::memcmp(htype,"TES3",4)!=0||!read_u32(f,hp)||!read_u32(f,world.raw_header_record.auxiliary)||!read_u32(f,world.raw_header_record.flags)||hp>(1u<<30))return false;
     world.raw_header_record.type="TES3";uint32_t rem=hp;while(rem>=8){char st[4];uint32_t n=0;if(!f.read(st,4)||!read_u32(f,n))return false;rem-=8;if(n>rem)return false;SubRecord s;s.type.assign(st,4);s.data.resize(n);if(n&&!f.read(reinterpret_cast<char*>(s.data.data()),n))return false;rem-=n;world.raw_header_record.subrecords.push_back(std::move(s));}if(rem)return false;
     // Reconstruct canonical HEDR metadata from its retained raw HEDR/MAST/DATA subrecords.
     for(size_t i=0;i<world.raw_header_record.subrecords.size();++i){const auto& s=world.raw_header_record.subrecords[i];if(s.type=="HEDR"&&s.data.size()>=300){std::memcpy(&world.header.version,s.data.data(),4);std::memcpy(&world.header.file_type,s.data.data()+4,4);const char* a=reinterpret_cast<const char*>(s.data.data()+8);const char* d=reinterpret_cast<const char*>(s.data.data()+40);world.header.author.assign(a,std::find(a, a + 32, '\0'));world.header.description.assign(d,std::find(d, d + 256, '\0'));std::memcpy(&world.header.num_records,s.data.data()+296,4);}else if(s.type=="MAST"){MasterInfo m;m.name=s.as_string();world.header.masters.push_back(std::move(m));}else if(s.type=="DATA"&&!world.header.masters.empty()&&s.data.size()>=8){std::memcpy(&world.header.masters.back().size,s.data.data(),8);}}
+    if (version >= 3) {
+        uint32_t layer_count = 0;
+        if (!read_u32(f, layer_count) || layer_count > (1u << 20)) return false;
+        world.plugin_layers.resize(layer_count);
+        for (auto& layer : world.plugin_layers) {
+            uint64_t first_record = 0, record_count = 0;
+            uint32_t master_count = 0;
+            if (!read_string_raw(f, layer.path) || !read_string_raw(f, layer.name)
+                || !read_u64(f, first_record) || !read_u64(f, record_count)
+                || first_record > std::numeric_limits<size_t>::max()
+                || record_count > std::numeric_limits<size_t>::max()
+                || !read_plugin_header(f, layer.header_record)
+                || !read_f32(f, layer.header.version) || !read_u32(f, layer.header.file_type)
+                || !read_string_raw(f, layer.header.author)
+                || !read_string_raw(f, layer.header.description)
+                || !read_u32(f, layer.header.num_records)
+                || !read_u32(f, layer.header.next_object_id)
+                || !read_u32(f, master_count) || master_count > (1u << 20)) return false;
+            layer.first_record = static_cast<size_t>(first_record);
+            layer.record_count = static_cast<size_t>(record_count);
+            if (layer.header_record.type != "TES3") return false;
+            layer.header.masters.resize(master_count);
+            for (auto& master : layer.header.masters)
+                if (!read_string_raw(f, master.name) || !read_u64(f, master.size)) return false;
+        }
+    }
     uint32_t groups=0;if(!read_u32(f,groups)||groups>(1u<<16))return false;uint64_t indexed=0;for(uint32_t i=0;i<groups;++i){char type[4];uint32_t n=0;if(!f.read(type,4)||!read_u32(f,n)||n>count)return false;indexed+=n;}if(indexed!=count)return false;
     if (!read_raw_records(f, count, world)) return false;
+    for (const auto& layer : world.plugin_layers)
+        if (layer.first_record > world.raw_records.size()
+            || layer.record_count > world.raw_records.size() - layer.first_record) return false;
     rebuild_semantics(world);
     return true;
 }

@@ -10,6 +10,7 @@
 #include "keening/core/types.hpp"
 #include <map>
 #include <string>
+#include <vector>
 
 namespace keening::tes3 {
 
@@ -59,6 +60,20 @@ struct WorldData {
     // TES3 stores HEDR/MAST/DATA before the ordinary record stream.
     keening::ESMRecord raw_header_record;
     std::vector<keening::ESMRecord> raw_records;
+    /**
+     * Source-plugin boundaries into `raw_records`, in load order. Each range
+     * preserves the complete header and raw records, including unknown
+     * record/subrecord types, for lossless per-plugin export and provenance.
+     */
+    struct PluginLayer {
+        std::string path;
+        std::string name;
+        keening::ESMRecord header_record;
+        keening::HEDRData header;
+        size_t first_record = 0;
+        size_t record_count = 0;
+    };
+    std::vector<PluginLayer> plugin_layers;
     keening::HEDRData header;
     // World Building
     std::vector<LandRecord> lands;

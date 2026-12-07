@@ -16,6 +16,13 @@
 
 namespace keening {
 
+/**
+ * Raw 32-bit plugin record/reference identifier used by TES4-family formats.
+ * Resolution into a source plugin and local object identifier is load-order
+ * context; the raw value must remain unchanged when records are copied/exported.
+ */
+using FormID = uint32_t;
+
 struct MasterInfo {
     std::string name;
     uint64_t size = 0;
@@ -64,12 +71,12 @@ struct Tes4GroupHeader {
 struct ESMRecord {
     std::string type;
     uint32_t flags = 0;
-    uint32_t form_id = 0; // TES3 often 0; TES4+ real FormIDs
+    FormID form_id = 0; // TES3 often 0; TES4+ real FormIDs
     // TES3: the 4-byte field between dataSize and flags.
     // TES4+: version-control field. Kept separately so raw records can be re-emitted.
     uint32_t auxiliary = 0;
     /** Owning cell (or other parent) FormID from GRUP context. TES4+ only. */
-    uint32_t parent_form_id = 0;
+    FormID parent_form_id = 0;
     /** GRUP headers that contain this record; empty for TES3 records. */
     std::vector<Tes4GroupHeader> group_path;
     std::vector<SubRecord> subrecords;

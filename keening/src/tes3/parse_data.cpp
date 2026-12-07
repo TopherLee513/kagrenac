@@ -39,9 +39,12 @@ bool RecordParser::parse_gmst(const ESMReader& reader, std::vector<GMSTRecord>& 
 bool RecordParser::ingest_global(const ESMRecord& rec, std::vector<GlobalRecord>& out) {
         GlobalRecord g;
         g.editor_id = rec.get_string("NAME");
-        if (const auto* fltv = rec.find("FLTV")) {
-            g.value = read_float(fltv, 0);
-            g.type = 'f';
+        if (const auto* type = rec.find("FNAM"); type && !type->data.empty())
+            g.type = type->data.front();
+        if (const auto* value = rec.find("FLTV"); value && value->data.size() >= 4) {
+            if (g.type == 's') g.short_value = read_int16(value, 0);
+            else if (g.type == 'l') g.integer_value = read_int32(value, 0);
+            else g.value = read_float(value, 0);
         }
         out.push_back(std::move(g));
     return true;
@@ -142,13 +145,13 @@ bool RecordParser::ingest_enchantment(const ESMRecord& rec, std::vector<Enchantm
         e.editor_id = rec.get_string("NAME");
         e.display_name = rec.get_string("FNAM");
         if (const auto* endt = rec.find("ENDT")) {
-            if (endt->data.size() >= 20) {
+            if (endt->data.size() >= 16) {
                 e.type = read_int32(endt, 0);
                 e.cost = read_int32(endt, 4);
                 e.charge = read_int32(endt, 8);
                 e.flags = read_int32(endt, 12);
-                e.max_charge = read_int32(endt, 16);
-                e.auto_calc = read_int32(endt, 16);
+                e.auto_calc = read_int32(endt, 12);
+                e.max_charge = 0;
             }
         }
         parse_spell_effects(rec, "ENAM", e.effects);

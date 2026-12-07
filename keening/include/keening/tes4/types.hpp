@@ -8,11 +8,12 @@
 
 #include <cstdint>
 #include <string>
+#include "keening/core/types.hpp"
 
 namespace keening::tes4 {
 
 // Use type alias only - no struct definition
-using FormID = uint32_t;
+using FormID = keening::FormID;
 using EditorID = std::string;
 using ModelPath = std::string;
 using TexturePath = std::string;

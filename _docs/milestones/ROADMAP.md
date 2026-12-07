@@ -70,6 +70,27 @@ These evidence-based checklists distinguish tested support from goals; release c
 
 ## Branch sequence
 
+### Data pipeline priorities
+
+1. **Keening TES3 completeness first:** preserve and round-trip every input
+   plugin in load order; finish typed record/subrecord semantics, JSON schemas,
+   override validation, and independent real-plugin coverage. Current
+   `feature/wraithguard-types` work adds per-plugin raw boundaries and separate
+   ESM/ESP export; it does not claim all records have complete semantic models.
+2. **Sunder consumption through Wraithguard:** Keening resolves effective
+   records and identifiers, Sunder resolves/decodes the referenced assets, and
+   Wraithguard owns the joined portable content descriptions and diagnostics.
+   Godot and future adapters remain target-specific.
+3. **TES4-family world support:** Keening already has a preliminary TES4
+   `WRLD`/`CELL`/`LAND` parse path. Extend independently tested worldspace,
+   cell, LAND, LTEX/texture-set, reference, and override semantics before
+   adding Wraithguard portable terrain/cell assembly and any target scene
+   construction. Do not describe this as Oblivion/Fallout runtime support yet.
+4. **Independent package versions:** use SemVer metadata per Keening, Sunder,
+   Wraithguard core, `wraithguard-gd`, and `kagrenac-gd`; keep Godowind's
+   current target, extension symbol, and project paths compatible during the
+   naming migration.
+
 - [x] `feature/wraithguard-engine-neutral` (PR #1, merged in `c1e4ab5`)
 - [x] `fix/platform-builds` (desktop and Godot desktop suites pass; Wii U archives and downstream link pass; hardware and Xbox/PS3 toolchain limitations remain documented)
 - [x] `feature/platform-and-game-modularization` (TES3-only and TES4-only library presets; 8/8 and 7/7 tests pass)

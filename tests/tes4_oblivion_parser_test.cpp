@@ -78,8 +78,17 @@ int main(int argc, char** argv) {
     file.insert(file.end(),top_group.begin(),top_group.end());
 
     const uint32_t printable_cell_form_id = fourcc("ABCD");
-    auto reference = record("REFR", 0x01000003, {});
-    auto cell_children = grup(printable_cell_form_id, 6, reference);
+    std::vector<uint8_t> cell_payload;
+    sub(cell_payload, "EDID", str("TestCell"));
+    auto cell = record("CELL", printable_cell_form_id, cell_payload);
+    std::vector<uint8_t> reference_payload;
+    std::vector<uint8_t> base_id; u32(base_id, 0x00000123); sub(reference_payload, "NAME", base_id);
+    std::vector<uint8_t> ref_data;
+    for (int i = 0; i < 6; ++i) u32(ref_data, static_cast<uint32_t>(i + 1) * 0x3f000000u);
+    sub(reference_payload, "DATA", ref_data);
+    auto reference = record("REFR", 0x01000003, reference_payload);
+    cell.insert(cell.end(), reference.begin(), reference.end());
+    auto cell_children = grup(printable_cell_form_id, 6, cell);
     auto world_children = grup(0x00000042, 1, cell_children);
     auto world_group = grup(fourcc("WRLD"), 0, world_children);
     file.insert(file.end(),world_group.begin(),world_group.end());
@@ -123,6 +132,11 @@ int main(int argc, char** argv) {
     assert(world.statics.size() == 1);
     assert(world.statics[0].editor_id == "TestStatic");
     assert(world.statics[0].model_path == "Meshes\\Test\\Test.nif");
+    assert(world.cells.size() == 1);
+    assert(world.cells[0].form_id == printable_cell_form_id);
+    assert(world.cells[0].references.size() == 1);
+    assert(world.cells[0].references[0].ref_form_id == 0x01000003);
+    assert(world.cells[0].references[0].base_form_id == 0x00000123);
     assert(world.unhandled_type_counts.at("KEYM") == 1);
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
 
@@ -139,9 +153,9 @@ int main(int argc, char** argv) {
         if (!family_reader.load(path.string(), game) || family_reader.count_of("STAT") != 1)
             return 12;
     }
-    const int first_plugin_argument = (filtered_real_plugins || family_dispatch) ? argc : 1;
+    const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
-        "GMST", "WRLD", "STAT", "LIGH", "SOUN"};
+        "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -160,7 +174,11 @@ int main(int argc, char** argv) {
         std::cout << argv[argument] << ": " << real_world.total_records
                   << " records, " << real_reader.get_type_counts().size()
                   << " record/group types, " << real_world.unhandled_type_counts.size()
-                  << " unhandled semantic types\n";
+                  << " unhandled semantic types, " << real_world.cells.size() << " cells, ";
+        size_t attached_references = 0;
+        for (const auto& parsed_cell : real_world.cells)
+            attached_references += parsed_cell.references.size();
+        std::cout << attached_references << " attached references\n";
     }
 
     fs::remove(path);

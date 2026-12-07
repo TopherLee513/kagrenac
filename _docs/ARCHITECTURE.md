@@ -14,7 +14,7 @@ BSA/NIF/images ──> Sunder ────────┘
 
 - **Keening** owns plugin/save containers, TES3 and developing TES4 record/world data, load order and record semantics. It preserves raw bytes for data it does not understand. It has no renderer or Godot dependency.
 - **Sunder** owns BSA/loose-file streams, asset provenance, and supported NIF/KF/image/audio/video parsing and conversion. It does not own plugin semantics and has no Godot dependency.
-- **Wraithguard core** joins Keening's effective records to Sunder's assets as portable cell, actor, model and asset data. It is engine-neutral.
+- **Wraithguard core** joins Keening's effective records to Sunder's assets as portable cell, actor, model and asset data. It is engine-neutral and links Keening and Sunder only.
 - **Wraithguard Godot adapter** converts portable results to Godot resources, scenes, and baked project output. It uses godot-cpp but is separate from the core.
 - **Godowind** is the Godot GDExtension/runtime facade. It loads selected plugin masters, streams assets and creates live Godot nodes; GDScript coordinates menus, input and high-level gameplay.
 - **Vivec** orchestrates those libraries through the CLI/TUI and optional desktop Raylib GUI.
@@ -40,6 +40,12 @@ The portable API should return engine-free values: plugin/load-order metadata, c
 
 Keep the current `tes3_to_godot` scale at the Godot boundary. The portable world API should expose TES3 units or one documented canonical unit and provide one conversion function per adapter; never bake Godot nodes or types into Keening/Sunder headers.
 
+Wraithguard's common scalar, vector, transform, color, bounds, and deterministic
+collection values live in `<wraithguard/core/types.hpp>`. They contain no engine
+headers or target ABI. Sunder's existing `sunder::scene::Scene` remains the
+shared mesh/scene representation; adapters convert portable values into Godot,
+Unity, Unreal, or another target's native resources.
+
 ## Web and other engines
 
 `library-wasm` builds the TES3 Keening, Sunder and Wraithguard core archives. `godot-web` adds the Godot adapter and a threaded WebAssembly side module. Reading an external game install in a browser requires making the files available in its virtual filesystem.
@@ -56,11 +62,19 @@ For a portable TES3 script system, first decide whether Kagrenac needs to inspec
 
 ```text
 Vivec ──> Keening + Sunder (+ Wraithguard when enabled)
-Godowind ──> Wraithguard + Keening + Sunder + godot-cpp
-Wraithguard ──> Keening + Sunder + godot-cpp
+Godowind GDExtension ──> Wraithguard Godot adapter ──> Wraithguard core ──> Keening + Sunder
+Wraithguard Godot adapter ──> godot-cpp
 Keening -/-> Sunder, Godot, or renderer APIs
 Sunder  -/-> Keening, Godot, or renderer APIs
 ```
+
+For TES3, `RecordParser::parse_load_order` consumes an ordered plugin path list.
+`WorldData::plugin_layers` records each source header and its range in the
+single lossless raw-record stream; `save_load_order` exports the original
+plugins separately, including unsupported record and subrecord payloads. The
+semantic `WorldData` view remains the resolved runtime input. TES4-family
+worldspace/cell/terrain interpretation and scene preparation remain future
+Keening/Wraithguard work and are not implied by the shared raw container reader.
 
 See [`BUILD.md`](BUILD.md) for the native, Termux, Android NDK, and experimental Emscripten configurations.
 
