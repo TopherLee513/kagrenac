@@ -314,6 +314,9 @@ json RecordSerializer::weapon_to_json(const tes3::WeaponRecord& weapon) {
     j["thrust_min"] = weapon.thrust_min;
     j["thrust_max"] = weapon.thrust_max;
     j["flags"] = weapon.flags;
+    j["weapon_type"] = weapon.weapon_type;
+    j["display_name"] = weapon.display_name;
+    j["projectile"] = weapon.projectile;
     j["enchantment_id"] = weapon.enchantment_id;
     j["script_id"] = weapon.script_id;
     return j;
@@ -328,8 +331,8 @@ bool RecordSerializer::weapon_from_json(const json& j, tes3::WeaponRecord& weapo
         weapon.weight = j.value("weight", 0.0f);
         weapon.value = j.value("value", 0.0f);
         weapon.health = j.value("health", 0);
-        weapon.speed = j.value("speed", 0);
-        weapon.reach = j.value("reach", 0);
+        weapon.speed = j.value("speed", 0.0f);
+        weapon.reach = j.value("reach", 0.0f);
         weapon.enchantment = j.value("enchantment", 0);
         weapon.chop_min = j.value("chop_min", 0);
         weapon.chop_max = j.value("chop_max", 0);
@@ -337,7 +340,10 @@ bool RecordSerializer::weapon_from_json(const json& j, tes3::WeaponRecord& weapo
         weapon.slash_max = j.value("slash_max", 0);
         weapon.thrust_min = j.value("thrust_min", 0);
         weapon.thrust_max = j.value("thrust_max", 0);
-        weapon.flags = j.value("flags", 0);
+        weapon.flags = j.value("flags", 0u);
+        weapon.weapon_type = static_cast<uint16_t>(j.value("weapon_type", 0u));
+        weapon.display_name = j.value("display_name", "");
+        weapon.projectile = j.value("projectile", "");
         weapon.enchantment_id = j.value("enchantment_id", "");
         weapon.script_id = j.value("script_id", "");
         return true;
@@ -362,6 +368,14 @@ json RecordSerializer::armor_to_json(const tes3::ArmorRecord& armor) {
     j["flags"] = armor.flags;
     j["enchantment_id"] = armor.enchantment_id;
     j["body_part"] = armor.body_part;
+    j["armor_type"] = armor.armor_type;
+    j["script_id"] = armor.script_id;
+    j["display_name"] = armor.display_name;
+    j["body_parts"] = json::array();
+    for (const auto& part : armor.body_parts) {
+        j["body_parts"].push_back({{"index", part.index}, {"male_model", part.male_model},
+            {"female_model", part.female_model}});
+    }
     return j;
 }
 
@@ -376,9 +390,21 @@ bool RecordSerializer::armor_from_json(const json& j, tes3::ArmorRecord& armor) 
         armor.health = j.value("health", 0);
         armor.armor_value = j.value("armor_value", 0);
         armor.enchantment = j.value("enchantment", 0);
-        armor.flags = j.value("flags", 0);
+        armor.flags = j.value("flags", 0u);
         armor.enchantment_id = j.value("enchantment_id", "");
         armor.body_part = j.value("body_part", 0);
+        armor.armor_type = j.value("armor_type", 0);
+        armor.script_id = j.value("script_id", "");
+        armor.display_name = j.value("display_name", "");
+        if (j.contains("body_parts") && j["body_parts"].is_array()) {
+            for (const auto& item : j["body_parts"]) {
+                tes3::ArmorRecord::BodyPart part;
+                part.index = item.value("index", 0u);
+                part.male_model = item.value("male_model", "");
+                part.female_model = item.value("female_model", "");
+                armor.body_parts.push_back(std::move(part));
+            }
+        }
         return true;
     } catch (...) {
         return false;
@@ -678,7 +704,10 @@ json RecordSerializer::sound_to_json(const tes3::SoundRecord& r) {
         {"flags", r.flags},
         {"max_distance", r.max_distance},
         {"min_distance", r.min_distance},
-        {"volume", r.volume}
+        {"volume", r.volume},
+        {"volume_byte", r.volume_byte},
+        {"min_range", r.min_range},
+        {"max_range", r.max_range}
     };
 }
 
@@ -689,6 +718,16 @@ json RecordSerializer::script_to_json(const tes3::ScriptRecord& r) {
     j["script_type"] = r.script_type;
     j["num_variables"] = r.num_variables;
     j["num_refs"] = r.num_refs;
+    j["num_shorts"] = r.num_shorts;
+    j["num_longs"] = r.num_longs;
+    j["num_floats"] = r.num_floats;
+    j["script_data_size"] = r.script_data_size;
+    j["local_variable_size"] = r.local_variable_size;
+    j["variables"] = json::array();
+    for (const auto& variable : r.variables) {
+        j["variables"].push_back({{"name", variable.name}, {"type", variable.type},
+            {"index", variable.index}, {"value", variable.value}});
+    }
     j["source_code"] = r.source_code;
     j["references"] = r.references;
     // Compiled bytecode: length only in semantic export (not hex dump)

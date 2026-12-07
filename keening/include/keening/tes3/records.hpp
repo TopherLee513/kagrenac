@@ -32,6 +32,8 @@ struct LandRecord {
     int32_t grid_y = 0;
     uint32_t flags = 0;
     float height_offset = 0.0f;
+    uint8_t height_unknown = 0;         // VHGT byte following the offset
+    std::array<uint8_t, 2> height_trailer{}; // VHGT trailing bytes
     std::vector<int8_t> heights;         // VHGT deltas
     std::vector<int8_t> normals;         // VNML
     std::vector<uint8_t> colors;         // VCLR
@@ -247,20 +249,20 @@ struct WeaponRecord {
     TexturePath icon_path;              // ITEX - icon
     float weight = 0.0f;               // WPDT - weight
     float value = 0.0f;                // WPDT - value
-    uint16_t health = 0;               // WPDT - health
-    uint16_t speed = 0;                // WPDT - speed
-    uint16_t reach = 0;                // WPDT - reach
+    int16_t health = 0;                // WPDT - health
+    float speed = 0.0f;                // WPDT - speed
+    float reach = 0.0f;                // WPDT - reach
     uint16_t enchantment = 0;          // WPDT - enchantment points
-    uint16_t chop_min = 0;             // WPDT - chop min damage
-    uint16_t chop_max = 0;             // WPDT - chop max damage
-    uint16_t slash_min = 0;            // WPDT - slash min damage
-    uint16_t slash_max = 0;            // WPDT - slash max damage
-    uint16_t thrust_min = 0;           // WPDT - thrust min damage
-    uint16_t thrust_max = 0;           // WPDT - thrust max damage
-    uint16_t flags = 0;                // WPDT - flags
+    uint8_t chop_min = 0;              // WPDT - chop min damage
+    uint8_t chop_max = 0;              // WPDT - chop max damage
+    uint8_t slash_min = 0;             // WPDT - slash min damage
+    uint8_t slash_max = 0;             // WPDT - slash max damage
+    uint8_t thrust_min = 0;            // WPDT - thrust min damage
+    uint8_t thrust_max = 0;            // WPDT - thrust max damage
+    uint32_t flags = 0;                // WPDT - flags
     EditorID enchantment_id;            // ENAM - enchantment
     EditorID script_id;                 // SCRI - script
-    uint8_t weapon_type = 0;           // WPDT - weapon type
+    uint16_t weapon_type = 0;          // WPDT - weapon type
     std::string display_name;           // FNAM
     ModelPath projectile;               // PNAM - projectile model
 };
@@ -272,13 +274,19 @@ struct ArmorRecord {
     TexturePath icon_path;              // ITEX - icon
     float weight = 0.0f;               // AODT - weight
     float value = 0.0f;                // AODT - value
-    uint16_t health = 0;               // AODT - health
-    uint16_t armor_value = 0;          // AODT - armor rating
-    uint16_t enchantment = 0;          // AODT - enchantment points
-    uint16_t flags = 0;                // AODT - flags
+    int32_t health = 0;                // AODT - health
+    int32_t armor_value = 0;           // AODT - armor rating
+    int32_t enchantment = 0;           // AODT - enchantment points
+    uint32_t flags = 0;                // not present in AODT (reserved for compatibility)
     EditorID enchantment_id;            // ENAM - enchantment
-    uint8_t body_part = 0;             // AODT - body part
-    uint8_t armor_type = 0;            // AODT - armor type
+    int32_t armor_type = 0;            // AODT - armor class
+    uint8_t body_part = 0;             // compatibility: first INDX, if present
+    struct BodyPart {
+        uint32_t index = 0;            // INDX
+        std::string male_model;        // BNAM
+        std::string female_model;      // CNAM
+    };
+    std::vector<BodyPart> body_parts;
     EditorID script_id;                 // SCRI - script
     std::string display_name;           // FNAM
 };
@@ -290,13 +298,19 @@ struct ClothingRecord {
     TexturePath icon_path;              // ITEX - icon
     float weight = 0.0f;               // CTDT - weight
     float value = 0.0f;                // CTDT - value
-    uint16_t enchantment = 0;          // CTDT - enchantment points
-    uint16_t flags = 0;                // CTDT - flags
+    int16_t enchantment = 0;           // CTDT - enchantment points
+    uint32_t flags = 0;                // not present in CTDT (reserved for compatibility)
     EditorID enchantment_id;            // ENAM - enchantment
     EditorID script_id;                 // SCRI - script
     std::string display_name;           // FNAM
-    uint8_t body_part = 0;             // CTDT - body part
-    uint8_t clothing_type = 0;         // CTDT - clothing type
+    int32_t clothing_type = 0;         // CTDT - clothing type
+    uint8_t body_part = 0;             // compatibility: first INDX, if present
+    struct BodyPart {
+        uint32_t index = 0;            // INDX
+        std::string male_model;        // BNAM
+        std::string female_model;      // CNAM
+    };
+    std::vector<BodyPart> body_parts;
 };
 
 struct BookRecord {
@@ -458,15 +472,19 @@ struct ClassRecord {
         int32_t personality = 1;
         int32_t luck = 1;
     };
-    AttributeWeights primary_attributes; // CLDT
-    AttributeWeights secondary_attributes;
+    // TES3 CLDT contains two attribute IDs, specialization, five minor/major
+    // skill ID pairs, class flags, and autocalc flags (all little-endian u32).
+    std::array<uint32_t, 2> attribute_ids{};
+    std::array<uint32_t, 5> major_skill_ids{};
+    std::array<uint32_t, 5> minor_skill_ids{};
     uint32_t skill_count = 0;
     std::vector<uint32_t> major_skills;  // CLDT - major skills
     std::vector<uint32_t> minor_skills;  // CLDT - minor skills
     std::vector<uint32_t> misc_skills;   // CLDT - misc skills
     uint32_t flags = 0;                 // CLDT - class flags
     uint32_t specialization = 0;        // CLDT - specialization
-    uint32_t playable = 0;              // CLDT - playable
+    uint32_t playable = 0;              // derived from CLDT class flags
+    uint32_t auto_calc_flags = 0;       // CLDT
 };
 
 struct RaceRecord {
@@ -485,6 +503,14 @@ struct RaceRecord {
     };
     AttributeBonuses attribute_bonuses; // RACD
     std::map<uint32_t, int32_t> skill_bonuses; // RACD - skill bonuses
+    struct GenderAttributes {
+        std::array<int32_t, 8> male{};   // RADT attribute bonuses, STR..LCK
+        std::array<int32_t, 8> female{}; // RADT attribute bonuses, STR..LCK
+    };
+    GenderAttributes gender_attributes;
+    std::array<float, 2> heights{};     // RADT male, female
+    std::array<float, 2> weights{};     // RADT male, female
+    uint32_t flags = 0;                 // RADT race flags
     std::string male_body;              // BNAM - male body
     std::string female_body;            // BNAM - female body
     std::string male_hair;              // MNAM - male hair
@@ -535,6 +561,9 @@ struct GlobalRecord {
     std::string display_name;           // FNAM
     float value = 0.0f;               // FLTV - global value
     uint8_t type = 'f';                // Type: 'f', 'l', 's'
+    int16_t short_value = 0;            // FLTV for type 's'
+    int32_t integer_value = 0;          // FLTV for type 'l'
+    std::string string_value;           // reserved for forward-compatible data
 };
 
 struct SkillRecord {
@@ -614,7 +643,7 @@ struct EnchantmentRecord {
     int32_t cost = 0;                  // ENDT - cost
     int32_t flags = 0;                 // ENDT - flags
     int32_t charge = 0;                // ENDT - charge
-    int32_t max_charge = 0;            // ENDT - max charge
+    int32_t max_charge = 0;            // compatibility field; TES3 ENDT has no max-charge member
     int32_t auto_calc = 0;             // ENDT - auto-calculate
 };
 
@@ -683,6 +712,11 @@ struct ScriptRecord {
     uint32_t script_type = 0;          // SCHD - type
     uint32_t num_variables = 0;        // SCHD - variable count
     uint32_t num_refs = 0;             // SCHD - reference count
+    uint32_t num_shorts = 0;            // SCHD
+    uint32_t num_longs = 0;             // SCHD
+    uint32_t num_floats = 0;            // SCHD
+    uint32_t script_data_size = 0;      // SCHD
+    uint32_t local_variable_size = 0;   // SCHD
     std::vector<uint8_t> bytecode;     // SCDT - compiled bytecode
     std::string source_code;           // SCTX - source code
     std::vector<ScriptVariable> variables; // SCVR - variables
@@ -699,6 +733,9 @@ struct SoundRecord {
     uint32_t max_distance = 0;         // DATA - max distance
     uint32_t min_distance = 0;         // DATA - min distance
     float volume = 1.0f;               // DATA - volume
+    uint8_t volume_byte = 255;          // DATA byte 0
+    uint8_t min_range = 0;              // DATA byte 1
+    uint8_t max_range = 0;              // DATA byte 2
 };
 
 struct SoundGeneratorRecord {

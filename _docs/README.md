@@ -10,6 +10,8 @@ module boundaries, data formats, and the TES3 Godot adapter.
 - [architecture/kagrenac-pipeline.svg](architecture/kagrenac-pipeline.svg) - current and planned data-flow image.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) - component boundaries and dependency flow.
+- [WRAITHGUARD_TYPES.md](milestones/WRAITHGUARD_TYPES.md) - portable value types and adapter conversion boundaries.
+- [OBJECT_LOADING_REGRESSION_AUDIT.md](milestones/OBJECT_LOADING_REGRESSION_AUDIT.md) - history-based collision and exterior-cell loading findings.
 - [BUILD.md](BUILD.md) - supported presets and developer setup.
 - [PROJECT_GOALS.md](PROJECT_GOALS.md) - current project scope and target direction.
 

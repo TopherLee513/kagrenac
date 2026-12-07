@@ -6,6 +6,7 @@
 // keening/src/tes3/record_parser.cpp — TES3 helpers, parse_all, indexes
 #include "keening/tes3/record_parser.hpp"
 #include "keening/tes3/record_registry.hpp"
+#include "keening/core/esm_writer.hpp"
 #include <algorithm>
 #include <cstring>
 #include <iostream>
@@ -87,6 +88,66 @@ bool RecordParser::parse_all(const std::string& plugin_path, WorldData& world) {
 bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
     world = WorldData{};
     return parse_layer(reader, world);
+}
+
+bool RecordParser::parse_load_order(const std::vector<std::string>& plugin_paths,
+                                    WorldData& world, std::string* error) {
+    world = WorldData{};
+    if (plugin_paths.empty()) {
+        if (error) *error = "TES3 load order is empty";
+        return false;
+    }
+    for (const auto& path : plugin_paths) {
+        ESMReader reader;
+        if (!reader.load(path)) {
+            if (error) *error = path + ": " + reader.last_error();
+            return false;
+        }
+        if (reader.format() != EsmFormat::TES3) {
+            if (error) *error = path + ": expected a TES3 plugin";
+            return false;
+        }
+        if (!parse_layer(reader, world)) {
+            if (error) *error = path + ": TES3 semantic record parsing failed";
+            return false;
+        }
+    }
+    if (error) error->clear();
+    return true;
+}
+
+bool RecordParser::save_load_order(const WorldData& world, const std::string& output_dir,
+                                  std::string* error) const {
+    namespace fs = std::filesystem;
+    if (world.plugin_layers.empty()) {
+        if (error) *error = "world has no retained TES3 plugin layers";
+        return false;
+    }
+    std::error_code ec;
+    fs::create_directories(output_dir, ec);
+    if (ec) {
+        if (error) *error = "cannot create output directory: " + ec.message();
+        return false;
+    }
+    for (const auto& layer : world.plugin_layers) {
+        if (layer.first_record > world.raw_records.size()
+            || layer.record_count > world.raw_records.size() - layer.first_record) {
+            if (error) *error = "invalid retained record range for plugin: " + layer.name;
+            return false;
+        }
+        const auto begin = world.raw_records.begin() + static_cast<std::ptrdiff_t>(layer.first_record);
+        const auto end = begin + static_cast<std::ptrdiff_t>(layer.record_count);
+        std::vector<ESMRecord> records(begin, end);
+        const std::string filename = fs::path(layer.path).filename().string();
+        std::string writer_error;
+        if (!ESMWriter::write_tes3((fs::path(output_dir) / filename).string(),
+                                   layer.header_record, records, writer_error, true)) {
+            if (error) *error = filename + ": " + writer_error;
+            return false;
+        }
+    }
+    if (error) error->clear();
+    return true;
 }
 
 static std::string plugin_key(const std::string& name) {
@@ -207,7 +268,15 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
         world.raw_header_record = reader.get_header_record();
         world.header = reader.get_hedr();
     }
+    WorldData::PluginLayer layer;
+    layer.path = reader.get_file_path();
+    layer.name = reader.get_plugin_name();
+    layer.header_record = reader.get_header_record();
+    layer.header = reader.get_hedr();
+    layer.first_record = world.raw_records.size();
+    layer.record_count = reader.get_records().size();
     world.raw_records.insert(world.raw_records.end(), reader.get_records().begin(), reader.get_records().end());
+    world.plugin_layers.push_back(std::move(layer));
     last_dial_type = -1;
     ParseContext ctx{world, *this};
     const size_t first_cell = world.cells.size();

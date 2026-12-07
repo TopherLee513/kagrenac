@@ -29,6 +29,14 @@ public:
     bool parse_all(const std::string& plugin_path, WorldData& world);
     bool parse_all(const ESMReader& reader, WorldData& world);
 
+    /** Parse TES3 plugins in the supplied order, retaining each source layer. */
+    bool parse_load_order(const std::vector<std::string>& plugin_paths, WorldData& world,
+                          std::string* error = nullptr);
+
+    /** Write every retained source plugin to output_dir using its original filename. */
+    bool save_load_order(const WorldData& world, const std::string& output_dir,
+                         std::string* error = nullptr) const;
+
     /** Append one plugin layer to an existing WorldData for load-order builds. */
     bool parse_layer(const ESMReader& reader, WorldData& world);
 

@@ -91,10 +91,12 @@ bool RecordParser::ingest_land(const ESMRecord& rec, std::vector<LandRecord>& ou
             if (data->data.size() >= 4) land.flags = read_uint32(data, 0);
         }
         if (const auto* vhgt = rec.find("VHGT")) {
-            // height_offset float + 65*65 int8 deltas (+ optional unk)
-            if (vhgt->data.size() >= 4 + 65 * 65) {
+            // TES3 VHGT is offset + unknown byte + 65x65 deltas + 2 trailer bytes.
+            if (vhgt->data.size() >= 4232) {
                 land.height_offset = read_float(vhgt, 0);
-                land.heights.assign(vhgt->data.begin() + 4, vhgt->data.begin() + 4 + 65 * 65);
+                land.height_unknown = read_uint8(vhgt, 4);
+                land.heights.assign(vhgt->data.begin() + 5, vhgt->data.begin() + 5 + 65 * 65);
+                land.height_trailer = {read_uint8(vhgt, 4230), read_uint8(vhgt, 4231)};
                 land.has_heights = true;
                 land.heightmap.resize(65 * 65);
                 // Each sample is a signed delta. Columns accumulate across the row.

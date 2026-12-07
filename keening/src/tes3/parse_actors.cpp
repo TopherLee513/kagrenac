@@ -153,18 +153,18 @@ bool RecordParser::ingest_class(const ESMRecord& rec, std::vector<ClassRecord>& 
         c.description = rec.get_string("DESC");
         if (const auto* cldt = rec.find("CLDT")) {
             if (cldt->data.size() >= 60) {
-                c.primary_attributes.strength = read_int32(cldt, 0);
-                c.primary_attributes.intelligence = read_int32(cldt, 4);
-                c.primary_attributes.willpower = read_int32(cldt, 8);
-                c.primary_attributes.agility = read_int32(cldt, 12);
-                c.primary_attributes.speed = read_int32(cldt, 16);
-                c.primary_attributes.endurance = read_int32(cldt, 20);
-                c.primary_attributes.personality = read_int32(cldt, 24);
-                c.primary_attributes.luck = read_int32(cldt, 28);
-                c.specialization = read_uint32(cldt, 32);
-                c.flags = read_uint32(cldt, 36);
-                c.skill_count = read_uint32(cldt, 40);
-                // Skill indices follow at offset 44
+                c.attribute_ids = {read_uint32(cldt, 0), read_uint32(cldt, 4)};
+                c.specialization = read_uint32(cldt, 8);
+                for (size_t i = 0; i < 5; ++i) {
+                    c.minor_skill_ids[i] = read_uint32(cldt, 12 + i * 8);
+                    c.major_skill_ids[i] = read_uint32(cldt, 16 + i * 8);
+                }
+                c.flags = read_uint32(cldt, 52);
+                c.auto_calc_flags = read_uint32(cldt, 56);
+                c.playable = c.flags & 1u;
+                c.skill_count = 10;
+                c.major_skills.assign(c.major_skill_ids.begin(), c.major_skill_ids.end());
+                c.minor_skills.assign(c.minor_skill_ids.begin(), c.minor_skill_ids.end());
             }
         }
         out.push_back(std::move(c));
@@ -183,37 +183,23 @@ bool RecordParser::ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& ou
         r.editor_id = rec.get_string("NAME");
         r.display_name = rec.get_string("FNAM");
         r.description = rec.get_string("DESC");
-        r.male_body = rec.get_string("BNAM");
-        r.female_body = rec.get_string("BNAM");
-        r.male_hair = rec.get_string("MNAM");
-        r.female_hair = rec.get_string("FNAM");
-        if (const auto* racd = rec.find("RACD")) {
-            if (racd->data.size() >= 48) {
-                r.attribute_bonuses.strength = read_int32(racd, 0);
-                r.attribute_bonuses.intelligence = read_int32(racd, 4);
-                r.attribute_bonuses.willpower = read_int32(racd, 8);
-                r.attribute_bonuses.agility = read_int32(racd, 12);
-                r.attribute_bonuses.speed = read_int32(racd, 16);
-                r.attribute_bonuses.endurance = read_int32(racd, 20);
-                r.attribute_bonuses.personality = read_int32(racd, 24);
-                r.attribute_bonuses.luck = read_int32(racd, 28);
-                // Skill bonuses follow
-            }
-        }
         if (const auto* radt = rec.find("RADT")) {
-            // TES3 RADT is 35 int32 values: 8 attribute bonuses followed by
-            // the 27 hard-coded skill bonuses. Keep both semantic groups.
+            // RADT: seven (skill ID, bonus) pairs; eight male/female
+            // attribute pairs; male/female height and weight; flags.
             if (radt->data.size() >= 140) {
-                r.attribute_bonuses.strength = read_int32(radt, 0);
-                r.attribute_bonuses.intelligence = read_int32(radt, 4);
-                r.attribute_bonuses.willpower = read_int32(radt, 8);
-                r.attribute_bonuses.agility = read_int32(radt, 12);
-                r.attribute_bonuses.speed = read_int32(radt, 16);
-                r.attribute_bonuses.endurance = read_int32(radt, 20);
-                r.attribute_bonuses.personality = read_int32(radt, 24);
-                r.attribute_bonuses.luck = read_int32(radt, 28);
-                for (uint32_t skill = 0; skill < 27; ++skill)
-                    r.skill_bonuses[skill] = read_int32(radt, 32 + skill * 4);
+                for (uint32_t i = 0; i < 7; ++i)
+                    r.skill_bonuses[read_uint32(radt, i * 8)] = read_int32(radt, i * 8 + 4);
+                for (size_t i = 0; i < 8; ++i) {
+                    r.gender_attributes.male[i] = read_int32(radt, 56 + i * 8);
+                    r.gender_attributes.female[i] = read_int32(radt, 60 + i * 8);
+                }
+                r.attribute_bonuses = {r.gender_attributes.male[0], r.gender_attributes.male[1],
+                    r.gender_attributes.male[2], r.gender_attributes.male[3],
+                    r.gender_attributes.male[4], r.gender_attributes.male[5],
+                    r.gender_attributes.male[6], r.gender_attributes.male[7]};
+                r.heights = {read_float(radt, 120), read_float(radt, 124)};
+                r.weights = {read_float(radt, 128), read_float(radt, 132)};
+                r.flags = read_uint32(radt, 136);
             }
         }
         for (const auto& sub : rec.subrecords) {

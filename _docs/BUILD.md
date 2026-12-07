@@ -2,6 +2,16 @@
 
 Kagrenac uses CMake 3.22+, C++20, and Ninja (Make also works). Keep build trees separate by compiler, target OS, architecture, and Godot API version; do not reuse a native build directory for an Android or Emscripten toolchain.
 
+## Component versions
+
+Libraries use independent Semantic Versioning. CMake component project versions
+are the source of truth for build/package metadata; increment MAJOR for
+incompatible public API changes, MINOR for compatible features, and PATCH for
+compatible fixes. Keening is `0.3.0`, Sunder `0.2.1`, Wraithguard core
+`0.1.0`, Wraithguard Godot adapter (`wraithguard-gd`) `0.1.0`, and the
+GDExtension component (`kagrenac-gd`) `0.1.0`. Its current target, extension
+symbol, and addon path retain their Godowind names for compatibility.
+
 ## Dependencies
 
 - Desktop: C++20 compiler, CMake, Ninja, zlib, and `ffmpeg` if video conversion is needed. Raylib is optional and only used by the desktop `vivec-gui` target.

@@ -43,6 +43,14 @@ int main() {
     source.header.num_records = static_cast<uint32_t>(types.size());
     uint32_t id = 1;
     for (const auto& type : types) source.raw_records.push_back(make_record(type, id++));
+    WorldData::PluginLayer source_layer;
+    source_layer.path = "/game/Data Files/Morrowind.esm";
+    source_layer.name = "Morrowind.esm";
+    source_layer.header_record = source.raw_header_record;
+    source_layer.header = source.header;
+    source_layer.first_record = 0;
+    source_layer.record_count = source.raw_records.size();
+    source.plugin_layers.push_back(source_layer);
 
     const fs::path dir = fs::temp_directory_path() / "kagrenac_world_serializer_test";
     fs::remove_all(dir);
@@ -65,6 +73,13 @@ int main() {
     assert(from_bin.raw_header_record.auxiliary == source.raw_header_record.auxiliary);
     assert(from_bin.raw_header_record.flags == source.raw_header_record.flags);
     assert(from_bin.raw_header_record.subrecords[0].data == source.raw_header_record.subrecords[0].data);
+    assert(from_bin.plugin_layers.size() == 1);
+    assert(from_bin.plugin_layers[0].path == source_layer.path);
+    assert(from_bin.plugin_layers[0].name == source_layer.name);
+    assert(from_bin.plugin_layers[0].first_record == 0);
+    assert(from_bin.plugin_layers[0].record_count == source.raw_records.size());
+    assert(from_bin.plugin_layers[0].header_record.subrecords[0].data
+           == source_layer.header_record.subrecords[0].data);
 
     // LAND/REFR/PGRD consolidated stores: one file per dataset, never one file per cell.
     LandRecord land;
