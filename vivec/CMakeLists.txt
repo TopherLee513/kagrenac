@@ -66,6 +66,13 @@ if(NOT MSVC)
 endif()
 
 if(ENABLE_RAYLIB_GUI)
+    if(CMAKE_CROSSCOMPILING OR ANDROID OR EMSCRIPTEN OR NXDK OR
+       CMAKE_SYSTEM_NAME MATCHES "[Ww]ii[Uu]|[Pp][Ss]3")
+        message(FATAL_ERROR
+            "vivec-gui is a native desktop target and cannot use host Raylib dependencies "
+            "for ${KAGRENAC_TARGET_PLATFORM}. Configure with -DENABLE_RAYLIB_GUI=OFF.")
+    endif()
+
     find_package(raylib QUIET)
     if(TARGET raylib)
         set(_KAGRENAC_RAYLIB_TARGET raylib)

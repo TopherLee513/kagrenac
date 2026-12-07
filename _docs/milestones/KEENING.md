@@ -11,6 +11,8 @@ Keening owns engine-neutral plugin/save containers, TES record decoding, load-or
 - [x] Serialize the typed TES3 world and selected world sections to Kagrenac binary cache files.
 - [x] Read plugin header/master metadata and inspect selected save metadata without treating saves as plugins.
 - [x] Parse TES4 container/GRUP structures and the currently implemented typed record subset.
+- [x] Preserve TES4 header subrecords and per-record GRUP ancestry; decode `XXXX` extended-size subrecords and use the GRUP type (not printable-byte heuristics) to interpret parent labels.
+- [x] Allow explicit TES4-family game identity hints for Oblivion, Fallout 3, and New Vegas when the shared `TES4` magic is ambiguous.
 - [x] Build and test the Keening core independently of Godot.
 
 Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_roundtrip`, `keening_tes3_semantic_coverage`, `keening_tes4_oblivion_parser`, and `wraithguard_save_support` CTest targets where enabled. These synthetic tests do not establish full game compatibility.
@@ -71,3 +73,4 @@ Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_rou
 |---|---|---|
 | `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | TES3 full record fidelity, TES4 completeness, FO3/FNV support, and real-install corpus are open |
 | `feature/mwscript-parser` initial stage | `cmake --preset library-desktop -DENABLE_TESTS=ON`; build `keening_mwscript_parser_test`; focused CTest 1/1 | Structural blocks only; no full expression grammar, SCPT writer/compiler, interpreter, or GDScript translation |
+| Current audit (working tree on `feature/runtime-loading-pause-audio`) | Installed Morrowind.esm, Tribunal.esm, and Bloodmoon.esm: 79,069 total records, semantic dispatch of every encountered record type, and exact byte-for-byte TES3 read/write round trips. Synthetic TES4 regression covers 70,000-byte `XXXX`, TES4 header retention, group ancestry, printable FormID labels, and explicit TES4/FO3/FNV hints. Focused real-install scans passed for Oblivion.esm (9,245 selected records), Knights.esp (69), and DLCFrostcrag.esp (45). | This evidence does not prove compatibility with every community TES3 plugin. A full 277 MB Oblivion.esm load caused sustained swapping and was stopped; filtered scans parse only selected record bodies. No TES4 writer, complete TES4 semantics, Fallout-specific semantics, or console compatibility is established. |

@@ -82,6 +82,16 @@ var _active_weather := 0
 var _weather_region := ""
 var _weather_day := -1
 var _clock_hud: Label
+var _date_hud: Label
+var _weather_icon: TextureRect
+var _phase_icon: TextureRect
+var _weather_label: Label
+var _phase_label: Label
+var _cell_hud_panel: PanelContainer
+var _clock_hud_panel: PanelContainer
+var _hud_icon_atlas: Texture2D
+var _last_hud_weather := -99
+var _last_hud_phase := -1
 var _debug_unlocked := {}
 var _door_states := {}
 var _render_distance := 8000.0
@@ -294,6 +304,10 @@ func _start_game() -> void:
 		return
 	var logo_path := str(runtime.find_video_path("bethesda logo.bik"))
 	if not logo_path.is_empty():
+		if OS.has_feature("android"):
+			push_warning("Skipping BIK conversion on Android to avoid a native FFmpeg crash; continuing to the title screen.")
+			await _open_title_menu_after_logo()
+			return
 		status_label.text = "Preparing Bethesda logo..."
 		await get_tree().process_frame
 		var logo_ogv := str(runtime.convert_bik_to_ogv(logo_path))
@@ -330,6 +344,8 @@ func _load_title_menu() -> void:
 	_menu_loop_video_at = -1
 	for source in menu_sources:
 		if source.is_empty():
+			continue
+		if OS.has_feature("android"):
 			continue
 		status_label.text = "Preparing %s" % source.get_file()
 		await get_tree().process_frame
@@ -502,6 +518,9 @@ func _play_credits() -> void:
 	if credits_path.is_empty():
 		title_status.text = "Credits video was not found in the installation."
 		return
+	if OS.has_feature("android"):
+		title_status.text = "Credits video playback is unavailable in this Android build."
+		return
 	title_status.text = "Preparing credits..."
 	await get_tree().process_frame
 	var credits_ogv := str(runtime.convert_bik_to_ogv(credits_path))
@@ -525,11 +544,13 @@ func _new_game() -> void:
 	hud.text = "Preparing the intro..."
 	hud.visible = true
 	if runtime.has_method("start_cell_asset_prefetch"):
-		if not runtime.start_cell_asset_prefetch("Imperial Prison Ship"):
+		if not runtime.start_cell_asset_prefetch("Imperial Prison Ship", false):
 			push_warning("Prison ship background prefetch could not start: " + runtime.get_last_error())
 	var sources: PackedStringArray = runtime.list_intro_videos()
 	var prepared_videos := PackedStringArray()
 	for source in sources:
+		if OS.has_feature("android"):
+			break
 		hud.text = "Preparing %s" % source.get_file()
 		await get_tree().process_frame
 		var ogv := str(runtime.convert_bik_to_ogv(source))
@@ -567,23 +588,10 @@ func _load_prison() -> void:
 		status_label.text = runtime.get_last_error()
 		menu.visible = true
 		return
-	var exit_grid := Vector2i(center_x, center_y)
-	for door in cell.find_children("*", "StaticBody3D", true, false):
-		if door.has_meta("kagrenac_dest_pos") and not bool(door.get_meta("kagrenac_dest_interior", true)):
-			exit_grid = Vector2i(int(door.get_meta("kagrenac_dest_grid_x", center_x)),
-				int(door.get_meta("kagrenac_dest_grid_y", center_y)))
-			break
-	loading.caption.text = "Loading exterior CELLs around %d, %d" % [exit_grid.x, exit_grid.y]
-	var exterior_tiles: int = runtime.load_terrain_region(exit_grid.x, exit_grid.y, 1, terrain)
-	if exterior_tiles > 0:
-		_sync_terrain_cell_data()
-	else:
-		push_warning("Prison ship exterior pre-load failed: " + runtime.get_last_error())
 	loading.hide()
 	runtime.play_background_music("Music/Explore/mx_explore_1.mp3")
 	_attach_cell_data(cell)
 	_set_interior_mood(cell)
-	_streamed_grid = exit_grid
 	_begin_walk(TES3_PRISON_START_POSITION, TES3_PRISON_START_YAW)
 
 
@@ -610,6 +618,7 @@ func _enter_door(body: Object) -> void:
 	_inspection_hud.hide()
 	await loading.present(runtime, "Loading")
 	if interior:
+		await _prefetch_cell_assets(cell_name, false)
 		var cell: Node3D = runtime.load_cell_into(cell_name, $World/Cells)
 		loading.hide()
 		if cell == null:
@@ -621,6 +630,7 @@ func _enter_door(body: Object) -> void:
 		_set_interior_mood(cell)
 		_begin_walk(pos, destination_yaw)
 		return
+	await _prefetch_cell_assets("%d_%d" % [gx, gy], true)
 	var count: int = runtime.load_terrain_region(gx, gy, 1, terrain)
 	loading.hide()
 	if count <= 0:
@@ -644,10 +654,7 @@ func _restore_walk_after_door_error(message: String) -> void:
 func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 	_streaming_grid = true
 	var cell_id := "%d_%d" % [grid_x, grid_y]
-	if runtime.has_method("start_cell_asset_prefetch") and runtime.start_cell_asset_prefetch(cell_id):
-		while runtime.is_cell_asset_prefetch_running():
-			await get_tree().process_frame
-		runtime.finish_cell_asset_prefetch()
+	await _prefetch_cell_assets(cell_id, true)
 	var count: int = runtime.load_terrain_region(grid_x, grid_y, 1, terrain)
 	if count > 0:
 		_streamed_grid = Vector2i(grid_x, grid_y)
@@ -656,6 +663,25 @@ func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 	else:
 		push_warning("Exterior cell stream failed at %d,%d: %s" % [grid_x, grid_y, runtime.get_last_error()])
 	_streaming_grid = false
+
+
+func _prefetch_cell_assets(cell_id: String, include_transition_destinations: bool) -> void:
+	if runtime == null or not runtime.has_method("start_cell_asset_prefetch"):
+		return
+	var already_running: bool = runtime.is_cell_asset_prefetch_running()
+	if not already_running and not runtime.start_cell_asset_prefetch(cell_id, include_transition_destinations):
+		push_warning("Asset prefetch could not start for %s: %s" % [cell_id, runtime.get_last_error()])
+		return
+	while runtime.is_cell_asset_prefetch_running():
+		if loading.visible:
+			var status: Dictionary = runtime.get_cell_asset_prefetch_status()
+			loading.caption.text = "Preparing %s assets  %d / %d\n%s" % [cell_id,
+				int(status.get("current", 0)), int(status.get("total", 0)), str(status.get("item", ""))]
+		await get_tree().process_frame
+	runtime.finish_cell_asset_prefetch()
+	var error := str(runtime.get_cell_asset_prefetch_status().get("error", ""))
+	if not error.is_empty():
+		push_warning("Asset prefetch for %s encountered an error: %s" % [cell_id, error])
 
 
 func _current_exterior_grid() -> Vector2i:
@@ -870,9 +896,30 @@ func _advance_world_clock(delta: float) -> void:
 func _update_clock_hud() -> void:
 	if not is_instance_valid(_clock_hud):
 		return
-	_clock_hud.visible = hud.visible
-	_clock_hud.text = "%s   %s   %s" % [
-		_world_clock.time_text(), _world_clock.date_text(), str(weather_effects.call("weather_name"))]
+	_cell_hud_panel.visible = hud.visible
+	_clock_hud_panel.visible = hud.visible
+	_clock_hud.text = _world_clock.time_text()
+	_date_hud.text = _world_clock.date_text()
+	var weather_id := int(weather_effects.get("weather_id"))
+	if weather_id != _last_hud_weather:
+		_last_hud_weather = weather_id
+		_weather_icon.texture = _hud_icon_texture(14 if weather_id < 0 else clampi(weather_id, 0, 9))
+		_weather_label.text = str(weather_effects.call("weather_name")).to_upper()
+	var phase := 0
+	var phase_name := "DAWN"
+	if _world_clock.hour >= 7.0 and _world_clock.hour < 17.0:
+		phase = 1
+		phase_name = "DAYLIGHT"
+	elif _world_clock.hour >= 17.0 and _world_clock.hour < 20.0:
+		phase = 2
+		phase_name = "DUSK"
+	elif _world_clock.hour < 5.0 or _world_clock.hour >= 20.0:
+		phase = 3
+		phase_name = "NIGHT"
+	if phase != _last_hud_phase:
+		_last_hud_phase = phase
+		_phase_icon.texture = _hud_icon_texture(10 + phase)
+		_phase_label.text = phase_name
 
 
 func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
@@ -1026,21 +1073,41 @@ func _build_touch_controls() -> void:
 
 
 func _build_hud() -> void:
+	var icon_image := Image.new()
+	if icon_image.load("res://icons/hud_icons.png") == OK:
+		_hud_icon_atlas = ImageTexture.create_from_image(icon_image)
 	hud = Label.new()
 	hud.name = "CellHud"
 	hud.visible = false
-	hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	hud.offset_left = 18
-	hud.offset_top = 14
-	hud.offset_right = 560
-	hud.offset_bottom = 48
-	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hud.add_theme_font_size_override("font_size", 18)
-	hud.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
-	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	hud.add_theme_constant_override("shadow_offset_x", 2)
-	hud.add_theme_constant_override("shadow_offset_y", 2)
+	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hud.add_theme_font_size_override("font_size", 16)
+	hud.add_theme_color_override("font_color", Color(0.96, 0.91, 0.78))
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cell_hud_panel = PanelContainer.new()
+	_cell_hud_panel.name = "LocationCard"
+	_cell_hud_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_cell_hud_panel.offset_left = 18
+	_cell_hud_panel.offset_top = 14
+	_cell_hud_panel.offset_right = 420
+	_cell_hud_panel.offset_bottom = 78
+	_cell_hud_panel.add_theme_stylebox_override("panel", _hud_panel_style())
+	var location_row := HBoxContainer.new()
+	location_row.add_theme_constant_override("separation", 12)
+	var location_icon := TextureRect.new()
+	location_icon.texture = _hud_icon_texture(15)
+	location_icon.custom_minimum_size = Vector2(34, 34)
+	location_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	location_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	location_icon.modulate = Color(0.91, 0.73, 0.43)
+	location_row.add_child(location_icon)
+	var location_text := VBoxContainer.new()
+	location_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	location_text.add_theme_constant_override("separation", 0)
+	location_text.add_child(_hud_label("LOCATION", 10, Color(0.66, 0.62, 0.53)))
+	location_text.add_child(hud)
+	location_row.add_child(location_text)
+	_cell_hud_panel.add_child(location_row)
 	debug_hud = Label.new()
 	debug_hud.name = "DebugHud"
 	debug_hud.visible = false
@@ -1059,28 +1126,92 @@ func _build_hud() -> void:
 	var hud_layer := CanvasLayer.new()
 	hud_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud_layer.layer = 10
-	hud_layer.add_child(hud)
-	_clock_hud = Label.new()
-	_clock_hud.name = "WorldClockHud"
-	_clock_hud.visible = false
-	_clock_hud.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_clock_hud.offset_left = -520
-	_clock_hud.offset_top = 14
-	_clock_hud.offset_right = -18
-	_clock_hud.offset_bottom = 48
-	_clock_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_clock_hud.add_theme_font_size_override("font_size", 17)
-	_clock_hud.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
-	_clock_hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	_clock_hud.add_theme_constant_override("shadow_offset_x", 2)
-	_clock_hud.add_theme_constant_override("shadow_offset_y", 2)
-	_clock_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_layer.add_child(_clock_hud)
+	hud_layer.add_child(_cell_hud_panel)
+	_clock_hud_panel = PanelContainer.new()
+	_clock_hud_panel.name = "WorldStatusCard"
+	_clock_hud_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock_hud_panel.offset_left = -408
+	_clock_hud_panel.offset_top = 14
+	_clock_hud_panel.offset_right = -18
+	_clock_hud_panel.offset_bottom = 78
+	_clock_hud_panel.add_theme_stylebox_override("panel", _hud_panel_style())
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 9)
+	_phase_icon = _hud_icon_node()
+	_phase_icon.name = "DayNightIcon"
+	_phase_label = _hud_label("DAWN", 9, Color(0.76, 0.69, 0.54))
+	_clock_hud = _hud_label("08:00", 20, Color(0.98, 0.91, 0.73))
+	_date_hud = _hud_label("16 Hearthfire, 3E 427", 10, Color(0.71, 0.68, 0.61))
+	var clock_column := VBoxContainer.new()
+	clock_column.add_theme_constant_override("separation", 0)
+	clock_column.add_child(_clock_hud)
+	clock_column.add_child(_date_hud)
+	var time_column := VBoxContainer.new()
+	time_column.add_theme_constant_override("separation", 1)
+	time_column.add_child(_phase_label)
+	time_column.add_child(clock_column)
+	status_row.add_child(_phase_icon)
+	status_row.add_child(time_column)
+	var divider := VSeparator.new()
+	divider.add_theme_color_override("separator", Color(0.65, 0.54, 0.38, 0.55))
+	status_row.add_child(divider)
+	_weather_icon = _hud_icon_node()
+	_weather_icon.name = "WeatherIcon"
+	_weather_label = _hud_label("CLEAR", 10, Color(0.83, 0.86, 0.85))
+	var weather_column := VBoxContainer.new()
+	weather_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	weather_column.add_child(_hud_label("WEATHER", 9, Color(0.61, 0.66, 0.67)))
+	weather_column.add_child(_weather_label)
+	status_row.add_child(_weather_icon)
+	status_row.add_child(weather_column)
+	_clock_hud_panel.add_child(status_row)
+	hud_layer.add_child(_clock_hud_panel)
 	hud_layer.add_child(debug_hud)
 	add_child(hud_layer)
 	_inspection_hud = InspectionHud.new()
 	_inspection_hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_inspection_hud)
+	_update_clock_hud()
+
+
+func _hud_icon_texture(icon_index: int) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = _hud_icon_atlas
+	icon.region = Rect2((icon_index % 6) * 160, int(icon_index / 6) * 160, 160, 160)
+	return icon
+
+
+func _hud_icon_node() -> TextureRect:
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(34, 34)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.modulate = Color(0.91, 0.83, 0.66)
+	return icon
+
+
+func _hud_label(text_value: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text_value
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+func _hud_panel_style() -> StyleBoxFlat:
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.035, 0.043, 0.047, 0.84)
+	panel.border_color = Color(0.57, 0.46, 0.32, 0.62)
+	panel.set_border_width_all(1)
+	panel.set_corner_radius_all(8)
+	panel.content_margin_left = 13
+	panel.content_margin_top = 7
+	panel.content_margin_right = 13
+	panel.content_margin_bottom = 7
+	panel.shadow_color = Color(0.0, 0.0, 0.0, 0.28)
+	panel.shadow_size = 5
+	return panel
 
 
 func _on_runtime_load_progress(phase: String, item: String, current: int, total: int) -> void:
@@ -1462,7 +1593,7 @@ func _pause_debug_text() -> String:
 		if not status.is_empty():
 			lines.append(status)
 		lines.append("Last error: " + (error if not error.is_empty() else "none"))
-	lines.append("Clock: %s" % _world_clock.display_text())
+	lines.append("Clock: %s  %s" % [_world_clock.time_text(), _world_clock.date_text()])
 	return "\n".join(lines)
 
 

@@ -19,6 +19,29 @@ namespace fs = std::filesystem;
 
 namespace keening {
 
+namespace {
+bool game_matches_format(GameId game, EsmFormat format) {
+    switch (format) {
+    case EsmFormat::TES3: return game == GameId::Tes3;
+    case EsmFormat::TES4:
+        return game == GameId::Tes4 || game == GameId::Fo3 || game == GameId::Fnv;
+    case EsmFormat::TES5: return game == GameId::Tes5;
+    default: return false;
+    }
+}
+
+uint16_t read_u16_le(const uint8_t* bytes) {
+    return static_cast<uint16_t>(bytes[0]) | (static_cast<uint16_t>(bytes[1]) << 8);
+}
+
+uint32_t read_u32_le(const uint8_t* bytes) {
+    return static_cast<uint32_t>(bytes[0]) |
+        (static_cast<uint32_t>(bytes[1]) << 8) |
+        (static_cast<uint32_t>(bytes[2]) << 16) |
+        (static_cast<uint32_t>(bytes[3]) << 24);
+}
+} // namespace
+
 // ─── Game helpers ───────────────────────────────────────────────────────────
 
 GameId game_id_from_string(const std::string& s) {
@@ -228,75 +251,97 @@ bool ESMReader::parse_tes3_record_body(std::ifstream& f, ESMRecord& rec, uint32_
 // Subrecord header (Oblivion) = type[4] + size[uint16]  (6 bytes).
 //
 // GRUP header = 20 bytes:
-//   type[4] groupSize[4] label[4] stamp[4] unknown[4]
+//   type[4] groupSize[4] label[4] groupType[4] stamp[2] unknown[2]
 // groupSize includes the entire 20-byte header.
 
 bool ESMReader::parse_tes4_header_record(std::ifstream& f, uint32_t data_size) {
-    // Oblivion subrecord header = type[4] + size[uint16] (6 bytes).
     uint32_t flags = 0, form_id = 0, vc = 0;
     if (!read_exact(f, &flags, 4) || !read_exact(f, &form_id, 4) || !read_exact(f, &vc, 4)) {
         m_error = "TES4 header: flags/formId/vc";
         return false;
     }
     m_is_master = (flags & 0x1) != 0;
+    m_header_record = ESMRecord{};
+    m_header_record.type = "TES4";
+    m_header_record.flags = flags;
+    m_header_record.form_id = form_id;
+    m_header_record.auxiliary = vc;
 
-    uint32_t remaining = data_size;
-    while (remaining >= 6) {
-        char stype[5] = {};
-        uint16_t ssize16 = 0;
-        if (!read_exact(f, stype, 4) || !read_exact(f, &ssize16, 2)) {
-            m_error = "TES4 header truncated subrecord";
+    std::vector<uint8_t> payload(data_size);
+    if (data_size && !read_exact(f, payload.data(), data_size)) {
+        m_error = "TES4 truncated header payload";
+        return false;
+    }
+
+    size_t offset = 0;
+    uint32_t extended_size = 0;
+    while (offset < payload.size()) {
+        if (payload.size() - offset < 6) {
+            m_error = "TES4 header has a truncated subrecord header";
             return false;
         }
-        remaining -= 6;
-        uint32_t ssize = ssize16;
-        if (ssize > remaining) {
-            m_error = "TES4 header subrecord overrun";
+        const std::string type(reinterpret_cast<const char*>(payload.data() + offset), 4);
+        const uint16_t short_size = read_u16_le(payload.data() + offset + 4);
+        offset += 6;
+
+        if (type == "XXXX") {
+            if (short_size != 4 || payload.size() - offset < 4) {
+                m_error = "TES4 header has an invalid XXXX extended-size marker";
+                return false;
+            }
+            SubRecord marker;
+            marker.type = type;
+            marker.data.assign(payload.begin() + static_cast<std::ptrdiff_t>(offset),
+                               payload.begin() + static_cast<std::ptrdiff_t>(offset + 4));
+            extended_size = read_u32_le(payload.data() + offset);
+            offset += 4;
+            m_header_record.subrecords.push_back(std::move(marker));
+            continue;
+        }
+
+        const uint32_t subrecord_size = extended_size ? extended_size : short_size;
+        if (extended_size && short_size != 0) {
+            m_error = "TES4 extended subrecord is missing its zero-sized following header";
             return false;
         }
-        const std::string type(stype);
+        extended_size = 0;
+        if (subrecord_size > payload.size() - offset) {
+            m_error = "TES4 header subrecord overrun: " + type;
+            return false;
+        }
+        SubRecord subrecord;
+        subrecord.type = type;
+        subrecord.data.assign(payload.begin() + static_cast<std::ptrdiff_t>(offset),
+                              payload.begin() + static_cast<std::ptrdiff_t>(offset + subrecord_size));
+        offset += subrecord_size;
 
         if (type == "HEDR") {
-            if (ssize < 12) {
+            if (subrecord_size < 12) {
                 m_error = "TES4 HEDR too small";
                 return false;
             }
-            if (!read_exact(f, &m_hedr.version, 4)) return false;
-            if (!read_exact(f, &m_hedr.num_records, 4)) return false;
-            if (!read_exact(f, &m_hedr.next_object_id, 4)) return false;
-            if (ssize > 12)
-                f.seekg(static_cast<std::streamoff>(ssize - 12), std::ios::cur);
+            const uint32_t version_bits = read_u32_le(subrecord.data.data());
+            std::memcpy(&m_hedr.version, &version_bits, sizeof(version_bits));
+            m_hedr.num_records = read_u32_le(subrecord.data.data() + 4);
+            m_hedr.next_object_id = read_u32_le(subrecord.data.data() + 8);
         } else if (type == "CNAM") {
-            std::vector<char> buf(ssize + 1, 0);
-            if (ssize && !read_exact(f, buf.data(), ssize)) return false;
-            m_hedr.author = buf.data();
+            m_hedr.author = subrecord.as_string();
         } else if (type == "SNAM") {
-            std::vector<char> buf(ssize + 1, 0);
-            if (ssize && !read_exact(f, buf.data(), ssize)) return false;
-            m_hedr.description = buf.data();
+            m_hedr.description = subrecord.as_string();
         } else if (type == "MAST") {
-            MasterInfo m;
-            std::vector<char> buf(ssize + 1, 0);
-            if (ssize && !read_exact(f, buf.data(), ssize)) return false;
-            m.name = buf.data();
-            m_hedr.masters.push_back(std::move(m));
-        } else if (type == "DATA") {
-            if (!m_hedr.masters.empty() && ssize >= 8) {
-                uint64_t sz = 0;
-                if (!read_exact(f, &sz, 8)) return false;
-                m_hedr.masters.back().size = sz;
-                if (ssize > 8)
-                    f.seekg(static_cast<std::streamoff>(ssize - 8), std::ios::cur);
-            } else if (ssize) {
-                f.seekg(static_cast<std::streamoff>(ssize), std::ios::cur);
-            }
-        } else {
-            if (ssize) f.seekg(static_cast<std::streamoff>(ssize), std::ios::cur);
+            m_hedr.masters.push_back({subrecord.as_string(), 0});
+        } else if (type == "DATA" && !m_hedr.masters.empty() && subrecord_size >= 8) {
+            uint64_t master_size = 0;
+            for (int byte_index = 0; byte_index < 8; ++byte_index)
+                master_size |= static_cast<uint64_t>(subrecord.data[byte_index]) << (byte_index * 8);
+            m_hedr.masters.back().size = master_size;
         }
-        remaining -= ssize;
+        m_header_record.subrecords.push_back(std::move(subrecord));
     }
-    if (remaining)
-        f.seekg(static_cast<std::streamoff>(remaining), std::ios::cur);
+    if (extended_size) {
+        m_error = "TES4 header ends after an XXXX extended-size marker";
+        return false;
+    }
     return true;
 }
 
@@ -321,7 +366,11 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
     const uint8_t* buf = payload.data();
     size_t len = payload.size();
 
-    if ((rec.flags & kCompressed) && len >= 4) {
+    if (rec.flags & kCompressed) {
+        if (len < 4) {
+            m_error = "TES4 compressed record is missing its uncompressed-size prefix in " + rec.type;
+            return false;
+        }
         uint32_t uncomp_size = 0;
         std::memcpy(&uncomp_size, buf, 4);
         if (uncomp_size == 0 || uncomp_size > 64u * 1024u * 1024u) {
@@ -341,48 +390,63 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
     }
 
     size_t off = 0;
-    while (off + 6 <= len) {
-        char stype[5] = {};
-        std::memcpy(stype, buf + off, 4);
-        uint16_t ssize16 = 0;
-        std::memcpy(&ssize16, buf + off + 4, 2);
+    uint32_t extended_size = 0;
+    while (off < len) {
+        if (len - off < 6) {
+            m_error = "TES4 record has a truncated subrecord header in " + rec.type;
+            return false;
+        }
+        const std::string sub_type(reinterpret_cast<const char*>(buf + off), 4);
+        const uint16_t short_size = read_u16_le(buf + off + 4);
         off += 6;
-        uint32_t ssize = ssize16;
-        if (off + ssize > len) {
-            // Tolerate truncated/garbage tails (seen on some WRLD OFST blobs in SI-merged
-            // Oblivion.esm). Keep subrecords parsed so far; do not fail the whole plugin.
-            break;
+
+        if (sub_type == "XXXX") {
+            if (short_size != 4 || len - off < 4) {
+                m_error = "TES4 record has an invalid XXXX extended-size marker in " + rec.type;
+                return false;
+            }
+            SubRecord marker;
+            marker.type = sub_type;
+            marker.data.assign(buf + off, buf + off + 4);
+            extended_size = read_u32_le(buf + off);
+            off += 4;
+            rec.subrecords.push_back(std::move(marker));
+            continue;
+        }
+
+        const uint32_t subrecord_size = extended_size ? extended_size : short_size;
+        if (extended_size && short_size != 0) {
+            m_error = "TES4 extended subrecord is missing its zero-sized following header in " + rec.type;
+            return false;
+        }
+        extended_size = 0;
+        if (subrecord_size > len - off) {
+            m_error = "TES4 subrecord overrun in " + rec.type + ": " + sub_type;
+            return false;
         }
         SubRecord sr;
-        sr.type = stype;
-        sr.data.assign(buf + off, buf + off + ssize);
-        off += ssize;
+        sr.type = sub_type;
+        sr.data.assign(buf + off, buf + off + subrecord_size);
+        off += subrecord_size;
         rec.subrecords.push_back(std::move(sr));
     }
-    return true;
-}
-
-namespace {
-// GRUP label is either a fourCC type name (CELL, WRLD, …) or a FormID (cell children).
-bool grup_label_is_fourcc(uint32_t label) {
-    const auto* b = reinterpret_cast<const unsigned char*>(&label);
-    for (int i = 0; i < 4; ++i) {
-        if (b[i] < 32 || b[i] > 126) return false;
+    if (extended_size) {
+        m_error = "TES4 record ends after an XXXX extended-size marker in " + rec.type;
+        return false;
     }
     return true;
 }
-} // namespace
 
 bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter, int depth,
-                          std::streamoff end_pos, uint32_t parent_form_id) {
+                          std::streamoff end_pos, uint32_t parent_form_id,
+                          std::vector<Tes4GroupHeader> group_path,
+                          std::streamoff file_end) {
     if (depth > 64) {
         m_error = "TES4 GRUP nesting too deep";
         return false;
     }
     const bool load_all = (filter == nullptr);
     const bool count_only = (filter != nullptr && filter->empty());
-    uint32_t last_cell_id = parent_form_id;
-
     while (f && f.peek() != EOF) {
         const auto pos = f.tellg();
         if (end_pos >= 0 && static_cast<std::streamoff>(pos) >= end_pos)
@@ -398,10 +462,10 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
         const std::string t(type);
 
         if (t == "GRUP") {
-            // After type+size: label(4)+stamp(4)+unknown(4) → 20-byte header total
-            uint32_t label = 0, stamp = 0, unknown = 0;
-            if (!read_exact(f, &label, 4) || !read_exact(f, &stamp, 4) ||
-                !read_exact(f, &unknown, 4)) {
+            uint32_t label = 0, group_type = 0;
+            uint16_t stamp = 0, unknown = 0;
+            if (!read_exact(f, &label, 4) || !read_exact(f, &group_type, 4) ||
+                !read_exact(f, &stamp, 2) || !read_exact(f, &unknown, 2)) {
                 m_error = "TES4 GRUP header";
                 return false;
             }
@@ -412,16 +476,36 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
             }
             const auto group_end =
                 static_cast<std::streamoff>(pos) + static_cast<std::streamoff>(rsize);
-            // Cell children GRUP: label is the CELL FormID (not a fourCC type name).
-            uint32_t child_parent = parent_form_id;
-            if (!grup_label_is_fourcc(label) && label != 0)
-                child_parent = label;
-            else if (last_cell_id != 0 && !grup_label_is_fourcc(label))
-                child_parent = last_cell_id;
-            if (rsize > 20) {
-                if (!walk_tes4(f, filter, depth + 1, group_end, child_parent)) return false;
+            if ((end_pos >= 0 && group_end > end_pos) || group_end <= static_cast<std::streamoff>(pos)) {
+                m_error = "TES4 GRUP exceeds its containing group";
+                return false;
             }
-            f.seekg(group_end, std::ios::beg);
+            if (file_end < 0 || group_end > file_end) {
+                m_error = "TES4 GRUP exceeds the plugin file";
+                return false;
+            }
+
+            Tes4GroupHeader header{label, group_type, stamp, unknown};
+            auto child_path = group_path;
+            child_path.push_back(header);
+            uint32_t child_parent = parent_form_id;
+            // Group labels are typed by the GRUP type, not guessed from their
+            // byte representation (coordinates and FormIDs can resemble text).
+            if (group_type == 1 || group_type == 6 || group_type == 7 ||
+                group_type == 8 || group_type == 9 || group_type == 10)
+                child_parent = label;
+            if (rsize > 20) {
+                if (!walk_tes4(f, filter, depth + 1, group_end, child_parent,
+                               std::move(child_path), file_end)) return false;
+            }
+            if (f.tellg() != group_end) {
+                f.clear();
+                f.seekg(group_end, std::ios::beg);
+                if (!f) {
+                    m_error = "TES4 failed to seek to the end of a GRUP";
+                    return false;
+                }
+            }
             continue;
         }
 
@@ -430,30 +514,16 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
         if (want && !count_only) {
             ESMRecord rec;
             rec.type = t;
+            rec.group_path = group_path;
             if (!parse_tes4_record_body(f, rec, rsize)) return false;
             // Inherit cell context for placed refs / actors.
-            if (t == "CELL") {
-                last_cell_id = rec.form_id;
-                rec.parent_form_id = parent_form_id; // worldspace when exterior
-            } else if (t == "REFR" || t == "ACHR" || t == "ACRE" || t == "PGRD" || t == "LAND") {
-                rec.parent_form_id = (parent_form_id != 0) ? parent_form_id : last_cell_id;
-            } else {
-                rec.parent_form_id = parent_form_id;
-            }
+            rec.parent_form_id = parent_form_id;
             m_records.push_back(std::move(rec));
         } else {
-            // Still track CELL formids when skipping body so children can attach.
-            if (t == "CELL") {
-                // Need form_id: read flags+formid+vc without full parse
-                uint32_t flags = 0, fid = 0, vc = 0;
-                if (!read_exact(f, &flags, 4) || !read_exact(f, &fid, 4) || !read_exact(f, &vc, 4)) {
-                    m_error = "TES4 skip CELL header";
-                    return false;
-                }
-                last_cell_id = fid;
-                f.seekg(static_cast<std::streamoff>(rsize), std::ios::cur);
-            } else {
-                f.seekg(static_cast<std::streamoff>(12 + rsize), std::ios::cur);
+            f.seekg(static_cast<std::streamoff>(12) + rsize, std::ios::cur);
+            if (!f) {
+                m_error = "TES4 failed to skip record " + t;
+                return false;
             }
         }
     }
@@ -463,9 +533,14 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
 // ─── Public load ────────────────────────────────────────────────────────────
 
 bool ESMReader::load_header_only(const std::string& file_path) {
+    return load_header_only(file_path, GameId::Unknown);
+}
+
+bool ESMReader::load_header_only(const std::string& file_path, GameId game_hint) {
     m_error.clear();
     m_loaded = false;
     m_hedr = HEDRData{};
+    m_header_record = ESMRecord{};
     m_records.clear();
     m_type_counts.clear();
     m_file_path = file_path;
@@ -509,12 +584,22 @@ bool ESMReader::load_header_only(const std::string& file_path) {
         return false;
     }
 
+    if (game_hint != GameId::Unknown) {
+        if (!game_matches_format(game_hint, m_format)) {
+            m_error = "Game hint " + std::string(game_id_to_string(game_hint)) +
+                " is incompatible with plugin format " + esm_format_string(m_format);
+            return false;
+        }
+        m_game_id = game_hint;
+    }
+
     m_loaded = true;
     return true;
 }
 
-bool ESMReader::load_filtered(const std::string& file_path, const std::set<std::string>* filter) {
-    if (!load_header_only(file_path)) return false;
+bool ESMReader::load_filtered(const std::string& file_path, const std::set<std::string>* filter,
+                              GameId game_hint) {
+    if (!load_header_only(file_path, game_hint)) return false;
 
     std::ifstream f(file_path, std::ios::binary);
     if (!f) {
@@ -570,8 +655,14 @@ bool ESMReader::load_filtered(const std::string& file_path, const std::set<std::
     } else if (m_format == EsmFormat::TES4) {
         // After type+dataSize: flags+formId+vc (12) + dataSize bytes
         f.seekg(static_cast<std::streamoff>(12 + size), std::ios::cur);
-        if (!walk_tes4(f, filter, 0)) {
+        const auto records_start = f.tellg();
+        f.seekg(0, std::ios::end);
+        const auto file_end = f.tellg();
+        f.seekg(records_start);
+        if (file_end < 0 || records_start < 0 || records_start > file_end ||
+            !walk_tes4(f, filter, 0, -1, 0, {}, static_cast<std::streamoff>(file_end))) {
             m_loaded = false;
+            if (m_error.empty()) m_error = "Invalid TES4 record stream bounds";
             return false;
         }
     }
@@ -584,8 +675,17 @@ bool ESMReader::load(const std::string& file_path) {
     return load_filtered(file_path, nullptr);
 }
 
+bool ESMReader::load(const std::string& file_path, GameId game_hint) {
+    return load_filtered(file_path, nullptr, game_hint);
+}
+
 bool ESMReader::load_types(const std::string& file_path, const std::set<std::string>& types) {
     return load_filtered(file_path, &types);
+}
+
+bool ESMReader::load_types(const std::string& file_path, const std::set<std::string>& types,
+                           GameId game_hint) {
+    return load_filtered(file_path, &types, game_hint);
 }
 
 std::vector<const ESMRecord*> ESMReader::records_of_type(const std::string& type) const {

@@ -60,3 +60,16 @@ The process-wide NIF schema is loaded through `NifSchema::instance()` and
 installed as runtime data under `share/kagrenac/nif.xml`. KF inspection uses
 the same document model. Full keyframe-track materialization and NIF-plus-KF
 animation baking are not complete for every controller and block type.
+
+Wraithguard's `prepare_model` returns the Sunder-owned portable scene plus
+resolved texture provenance and diagnostics. `prepare_animation` does the same
+for Morrowind KF clips, and `bind_animation` matches case-insensitive KF channel
+names to nodes in that portable scene. The Godot bake pipeline now exports
+referenced KF clips as glTF animation files alongside converted meshes. This
+does not yet merge channels into a skeleton-bearing glTF, emit Godot
+AnimationLibrary resources, or guarantee all controller/interpolation cases;
+unmatched bone names are returned as diagnostics for the caller.
+
+Android currently skips BIK conversion in the start/title flow because that
+native conversion path is the reported startup crash point. The game continues
+without cinematic playback; this guard does not fix Android FFmpeg itself.

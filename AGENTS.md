@@ -26,6 +26,10 @@ Tests are standalone C++ executables registered through `tests/CMakeLists.txt` a
 
 Git history is unavailable in this checkout, so no established commit-message pattern could be confirmed. Use a short imperative summary, optionally scoped by module (for example, `sunder: handle empty BSA entries`). Pull requests should explain the user-visible or architectural change, list build/test commands and results, link relevant issues, and include screenshots or sample output when changing Godot UI or exported assets.
 
+Update `CHANGELOG.md` under `Unreleased` as user-facing features and fixes are
+implemented. Record verification status accurately; move entries into a dated
+milestone or release section only when that milestone or release is established.
+
 ## Configuration & Generated Files
 
 Keep build output in `build/` and fetched dependencies in `_deps/`; do not commit generated binaries or local game data. Do not link Android FFmpeg libraries into desktop builds. Godot support may fetch `godot-cpp` when it is not present under `_deps/`.

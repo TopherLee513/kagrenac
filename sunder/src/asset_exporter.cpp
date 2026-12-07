@@ -5,7 +5,9 @@
 
 // sunder/src/asset_exporter.cpp
 #include "sunder/asset_exporter.hpp"
+#include "sunder/asset_format.hpp"
 #include "sunder/nif_converter.hpp"
+#include "sunder/kf_converter.hpp"
 #include "sunder/image_converter.hpp"
 #include "sunder/bik_converter.hpp"
 
@@ -85,23 +87,13 @@ ExportResult AssetExporter::export_asset(const std::string& input_path,
                                         AssetType type) {
     ExportResult result;
     
-    // Determine type if not specified
+    if (type == AssetType::Unknown) type = detect_type(input_path);
     if (type == AssetType::Unknown) {
-        type = detect_type(input_path);
-    }
-    
-    if (type == AssetType::Unknown) {
-        result.error = "Unknown asset type for: " + input_path;
+        result.error = "Unknown asset signature/type for: " + input_path;
         return result;
     }
-    
-    // Determine output path if not specified
-    std::string out_path = output_path;
-    if (out_path.empty()) {
-        out_path = get_output_path(input_path, type);
-    }
-    
-    // Check if output already exists
+
+    std::string out_path = output_path.empty() ? get_output_path(input_path, type) : output_path;
     if (!pImpl->overwrite && fs::exists(out_path)) {
         result.skipped = true;
         result.message = "Skipped (exists): " + out_path;
@@ -109,8 +101,7 @@ ExportResult AssetExporter::export_asset(const std::string& input_path,
         pImpl->skipped_files++;
         return result;
     }
-    
-    // Read input file
+
     std::ifstream file(input_path, std::ios::binary);
     if (!file) {
         result.error = "Failed to open: " + input_path;
@@ -118,13 +109,20 @@ ExportResult AssetExporter::export_asset(const std::string& input_path,
         pImpl->failed_files++;
         return result;
     }
-    
     file.seekg(0, std::ios::end);
-    size_t file_size = file.tellg();
-    file.seekg(0);
-    
+    const auto end_position = file.tellg();
+    if (end_position < 0) {
+        result.error = "Failed to determine size: " + input_path;
+        return result;
+    }
+    const size_t file_size = static_cast<size_t>(end_position);
+    file.seekg(0, std::ios::beg);
     std::vector<uint8_t> data(file_size);
-    file.read(reinterpret_cast<char*>(data.data()), file_size);
+    file.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    if (!file && !data.empty()) {
+        result.error = "Failed to read: " + input_path;
+        return result;
+    }
     file.close();
     
     // Process based on type
@@ -148,6 +146,12 @@ ExportResult AssetExporter::export_asset(const std::string& input_path,
             break;
         case AssetType::Animation:
             success = export_animation(data, out_path, result);
+            break;
+        case AssetType::KF:
+            success = export_kf(data, out_path, result);
+            break;
+        case AssetType::Video:
+            success = export_video(input_path, out_path, result);
             break;
         default:
             result.error = "Unsupported asset type";
@@ -296,6 +300,33 @@ bool AssetExporter::export_animation(const std::vector<uint8_t>& data,
     return true;
 }
 
+bool AssetExporter::export_kf(const std::vector<uint8_t>& data,
+                              const std::string& output_path,
+                              ExportResult& result) {
+    const auto parent_path = fs::path(output_path).parent_path();
+    if (!parent_path.empty()) fs::create_directories(parent_path);
+    KFConverter converter;
+    if (!converter.convert_to_file(data, output_path)) {
+        result.error = "KF animation conversion failed: " + converter.last_error();
+        return false;
+    }
+    return true;
+}
+
+bool AssetExporter::export_video(const std::string& input_path,
+                                 const std::string& output_path,
+                                 ExportResult& result) {
+    BikConverter converter;
+    std::error_code ec;
+    const auto parent_path = fs::path(output_path).parent_path();
+    if (!parent_path.empty()) fs::create_directories(parent_path, ec);
+    if (!converter.convert(input_path, output_path, VideoFormat::OGV, pImpl->progress_callback)) {
+        result.error = "BIK/video conversion failed: " + input_path + " -> " + output_path;
+        return false;
+    }
+    return true;
+}
+
 std::vector<ExportResult> AssetExporter::export_batch(
     const std::vector<std::string>& input_paths,
     const std::string& output_subdir) {
@@ -381,6 +412,21 @@ void AssetExporter::clear_stats() {
 }
 
 AssetExporter::AssetType AssetExporter::detect_type(const std::string& path) const {
+    std::ifstream file(path, std::ios::binary);
+    if (file) {
+        file.seekg(0, std::ios::end);
+        const auto length = file.tellg();
+        if (length > 0) {
+            file.seekg(0, std::ios::beg);
+            const size_t header_size = std::min<size_t>(static_cast<size_t>(length), 256);
+            std::vector<uint8_t> data(header_size);
+            file.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
+            if (file) {
+                const auto type = detect_type(data, path);
+                if (type != AssetType::Unknown) return type;
+            }
+        }
+    }
     fs::path p(path);
     std::string ext = p.extension().string();
     
@@ -390,7 +436,7 @@ AssetExporter::AssetType AssetExporter::detect_type(const std::string& path) con
     }
     
     if (ext == ".nif" || ext == ".kf") {
-        return AssetType::NIF;
+        return ext == ".kf" ? AssetType::KF : AssetType::NIF;
     } else if (ext == ".dds" || ext == ".png" || ext == ".jpg" || ext == ".jpeg" ||
                ext == ".tga" || ext == ".bmp" || ext == ".gif" || ext == ".webp") {
         return AssetType::Texture;
@@ -402,10 +448,39 @@ AssetExporter::AssetType AssetExporter::detect_type(const std::string& path) con
     } else if (ext == ".glsl" || ext == ".vert" || ext == ".frag" || ext == ".comp" ||
                ext == ".geom" || ext == ".tesc" || ext == ".tese") {
         return AssetType::Shader;
+    } else if (ext == ".bik") {
+        return AssetType::Video;
     } else if (ext == ".anim" || ext == ".fbx" || ext == ".dae" || ext == ".bvh") {
         return AssetType::Animation;
     }
     
+    return AssetType::Unknown;
+}
+
+AssetExporter::AssetType AssetExporter::detect_type(const std::vector<uint8_t>& data,
+                                                    const std::string& filename_hint) const {
+    switch (AssetFormatDetector::detect(data, filename_hint)) {
+    case AssetFormat::BIK: return AssetType::Video;
+    case AssetFormat::NIF: return AssetType::NIF;
+    case AssetFormat::KF: return AssetType::KF;
+    case AssetFormat::DDS:
+    case AssetFormat::TGA: return AssetType::Texture;
+    default: break; // BSA archives are parsed by BSAScanner, not exported as one asset.
+    }
+
+    fs::path path(filename_hint);
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" ||
+        ext == ".gif" || ext == ".webp") return AssetType::Texture;
+    if (ext == ".wav" || ext == ".mp3" || ext == ".ogg" || ext == ".flac" ||
+        ext == ".aiff" || ext == ".aif") return AssetType::Audio;
+    if (ext == ".ttf" || ext == ".otf" || ext == ".woff" || ext == ".woff2") return AssetType::Font;
+    if (ext == ".glsl" || ext == ".vert" || ext == ".frag" || ext == ".comp" ||
+        ext == ".geom" || ext == ".tesc" || ext == ".tese") return AssetType::Shader;
+    if (ext == ".anim" || ext == ".fbx" || ext == ".dae" || ext == ".bvh") return AssetType::Animation;
     return AssetType::Unknown;
 }
 
@@ -433,6 +508,12 @@ std::string AssetExporter::get_output_path(const std::string& input_path,
             break;
         case AssetType::Animation:
             extension = ".anim";
+            break;
+        case AssetType::KF:
+            extension = ".gltf";
+            break;
+        case AssetType::Video:
+            extension = ".ogv";
             break;
         default:
             extension = ".bin";

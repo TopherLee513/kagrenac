@@ -21,6 +21,7 @@
 #include <sunder/asset_resolver.hpp>
 #include <sunder/gltf_exporter.hpp>
 #include <sunder/nif_converter.hpp>
+#include <sunder/kf_converter.hpp>
 #include <sunder/image_converter.hpp>
 #include <sunder/bik_converter.hpp>
 #include <sunder/world_scale.hpp>
@@ -513,6 +514,48 @@ struct Pipeline::Impl {
             return false;
         }
         progress(1.0f, "Meshes complete (" + std::to_string(done) + " referenced)");
+        return true;
+    }
+
+    bool convert_kf() {
+        if (ctx.filter.skip_nif || !asset_resolver_loaded) return true;
+        progress(0.0f, "Converting referenced animations...");
+        size_t done = 0, failed = 0;
+        for (const auto& model : referenced_models) {
+            if (!model.ends_with(".kf")) continue;
+            std::vector<uint8_t> bytes;
+            sunder::AssetSource source;
+            if (!asset_resolver.read("meshes/" + model, bytes, &source)) {
+                ++report.missing_assets;
+                ++failed;
+                report.failed_files.push_back(model);
+                continue;
+            }
+            sunder::KFConverter converter;
+            sunder::KFInfo animation;
+            if (!converter.parse(bytes, animation)) {
+                ++failed;
+                report.failed_files.push_back(model + ": " + converter.last_error());
+                continue;
+            }
+            fs::path root_out = source.kind == sunder::AssetSource::Kind::Loose
+                ? fs::path(ExportLayout::data_files_root(ctx)) / "meshes"
+                : fs::path(ExportLayout::data_files_root(ctx)) / source.archive / "meshes";
+            fs::path output = root_out / model;
+            output.replace_extension(".anim.gltf");
+            fs::create_directories(output.parent_path());
+            if (converter.to_gltf(animation, output.string())) ++done;
+            else {
+                ++failed;
+                report.failed_files.push_back(model + ": " + converter.last_error());
+            }
+        }
+        report.animations_converted += done;
+        if (failed && !ctx.filter.continue_on_error) {
+            error = "Animation conversion failures: " + std::to_string(failed);
+            return false;
+        }
+        progress(1.0f, "Animations complete (" + std::to_string(done) + " referenced)");
         return true;
     }
 
@@ -1385,7 +1428,7 @@ bool Pipeline::run(Stage stage) {
             ok = m_impl->convert_textures();
             break;
         case Stage::ConvertNif:
-            ok = m_impl->convert_nif();
+            ok = m_impl->convert_nif() && m_impl->convert_kf();
             break;
         case Stage::ConvertAudio:
             ok = m_impl->convert_audio();

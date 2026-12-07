@@ -20,7 +20,7 @@ namespace keening {
 class PluginBinarySerializer {
 public:
     /** Current on-disk container version. */
-    static constexpr std::uint32_t VERSION = 1;
+    static constexpr std::uint32_t VERSION = 2;
 
     /** Write every loaded header and record to @p path. */
     bool write(const ESMReader& reader, const std::string& path) const;

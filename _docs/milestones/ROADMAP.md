@@ -86,8 +86,9 @@ These evidence-based checklists distinguish tested support from goals; release c
 - [x] `feature/editor-media-pipeline` (loose/BSA media copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and Godot import validation remain open)
 - [x] `feature/tes3-world-completion` (interior door state persists across cell unload/reload in runtime memory; durable save/load remains open)
 - [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering, and runtime state persistence across cell reloads; durable save writing remains open)
-- [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state and effective RACE/CLAS/BSGN/FACT/SKIL lookup; player birthsign/gender, gameplay calculations, and Godowind spawning remain)
-- [ ] `feature/tes3-character-rendering`
+- [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state and effective RACE/CLAS/BSGN/FACT/SKIL lookup; player birthsign/gender and gameplay calculations remain; CELL NPC scene spawning is tracked by the next milestone)
+- [ ] `feature/tes3-npc-rendering-animation` (spawn CELL NPC references through Wraithguard; complete supported NIF rig/KF decoding in Sunder; realize and play idle/locomotion animation through the Godot adapter/Godowind)
+- [ ] `feature/tes3-character-rendering` (player first-/third-person presentation and character creation, reusing the NPC rig pipeline)
 - [ ] `feature/tes3-inventory-system`
 - [ ] `feature/player-controller`
 - [ ] `feature/player-interface`
