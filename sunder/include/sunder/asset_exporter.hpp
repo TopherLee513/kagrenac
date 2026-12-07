@@ -46,11 +46,13 @@ public:
     enum class AssetType {
         Unknown,
         NIF,
+        KF,
         Texture,
         Audio,
         Font,
         Shader,
-        Animation
+        Animation,
+        Video
     };
 
     AssetExporter();
@@ -86,6 +88,9 @@ public:
     // ─── Detection ─────────────────────────────────────────────────────────
     
     AssetType detect_type(const std::string& path) const;
+    /** Detect by file signature first, using the extension only to distinguish NIF from KF. */
+    AssetType detect_type(const std::vector<uint8_t>& data,
+                          const std::string& filename_hint = {}) const;
     std::string get_output_path(const std::string& input_path, AssetType type) const;
 
 private:
@@ -117,6 +122,13 @@ private:
     bool export_animation(const std::vector<uint8_t>& data,
                          const std::string& output_path,
                          ExportResult& result);
+    bool export_kf(const std::vector<uint8_t>& data,
+                   const std::string& output_path,
+                   ExportResult& result);
+
+    bool export_video(const std::string& input_path,
+                      const std::string& output_path,
+                      ExportResult& result);
 
     void log(const std::string& message);
     void report_progress(float progress);

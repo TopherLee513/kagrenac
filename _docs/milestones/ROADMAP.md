@@ -9,17 +9,44 @@ Use accepted predecessor branches; never directly push to main. When the user ha
 - `main` is reserved for major feature milestones (`0.1.0`, `0.2.0`, …). Do not merge any branch into `main` unless the user explicitly changes that instruction.
 - The user authorized the current branch switches, commits, pushes, and milestone merges in this project conversation. Do not ask for the same permission again for those operations.
 
-## `v0.1.0` candidate
+## `v0.1.0` development milestone
 
-- [x] Create `dev-v0.1.0` from the latest `dev` tip (`358b2c5`).
-- [x] Merge `milestone/gameplay-runtime-tes3`, which already contains the architecture audit, Godot export targets, interaction/debug fixes, audio, pause menu, and streaming optimization.
-- [x] Merge `feature/android-rendering-touch` after host-side Godot smoke checks and CTest passed; Android on-device lighting and touch validation remain a release gate.
-- [x] Push the candidate branch for review/build testing.
-- [x] Candidate desktop Godot build/staging and test gate: Godot 4.3 project staged; mobile-controls, editor-dock, door-activator, and headless startup checks passed; CTest 15/15 passed, including the MWScript parser.
-- [ ] Run the complete clean-build/platform matrix (Android APK/device, Linux package, Emscripten/Web, and available console SDKs); record actual results below.
-- [ ] Resolve documented licensing/provenance blockers and confirm package obligations before tagging a public release.
-- [ ] Promote to `dev` only after the candidate stability review. Create `v0.1.0` and merge to `main` only as the explicit release step. No merge to `dev` or `main` has occurred.
-- [x] Start `feature/mwscript-parser` from the accepted candidate after the capability docs landed; first structural parser stage has a focused CTest. Keening owns source parsing/editing and TES3 record writing; Wraithguard owns portable execution semantics; Godowind is a host adapter. Compilation, execution, and translation remain later validated phases.
+The `dev-v0.1.0` candidate was assembled and later promoted into `dev` in the
+`v0.1.1` cycle. No `v0.1.0` tag or GitHub Release was created. Its completed work is
+summarized in [CHANGELOG.md](../../CHANGELOG.md); its remaining feature work is tracked
+in the checklists below.
+
+- [x] Create `dev-v0.1.0` from the then-current `dev` tip (`358b2c5`).
+- [x] Merge the TES3 runtime milestone, Android renderer/touch work, and initial
+  structural MWScript parser.
+- [x] Pass the Godot 4.3 host project/staging checks and CTest suite (15/15 at the
+  candidate gate).
+- [ ] Complete the outstanding clean-build/platform matrix (Android device, Web,
+  available console SDKs) and licensing/provenance reviews.
+- [x] Promote the accepted candidate into `dev` as a development baseline. This did
+  not merge anything into `main`.
+
+## `v0.1.1` development release
+
+- [x] Create and push `dev-v0.1.1` from the latest `dev`, merge the Android renderer
+  trial, fast-forward `dev`, and push tag `v0.1.1` (commit `553cd3f`).
+- [x] Set the Android renderer override to Compatibility (OpenGL) for the reported
+  gray-screen investigation; local Android arm64 extension/APK export succeeded.
+- [x] Pass desktop CTest (15/15), Godot 4.3 headless startup, GitHub build workflow,
+  and `dev` Linux/Android debug package workflow.
+- [ ] Verify rendering and touch input on the Samsung A17 5G; the renderer change is
+  a test candidate pending device results.
+- [ ] Implement Android BIK playback. Embedded FFmpeg currently produces MP4 while
+  Godot 4.3 playback uses `VideoStreamTheora`/OGV.
+- [ ] Configure the Android release keystore secrets and rerun the tagged package
+  workflow; the tag exists, but GitHub did not publish a Release without signing
+  credentials.
+- [x] Keep `main` untouched.
+
+The initial MWScript parser stage was included in the v0.1.0 development milestone:
+Keening owns source parsing/editing and TES3 record writing; portable execution
+semantics belong in Wraithguard, with Godowind as a host adapter. Compilation,
+execution, and translation remain future validated phases.
 
 ## Library capability checklists
 
@@ -34,6 +61,12 @@ These evidence-based checklists distinguish tested support from goals; release c
 | Candidate commit | Build/test evidence | Gate still open |
 |---|---|---|
 | `44af550` | `godot-desktop` target `godowind_project` staged `_godot`; Godot 4.3 smoke scripts `mobile_controls_smoke.gd`, `editor_dock_smoke.gd`, and `door_activator_smoke.gd` passed; headless project startup passed; `ctest --preset godot-desktop` 15/15 passed | Android device graphics/touch/audio/storage; candidate APK rebuild/install; clean Linux export; Emscripten/Web; console SDKs; NifTools provenance and FFmpeg redistribution review |
+
+### `dev-v0.1.1` verification log
+
+| Candidate commit | Build/test evidence | Gate still open |
+|---|---|---|
+| `553cd3f` | `godot-desktop` rebuilt; CTest 15/15 passed; Godot 4.3 headless project launch had no script parse errors; local Android arm64 extension and debug APK exported with Compatibility renderer; GitHub build and `dev` package workflows passed | Samsung A17 visual/input check; Android BIK playback; tagged Release APK/GitHub Release blocked until Android signing secrets are configured |
 
 ## Branch sequence
 
@@ -53,8 +86,9 @@ These evidence-based checklists distinguish tested support from goals; release c
 - [x] `feature/editor-media-pipeline` (loose/BSA media copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and Godot import validation remain open)
 - [x] `feature/tes3-world-completion` (interior door state persists across cell unload/reload in runtime memory; durable save/load remains open)
 - [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering, and runtime state persistence across cell reloads; durable save writing remains open)
-- [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state and effective RACE/CLAS/BSGN/FACT/SKIL lookup; player birthsign/gender, gameplay calculations, and Godowind spawning remain)
-- [ ] `feature/tes3-character-rendering`
+- [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state and effective RACE/CLAS/BSGN/FACT/SKIL lookup; player birthsign/gender and gameplay calculations remain; CELL NPC scene spawning is tracked by the next milestone)
+- [ ] `feature/tes3-npc-rendering-animation` (spawn CELL NPC references through Wraithguard; complete supported NIF rig/KF decoding in Sunder; realize and play idle/locomotion animation through the Godot adapter/Godowind)
+- [ ] `feature/tes3-character-rendering` (player first-/third-person presentation and character creation, reusing the NPC rig pipeline)
 - [ ] `feature/tes3-inventory-system`
 - [ ] `feature/player-controller`
 - [ ] `feature/player-interface`

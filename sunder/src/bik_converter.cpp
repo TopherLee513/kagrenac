@@ -55,10 +55,10 @@ static bool ends_with_ci(const std::string& s, const std::string& suf) {
 
 #if defined(SUNDER_EMBED_FFMPEG)
 
-// Minimal BIK/any → MP4 (mpeg4 + aac) transcoder using embedded libav.
-// True OGV needs libtheora; when unavailable we produce MP4 instead.
-// Audio: decode Bink audio (or any stream) → AAC when an audio stream exists.
-static bool embed_transcode_to_mp4(const std::string& input, const std::string& output,
+// Embedded Android conversion targets Godot's VideoStreamTheora. Keep the
+// requested container truthful: an MP4 renamed to .ogv is not playable.
+static bool embed_transcode(const std::string& input, const std::string& output,
+                            VideoFormat format,
                                    std::function<void(float)> progress,
                                    std::atomic<bool>* cancelled) {
     AVFormatContext* ifmt = nullptr;
@@ -75,6 +75,8 @@ static bool embed_transcode_to_mp4(const std::string& input, const std::string& 
     int out_a_index = -1;
     int ret = 0;
     bool ok = false;
+    const bool ogv = format == VideoFormat::OGV;
+    const char* output_format = ogv ? "ogg" : "mp4";
 
     if ((ret = avformat_open_input(&ifmt, input.c_str(), nullptr, nullptr)) < 0) {
         std::cerr << "[BikConverter] avformat_open_input failed: " << input << "\n";
@@ -134,16 +136,23 @@ static bool embed_transcode_to_mp4(const std::string& input, const std::string& 
         }
     }
 
-    if (avformat_alloc_output_context2(&ofmt, nullptr, "mp4", output.c_str()) < 0 || !ofmt) {
-        std::cerr << "[BikConverter] cannot create mp4 output context\n";
+    if (format == VideoFormat::WEBM) {
+        std::cerr << "[BikConverter] embedded Android backend does not encode WebM\n";
+        goto cleanup;
+    }
+    if (avformat_alloc_output_context2(&ofmt, nullptr, output_format, output.c_str()) < 0 || !ofmt) {
+        std::cerr << "[BikConverter] cannot create " << output_format << " output context\n";
         goto cleanup;
     }
 
-    // Video encoder (mpeg4)
+    // Godot 4.3's VideoStreamTheora requires Ogg/Theora on Android.
     {
-        const AVCodec* encoder = avcodec_find_encoder(AV_CODEC_ID_MPEG4);
+        const AVCodec* encoder = ogv
+            ? avcodec_find_encoder_by_name("libtheora")
+            : avcodec_find_encoder(AV_CODEC_ID_MPEG4);
         if (!encoder) {
-            std::cerr << "[BikConverter] mpeg4 encoder missing in embedded FFmpeg\n";
+            std::cerr << "[BikConverter] " << (ogv ? "libtheora" : "mpeg4")
+                      << " encoder missing in embedded FFmpeg\n";
             goto cleanup;
         }
         AVStream* out_stream = avformat_new_stream(ofmt, encoder);
@@ -170,11 +179,14 @@ static bool embed_transcode_to_mp4(const std::string& input, const std::string& 
         out_stream->time_base = venc->time_base;
     }
 
-    // Audio encoder (AAC)
+    // Match the container's supported audio codec.
     if (audio_stream >= 0 && adec) {
-        const AVCodec* encoder = avcodec_find_encoder(AV_CODEC_ID_AAC);
+        const AVCodec* encoder = ogv
+            ? avcodec_find_encoder_by_name("libvorbis")
+            : avcodec_find_encoder(AV_CODEC_ID_AAC);
         if (!encoder) {
-            std::cerr << "[BikConverter] warning: AAC encoder missing; dropping audio\n";
+            std::cerr << "[BikConverter] warning: " << (ogv ? "libvorbis" : "AAC")
+                      << " encoder missing; dropping audio\n";
             audio_stream = -1;
         } else {
             AVStream* out_stream = avformat_new_stream(ofmt, encoder);
@@ -197,7 +209,7 @@ static bool embed_transcode_to_mp4(const std::string& input, const std::string& 
                 // Do not read AVCodec.sample_fmts (deprecated in FFmpeg 8+ / libavcodec 61+).
 
                 if (avcodec_open2(aenc, encoder, nullptr) < 0) {
-                    std::cerr << "[BikConverter] warning: AAC encoder open failed; dropping audio\n";
+                    std::cerr << "[BikConverter] warning: audio encoder open failed; dropping audio\n";
                     avcodec_free_context(&aenc);
                     aenc = nullptr;
                     audio_stream = -1;
@@ -698,16 +710,9 @@ bool BikConverter::convert(const std::string& input, const std::string& output,
     }
 
 #if defined(SUNDER_EMBED_FFMPEG)
-    // No system binary: embedded path produces MP4 (mpeg4 + aac) only.
-    // Never leave MP4 bytes under a .ogv name — that yields thumbnails and broken audio.
-    if (actual_format == VideoFormat::OGV || actual_format == VideoFormat::WEBM) {
-        fs::path p(actual_output);
-        actual_output = (p.parent_path() / (p.stem().string() + ".mp4")).string();
-        actual_format = VideoFormat::MP4;
-        std::cerr << "[BikConverter] embedded path: writing MP4 with audio (AAC): "
-                  << actual_output << "\n";
-    }
-    return embed_transcode_to_mp4(input, actual_output, options.progress, &m_cancelled);
+    // A Godot Theora stream must be Ogg/Theora, with Vorbis audio where
+    // available. Fail explicitly if this FFmpeg build lacks those encoders.
+    return embed_transcode(input, actual_output, actual_format, options.progress, &m_cancelled);
 #else
     (void)actual_format;
     (void)actual_output;

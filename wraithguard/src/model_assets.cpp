@@ -3,6 +3,7 @@
 #include <sunder/nif_converter.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 
 namespace wraithguard {
@@ -105,6 +106,66 @@ PreparedModel prepare_model(const sunder::AssetResolver& resolver, std::string_v
         result.textures.push_back(std::move(texture));
     }
     return result;
+}
+
+PreparedAnimation prepare_animation(const sunder::AssetResolver& resolver,
+                                    std::string_view animation_path) {
+    PreparedAnimation result;
+    if (!normalize_asset_path(animation_path).ends_with(".kf")) {
+        result.diagnostics.push_back({ContentIssue::UnsupportedFormat, std::string(animation_path),
+                                      "Animation preparation requires a KF file"});
+        return result;
+    }
+    result.source = resolve_asset(resolver, animation_path);
+    if (!result.source.found()) {
+        result.diagnostics.push_back({ContentIssue::MissingAsset, std::string(animation_path),
+                                      "Animation is absent from mounted archives and loose files"});
+        return result;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!resolver.read(result.source.asset_path, bytes)) {
+        result.diagnostics.push_back({ContentIssue::AssetReadFailed, result.source.asset_path,
+                                      "Cannot read " + result.source.source()->path.string()});
+        return result;
+    }
+    sunder::KFConverter converter;
+    result.decoded = converter.parse(bytes, result.animation);
+    if (!result.decoded) {
+        result.diagnostics.push_back({ContentIssue::DecodeFailed, result.source.asset_path,
+                                      converter.last_error()});
+    }
+    return result;
+}
+
+std::vector<AnimationBinding> bind_animation(const sunder::scene::Scene& scene,
+                                             const PreparedAnimation& animation,
+                                             std::vector<ContentDiagnostic>& diagnostics) {
+    std::vector<AnimationBinding> bindings;
+    if (!animation.decoded) {
+        diagnostics.insert(diagnostics.end(), animation.diagnostics.begin(), animation.diagnostics.end());
+        return bindings;
+    }
+    const auto canonical = [](std::string_view value) {
+        std::string result(value);
+        std::transform(result.begin(), result.end(), result.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        return result;
+    };
+    for (std::size_t channel_index = 0; channel_index < animation.animation.channels.size(); ++channel_index) {
+        const auto& channel = animation.animation.channels[channel_index];
+        const std::string wanted = canonical(channel.target_name);
+        const auto node = std::find_if(scene.nodes.begin(), scene.nodes.end(), [&](const sunder::scene::Node& candidate) {
+            return canonical(candidate.name) == wanted;
+        });
+        if (node == scene.nodes.end()) {
+            diagnostics.push_back({ContentIssue::MissingAnimationTarget, channel.target_name,
+                                   "KF animation channel has no matching node in the NIF scene"});
+            continue;
+        }
+        bindings.push_back({channel_index, static_cast<std::int32_t>(node - scene.nodes.begin())});
+    }
+    return bindings;
 }
 
 } // namespace wraithguard

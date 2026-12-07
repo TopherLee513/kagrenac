@@ -10,7 +10,21 @@ Kagrenac uses CMake 3.22+, C++20, and Ninja (Make also works). Keep build trees 
 - Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
-Fetched dependency sources are stored under `_deps/`; `godot-cpp-<tag>` sources and `build/<preset>/_deps/godot-cpp` outputs keep API/platform builds separate. FetchContent state and normal build outputs live under `build/<preset>/`. Do not place game assets in either tree or commit them.
+Dependency source checkouts and source archives are cached under `_deps/`. Generated dependency projects and build outputs are isolated under each configured `build/<preset>/` tree; `FETCHCONTENT_BASE_DIR` defaults there and should only be overridden with another target-specific directory. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in either tree or commit them.
+
+### Target-specific dependency selection
+
+Each preset resolves and links dependencies for its target toolchain. Cross builds use their toolchain's sysroot and package configuration; host packages are not used as fallbacks for target libraries.
+
+| Target | Dependency source and link policy |
+|---|---|
+| Native Linux/macOS/Windows | Target zlib from the native package manager; optional host `ffmpeg` executable; Raylib only for native desktop `vivec-gui`; Godot bindings fetched/built only when `ENABLE_GODOT=ON`. |
+| Termux CLI | Termux zlib and optional Termux `ffmpeg`; no Android NDK libraries or desktop Raylib. |
+| Android arm64-v8a | Android NDK/sysroot dependencies; matching arm64 FFmpeg shared library only when embedding is enabled; no host `ffmpeg` executable or Raylib. Other Android ABIs must disable the arm64 FFmpeg bundle until a matching build is supplied. |
+| Emscripten/WebAssembly | Emscripten zlib port and Emscripten-built dependencies; no host FFmpeg executable or Raylib. Godot Web bindings are acquired only by the Godot Web preset. |
+| Wii U, PS3, original Xbox, Xbox 360 | SDK/toolchain headers and libraries, including target zlib where required; no desktop GUI, host FFmpeg executable, Android FFmpeg, or Godot dependency in the portable library presets. |
+
+Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings, object files, and linked libraries are built in the selected platform's binary tree. Set `GODOT_CPP_PREBUILT` only to a library built for the same compiler, target platform, architecture, and Godot API as the current preset.
 
 ## Build matrix
 
@@ -42,6 +56,8 @@ cmake --build --preset cli-desktop --parallel 2
 ctest --preset cli-desktop
 ```
 
+CTest suites can also be selected by format family with `ctest --test-dir build/portable -L core`, `-L tes3`, `-L tes4`, `-L fo3`, or `-L fnv`. The TES4 parser is shared across Oblivion and Fallout 3/New Vegas containers; FO3/FNV selections currently verify the explicit family context and its archive-version policy, not independent game-specific record semantics. TES4 plugin headers alone do not distinguish those three games, so callers must provide the game context when the installation or filename cannot identify it.
+
 ## GitHub Actions branch builds
 
 `.github/workflows/build.yml` runs on pushes to `dev` and `main` and on pull
@@ -54,7 +70,7 @@ available for a manual run on a selected branch.
 
 ### GitHub Godowind packages and releases
 
-`.github/workflows/packages.yml` exports the staged Godowind project for Linux x86_64 and Android arm64. Pushes to `dev` export debug builds named `Godowind_debug.x86_64` and `Godowind_debug.apk`; the Linux PCK and extension are also included (the `.x86_64` executable needs them). These are GitHub Actions artifacts retained for 30 days. Pushes to `main` make release-mode packages without the `_debug` suffix. A pushed `v*` tag builds the same release packages and publishes them as assets in a GitHub Release, but only when the tagged commit is already reachable from `main`.
+`.github/workflows/packages.yml` exports the staged Godowind project for Linux x86_64, Android arm64, and WebAssembly. Pushes to `dev` and `dev-v*` candidate branches export debug Linux and Android packages; the Linux PCK and extension are included (the `.x86_64` executable needs them). Platform outputs are downloadable GitHub Actions artifacts retained for 30 days. A pushed `v*` semantic-version tag builds Linux, Android, and Web release packages and publishes all three as GitHub Release assets only when the tagged commit is already reachable from `dev`. Tagged Android release builds require the Android release keystore secrets listed below.
 
 Main and tag APK exports require the three Actions repository secrets below. Configure them under **Settings → Secrets and variables → Actions** before relying on those builds:
 
@@ -74,7 +90,7 @@ base64 -w 0 kagrenac-release.jks
 
 Copy the base64 output into `ANDROID_RELEASE_KEYSTORE_B64`, then add the alias and password as the other two Actions secrets. On macOS, use `base64 < kagrenac-release.jks | tr -d '\n'` instead of `base64 -w 0`. The new signing identity differs from the forgotten key, so Android generally will not install these builds as updates over an app signed with the old key; uninstall that app first or use a different application ID.
 
-After release packages have passed their builds and checks, create and push a semantic version tag from a commit on `main` to publish a GitHub Release:
+After the candidate has passed review and is accepted for a release, create an annotated semantic-version tag from the release commit on `main` to publish a GitHub Release. Do not tag an unverified candidate as a stable version:
 
 ```sh
 git tag -a v0.1.0 -m "Kagrenac v0.1.0"
@@ -146,6 +162,8 @@ In this environment, the Linux preset exported a desktop executable, separate PC
 
 The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
 
+The Android bundle uses a locally built FFmpeg with Ogg/Theora/Vorbis support because Godot 4.3's `VideoStreamTheora` cannot play MP4 output. With an Android NDK installed, run `ANDROID_NDK_ROOT=/path/to/ndk JOBS=4 ./scripts/build_android_ffmpeg.sh`, then configure with `cmake --preset godot-android -DKAGRENAC_FFMPEG_ROOT="$PWD/_deps/ffmpeg-android-theora"` and rebuild/export. The script pins and verifies FFmpeg 7.1.1 and the Xiph Ogg, Vorbis, and Theora sources; generated source/build files stay in ignored `_deps/` and are not committed. The Android converter now writes a real `.ogv` or reports that the required encoder is missing; it no longer creates an MP4 that the caller then mistakes for OGV. The APK built for v0.1.2 contains the custom FFmpeg library; playback still requires device verification.
+
 The editor shell defaults to Godot's Mobile renderer on Android while retaining Compatibility for the desktop default and Web. The renderer selector in Options writes project settings when the project file is writable. Godot initializes its renderer before game scripts run, so an exported APK cannot hot-switch renderers; change the project setting and export a new APK to apply another backend. Android interior lighting also uses a modest ambient and directional fill to avoid nearly black cells on GLES-class devices. Verify the result on the target device because this host cannot emulate its graphics driver.
 
 ## Signing an Android export
@@ -181,4 +199,4 @@ Use matching Godot export templates and enable **Extensions Support** and **Thre
 
 With Doxygen installed, run `cmake --build build --target docs`; HTML is written to `build/docs/html/`.
 
-On Android, tap **Browse**, allow shared storage access in system settings, then tap **Browse** again and select `Morrowind/Data Files`. The native archive reader needs filesystem paths. On Android 11 and later the debug/sideload preset requests all-files access. A Play-distributed build should evaluate a directory-grant importer.
+On Android, the launcher uses Godot's in-app filesystem directory picker and requires shared filesystem access because Keening/Sunder currently consume absolute paths (the runtime does not yet import Storage Access Framework `content://` URIs). Tap **Browse** and grant Godowind's all-files access if Android asks, then return to the app and tap **Browse** again to select either the game folder or its `Data Files` folder. Godowind resolves a selected game folder to its nested `Data Files` directory and reports whether that directory is accessible and contains plugin files. If Android does not show an access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and browse again. The Android export preset declares `MANAGE_EXTERNAL_STORAGE` and `READ_EXTERNAL_STORAGE`; this broad access is intended for sideload/debug builds. A Play-distributed build should use a scoped directory-grant importer instead.

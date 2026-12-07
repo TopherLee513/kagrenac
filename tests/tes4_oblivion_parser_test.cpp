@@ -3,11 +3,16 @@
  */
 #include "keening/tes4/record_parser.hpp"
 #include "keening/core/esm_reader.hpp"
+#include "keening/core/game_reader.hpp"
+#include "keening/core/game_context.hpp"
 #include <cassert>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -16,6 +21,10 @@ static void u16(std::vector<uint8_t>& b, uint16_t v) { b.push_back(v & 0xff); b.
 static void u32(std::vector<uint8_t>& b, uint32_t v) { for (int i=0;i<4;++i) b.push_back(static_cast<uint8_t>(v >> (8*i))); }
 static void tag(std::vector<uint8_t>& b, const char* s) { b.insert(b.end(), s, s+4); }
 static void sub(std::vector<uint8_t>& b, const char* t, const std::vector<uint8_t>& p) { tag(b,t); u16(b, static_cast<uint16_t>(p.size())); b.insert(b.end(),p.begin(),p.end()); }
+static void sub_extended(std::vector<uint8_t>& b, const char* t, const std::vector<uint8_t>& p) {
+    tag(b, "XXXX"); u16(b, 4); u32(b, static_cast<uint32_t>(p.size()));
+    tag(b, t); u16(b, 0); b.insert(b.end(), p.begin(), p.end());
+}
 static std::vector<uint8_t> str(const char* s) { return std::vector<uint8_t>(s, s+std::strlen(s)+1); }
 
 static std::vector<uint8_t> record(const char* type, uint32_t form, const std::vector<uint8_t>& payload,
@@ -24,13 +33,25 @@ static std::vector<uint8_t> record(const char* type, uint32_t form, const std::v
     u32(b,flags); u32(b,form); u32(b,0); b.insert(b.end(),payload.begin(),payload.end()); return b;
 }
 
-static std::vector<uint8_t> grup(const char* label, const std::vector<uint8_t>& children) {
+static std::vector<uint8_t> grup(uint32_t label, uint32_t group_type,
+                                 const std::vector<uint8_t>& children) {
     std::vector<uint8_t> b; tag(b,"GRUP"); u32(b, static_cast<uint32_t>(20+children.size()));
-    tag(b,label); u32(b,0); u32(b,0); b.insert(b.end(),children.begin(),children.end()); return b;
+    u32(b,label); u32(b,group_type); u16(b,0); u16(b,0);
+    b.insert(b.end(),children.begin(),children.end()); return b;
 }
 
-int main() {
-    const fs::path path = fs::temp_directory_path() / "kagrenac_tes4_oblivion_test.esp";
+static uint32_t fourcc(const char* value) {
+    return static_cast<uint32_t>(static_cast<uint8_t>(value[0])) |
+        (static_cast<uint32_t>(static_cast<uint8_t>(value[1])) << 8) |
+        (static_cast<uint32_t>(static_cast<uint8_t>(value[2])) << 16) |
+        (static_cast<uint32_t>(static_cast<uint8_t>(value[3])) << 24);
+}
+
+int main(int argc, char** argv) {
+    std::string fixture_name = "kagrenac_tes4_oblivion_test";
+    if (argc > 2 && std::string(argv[1]) == "--family")
+        fixture_name += "_" + std::string(argv[2]);
+    const fs::path path = fs::temp_directory_path() / (fixture_name + ".esp");
     std::vector<uint8_t> file;
 
     // TES4 header record. HEDR = version, record count, next object ID.
@@ -45,6 +66,7 @@ int main() {
     sub(stat_payload,"EDID",str("TestStatic"));
     sub(stat_payload,"FULL",str("Test Static"));
     sub(stat_payload,"MODL",str("Meshes\\Test\\Test.nif"));
+    sub_extended(stat_payload, "OBND", std::vector<uint8_t>(70000, 0x5a));
     auto stat = record("STAT",0x01000001,stat_payload);
 
     // A common TES4 record outside our semantic registry proves that unknown
@@ -52,17 +74,48 @@ int main() {
     std::vector<uint8_t> key_payload; sub(key_payload,"EDID",str("TestKey"));
     auto key = record("KEYM",0x01000002,key_payload);
     stat.insert(stat.end(), key.begin(), key.end());
-    auto world_group = grup("STAT", stat); file.insert(file.end(),world_group.begin(),world_group.end());
+    auto top_group = grup(fourcc("STAT"), 0, stat);
+    file.insert(file.end(),top_group.begin(),top_group.end());
+
+    const uint32_t printable_cell_form_id = fourcc("ABCD");
+    auto reference = record("REFR", 0x01000003, {});
+    auto cell_children = grup(printable_cell_form_id, 6, reference);
+    auto world_children = grup(0x00000042, 1, cell_children);
+    auto world_group = grup(fourcc("WRLD"), 0, world_children);
+    file.insert(file.end(),world_group.begin(),world_group.end());
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
 
     keening::ESMReader reader;
     assert(reader.load(path.string()));
     assert(reader.format() == keening::EsmFormat::TES4);
+    assert(reader.get_header_record().type == "TES4");
+    assert(reader.get_header_record().find("HEDR") != nullptr);
     assert(reader.get_hedr().masters.size() == 1);
     assert(reader.get_hedr().masters[0].name == "Oblivion.esm");
     assert(reader.count_of("STAT") == 1);
     assert(reader.count_of("KEYM") == 1);
+    assert(reader.count_of("REFR") == 1);
+    const auto references = reader.records_of_type("REFR");
+    assert(references.size() == 1);
+    assert(references.front()->parent_form_id == printable_cell_form_id);
+    assert(references.front()->group_path.size() == 3);
+    assert(references.front()->group_path[1].type == 1);
+    assert(references.front()->group_path[2].type == 6);
+    const auto statics = reader.records_of_type("STAT");
+    assert(statics.front()->find("OBND") != nullptr);
+    assert(statics.front()->find("OBND")->data.size() == 70000);
+
+    for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3, keening::GameId::Fnv}) {
+        keening::ESMReader hinted_reader;
+        assert(hinted_reader.load(path.string(), game));
+        assert(hinted_reader.game_id() == game);
+    }
+    keening::ESMReader mismatched_reader;
+    assert(!mismatched_reader.load(path.string(), keening::GameId::Tes3));
+    keening::GameAwareReader game_aware_reader;
+    assert(game_aware_reader.load(path.string(), keening::GameId::Fnv));
+    assert(game_aware_reader.game_id() == keening::GameId::Fnv);
 
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
@@ -72,6 +125,43 @@ int main() {
     assert(world.statics[0].model_path == "Meshes\\Test\\Test.nif");
     assert(world.unhandled_type_counts.at("KEYM") == 1);
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
+
+    const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";
+    const bool family_dispatch = argc > 2 && std::string(argv[1]) == "--family";
+    if (family_dispatch) {
+        const auto game = keening::game_id_from_string(argv[2]);
+        auto context = keening::GameContext::create(game);
+        if (!context || context->game_id() != game || context->format() != keening::EsmFormat::TES4)
+            return 10;
+        const uint32_t expected_bsa_version = game == keening::GameId::Fnv ? 104u : 103u;
+        if (context->bsa_version() != expected_bsa_version) return 11;
+        keening::ESMReader family_reader;
+        if (!family_reader.load(path.string(), game) || family_reader.count_of("STAT") != 1)
+            return 12;
+    }
+    const int first_plugin_argument = (filtered_real_plugins || family_dispatch) ? argc : 1;
+    const std::set<std::string> audit_types{
+        "GMST", "WRLD", "STAT", "LIGH", "SOUN"};
+    for (int argument = first_plugin_argument; argument < argc; ++argument) {
+        keening::ESMReader real_reader;
+        const bool loaded = filtered_real_plugins
+            ? real_reader.load_types(argv[argument], audit_types, keening::GameId::Tes4)
+            : real_reader.load(argv[argument], keening::GameId::Tes4);
+        if (!loaded) {
+            std::cerr << argv[argument] << ": " << real_reader.last_error() << "\n";
+            return 1;
+        }
+        keening::tes4::WorldData real_world;
+        if (!parser.parse_all(real_reader, real_world) ||
+            real_world.total_records != real_reader.get_records().size()) {
+            std::cerr << argv[argument] << ": TES4 semantic dispatch failed\n";
+            return 1;
+        }
+        std::cout << argv[argument] << ": " << real_world.total_records
+                  << " records, " << real_reader.get_type_counts().size()
+                  << " record/group types, " << real_world.unhandled_type_counts.size()
+                  << " unhandled semantic types\n";
+    }
 
     fs::remove(path);
     return 0;

@@ -129,7 +129,7 @@ public:
     void stop_background_music();
     /** Play one TES3 sound record at a world position. */
     bool play_sound_effect(const godot::String& sound_id, const godot::Vector3& position);
-    /** Play the next installed sound whose record/path identifies it as a footstep. */
+    /** Play the next alternating TES3 bare-footstep sound record. */
     bool play_footstep(const godot::Vector3& position);
 
     /** Interior cell editor ids. */
@@ -150,12 +150,15 @@ public:
     godot::Node3D* load_cell_into(const godot::String& cell_id, godot::Node3D* parent);
 
     /**
-     * Prefetch a cell's unique NIF byte streams on a worker thread. The worker
-     * performs only filesystem/BSA reads; Godot objects are still created on
-     * the main thread by load_cell_into(). Call finish_cell_asset_prefetch()
-     * before loading the cell to join the worker and consume its byte cache.
+     * Prefetch a cell's unique NIF and referenced texture bytes on a worker.
+     * For an interior, include_transition_destinations also warms the exterior
+     * cells around its doors. The worker performs file reads and portable NIF
+     * inspection only; Godot objects are created on the main thread by
+     * load_cell_into(). Call finish_cell_asset_prefetch() before loading to
+     * join the worker and consume its byte cache.
      */
-    bool start_cell_asset_prefetch(const godot::String& cell_id);
+    bool start_cell_asset_prefetch(const godot::String& cell_id,
+                                   bool include_transition_destinations = true);
     bool is_cell_asset_prefetch_running() const;
     godot::Dictionary get_cell_asset_prefetch_status() const;
     void finish_cell_asset_prefetch();

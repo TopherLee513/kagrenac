@@ -6,10 +6,40 @@
 include(FetchContent)
 
 set(KAGRENAC_DEPS_DIR "${CMAKE_SOURCE_DIR}/_deps" CACHE PATH
-    "Persistent directory for fetched/compiled dependencies")
-set(FETCHCONTENT_BASE_DIR "${KAGRENAC_DEPS_DIR}" CACHE PATH
-    "Persistent FetchContent source/build directory")
+    "Persistent directory for dependency source checkouts and source archives")
+# Fetched sources may be shared, but FetchContent's generated projects and
+# outputs must be private to this configured target/toolchain build tree. Old
+# build trees may still cache _deps directly; migrate those to the per-build
+# location while respecting explicit caller overrides.
+if(NOT FETCHCONTENT_BASE_DIR OR
+   "${FETCHCONTENT_BASE_DIR}" STREQUAL "${KAGRENAC_DEPS_DIR}")
+    set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_fetchcontent" CACHE PATH
+        "FetchContent state isolated to this configured target build" FORCE)
+endif()
 file(MAKE_DIRECTORY "${KAGRENAC_DEPS_DIR}")
+
+# Make the target identity visible in configure logs and to platform-specific
+# dependency checks. CMake's toolchain still owns compiler/sysroot selection.
+if(ANDROID)
+    set(_KAGRENAC_TARGET_PLATFORM "android-${ANDROID_ABI}")
+elseif(EMSCRIPTEN)
+    set(_KAGRENAC_TARGET_PLATFORM "wasm32-emscripten")
+elseif(NXDK)
+    set(_KAGRENAC_TARGET_PLATFORM "xbox-original-nxdk")
+elseif(CMAKE_SYSTEM_NAME MATCHES "[Ww]ii[Uu]")
+    set(_KAGRENAC_TARGET_PLATFORM "wiiu-devkitppc")
+elseif(CMAKE_SYSTEM_NAME MATCHES "[Pp][Ss]3")
+    set(_KAGRENAC_TARGET_PLATFORM "ps3-pspdev")
+else()
+    string(TOLOWER "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}" _KAGRENAC_TARGET_PLATFORM)
+endif()
+set(KAGRENAC_TARGET_PLATFORM "${_KAGRENAC_TARGET_PLATFORM}" CACHE STRING
+    "Target platform identifier used to scope dependency builds")
+set(KAGRENAC_PLATFORM_DEPS_DIR
+    "${KAGRENAC_DEPS_DIR}/targets/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
+    "Prebuilt or generated dependencies for this target platform")
+message(STATUS "Kagrenac target platform: ${KAGRENAC_TARGET_PLATFORM}")
+message(STATUS "Kagrenac platform dependency root: ${KAGRENAC_PLATFORM_DEPS_DIR}")
 
 macro(kagrenac_add_header_only name include_dir)
     if(NOT TARGET ${name})
@@ -77,8 +107,8 @@ if(EMSCRIPTEN)
     add_library(kagrenac_emscripten_zlib INTERFACE)
     target_compile_options(kagrenac_emscripten_zlib INTERFACE "-sUSE_ZLIB=1")
     target_link_options(kagrenac_emscripten_zlib INTERFACE "-sUSE_ZLIB=1")
-    # Side modules need an explicit archive link to resolve uncompress.
-    target_link_libraries(kagrenac_emscripten_zlib INTERFACE z)
+    # Emscripten's port injects its target archive through USE_ZLIB; a Unix
+    # `-lz` would instead ask wasm-ld for a standalone library it cannot find.
     add_library(ZLIB::ZLIB ALIAS kagrenac_emscripten_zlib)
 elseif(NXDK)
     find_file(NXDK_ZLIB_ARCHIVE libzlib.lib PATHS "${NXDK_DIR}/lib"
@@ -220,6 +250,17 @@ if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION
 endif()
 
 if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
+    if(ANDROID AND NOT ANDROID_ABI STREQUAL "arm64-v8a")
+        message(FATAL_ERROR
+            "The bundled FFmpeg library is built for Android arm64-v8a, but ANDROID_ABI=${ANDROID_ABI}. "
+            "Disable SUNDER_EMBED_FFMPEG or provide a matching platform build.")
+    elseif(DEFINED ENV{TERMUX_VERSION} AND
+           NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+        message(FATAL_ERROR
+            "The bundled FFmpeg library is built for Termux arm64, but the target processor is "
+            "${CMAKE_SYSTEM_PROCESSOR}.")
+    endif()
+
     set(KAGRENAC_FFMPEG_ROOT "" CACHE PATH
         "Existing Android FFmpeg prebuilt root (contains include/ and libffmpeg.so)")
     set(KAGRENAC_FFMPEG_VERSION "9.0" CACHE STRING
@@ -230,15 +271,16 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
 
     if(NOT KAGRENAC_FFMPEG_ROOT)
         set(KAGRENAC_FFMPEG_ROOT
-            "${KAGRENAC_DEPS_DIR}/ffmpeg-prebuilt/ffmpeg-${KAGRENAC_FFMPEG_VERSION}")
+            "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg-${KAGRENAC_FFMPEG_VERSION}" CACHE PATH
+            "Existing FFmpeg build matching this target platform" FORCE)
     endif()
 
     set(_ffmpeg_include "${KAGRENAC_FFMPEG_ROOT}/include")
     set(_ffmpeg_library "${KAGRENAC_FFMPEG_ROOT}/libffmpeg.so")
 
     if(NOT EXISTS "${_ffmpeg_library}")
-        set(_ffmpeg_archive "${KAGRENAC_DEPS_DIR}/ffmpeg-prebuilt.zip")
-        set(_ffmpeg_unpack "${KAGRENAC_DEPS_DIR}/ffmpeg-prebuilt-unpack")
+        set(_ffmpeg_archive "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg-prebuilt.zip")
+        set(_ffmpeg_unpack "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg-prebuilt-unpack")
         file(MAKE_DIRECTORY "${_ffmpeg_unpack}")
 
         message(STATUS "Android FFmpeg: downloading ${KAGRENAC_FFMPEG_PREBUILT_URL}")
@@ -271,7 +313,7 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
                 "Downloaded Android FFmpeg archive does not contain ffmpeg-${KAGRENAC_FFMPEG_VERSION}/libffmpeg.so")
         endif()
 
-        file(MAKE_DIRECTORY "${KAGRENAC_DEPS_DIR}/ffmpeg-prebuilt")
+        file(MAKE_DIRECTORY "${KAGRENAC_PLATFORM_DEPS_DIR}")
         file(COPY "${_ffmpeg_version_dir}/" DESTINATION "${KAGRENAC_FFMPEG_ROOT}")
     endif()
 
@@ -289,8 +331,11 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
         INTERFACE_POSITION_INDEPENDENT_CODE ON)
 
     # Shared Android library under the historical ffmpeg_static target name.
+    # Keep the staged/runtime path in sync when callers switch FFmpeg roots.
+    # A stale cached library can otherwise be bundled beside an extension
+    # linked against a different FFmpeg ABI.
     set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "${_ffmpeg_library}" CACHE FILEPATH
-        "Android FFmpeg runtime shared library")
+        "Android FFmpeg runtime shared library" FORCE)
     message(STATUS "Android FFmpeg: ${KAGRENAC_FFMPEG_VERSION} prebuilt")
     message(STATUS "Android FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
     message(STATUS "Android FFmpeg library: ${_ffmpeg_library}")
@@ -301,10 +346,23 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
 endif()
 
 if(SUNDER_BUILD_VIDEO AND SUNDER_USE_SYSTEM_FFMPEG AND NOT TARGET ffmpeg_static)
-    find_program(FFMPEG_EXECUTABLE ffmpeg)
+    set(KAGRENAC_SYSTEM_FFMPEG_ALLOWED TRUE)
+    if(CMAKE_CROSSCOMPILING OR ANDROID OR EMSCRIPTEN OR NXDK OR
+       CMAKE_SYSTEM_NAME MATCHES "[Ww]ii[Uu]|[Pp][Ss]3" OR
+       (DEFINED ENV{TERMUX_VERSION} AND ENABLE_GODOT))
+        set(KAGRENAC_SYSTEM_FFMPEG_ALLOWED FALSE)
+    endif()
+
+    if(KAGRENAC_SYSTEM_FFMPEG_ALLOWED)
+        find_program(FFMPEG_EXECUTABLE ffmpeg)
+    else()
+        message(STATUS "FFmpeg CLI: disabled for ${KAGRENAC_TARGET_PLATFORM} target")
+    endif()
     if(FFMPEG_EXECUTABLE)
         message(STATUS "FFmpeg CLI: ${FFMPEG_EXECUTABLE}")
-    else()
+    elseif(KAGRENAC_SYSTEM_FFMPEG_ALLOWED)
         message(WARNING "FFmpeg CLI not found; video conversion will be unavailable")
     endif()
+else()
+    set(KAGRENAC_SYSTEM_FFMPEG_ALLOWED FALSE)
 endif()

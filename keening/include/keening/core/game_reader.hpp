@@ -20,8 +20,13 @@ public:
 
     // ─── Load ──────────────────────────────────────────────────
     bool load(const std::string& path);
+    /** Load with an explicit game identity for ambiguous TES4-family files. */
+    bool load(const std::string& path, GameId game_hint);
     bool load_header_only(const std::string& path);
+    bool load_header_only(const std::string& path, GameId game_hint);
     bool load_types(const std::string& path, const std::set<std::string>& types);
+    bool load_types(const std::string& path, const std::set<std::string>& types,
+                    GameId game_hint);
     
     // ─── Query ─────────────────────────────────────────────────
     GameId game_id() const { return m_context ? m_context->game_id() : GameId::Unknown; }
@@ -56,7 +61,7 @@ private:
     std::string m_error;
     bool m_loaded = false;
     
-    bool detect_game(const std::string& path);
+    bool detect_game(const std::string& path, GameId game_hint = GameId::Unknown);
 };
 
 } // namespace keening
