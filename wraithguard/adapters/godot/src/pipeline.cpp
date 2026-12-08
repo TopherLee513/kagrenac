@@ -409,7 +409,7 @@ struct Pipeline::Impl {
                     const std::string ext = fs::path(n).extension().string();
                     const std::string e = lower_copy(ext);
                     if (!(e == ".dds" || e == ".tga" || e == ".png" || e == ".bmp" || e == ".jpg" || e == ".jpeg")) continue;
-                    auto bytes = sunder::BSAScanner::extract(archive.path, entry.name);
+                    auto bytes = sunder::BSAScanner::extract(archive, entry.name);
                     if (bytes.empty()) continue;
                     fs::path out = fs::path(ExportLayout::data_files_root(ctx)) / fs::path(archive.path).filename() / category / fs::path(n.substr(prefix.size()));
                     out.replace_extension(".png");
@@ -589,7 +589,7 @@ struct Pipeline::Impl {
                     std::string low=n; for(char& c:low)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                     const bool sound = low.rfind("sound/",0)==0 || low.rfind("music/",0)==0;
                     if (!sound) continue;
-                    auto bytes=sunder::BSAScanner::extract(archive.path,entry.name); if(bytes.empty()) continue;
+                    auto bytes=sunder::BSAScanner::extract(archive,entry.name); if(bytes.empty()) continue;
                     const std::string bucket = low.rfind("music/",0)==0 ? "music" : "sound";
                     const std::string prefix = bucket + "/";
                     fs::path out=fs::path(ExportLayout::data_files_root(ctx))/fs::path(archive.path).filename()/prefix/fs::path(n.substr(prefix.size()));
@@ -640,7 +640,7 @@ struct Pipeline::Impl {
                 std::string n=e.name; std::replace(n.begin(),n.end(),'\\','/');
                 std::string low=n; for(char& c:low)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                 if (!(low.ends_with(".bik") || low.ends_with(".bk2"))) continue;
-                auto bytes=sunder::BSAScanner::extract(archive.path,e.name); if(bytes.empty()) continue;
+                auto bytes=sunder::BSAScanner::extract(archive,e.name); if(bytes.empty()) continue;
                 fs::path out=fs::path(ExportLayout::data_files_root(ctx))/fs::path(archive.path).filename()/fs::path(n);
                 out.replace_extension(".ogv"); fs::create_directories(out.parent_path());
                 fs::path tmp=fs::temp_directory_path()/("kagrenac_"+std::to_string(bytes.size())+".bik");

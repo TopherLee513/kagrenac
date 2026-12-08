@@ -10,8 +10,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <mutex>
 #include "inflate_buffer.hpp"
 
 namespace sunder {
@@ -378,50 +381,108 @@ std::unique_ptr<BSAParser> BSAScanner::create_parser(BSAType type) {
     }
 }
 
-BSAInfo BSAScanner::scan(const std::string& path) {
-    const std::string clean = strip_quotes(path);
-    BSAInfo info;
-    info.path = clean;
-    auto parser = create_parser(BSATypeDetector::detect_type(clean));
-    if (!parser) {
-        info.error = "Unknown BSA type: " + clean;
-        return info;
+namespace {
+
+struct ArchiveCacheKey {
+    std::string path;
+    std::uintmax_t size = 0;
+    std::filesystem::file_time_type mtime{};
+
+    bool operator==(const ArchiveCacheKey& other) const {
+        return path == other.path && size == other.size && mtime == other.mtime;
     }
-    if (!parser->parse_file(clean, info) && info.error.empty())
-        info.error = "Failed to parse BSA: " + clean;
-    return info;
+};
+
+struct ArchiveCacheKeyHash {
+    std::size_t operator()(const ArchiveCacheKey& key) const noexcept {
+        std::size_t hash = std::hash<std::string>{}(key.path);
+        hash ^= std::hash<std::uintmax_t>{}(key.size) + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
+        const auto ticks = static_cast<std::int64_t>(key.mtime.time_since_epoch().count());
+        hash ^= std::hash<std::int64_t>{}(ticks) + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
+        return hash;
+    }
+};
+
+struct ArchiveCache {
+    std::mutex mutex;
+    std::unordered_map<ArchiveCacheKey, std::shared_ptr<const BSAInfo>, ArchiveCacheKeyHash> entries;
+};
+
+ArchiveCache& archive_cache() {
+    static ArchiveCache cache;
+    return cache;
 }
 
-std::vector<uint8_t> BSAScanner::extract(const std::string& bsa_path, const std::string& file_path) {
-    const std::string clean = strip_quotes(bsa_path);
-    BSAInfo info = scan(clean);
-    if (info.num_files == 0)
-        return {};
+} // namespace
+
+std::shared_ptr<const BSAInfo> BSAScanner::cached_archive(const std::string& path) {
+    const std::string clean = strip_quotes(path);
+    std::error_code status;
+    const auto size = std::filesystem::file_size(clean, status);
+    const auto mtime = status ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(clean, status);
+    const bool stat_ok = !status;
+    const ArchiveCacheKey key{clean, stat_ok ? size : 0, stat_ok ? mtime : std::filesystem::file_time_type{}};
+
+    auto& cache = archive_cache();
+    if (stat_ok) {
+        std::lock_guard<std::mutex> lock(cache.mutex);
+        const auto existing = cache.entries.find(key);
+        if (existing != cache.entries.end()) return existing->second;
+    }
+
+    auto parsed = std::make_shared<BSAInfo>();
+    parsed->path = clean;
+    auto parser = create_parser(BSATypeDetector::detect_type(clean));
+    if (!parser) {
+        parsed->error = "Unknown BSA type: " + clean;
+        return parsed;
+    }
+    const bool parsed_ok = parser->parse_file(clean, *parsed);
+    if (!parsed_ok && parsed->error.empty())
+        parsed->error = "Failed to parse BSA: " + clean;
+    if (!stat_ok || !parsed_ok || parsed->num_files == 0) return parsed;
+
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    const auto [entry, inserted] = cache.entries.emplace(key, parsed);
+    (void)inserted;
+    return entry->second;
+}
+
+BSAInfo BSAScanner::scan(const std::string& path) {
+    if (const auto info = cached_archive(path)) return *info;
+    return {};
+}
+
+std::vector<uint8_t> BSAScanner::extract(const BSAInfo& info, const std::string& file_path) {
+    if (info.num_files == 0 || info.path.empty()) return {};
     auto parser = create_parser(info.type);
-    if (!parser)
-        return {};
+    if (!parser) return {};
     std::vector<uint8_t> out;
-    parser->extract_file(info, clean, file_path, out);
+    parser->extract_file(info, info.path, file_path, out);
     return out;
 }
 
+std::vector<uint8_t> BSAScanner::extract(const std::string& bsa_path, const std::string& file_path) {
+    const auto info = cached_archive(bsa_path);
+    if (!info) return {};
+    return extract(*info, file_path);
+}
+
 bool BSAScanner::has_file(const std::string& bsa_path, const std::string& file_path) {
-    BSAInfo info = scan(strip_quotes(bsa_path));
-    if (info.num_files == 0)
-        return false;
+    const auto info = cached_archive(bsa_path);
+    if (!info || info->num_files == 0) return false;
     const std::string key = tes3::TES3BSAParser::normalize_path(file_path);
-    if (info.file_index.count(key))
-        return true;
-    return info.hash_index.count(tes3::TES3BSAParser::hash_path(key)) != 0;
+    if (info->file_index.count(key)) return true;
+    return info->hash_index.count(tes3::TES3BSAParser::hash_path(key)) != 0;
 }
 
 std::vector<std::string> BSAScanner::list_files(const std::string& path) {
-    BSAInfo info = scan(path);
+    const auto info = cached_archive(path);
     std::vector<std::string> files;
-    files.reserve(info.files.size());
-    for (const auto& e : info.files)
-        if (!e.name.empty())
-            files.push_back(e.name);
+    if (!info) return files;
+    files.reserve(info->files.size());
+    for (const auto& entry : info->files)
+        if (!entry.name.empty()) files.push_back(entry.name);
     return files;
 }
 

@@ -29,6 +29,7 @@ bool AssetResolver::build(const fs::path& data_files_root,
     load_order_.clear();
     archives_.clear();
     archive_by_name_.clear();
+    archive_probes_.clear();
     loose_files_.clear();
     error_.clear();
     archive_errors_.clear();
@@ -74,42 +75,43 @@ bool AssetResolver::build(const fs::path& data_files_root,
     }
 
     for (const auto& plugin : plugin_load_order) load_order_.push_back(fs::path(plugin).filename().string());
+
+    std::set<std::string> dependency_archives;
+    for (const auto& plugin : load_order_) {
+        const std::string key = normalize(fs::path(plugin).replace_extension(".bsa").filename().string());
+        if (archive_by_name_.find(key) != archive_by_name_.end()) dependency_archives.insert(key);
+    }
+    for (auto plugin = load_order_.rbegin(); plugin != load_order_.rend(); ++plugin) {
+        const std::string key = normalize(fs::path(*plugin).replace_extension(".bsa").filename().string());
+        const auto it = archive_by_name_.find(key);
+        if (it != archive_by_name_.end()) archive_probes_.push_back({it->second, true});
+    }
+    for (std::size_t index = 0; index < archives_.size(); ++index) {
+        const std::string key = normalize(fs::path(archives_[index].path).filename().string());
+        if (dependency_archives.find(key) != dependency_archives.end()) continue;
+        archive_probes_.push_back({index, false});
+    }
     return true;
 }
 
 AssetResolution AssetResolver::resolve(const std::string& asset_path) const {
     AssetResolution result;
     result.asset_path = normalize(asset_path);
+    std::string tes3_key = result.asset_path;
+    std::replace(tes3_key.begin(), tes3_key.end(), '/', '\\');
 
-    std::set<std::string> dependency_archives;
-    for (const auto& plugin : load_order_) {
-        const fs::path bsa = fs::path(plugin).replace_extension(".bsa");
-        const std::string key = normalize(bsa.filename().string());
-        if (archive_by_name_.find(key) != archive_by_name_.end()) dependency_archives.insert(key);
-    }
-
-    auto append_archive = [&](const std::string& key, bool dependency) {
-        const auto it = archive_by_name_.find(key);
-        if (it == archive_by_name_.end()) return;
-        const BSAInfo& info = archives_[it->second];
-        if (info.file_index.find(result.asset_path) == info.file_index.end()) {
-            if (info.type != BSAType::TES3 ||
-                info.hash_index.find(tes3::TES3BSAParser::hash_path(result.asset_path)) == info.hash_index.end())
-                return;
-        }
-        result.sources.push_back({AssetSource::Kind::BSA, fs::absolute(info.path), fs::path(info.path).filename().string(), dependency});
-    };
-
-    // The active plugin's BSA wins among dependencies, followed by its masters.
-    // Loose Data Files are the final fallback, matching the stream lookup order.
-    for (auto plugin = load_order_.rbegin(); plugin != load_order_.rend(); ++plugin) {
-        const std::string key = normalize(fs::path(*plugin).replace_extension(".bsa").filename().string());
-        append_archive(key, true);
-    }
-    for (const auto& info : archives_) {
-        const std::string key = normalize(fs::path(info.path).filename().string());
-        if (dependency_archives.find(key) != dependency_archives.end()) continue;
-        append_archive(key, false);
+    // Dependency order is fixed when the resolver is built. TES3 directories
+    // are keyed with backslashes, so convert the slash-normalized asset once.
+    for (const ArchiveProbe& probe : archive_probes_) {
+        if (probe.index >= archives_.size()) continue;
+        const BSAInfo& info = archives_[probe.index];
+        const bool present = info.type == BSAType::TES3
+            ? info.file_index.find(tes3_key) != info.file_index.end()
+                || info.hash_index.find(tes3::TES3BSAParser::hash_path(tes3_key)) != info.hash_index.end()
+            : info.file_index.find(result.asset_path) != info.file_index.end();
+        if (!present) continue;
+        result.sources.push_back({AssetSource::Kind::BSA, fs::absolute(info.path),
+                                  fs::path(info.path).filename().string(), probe.dependency});
     }
 
     const auto loose = loose_files_.find(result.asset_path);
@@ -144,7 +146,12 @@ bool AssetResolver::read(const std::string& asset_path, std::vector<uint8_t>& by
         bytes.assign(std::istreambuf_iterator<char>(in), {});
         return true;
     }
-    bytes = BSAScanner::extract(selected.path.string(), asset_path);
+    const std::string archive_name = normalize(selected.path.filename().string());
+    const auto archive = archive_by_name_.find(archive_name);
+    if (archive != archive_by_name_.end() && archive->second < archives_.size())
+        bytes = BSAScanner::extract(archives_[archive->second], asset_path);
+    else
+        bytes = BSAScanner::extract(selected.path.string(), asset_path);
     return !bytes.empty();
 }
 

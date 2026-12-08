@@ -119,7 +119,7 @@ std::vector<uint8_t> AssetManager::load_from_bsa(const std::string& asset_path) 
         auto it = info.file_index.find(asset_path);
         if (it != info.file_index.end()) {
             // FIXED: Use the stored BSA path
-            return BSAScanner::extract(info.path, asset_path);
+            return BSAScanner::extract(info, asset_path);
         }
     }
     return {};

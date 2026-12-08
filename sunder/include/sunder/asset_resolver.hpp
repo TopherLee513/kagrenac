@@ -67,8 +67,14 @@ private:
     std::filesystem::path data_root_;
     std::vector<std::string> load_order_;
     std::vector<BSAInfo> archives_;
+    struct ArchiveProbe {
+        std::size_t index = 0;
+        bool dependency = false;
+    };
+
     std::unordered_map<std::string, std::filesystem::path> loose_files_;
     std::unordered_map<std::string, std::size_t> archive_by_name_;
+    std::vector<ArchiveProbe> archive_probes_;
     std::string error_;
     std::vector<std::string> archive_errors_;
 

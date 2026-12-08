@@ -63,6 +63,17 @@ public:
     PreparedModel prepare(const sunder::AssetResolver& resolver,
                           const keening::tes3::CellReference& reference) const;
 
+    /**
+     * True after rebuild(). Cell and record lookups then borrow pointers from
+     * that world and stay valid until its vectors are modified or rebuilt.
+     */
+    bool indexes_records() const noexcept { return m_records_indexed; }
+    const keening::tes3::CellRecord* find_cell(std::string_view id) const;
+    const keening::tes3::LightRecord* find_light(std::string_view id) const;
+    const keening::tes3::SoundRecord* find_sound(std::string_view id) const;
+    const keening::tes3::CreatureRecord* find_creature(std::string_view id) const;
+    const keening::tes3::ActivatorRecord* find_activator(std::string_view id) const;
+
 private:
     struct Entry {
         std::unordered_map<std::string, std::string> exact_paths;
@@ -70,6 +81,13 @@ private:
     };
     std::unordered_map<std::string, Entry> m_models;
     std::unordered_map<std::string, std::vector<ActorBodyPart>> m_actor_body_parts;
+    std::unordered_map<std::string, const keening::tes3::CellRecord*> m_cells_by_grid;
+    std::unordered_map<std::string, const keening::tes3::CellRecord*> m_cells_by_name;
+    std::unordered_map<std::string, const keening::tes3::LightRecord*> m_lights;
+    std::unordered_map<std::string, const keening::tes3::SoundRecord*> m_sounds;
+    std::unordered_map<std::string, const keening::tes3::CreatureRecord*> m_creatures;
+    std::unordered_map<std::string, const keening::tes3::ActivatorRecord*> m_activators;
+    bool m_records_indexed = false;
 };
 
 /** Borrowed results remain valid while the corresponding world vectors stay unchanged. */

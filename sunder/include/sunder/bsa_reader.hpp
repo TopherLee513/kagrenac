@@ -8,7 +8,6 @@
 #pragma once
 
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -39,7 +38,7 @@ struct BSAInfo {
     uint32_t flags = 0;            // TES4 archive flags; bit 0x4 means default compression
     uint32_t num_files = 0;
     std::vector<BSAFileEntry> files;
-    std::map<std::string, uint32_t> file_index;
+    std::unordered_map<std::string, uint32_t> file_index;
     std::unordered_map<uint64_t, uint32_t> hash_index;
     std::string path;
     std::string error;
@@ -83,11 +82,14 @@ class BSAScanner {
 public:
     static BSAInfo scan(const std::string& path);
     static std::vector<uint8_t> extract(const std::string& bsa_path, const std::string& file_path);
+    /** Extract one file from an archive directory that scan() already produced. */
+    static std::vector<uint8_t> extract(const BSAInfo& info, const std::string& file_path);
     static std::vector<std::string> list_files(const std::string& path);
     static bool has_file(const std::string& bsa_path, const std::string& file_path);
 private:
     static std::unique_ptr<BSAParser> create_parser(BSAType type);
     static std::string strip_quotes(const std::string& s);
+    static std::shared_ptr<const BSAInfo> cached_archive(const std::string& path);
 };
 
 } // namespace sunder

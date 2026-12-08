@@ -72,6 +72,8 @@ private:
     HEDRData m_hedr;
     ESMRecord m_header_record;
     std::vector<ESMRecord> m_records;
+    mutable std::unordered_map<std::string, std::vector<const ESMRecord*>> m_records_by_type;
+    mutable bool m_records_by_type_dirty = true;
     std::unordered_map<std::string, size_t> m_type_counts;
     bool m_loaded = false;
     bool m_is_master = false;
@@ -88,6 +90,7 @@ private:
     bool parse_tes4_header_record(std::ifstream& f, uint32_t data_size);
     bool parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_t data_size);
 
+    void invalidate_record_index() { m_records_by_type_dirty = true; }
     bool load_filtered(const std::string& file_path, const std::set<std::string>* filter,
                        GameId game_hint = GameId::Unknown);
     bool walk_tes4(std::ifstream& f, const std::set<std::string>* filter, int depth,

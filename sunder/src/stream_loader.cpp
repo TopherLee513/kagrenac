@@ -209,7 +209,8 @@ bool StreamLoader::open() {
     }
     
     m_bsa_files.clear();
-    for (const auto& file : info.files) {
+    m_archive = std::move(info);
+    for (const auto& file : m_archive.files) {
         m_bsa_files.push_back(file.name);
     }
     
@@ -221,6 +222,7 @@ bool StreamLoader::open() {
 
 void StreamLoader::close() {
     m_bsa_files.clear();
+    m_archive = {};
     m_loaded_assets.clear();
     m_is_open = false;
 }
@@ -232,6 +234,7 @@ std::vector<uint8_t> StreamLoader::load_from_bsa(const std::string& asset_path) 
         return {};
     }
     
+    if (m_is_open && m_archive.num_files > 0) return BSAScanner::extract(m_archive, asset_path);
     return BSAScanner::extract(m_bsa_path, asset_path);
 }
 

@@ -1224,10 +1224,12 @@ godot::PackedStringArray GodowindRuntime::list_exterior_cells() const {
 }
 
 const keening::tes3::CellRecord* GodowindRuntime::find_cell(const std::string& id) const {
+    if (m_model_index.indexes_records()) return m_model_index.find_cell(id);
     return wraithguard::tes3::find_cell(m_world, id);
 }
 
 const keening::tes3::LightRecord* GodowindRuntime::find_light(const std::string& id) const {
+    if (m_model_index.indexes_records()) return m_model_index.find_light(id);
     return wraithguard::tes3::find_light(m_world, id);
 }
 

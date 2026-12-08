@@ -8,6 +8,11 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Reuse parsed BSA directories for later asset reads, and index TES3 cells,
+  lights, sounds, creatures, and activators so cell loads do not scan the full
+  plugin for every reference. Record-type queries also use one index instead of
+  scanning every stored record.
+
 - Remove obsolete host-side console integration references and keep console SDK
   claims scoped to verified platform builds.
 

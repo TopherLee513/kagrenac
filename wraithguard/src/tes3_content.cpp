@@ -41,9 +41,30 @@ std::pair<int, int> exterior_grid(const keening::tes3::Vector3& position) {
             static_cast<int>(std::floor(position.y / sunder::tes3_cell_size))};
 }
 
+template <typename Record>
+static void index_records(const std::vector<Record>& records,
+                          std::unordered_map<std::string, const Record*>& index) {
+    index.clear();
+    index.reserve(records.size());
+    for (const auto& record : records) index[fold_id(record.editor_id)] = &record;
+}
+
+template <typename Record>
+static const Record* lookup_record(const std::unordered_map<std::string, const Record*>& index,
+                                   std::string_view id) {
+    if (const auto it = index.find(fold_id(id)); it != index.end()) return it->second;
+    const auto base_id = base_reference_id(id);
+    if (base_id.empty()) return nullptr;
+    const auto it = index.find(base_id);
+    return it == index.end() ? nullptr : it->second;
+}
+
 void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
+    m_records_indexed = false;
     m_models.clear();
     m_actor_body_parts.clear();
+    m_cells_by_grid.clear();
+    m_cells_by_name.clear();
     auto add = [&](const auto& records) {
         // Maintain the streaming class priority, and newest-first ordering
         // within each class. Exact spelling remains preferable within a class.
@@ -83,6 +104,42 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
         auto parts = characters.npc_body_parts(npc.editor_id);
         if (!parts.empty()) m_actor_body_parts[fold_id(npc.editor_id)] = std::move(parts);
     }
+
+    m_cells_by_grid.reserve(world.cells.size());
+    m_cells_by_name.reserve(world.cells.size());
+    for (const auto& cell : world.cells) {
+        if (cell.is_exterior()) m_cells_by_grid[cell.grid_key()] = &cell;
+        m_cells_by_name[fold_id(cell.editor_id)] = &cell;
+    }
+    index_records(world.lights, m_lights);
+    index_records(world.sounds, m_sounds);
+    index_records(world.creatures, m_creatures);
+    index_records(world.activators, m_activators);
+    m_records_indexed = true;
+}
+
+const keening::tes3::CellRecord* ModelIndex::find_cell(std::string_view id) const {
+    if (!m_records_indexed) return nullptr;
+    if (const auto it = m_cells_by_grid.find(std::string(id)); it != m_cells_by_grid.end())
+        return it->second;
+    const auto it = m_cells_by_name.find(fold_id(id));
+    return it == m_cells_by_name.end() ? nullptr : it->second;
+}
+
+const keening::tes3::LightRecord* ModelIndex::find_light(std::string_view id) const {
+    return m_records_indexed ? lookup_record(m_lights, id) : nullptr;
+}
+
+const keening::tes3::SoundRecord* ModelIndex::find_sound(std::string_view id) const {
+    return m_records_indexed ? lookup_record(m_sounds, id) : nullptr;
+}
+
+const keening::tes3::CreatureRecord* ModelIndex::find_creature(std::string_view id) const {
+    return m_records_indexed ? lookup_record(m_creatures, id) : nullptr;
+}
+
+const keening::tes3::ActivatorRecord* ModelIndex::find_activator(std::string_view id) const {
+    return m_records_indexed ? lookup_record(m_activators, id) : nullptr;
 }
 
 std::string ModelIndex::model_path(std::string_view object_id) const {
@@ -165,18 +222,27 @@ CellContent resolve_cell_content(const keening::tes3::WorldData& world,
         content.object_placement = placement(reference);
         content.model_path = model_index.model_path(reference.object_id);
         content.actor_body_parts = model_index.actor_body_parts(reference.object_id);
-        if (const auto* creature = find_record(world.creatures, reference.object_id);
-            creature && creature->has_scale)
-            content.model_scale = creature->scale;
-        content.light = find_light(world, reference.object_id);
+        const auto* creature = model_index.indexes_records()
+            ? model_index.find_creature(reference.object_id)
+            : find_record(world.creatures, reference.object_id);
+        if (creature && creature->has_scale) content.model_scale = creature->scale;
+        content.light = model_index.indexes_records()
+            ? model_index.find_light(reference.object_id)
+            : find_light(world, reference.object_id);
         content.has_transition = wraithguard::tes3::has_transition(reference);
         std::string_view sound_id = reference.sound_id;
         if (sound_id.empty() && content.light) sound_id = content.light->sound_id;
         if (sound_id.empty() && !content.light) {
-            if (const auto* activator = find_record(world.activators, reference.object_id))
-                sound_id = activator->sound_id;
+            const auto* activator = model_index.indexes_records()
+                ? model_index.find_activator(reference.object_id)
+                : find_record(world.activators, reference.object_id);
+            if (activator) sound_id = activator->sound_id;
         }
-        if (!sound_id.empty()) content.sound = find_sound(world, sound_id);
+        if (!sound_id.empty()) {
+            content.sound = model_index.indexes_records()
+                ? model_index.find_sound(sound_id)
+                : find_sound(world, sound_id);
+        }
         result.references.push_back(std::move(content));
     }
     return result;

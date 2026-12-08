@@ -193,6 +193,10 @@ int main(int argc, char** argv) {
     if (wraithguard::tes3::find_light(world, reference.object_id) != &light_record) return 23;
     if (wraithguard::tes3::find_cell(world, "-1_0") != &cell) return 5;
     if (wraithguard::tes3::find_cell(world, "FIXTURE") != &cell) return 6;
+    if (!index.indexes_records() || index.find_cell("-1_0") != &cell || index.find_cell("FIXTURE") != &cell)
+        return 25;
+    if (index.find_light(reference.object_id) != &light_record || index.find_sound("exampleloop") != &sound_record)
+        return 26;
     if (!wraithguard::tes3::has_transition(reference)) return 7;
     const auto resolved_cell = wraithguard::tes3::resolve_cell_content(world, index, cell);
     if (resolved_cell.cell != &cell || resolved_cell.references.size() != 1

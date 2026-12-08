@@ -94,6 +94,7 @@ private:
     std::string m_extract_path;
     
     std::vector<std::string> m_bsa_files;
+    BSAInfo m_archive;
     std::map<std::string, std::vector<uint8_t>> m_loaded_assets;
     bool m_is_open = false;
     

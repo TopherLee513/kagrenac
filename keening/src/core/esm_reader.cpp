@@ -519,6 +519,7 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
             // Inherit cell context for placed refs / actors.
             rec.parent_form_id = parent_form_id;
             m_records.push_back(std::move(rec));
+            invalidate_record_index();
         } else {
             f.seekg(static_cast<std::streamoff>(12) + rsize, std::ios::cur);
             if (!f) {
@@ -542,6 +543,7 @@ bool ESMReader::load_header_only(const std::string& file_path, GameId game_hint)
     m_hedr = HEDRData{};
     m_header_record = ESMRecord{};
     m_records.clear();
+    invalidate_record_index();
     m_type_counts.clear();
     m_file_path = file_path;
     m_plugin_name = fs::path(file_path).stem().string();
@@ -617,7 +619,10 @@ bool ESMReader::load_filtered(const std::string& file_path, const std::set<std::
     }
 
     m_records.clear();
+    invalidate_record_index();
     m_type_counts.clear();
+    if (m_hedr.num_records > 0 && m_hedr.num_records < 10000000u)
+        m_records.reserve(m_hedr.num_records);
 
     if (m_format == EsmFormat::TES3) {
         // After type+dataSize: still unknown+flags (8) + dataSize subrecords
@@ -647,6 +652,7 @@ bool ESMReader::load_filtered(const std::string& file_path, const std::set<std::
                     return false;
                 }
                 m_records.push_back(std::move(rec));
+                invalidate_record_index();
             } else {
                 // unknown+flags (8) + subrecords (rsize)
                 f.seekg(static_cast<std::streamoff>(8 + rsize), std::ios::cur);
@@ -689,10 +695,13 @@ bool ESMReader::load_types(const std::string& file_path, const std::set<std::str
 }
 
 std::vector<const ESMRecord*> ESMReader::records_of_type(const std::string& type) const {
-    std::vector<const ESMRecord*> out;
-    for (const auto& r : m_records)
-        if (r.type == type) out.push_back(&r);
-    return out;
+    if (m_records_by_type_dirty) {
+        m_records_by_type.clear();
+        for (const auto& record : m_records) m_records_by_type[record.type].push_back(&record);
+        m_records_by_type_dirty = false;
+    }
+    const auto it = m_records_by_type.find(type);
+    return it == m_records_by_type.end() ? std::vector<const ESMRecord*>{} : it->second;
 }
 
 size_t ESMReader::count_of(const std::string& type) const {
