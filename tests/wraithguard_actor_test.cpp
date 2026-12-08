@@ -83,6 +83,13 @@ int main() {
     auto& birthsign = world.birthsigns.emplace_back();
     birthsign.editor_id = "the_warrior";
     birthsign.display_name = "The Warrior";
+    birthsign.powers = {"warrior_ability"};
+    birthsign.spells = {"warrior_spell"};
+    override_race.gender_attributes.female = {30, 50, 40, 40, 40, 30, 40, 40};
+    override_race.gender_attributes.male = {40, 40, 30, 40, 40, 40, 30, 40};
+    override_race.heights = {1.0f, 0.9f};
+    override_race.weights = {1.0f, 0.8f};
+    override_race.skill_bonuses[static_cast<std::uint32_t>(Skill::Marksman)] = 5;
     auto& skill = world.skills.emplace_back();
     skill.index = static_cast<std::int32_t>(Skill::Marksman);
     skill.editor_id = "marksman";
@@ -173,6 +180,23 @@ int main() {
         || content.references[1].model_path != R"(meshes\c\cliff_racer.nif)"
         || content.references[1].model_scale != 1.25f)
         return 8;
+
+    const auto player = catalog.player_profile("dark_elf", "WARRIOR", "the_warrior", true);
+    if (!player || !player->female || player->race_name != "Dark Elf"
+        || player->class_name != "Warrior" || player->birthsign_name != "The Warrior"
+        || player->attributes.get(Attribute::Intelligence) != 50
+        || player->attributes.get(Attribute::Strength) != 30
+        || player->skill_bonuses.get(Skill::Marksman) != 5
+        || player->height != 0.9f || player->weight != 0.8f
+        || player->birthsign_powers.size() != 1 || player->birthsign_powers.front() != "warrior_ability"
+        || player->birthsign_spells.size() != 1 || player->birthsign_spells.front() != "warrior_spell")
+        return 10;
+    const auto male = catalog.player_profile("DARK_ELF", "warrior", "THE_WARRIOR", false);
+    if (!male || male->female || male->attributes.get(Attribute::Strength) != 40
+        || male->height != 1.0f || male->weight != 1.0f)
+        return 11;
+    if (catalog.player_profile("missing", "warrior", "the_warrior", true))
+        return 12;
 
     return 0;
 }

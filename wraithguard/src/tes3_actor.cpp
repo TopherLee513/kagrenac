@@ -195,4 +195,36 @@ std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id)
     return result;
 }
 
+std::optional<PlayerProfile> CharacterCatalog::player_profile(std::string_view race_id,
+                                                              std::string_view class_id,
+                                                              std::string_view birthsign_id,
+                                                              bool female) const {
+    const auto* race = find_race(race_id);
+    const auto* class_record = find_class(class_id);
+    const auto* birthsign = find_birthsign(birthsign_id);
+    if (!race || !class_record || !birthsign) return std::nullopt;
+
+    PlayerProfile result;
+    result.race_id = race->editor_id;
+    result.race_name = race->display_name;
+    result.class_id = class_record->editor_id;
+    result.class_name = class_record->display_name;
+    result.birthsign_id = birthsign->editor_id;
+    result.birthsign_name = birthsign->display_name;
+    result.female = female;
+    const auto& attributes = female ? race->gender_attributes.female : race->gender_attributes.male;
+    for (std::size_t index = 0; index < attributes.size(); ++index)
+        result.attributes.set(static_cast<Attribute>(index), attributes[index]);
+    for (const auto& [skill, bonus] : race->skill_bonuses) {
+        if (skill < static_cast<std::uint32_t>(Skill::Count))
+            result.skill_bonuses.set(static_cast<Skill>(skill), bonus);
+    }
+    const std::size_t gender = female ? 1u : 0u;
+    result.height = race->heights[gender];
+    result.weight = race->weights[gender];
+    result.birthsign_powers = birthsign->powers;
+    result.birthsign_spells = birthsign->spells;
+    return result;
+}
+
 } // namespace wraithguard::tes3
