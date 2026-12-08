@@ -32,8 +32,7 @@ struct LandRecord {
     int32_t grid_y = 0;
     uint32_t flags = 0;
     float height_offset = 0.0f;
-    uint8_t height_unknown = 0;         // VHGT byte following the offset
-    std::array<uint8_t, 2> height_trailer{}; // VHGT trailing bytes
+    std::array<uint8_t, 3> height_trailer{}; // VHGT trailing bytes after the 65x65 delta grid
     std::vector<int8_t> heights;         // VHGT deltas
     std::vector<int8_t> normals;         // VNML
     std::vector<uint8_t> colors;         // VCLR

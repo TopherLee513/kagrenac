@@ -132,8 +132,9 @@ int main() {
     auto intv = sub("INTV", 8); put<int32_t>(intv.data, 0, 12); put<int32_t>(intv.data, 4, -4);
     land.subrecords.push_back(std::move(intv));
     auto vhgt = sub("VHGT", 4232);
-    put<float>(vhgt.data, 0, 2.0f); vhgt.data[4] = 0x7f; vhgt.data[5] = 1;
-    vhgt.data[6] = 1; vhgt.data[4230] = 0xa5; vhgt.data[4231] = 0x5a;
+    put<float>(vhgt.data, 0, 2.0f); vhgt.data[4] = 1;
+    vhgt.data[5] = 1; vhgt.data[4229] = 0xa5; vhgt.data[4230] = 0x5a;
+    vhgt.data[4231] = 0xc3;
     land.subrecords.push_back(std::move(vhgt));
     records.push_back(std::move(land));
 
@@ -188,9 +189,11 @@ int main() {
         return 11;
     }
     const auto& l = world.lands.at(0);
-    if (l.grid_x != 12 || l.grid_y != -4 || l.height_unknown != 0x7f
-        || l.heights.size() != 4225 || l.heights[0] != 1 || l.height_trailer[0] != 0xa5
-        || l.height_trailer[1] != 0x5a) return 12;
+    if (l.grid_x != 12 || l.grid_y != -4 || l.heights.size() != 4225
+        || l.heights[0] != 1 || l.heights[1] != 1 || l.height_trailer[0] != 0xa5
+        || l.height_trailer[1] != 0x5a || l.height_trailer[2] != 0xc3
+        || l.heightmap.size() != 4225 || l.heightmap[0] != 24.0f
+        || l.heightmap[1] != 32.0f || l.heightmap[65] != 24.0f) return 12;
     std::cout << "TES3 field-level semantics PASS\n";
     return 0;
 }
