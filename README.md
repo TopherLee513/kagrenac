@@ -1,6 +1,6 @@
-# Kagrenac
+# Kagrenac / Godowind
 
-![Godowind running in the Godot editor](_docs/Screenshot_1.png)
+![Godowind running in the Godot editor](_docs/Screenshot_0.png)
 
 See [CHANGELOG.md](CHANGELOG.md) for versioned changes and the project's earlier
 development milestones. The [milestone roadmap](_docs/milestones/ROADMAP.md) tracks
@@ -18,7 +18,7 @@ Kagrenac is a C++20 toolchain for Bethesda plugin and asset data, with a Godot r
 
 Stream mode is the recommended path on low-memory PCs. Terrain, references, and NIF transforms share the TES3-to-Godot scale. The Godowind extension is built against the Godot 4.3 API by default; that binary can target later Godot 4.x minors, while a newer API build cannot be used by a 4.3 editor.
 
-![Godowind running in the Godot editor](_docs/Screenshot_2.png)
+![Godowind running in the Godot editor](_docs/Screenshot_1.png)
 
 ## Build configurations
 
@@ -53,6 +53,8 @@ ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./scripts/build.sh --preset godot-android
 ```
 
 Raylib is desktop-only in this tree. Godowind's CMake export presets package Linux desktop, Android APK, and Web outputs through the installed Godot editor. Linux and debug Android APK exports are verified; Web export still needs validation in an activated emsdk environment. See [_docs/BUILD.md](_docs/BUILD.md) for SDK, template, signing, and hosting requirements.
+
+![Godowind running in the Godot editor](_docs/Screenshot_2.png)
 
 ## GitHub builds
 
