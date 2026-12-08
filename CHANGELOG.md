@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Fix TES3 LAND height decoding by reading the 65x65 signed VHGT deltas directly
+  after the 4-byte height offset, restoring terrain heightmaps.
+
 - Reuse parsed BSA directories for later asset reads, and index TES3 cells,
   lights, sounds, creatures, and activators so cell loads do not scan the full
   plugin for every reference. Record-type queries also use one index instead of
