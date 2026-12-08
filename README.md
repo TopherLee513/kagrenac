@@ -46,10 +46,10 @@ builds. Console SDK compatibility remains unverified unless listed in the
 platform build results.
 
 ```sh
-./build.sh --preset cli-desktop
-./build.sh --preset godot-desktop
-./build.sh --preset cli-termux
-ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./build.sh --preset godot-android
+./scripts/build.sh --preset cli-desktop
+./scripts/build.sh --preset godot-desktop
+./scripts/build.sh --preset cli-termux
+ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./scripts/build.sh --preset godot-android
 ```
 
 Raylib is desktop-only in this tree. Godowind's CMake export presets package Linux desktop, Android APK, and Web outputs through the installed Godot editor. Linux and debug Android APK exports are verified; Web export still needs validation in an activated emsdk environment. See [_docs/BUILD.md](_docs/BUILD.md) for SDK, template, signing, and hosting requirements.

@@ -12,6 +12,9 @@ if(EXISTS "${SHELL}/icons")
     file(COPY "${SHELL}/icons" DESTINATION "${DEST}")
 endif()
 file(COPY "${SHELL}/scripts" DESTINATION "${DEST}")
+if(EXISTS "${SHELL}/shaders")
+    file(COPY "${SHELL}/shaders" DESTINATION "${DEST}")
+endif()
 foreach(_brand icon.png splash.png)
     if(EXISTS "${SHELL}/${_brand}")
         file(COPY_FILE "${SHELL}/${_brand}" "${DEST}/${_brand}")
@@ -40,32 +43,47 @@ if(NOT EXISTS "${DEST}/export_presets.cfg")
     file(COPY_FILE "${SHELL}/export_presets.cfg" "${DEST}/export_presets.cfg")
 endif()
 
-# Restore existing companion builds into a fresh editor project.
-foreach(_companion IN ITEMS godot-desktop/godowind/libgodowind.so
-        godot-desktop/godowind/libgodowind.dylib godot-desktop/godowind/godowind.dll
-        godot-android/godowind/libgodowind.android.arm64.so godot-android/godowind/libffmpeg.so
-        godot-web/godowind/libgodowind.web.threads.wasm
-        godot-wasm/godowind/libgodowind.web.threads.wasm)
-    if(EXISTS "${PRESET_ROOT}/${_companion}")
+# Restore installed companion builds into a fresh editor project.
+foreach(_companion IN ITEMS
+        linux-x86_64/share/godowind/addons/godowind/bin/libgodowind.so
+        linux-x86_64/share/godowind/addons/godowind/bin/libgodowind.dylib
+        linux-x86_64/share/godowind/addons/godowind/bin/godowind.dll
+        android-arm64/share/godowind/addons/godowind/bin/libgodowind.android.arm64.so
+        android-arm64/share/godowind/addons/godowind/bin/libffmpeg.so
+        wasm/share/godowind/addons/godowind/bin/libgodowind.web.threads.wasm)
+    if(EXISTS "${PREFIX_ROOT}/${_companion}")
         get_filename_component(_name "${_companion}" NAME)
-        file(COPY_FILE "${PRESET_ROOT}/${_companion}" "${DEST}/addons/godowind/bin/${_name}" ONLY_IF_DIFFERENT)
+        file(COPY_FILE "${PREFIX_ROOT}/${_companion}" "${DEST}/addons/godowind/bin/${_name}" ONLY_IF_DIFFERENT)
     endif()
 endforeach()
 
 get_filename_component(_libname "${LIBRARY}" NAME)
+set(_installed_library "${PREFIX}/share/godowind/addons/godowind/bin/${_libname}")
+if(EXISTS "${_installed_library}")
+    set(_library_to_stage "${_installed_library}")
+else()
+    set(_library_to_stage "${LIBRARY}")
+endif()
+set(_installed_ffmpeg "${PREFIX}/share/godowind/addons/godowind/bin/libffmpeg.so")
+if(EXISTS "${_installed_ffmpeg}")
+    set(_ffmpeg_to_stage "${_installed_ffmpeg}")
+else()
+    set(_ffmpeg_to_stage "${FFMPEG}")
+endif()
+
 if(WEB)
-    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.web.threads.wasm" ONLY_IF_DIFFERENT)
+    file(COPY_FILE "${_library_to_stage}" "${DEST}/addons/godowind/bin/libgodowind.web.threads.wasm" ONLY_IF_DIFFERENT)
 elseif(_libname MATCHES "android")
-    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.android.arm64.so")
-    if(FFMPEG AND EXISTS "${FFMPEG}")
-        file(COPY_FILE "${FFMPEG}" "${DEST}/addons/godowind/bin/libffmpeg.so" ONLY_IF_DIFFERENT)
+    file(COPY_FILE "${_library_to_stage}" "${DEST}/addons/godowind/bin/libgodowind.android.arm64.so" ONLY_IF_DIFFERENT)
+    if(_ffmpeg_to_stage AND EXISTS "${_ffmpeg_to_stage}")
+        file(COPY_FILE "${_ffmpeg_to_stage}" "${DEST}/addons/godowind/bin/libffmpeg.so" ONLY_IF_DIFFERENT)
     endif()
 elseif(_libname MATCHES "\\.dll$")
-    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/godowind.dll")
+    file(COPY_FILE "${_library_to_stage}" "${DEST}/addons/godowind/bin/godowind.dll" ONLY_IF_DIFFERENT)
 elseif(_libname MATCHES "\\.dylib$")
-    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.dylib")
+    file(COPY_FILE "${_library_to_stage}" "${DEST}/addons/godowind/bin/libgodowind.dylib" ONLY_IF_DIFFERENT)
 else()
-    file(COPY_FILE "${LIBRARY}" "${DEST}/addons/godowind/bin/libgodowind.so" ONLY_IF_DIFFERENT)
+    file(COPY_FILE "${_library_to_stage}" "${DEST}/addons/godowind/bin/libgodowind.so" ONLY_IF_DIFFERENT)
 endif()
 
 message(STATUS "Staged Godowind editor project at ${DEST}")

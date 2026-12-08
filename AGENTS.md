@@ -6,11 +6,11 @@ Kagrenac is a C++20 toolchain organized into focused modules. `keening/` handles
 
 ## Build, Test, and Development Commands
 
-- `./build.sh` configures and builds the default desktop setup.
-- `cmake -S . -B build -G Ninja` configures directly; add `-DENABLE_GODOT=OFF` for a CLI/library-only build.
-- `cmake --build build -j` compiles configured targets.
-- `ctest --test-dir build --output-on-failure` runs registered tests. Configure with `-DENABLE_TESTS=ON` (the default).
-- `cmake --build build --target docs` generates API documentation when Doxygen is available.
+- `./scripts/build.sh` configures and builds the default desktop setup.
+- `cmake -S . -B _build -G Ninja` configures directly; add `-DENABLE_GODOT=OFF` for a CLI/library-only build.
+- `cmake --build _build -j` compiles configured targets.
+- `ctest --test-dir _build --output-on-failure` runs registered tests. Configure with `-DENABLE_TESTS=ON` (the default).
+- `cmake --build _build --target docs` generates API documentation when Doxygen is available.
 
 See `_docs/BUILD.md` for platform-specific setup, especially Termux/Android FFmpeg options.
 
@@ -32,4 +32,4 @@ milestone or release section only when that milestone or release is established.
 
 ## Configuration & Generated Files
 
-Keep build output in `build/` and fetched dependencies in `_deps/`; do not commit generated binaries or local game data. Do not link Android FFmpeg libraries into desktop builds. Godot support may fetch `godot-cpp` when it is not present under `_deps/`.
+Keep compile output in `_build/`, installed artifacts in platform-specific `_prefix/` directories, and fetched dependencies in `_deps/`; do not commit generated binaries or local game data. Do not link Android FFmpeg libraries into desktop builds. Godot support may fetch `godot-cpp` when it is not present under `_deps/`.

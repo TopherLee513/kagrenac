@@ -10,11 +10,11 @@
       "name": "base",
       "hidden": true,
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/${presetName}",
+      "binaryDir": "${sourceDir}/_build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_SHARED_LIBS": "OFF",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/${presetName}"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64"
       }
     },
     {
@@ -71,6 +71,7 @@
       "description": "Native Termux CLI build; no Godot binding, NDK cross-compile, or Raylib GUI.",
       "inherits": "base",
       "cacheVariables": {
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64",
         "ENABLE_CLI": "ON",
         "ENABLE_RAYLIB_GUI": "OFF",
         "ENABLE_GODOT": "OFF",
@@ -86,6 +87,7 @@
       "inherits": "cli-desktop",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64-debug",
         "ENABLE_TESTS": "ON"
       }
     },
@@ -95,6 +97,7 @@
       "description": "Desktop full stack with Godowind built against Godot 4.3 API; 4.3+ runtime target.",
       "inherits": "godot-base",
       "cacheVariables": {
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64",
         "ENABLE_CLI": "ON",
         "ENABLE_GODOT": "ON",
         "ENABLE_RAYLIB_GUI": "ON",
@@ -122,7 +125,7 @@
         "ANDROID_PLATFORM": "android-28",
         "ANDROID_STL": "c++_static",
         "KAGRENAC_TARGET_PLATFORM": "android-arm64-v8a",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-arm64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64",
         "KAGRENAC_BUILD_DOCS": "OFF"
       }
     },
@@ -161,7 +164,8 @@
       "inherits": "library-cross",
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
       "cacheVariables": {
-        "KAGRENAC_TARGET_PLATFORM": "wasm32-emscripten"
+        "KAGRENAC_TARGET_PLATFORM": "wasm32-emscripten",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wasm"
       }
     },
     {
@@ -171,7 +175,8 @@
       "inherits": "library-cross",
       "toolchainFile": "$env{DEVKITPRO}/cmake/WiiU.cmake",
       "cacheVariables": {
-        "KAGRENAC_TARGET_PLATFORM": "wiiu-devkitppc"
+        "KAGRENAC_TARGET_PLATFORM": "wiiu-devkitppc",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wiiu"
       }
     },
     {
@@ -181,7 +186,8 @@
       "inherits": "library-cross",
       "toolchainFile": "$env{PS3DEV}/ps3.toolchain.cmake",
       "cacheVariables": {
-        "KAGRENAC_TARGET_PLATFORM": "ps3-pspdev"
+        "KAGRENAC_TARGET_PLATFORM": "ps3-pspdev",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/ps3-ppu"
       }
     },
     {
@@ -195,6 +201,7 @@
       },
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "xbox-original-nxdk",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/xbox-original",
         "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY",
         "CMAKE_USER_MAKE_RULES_OVERRIDE": "${sourceDir}/cmake/nxdk_archive_suffix.cmake"
       }
@@ -211,7 +218,8 @@
       },
       "toolchainFile": "$env{XBOX360_TOOLCHAIN_FILE}",
       "cacheVariables": {
-        "KAGRENAC_TARGET_PLATFORM": "xbox360-xenon"
+        "KAGRENAC_TARGET_PLATFORM": "xbox360-xenon",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/xbox360"
       }
     },
     {
@@ -227,6 +235,7 @@
         "ENABLE_GODOT": "ON",
         "KAGRENAC_TARGET_PLATFORM": "wasm32-emscripten",
         "KEENING_ENABLE_TES4": "ON",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wasm",
         "CMAKE_BUILD_TYPE": "MinSizeRel"
       }
     },
@@ -240,16 +249,19 @@
     {
       "name": "cli-desktop",
       "configurePreset": "cli-desktop",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "cli-termux",
       "configurePreset": "cli-termux",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "cli-debug",
       "configurePreset": "cli-debug",
+      "targets": ["install"],
       "jobs": 2
     },
     {
@@ -286,41 +298,49 @@
     {
       "name": "library-desktop",
       "configurePreset": "library-desktop",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-tes3",
       "configurePreset": "library-tes3",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-tes4",
       "configurePreset": "library-tes4",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-wasm",
       "configurePreset": "library-wasm",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-wiiu",
       "configurePreset": "library-wiiu",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-ps3",
       "configurePreset": "library-ps3",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-xbox",
       "configurePreset": "library-xbox",
+      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-360",
       "configurePreset": "library-360",
+      "targets": ["install"],
       "jobs": 2
     },
     {

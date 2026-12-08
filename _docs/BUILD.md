@@ -20,7 +20,7 @@ symbol, and addon path retain their Godowind names for compatibility.
 - Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
-Dependency source checkouts and source archives are cached under `_deps/`. Generated dependency projects and build outputs are isolated under each configured `build/<preset>/` tree; `FETCHCONTENT_BASE_DIR` defaults there and should only be overridden with another target-specific directory. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in either tree or commit them.
+Dependency source checkouts and source archives are cached under `_deps/`. Generated dependency projects and build outputs are isolated under each configured `_build/<preset>/` tree; `FETCHCONTENT_BASE_DIR` defaults there and should only be overridden with another target-specific directory. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in either tree or commit them.
 
 ### Target-specific dependency selection
 
@@ -44,9 +44,9 @@ Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings
 | `godot-desktop` | Full native pipeline and Godowind extension, built against Godot 4.3 API. |
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
 | `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
-| `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_build_gd/linux/Godowind.x86_64`. |
-| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_build_gd/android/Godowind.apk`. |
-| `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_build_gd/web/index.html` and companion files. |
+| `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_app/godot-desktop/Godowind.x86_64`. |
+| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind.apk`. |
+| `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_app/godot-web/index.html` and companion files. |
 | `library-desktop` | Standalone TES3 and TES4 Keening plus Sunder and Wraithguard core. |
 | `library-tes3`, `library-tes4` | Portable TES3-only or TES4-only libraries with matching test suites. |
 | `library-wasm` | Standalone TES3 Wraithguard core and dependencies for Emscripten. |
@@ -58,15 +58,15 @@ Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings
 ## Common commands
 
 ```sh
-./build.sh --preset cli-desktop
-./build.sh --preset godot-desktop
-./build.sh --preset cli-termux
-ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./build.sh --preset godot-android
+./scripts/build.sh --preset cli-desktop
+./scripts/build.sh --preset godot-desktop
+./scripts/build.sh --preset cli-termux
+ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./scripts/build.sh --preset godot-android
 cmake --build --preset cli-desktop --parallel 2
 ctest --preset cli-desktop
 ```
 
-CTest suites can also be selected by format family with `ctest --test-dir build/portable -L core`, `-L tes3`, `-L tes4`, `-L fo3`, or `-L fnv`. The TES4 parser is shared across Oblivion and Fallout 3/New Vegas containers; FO3/FNV selections currently verify the explicit family context and its archive-version policy, not independent game-specific record semantics. TES4 plugin headers alone do not distinguish those three games, so callers must provide the game context when the installation or filename cannot identify it.
+CTest suites can also be selected by format family with `ctest --test-dir _build/portable -L core`, `-L tes3`, `-L tes4`, `-L fo3`, or `-L fnv`. The TES4 parser is shared across Oblivion and Fallout 3/New Vegas containers; FO3/FNV selections currently verify the explicit family context and its archive-version policy, not independent game-specific record semantics. TES4 plugin headers alone do not distinguish those three games, so callers must provide the game context when the installation or filename cannot identify it.
 
 ## GitHub Actions branch builds
 
@@ -76,7 +76,7 @@ requests targeting either branch. A push to `dev` builds Debug; a push to
 with the build type and commit SHA for 30 days. `workflow_dispatch` remains
 available for a manual run on a selected branch.
 
-`build.sh` builds and installs to `_app/` (Android installs under `_app/android-arm64/`). Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
+`scripts/build.sh` compiles into `_build/<preset>/` and installs native desktop builds to `_prefix/linux-x86_64/` and Termux builds to `_prefix/android-arm64/`. CMake install presets use platform-specific `_prefix/<platform>/` directories. Godot export presets place runnable packages under `_app/godot-desktop/`, `_app/godot-android/`, and `_app/godot-web/`. Set `INSTALL_PREFIX=/custom/path` to override the install directory. Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
 
 ### GitHub Godowind packages and releases
 
@@ -115,17 +115,17 @@ Run the wrapper from the checkout with the matching SDK environment variable set
 
 | Wrapper | SDK root | Verified build stage |
 |---|---|---|
-| `./build_wiiu.sh` | `DEVKITPRO` | devkitPPC GCC 16.2 requires host glibc 2.36. With a compatible loader, all three archives built and installed, and a Wraithguard consumer linked as a 32-bit big-endian PowerPC ELF. Hardware execution is pending. |
-| `./build_ps3.sh` | `PS3DEV` | The installed PPU compiler requires host glibc 2.38. With a compatible loader, GCC 7.2 still rejects `-std=c++20`. A C++20 PPU toolchain is required. |
-| `./build_xbox.sh` | `NXDK` | A fresh configure succeeds with the installed nxdk and Clang 14. This SDK disables C++ exceptions. Keening’s record serializer and Sunder’s NIF schema reader still require exception handling. |
+| `./scripts/build_wiiu.sh` | `DEVKITPRO` | devkitPPC GCC 16.2 requires host glibc 2.36. With a compatible loader, all three archives built and installed, and a Wraithguard consumer linked as a 32-bit big-endian PowerPC ELF. Hardware execution is pending. |
+| `./scripts/build_ps3.sh` | `PS3DEV` | The installed PPU compiler requires host glibc 2.38. With a compatible loader, GCC 7.2 still rejects `-std=c++20`. A C++20 PPU toolchain is required. |
+| `./scripts/build_xbox.sh` | `NXDK` | A fresh configure succeeds with the installed nxdk and Clang 14. This SDK disables C++ exceptions. Keening’s record serializer and Sunder’s NIF schema reader still require exception handling. |
 
 For Wii U and PS3, run the SDK compiler's `--version` on the build host before configuring. A loader error identifying a missing glibc version requires a compatible host environment or a toolchain built for that host. These versions describe the installed compiler binaries.
 
 For the original Xbox, build nxdk's zlib archive under `$NXDK/lib/libzlib.lib`. Kagrenac uses nxdk's `Z_SOLO` interface for compressed plugin records and BSA entries. If a previous configure reported that Clang has no known compile features, select a fresh build tree to repeat compiler detection:
 
 ```sh
-cmake --preset library-xbox -B build/library-xbox-clean
-cmake --build build/library-xbox-clean
+cmake --preset library-xbox -B _build/library-xbox-clean
+cmake --build _build/library-xbox-clean
 ```
 
 ## Godot 4.3 extension
@@ -133,11 +133,11 @@ cmake --build build/library-xbox-clean
 The desktop preset uses the default `GODOT_CPP_TAG=godot-4.3-stable` and compiles generated wrappers at `-O1` to reduce build time on modest machines. Set `GODOT_CPP_OPTIMIZATION_LEVEL=3` for maximum wrapper optimization. To choose a different Godot minor, use a fresh build directory and set the tag, API version, and descriptor minimum together:
 
 ```sh
-cmake -S . -B build/godot-44 -DENABLE_GODOT=ON \
+cmake -S . -B _build/godot-44 -DENABLE_GODOT=ON \
   -DGODOT_CPP_TAG=godot-4.4-stable \
   -DGODOTCPP_API_VERSION=4.4 \
   -DKAGRENAC_GODOT_COMPATIBILITY_MINIMUM=4.4
-cmake --build build/godot-44 --target godowind -j2
+cmake --build _build/godot-44 --target godowind -j2
 ```
 
 Do not lower only `compatibility_minimum`: it does not change the GDExtension interface used by the binary. Use a fresh build directory when changing API versions. For an offline build, set `-DGODOT_CPP_PATH=/path/to/matching/godot-cpp -DGODOT_CPP_FETCH=OFF`.
@@ -166,11 +166,11 @@ cmake --preset godot-web \
 cmake --build --preset godot-export-web
 ```
 
-Each configure preset builds its extension for one platform. The staging step copies already-built desktop, Android, Web, and FFmpeg companions into `_godot/addons/godowind/bin/`; build the matching preset first on a fresh checkout. Build outputs are ignored under `_build_gd/`. The Android export uses Godot's debug export mode and configured debug keystore, suitable for local installation/testing. A release for distribution must be exported with the release keystore and credentials protected outside the repository. An Android export is not complete until the APK is created and verified; compiling the extension alone does not validate signing or packaging. The Web export enables extension and thread support; serve threaded output over HTTPS or localhost with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Building `library-wasm` alone does not provide a Godot Web runtime.
+Each configure preset builds its extension for one platform and installs artifacts into the corresponding `_prefix/<platform>/` directory. The staging step uses those installed binaries and copies available desktop, Android, Web, and FFmpeg companions into `_godot/addons/godowind/bin/`; build the matching preset first on a fresh checkout. Godot exports are written under `_app/godot-<platform>/`. The Android export uses Godot's debug export mode and configured debug keystore, suitable for local installation/testing. A release for distribution must be exported with the release keystore and credentials protected outside the repository. An Android export is not complete until the APK is created and verified; compiling the extension alone does not validate signing or packaging. The Web export enables extension and thread support; serve threaded output over HTTPS or localhost with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Building `library-wasm` alone does not provide a Godot Web runtime.
 
 In this environment, the Linux preset exported a desktop executable, separate PCK, and extension successfully. The Android NDK extension and bundled FFmpeg staged successfully; a debug APK exported, passed APK signature verification, and contains both native libraries. The test used a temporary local keystore in the ignored build tree. The Emscripten SDK is not installed here, so the Web export preset has not yet been exercised end to end.
 
-The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./build.sh --preset cli-termux`.
+The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./scripts/build.sh --preset cli-termux`.
 
 The Android bundle uses a locally built FFmpeg with Ogg/Theora/Vorbis support because Godot 4.3's `VideoStreamTheora` cannot play MP4 output. With an Android NDK installed, run `ANDROID_NDK_ROOT=/path/to/ndk JOBS=4 ./scripts/build_android_ffmpeg.sh`, then configure with `cmake --preset godot-android -DKAGRENAC_FFMPEG_ROOT="$PWD/_deps/ffmpeg-android-theora"` and rebuild/export. The script pins and verifies FFmpeg 7.1.1 and the Xiph Ogg, Vorbis, and Theora sources; generated source/build files stay in ignored `_deps/` and are not committed. The Android converter now writes a real `.ogv` or reports that the required encoder is missing; it no longer creates an MP4 that the caller then mistakes for OGV. The APK built for v0.1.2 contains the custom FFmpeg library; playback still requires device verification.
 
@@ -199,7 +199,7 @@ The portable build and Godot side module were built with Emscripten 3.1.62. From
 source ./emsdk_env.sh
 ```
 
-Return to the Kagrenac checkout and run `./build_wasm.sh` for the portable archives under `_app/library-wasm/`. Run `./build_wasm.sh --godot` to build `build/godot-wasm/godowind/libgodowind.so` and stage it as `_godot/addons/godowind/bin/libgodowind.web.threads.wasm`.
+Return to the Kagrenac checkout and run `./scripts/build_wasm.sh` for the portable archives under `_prefix/wasm/`. Run `./scripts/build_wasm.sh --godot` to build and install the Godowind Emscripten side module under `_prefix/wasm/`, then stage it as `_godot/addons/godowind/bin/libgodowind.web.threads.wasm`.
 
 Build both native presets once to supply both architectures. Subsequent desktop or Android builds and installs collect available sibling preset outputs into the same editor project. A clean checkout requires both toolchains for a dual-platform project.
 
@@ -207,6 +207,6 @@ Use matching Godot export templates and enable **Extensions Support** and **Thre
 
 ## API documentation
 
-With Doxygen installed, run `cmake --build build --target docs`; HTML is written to `build/docs/html/`.
+With Doxygen installed, run `cmake --build _build --target docs`; HTML is written to `_build/docs/html/`.
 
 On Android, the launcher uses Godot's in-app filesystem directory picker and requires shared filesystem access because Keening/Sunder currently consume absolute paths (the runtime does not yet import Storage Access Framework `content://` URIs). Tap **Browse** and grant Godowind's all-files access if Android asks, then return to the app and tap **Browse** again to select either the game folder or its `Data Files` folder. Godowind resolves a selected game folder to its nested `Data Files` directory and reports whether that directory is accessible and contains plugin files. If Android does not show an access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and browse again. The Android export preset declares `MANAGE_EXTERNAL_STORAGE` and `READ_EXTERNAL_STORAGE`; this broad access is intended for sideload/debug builds. A Play-distributed build should use a scoped directory-grant importer instead.

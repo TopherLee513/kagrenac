@@ -8,7 +8,7 @@ work and verification limits are tracked in the editor checklist. Splitting
 `kagrenac_main.gd` responsibilities and adding a wide-screen loading panel with
 contextual hints remain planned.
 
-Use `godot-desktop`, `godot-android`, or `godot-wasm` for the extension. Native builds collect available companion binaries under `_godot/addons/godowind/bin/`. Use the `godot-export-linux`, `godot-export-android`, and `godot-export-web` CMake build presets to create packages under `_build_gd/`; these invoke the installed Godot editor after checking the matching extension library. The loading overlay owns art and hints; the player controller owns movement. Android Browse requests shared-storage access for the native reader. See the [export and signing guide](../_docs/BUILD.md).
+Use `godot-desktop`, `godot-android`, or `godot-wasm` for the extension. Native builds install libraries under `_prefix/<platform>/` and collect available companion binaries under `_godot/addons/godowind/bin/`. Use the `godot-export-linux`, `godot-export-android`, and `godot-export-web` CMake build presets to create packages under `_app/godot-desktop/`, `_app/godot-android/`, and `_app/godot-web/`; these invoke the installed Godot editor after checking the matching extension library. The loading overlay owns art and hints; the player controller owns movement. Android Browse requests shared-storage access for the native reader. See the [export and signing guide](../_docs/BUILD.md).
 
 Godowind is the Godot 4 GDExtension and runtime. It loads selected plugins and their masters, mounts matching BSAs, resolves loose files, and streams cells and terrain into Godot nodes. Stream mode keeps converted game assets out of the project; baked and hybrid project generation is owned by Vivec/Wraithguard.
 
@@ -49,11 +49,11 @@ Wraithguard's baked and hybrid project pipeline uses the same `res://data_files/
 The default binding is `godot-cpp` `godot-4.3-stable`, with extension minimum 4.3. Build the C++ extension, Wraithguard, and godot-cpp against the same API. Changing only `compatibility_minimum` does not change a compiled binary's interface. A 4.3-built extension can be used with later Godot 4.x minor versions; an extension built against a newer API cannot be loaded by Godot 4.3.
 
 ```sh
-cmake -S . -B build/godot43 -DENABLE_GODOT=ON \
+cmake -S . -B _build/godot43 -DENABLE_GODOT=ON \
   -DGODOT_CPP_TAG=godot-4.3-stable \
   -DGODOTCPP_API_VERSION=4.3 \
   -DKAGRENAC_GODOT_COMPATIBILITY_MINIMUM=4.3
-cmake --build build/godot43 --target godowind -j2
+cmake --build _build/godot43 --target godowind -j2
 ```
 
 Use a separate build tree for each engine API and platform. For offline builds, point `GODOT_CPP_PATH` to the matching source checkout and disable fetching. Android NDK builds use `cmake --preset godot-android`; they do not build the Raylib GUI or package an APK. See [`_docs/BUILD.md`](../_docs/BUILD.md).

@@ -858,8 +858,12 @@ struct Pipeline::Impl {
             "libgodowind.android.arm64.so", "libgodowind.so", "godowind.dll", "libgodowind.dylib"}) {
             add_cand(fs::path(".") / name);
             add_cand(fs::path(".") / "godowind" / name);
-            add_cand(fs::path("_install") / "lib" / name);
-            add_cand(fs::path("_install") / "bin" / name);
+            for (const char* platform : {"linux-x86_64", "android-arm64", "wasm"}) {
+                const auto prefix = fs::path("_prefix") / platform;
+                add_cand(prefix / "lib" / name);
+                add_cand(prefix / "bin" / name);
+                add_cand(prefix / "share" / "godowind" / "addons" / "godowind" / "bin" / name);
+            }
         }
 
         fs::path selected;

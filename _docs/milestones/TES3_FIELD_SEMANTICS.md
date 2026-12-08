@@ -31,8 +31,8 @@ assets and checks the layouts above, including unknown subrecord retention.
 The portable TES3 test label currently passes 7/7 tests:
 
 ```sh
-cmake --build build/portable --target keening_tes3_field_semantics_test
-ctest --test-dir build/portable -L tes3 --output-on-failure
+cmake --build _build/portable --target keening_tes3_field_semantics_test
+ctest --test-dir _build/portable -L tes3 --output-on-failure
 ```
 
 ## Remaining work

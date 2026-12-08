@@ -1,6 +1,8 @@
 # Build trees
 /build/
 /build-*/
+/_build/
+/_prefix/
 /embuild/
 /_wasm/
 /_app/

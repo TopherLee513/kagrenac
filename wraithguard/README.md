@@ -120,11 +120,11 @@ fallback mesh as a successful asset conversion.
 ```sh
 cmake --preset cli-desktop
 cmake --build --preset cli-desktop --parallel 2
-ctest --test-dir build/cli-desktop --output-on-failure
+ctest --test-dir _build/cli-desktop --output-on-failure
 
 cmake --preset godot-desktop
 cmake --build --preset godot-desktop --parallel 2
-ctest --test-dir build/godot-desktop --output-on-failure
+ctest --test-dir _build/godot-desktop --output-on-failure
 ```
 
 Use `-DENABLE_GODOT=OFF` for the portable core and CLI. Source consumers link

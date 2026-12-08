@@ -111,7 +111,7 @@ options are configured consistently:
 ```sh
 cmake --preset cli-desktop
 cmake --build --preset cli-desktop --parallel 2
-ctest --test-dir build/cli-desktop --output-on-failure
+ctest --test-dir _build/cli-desktop --output-on-failure
 ```
 
 `library-desktop` and `library-wasm` build portable static libraries. The Wasm

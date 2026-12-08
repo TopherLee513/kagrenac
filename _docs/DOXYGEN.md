@@ -3,11 +3,11 @@
 Build the public API documentation with:
 
 ```sh
-cmake -S . -B build -DKAGRENAC_BUILD_DOCS=ON
-cmake --build build --target docs
+cmake -S . -B _build -DKAGRENAC_BUILD_DOCS=ON
+cmake --build _build --target docs
 ```
 
-When Doxygen is installed, HTML is written to `build/docs/html/index.html`.
+When Doxygen is installed, HTML is written to `_build/docs/html/index.html`.
 Public headers are read from Keening, Sunder, Wraithguard, Godowind, and Vivec.
 
 ## Build modes and stages

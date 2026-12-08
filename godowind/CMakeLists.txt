@@ -236,14 +236,15 @@ set(_stage_project_args
     "-DADDON=${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind"
     "-DGDEXTENSION=${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
     "-DLIBRARY=$<TARGET_FILE:godowind>"
-    "-DPRESET_ROOT=${CMAKE_SOURCE_DIR}/build"
+    "-DPREFIX=${CMAKE_INSTALL_PREFIX}"
+    "-DPREFIX_ROOT=${CMAKE_SOURCE_DIR}/_prefix"
     "-DFFMPEG=${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}"
     "-DWEB=${EMSCRIPTEN}"
     -P "${CMAKE_SOURCE_DIR}/cmake/stage_godot_project.cmake")
 add_custom_target(godowind_project ALL
-    COMMAND "${CMAKE_COMMAND}" ${_stage_project_args}
+    COMMAND "${CMAKE_COMMAND}" --install "${CMAKE_BINARY_DIR}"
     DEPENDS godowind
-    COMMENT "Staging Godowind editor project"
+    COMMENT "Installing the platform build and staging the Godowind editor project"
     VERBATIM)
 install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" \"$<JOIN:${_stage_project_args},\" \">\" COMMAND_ERROR_IS_FATAL ANY)")
 
@@ -260,8 +261,8 @@ if(NOT KAGRENAC_GODOT_EXECUTABLE)
     endif()
 endif()
 
-set(KAGRENAC_GODOT_EXPORT_DIR "${CMAKE_SOURCE_DIR}/_build_gd" CACHE PATH
-    "Output directory for Godot desktop, Android, and Web exports")
+set(KAGRENAC_GODOT_EXPORT_DIR "${CMAKE_SOURCE_DIR}/_app" CACHE PATH
+    "Output directory for Godot desktop, Android, and Web packages")
 set(_godot_export_script "${CMAKE_SOURCE_DIR}/cmake/run_godot_export.cmake")
 set(_godot_project_dir "${CMAKE_SOURCE_DIR}/_godot")
 
@@ -290,12 +291,12 @@ function(kagrenac_add_godot_export target preset relative_output export_mode)
         VERBATIM)
 endfunction()
 
-kagrenac_add_godot_export(godot_export_linux Linux linux/Godowind.x86_64 release
+kagrenac_add_godot_export(godot_export_linux Linux godot-desktop/Godowind.x86_64 release
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.so")
-kagrenac_add_godot_export(godot_export_android Android android/Godowind.apk debug
+kagrenac_add_godot_export(godot_export_android Android godot-android/Godowind.apk debug
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.android.arm64.so"
     "${_godot_project_dir}/addons/godowind/bin/libffmpeg.so")
-kagrenac_add_godot_export(godot_export_web "Godowind Web" web/index.html release
+kagrenac_add_godot_export(godot_export_web "Godowind Web" godot-web/index.html release
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.web.threads.wasm")
 
 message(STATUS "Godowind: Godot-facing game/editor layer over Wraithguard")

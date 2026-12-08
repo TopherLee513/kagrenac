@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Put CMake compile trees under `_build/<preset>`, install platform libraries and
+  binaries under `_prefix/<platform>`, move build scripts under `scripts/`, and
+  keep Godot exports under `_app/godot-<platform>`.
+
 - Fix TES3 LAND height decoding by reading the 65x65 signed VHGT deltas directly
   after the 4-byte height offset, restoring terrain heightmaps.
 

@@ -3,7 +3,7 @@
 # build-logs/latest.log and a timestamped companion log.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 # Desktop vs Termux/Android — embedded FFmpeg prebuilt is arm64 Android only.
@@ -14,9 +14,15 @@ if [[ -n "${TERMUX_VERSION:-}" ]] || [[ "${ANDROID_ROOT:-}" == /system ]] || \
 fi
 
 BUILD_TYPE="${BUILD_TYPE:-Release}"
-BUILD_DIR="${BUILD_DIR:-build}"
+BUILD_DIR="${BUILD_DIR:-_build}"
 INSTALL_PREFIX_OVERRIDE="${INSTALL_PREFIX:-}"
-INSTALL_PREFIX="${INSTALL_PREFIX:-$ROOT/_app}"
+if [[ -n "$INSTALL_PREFIX_OVERRIDE" ]]; then
+    INSTALL_PREFIX="$INSTALL_PREFIX_OVERRIDE"
+elif [[ "$_IS_ANDROID" -eq 1 ]]; then
+    INSTALL_PREFIX="$ROOT/_prefix/android-arm64"
+else
+    INSTALL_PREFIX="$ROOT/_prefix/linux-x86_64"
+fi
 ENABLE_GODOT="${ENABLE_GODOT:-ON}"
 ENABLE_CLI="${ENABLE_CLI:-ON}"
 ENABLE_TESTS="${ENABLE_TESTS:-ON}"
@@ -60,7 +66,7 @@ PRESET=""
 if [[ "${1:-}" == "--preset" ]]; then
     PRESET="${2:-}"
     if [[ -z "$PRESET" ]]; then
-        echo "Usage: ./build.sh --preset <name>" >&2
+        echo "Usage: ./scripts/build.sh --preset <name>" >&2
         exit 2
     fi
     shift 2
@@ -115,16 +121,15 @@ if [[ "$VERBOSE_BUILD" == "ON" || "$VERBOSE_BUILD" == "1" || "$VERBOSE_BUILD" ==
 fi
 
 if [[ -n "$PRESET" ]]; then
-    cmake --preset "$PRESET" "$@"
+    preset_configure_args=()
+    if [[ -n "$INSTALL_PREFIX_OVERRIDE" ]]; then
+        preset_configure_args+=("-DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX_OVERRIDE")
+    fi
+    cmake --preset "$PRESET" "${preset_configure_args[@]}" "$@"
     if [[ -n "$PRESET_JOBS" ]]; then
         build_flags+=(--parallel "$PRESET_JOBS")
     fi
     cmake --build --preset "$PRESET" "${build_flags[@]}"
-    if [[ -n "$INSTALL_PREFIX_OVERRIDE" ]]; then
-        cmake --install "build/$PRESET" --prefix "$INSTALL_PREFIX_OVERRIDE"
-    else
-        cmake --install "build/$PRESET"
-    fi
 else
     GENERATOR="${CMAKE_GENERATOR:-}"
     if [[ -z "$GENERATOR" ]]; then

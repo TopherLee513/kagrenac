@@ -42,7 +42,7 @@ jobs:
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build extension and stage project
-        run: cmake --build build/godot-desktop --target godowind_project --parallel 2
+        run: cmake --build _build/godot-desktop --target godowind_project --parallel 2
 
       - name: Export Linux package
         run: |
@@ -122,7 +122,7 @@ jobs:
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build Android extension and stage project
-        run: cmake --build build/godot-android --target godowind_project --parallel 2
+        run: cmake --build _build/godot-android --target godowind_project --parallel 2
 
       - name: Stage desktop host extension for Godot editor
         run: |
@@ -203,13 +203,13 @@ jobs:
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build extension and export Web project
-        run: cmake --build build/godot-web --target godot_export_web --parallel 2
+        run: cmake --build _build/godot-web --target godot_export_web --parallel 2
 
       - name: Package Web export
         run: |
-          test -s _build_gd/web/index.html
+          test -s _app/godot-web/index.html
           mkdir -p dist/web
-          tar -czf dist/web/Godowind-web-wasm.tar.gz -C _build_gd/web .
+          tar -czf dist/web/Godowind-web-wasm.tar.gz -C _app/godot-web .
 
       - uses: actions/upload-artifact@v4
         with:

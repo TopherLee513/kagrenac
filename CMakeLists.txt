@@ -5,7 +5,7 @@ project(Kagrenac VERSION 0.2.1 LANGUAGES CXX)
 # Never default a Termux/Android checkout to /usr/local. A local install tree
 # keeps the CLI, headers and GDExtension artifacts inside the repository.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/_install" CACHE PATH "Kagrenac local install prefix" FORCE)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/_prefix/linux-x86_64" CACHE PATH "Kagrenac local install prefix" FORCE)
 endif()
 
 set(CMAKE_CXX_STANDARD 20 CACHE STRING "C++ standard")
@@ -101,6 +101,16 @@ if(ENABLE_CLI)
     add_subdirectory(vivec)
 endif()
 
+# Godot packaging installs every target into the selected platform prefix.
+# Make sure optional Vivec executables exist before the install script runs.
+if(ENABLE_GODOT AND TARGET godowind_project)
+    foreach(_install_target IN ITEMS vivec vivec-gui)
+        if(TARGET ${_install_target})
+            add_dependencies(godowind_project ${_install_target})
+        endif()
+    endforeach()
+endif()
+
 if(ENABLE_TESTS AND BUILD_TESTING)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tests/CMakeLists.txt")
         add_subdirectory(tests)
@@ -158,7 +168,7 @@ if(KAGRENAC_BUILD_DOCS)
             "INPUT = ${DOXYGEN_INPUT}\n"
             "RECURSIVE = ${DOXYGEN_RECURSIVE}\n"
             "FILE_PATTERNS = *.hpp *.h *.cpp *.md\n"
-            "EXCLUDE_PATTERNS = */third_party/* */_deps/* */build/* */.git/*\n"
+            "EXCLUDE_PATTERNS = */third_party/* */_deps/* */_build/* */.git/*\n"
             "EXTRACT_ALL = ${DOXYGEN_EXTRACT_ALL}\n"
             "EXTRACT_PRIVATE = NO\n"
             "EXTRACT_STATIC = YES\n"

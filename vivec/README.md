@@ -48,9 +48,9 @@ Projects default to `./_godot`. Stream mode selects the install directory and pl
 ## Build targets
 
 ```sh
-./build.sh --preset cli-desktop
-./build.sh --preset godot-desktop
-cmake --build build/cli-desktop --target vivec-gui
+./scripts/build.sh --preset cli-desktop
+./scripts/build.sh --preset godot-desktop
+cmake --build _build/cli-desktop --target vivec-gui
 ```
 
 The Raylib GUI is desktop-only. Termux, Android NDK, and experimental Emscripten configurations are documented in [`_docs/BUILD.md`](../_docs/BUILD.md). No Android GUI or browser viewer target exists yet.
