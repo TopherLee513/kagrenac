@@ -60,9 +60,11 @@ var _menu_loop_video_at := -1
 var player
 var video_layer: CanvasLayer
 var video_player: VideoStreamPlayer
+var video_art: TextureRect
 var title_layer: CanvasLayer
 var menu_art: TextureRect
 var menu_player: VideoStreamPlayer
+var menu_video_art: TextureRect
 var title_status: Label
 var hud: Label
 var _inspection_hud: InspectionHud
@@ -326,7 +328,7 @@ func _open_title_menu_after_logo() -> void:
 
 func _load_title_menu() -> void:
 	loading.reset_images()
-	await loading.present(runtime, "Loading")
+	await loading.present(runtime, "Loading Morrowind title screen")
 	if not runtime.load_terrain_data(_selected_plugins()):
 		loading.hide()
 		status_label.text = runtime.get_last_error()
@@ -373,7 +375,8 @@ func _play_menu_video_at(index: int) -> void:
 	stream.file = _menu_video_queue[_menu_video_at]
 	menu_player.stop()
 	menu_player.stream = stream
-	menu_player.modulate.a = 1.0
+	menu_video_art.texture = null
+	menu_video_art.show()
 	menu_player.play()
 
 
@@ -386,6 +389,7 @@ func _advance_menu_video() -> void:
 		_play_menu_video_at(_menu_video_at)
 	else:
 		menu_player.stop()
+		menu_video_art.hide()
 		menu_art.modulate.a = 1.0
 
 
@@ -409,7 +413,27 @@ func _play_video_at(index: int) -> void:
 	var stream := VideoStreamTheora.new()
 	stream.file = _video_queue[index]
 	video_player.stream = stream
+	video_art.texture = null
+	video_art.show()
 	video_player.play()
+
+
+func _make_video_art() -> TextureRect:
+	var art := TextureRect.new()
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return art
+
+
+func _update_video_texture(video: VideoStreamPlayer, art: TextureRect) -> void:
+	if video == null or art == null or not video.is_playing():
+		return
+	var texture := video.get_video_texture()
+	if texture != null and texture.get_width() > 0 and texture.get_height() > 0:
+		if art.texture != texture:
+			art.texture = texture
 
 
 func _finish_videos() -> void:
@@ -566,12 +590,12 @@ func _new_game() -> void:
 func _load_prison() -> void:
 	title_layer.visible = false
 	hud.visible = false
-	await loading.present(runtime, "Loading")
+	await loading.present(runtime, "Loading Seyda Neen — Prison Ship")
 	while runtime.has_method("is_cell_asset_prefetch_running") and runtime.is_cell_asset_prefetch_running():
 		var prefetch_status: Dictionary = runtime.get_cell_asset_prefetch_status()
-		loading.caption.text = "Preparing prison ship assets  %d / %d\n%s" % [
+		loading.set_status("Preparing prison ship assets",
 			int(prefetch_status.get("current", 0)), int(prefetch_status.get("total", 0)),
-			str(prefetch_status.get("item", ""))]
+			str(prefetch_status.get("item", "")))
 		await get_tree().process_frame
 	if runtime.has_method("finish_cell_asset_prefetch"):
 		runtime.finish_cell_asset_prefetch()
@@ -616,7 +640,7 @@ func _enter_door(body: Object) -> void:
 	player.active = false
 	hud.visible = false
 	_inspection_hud.hide()
-	await loading.present(runtime, "Loading")
+	await loading.present(runtime, "Loading %s" % (cell_name if interior else "exterior cell %d, %d" % [gx, gy]))
 	if interior:
 		await _prefetch_cell_assets(cell_name, false)
 		var cell: Node3D = runtime.load_cell_into(cell_name, $World/Cells)
@@ -675,8 +699,8 @@ func _prefetch_cell_assets(cell_id: String, include_transition_destinations: boo
 	while runtime.is_cell_asset_prefetch_running():
 		if loading.visible:
 			var status: Dictionary = runtime.get_cell_asset_prefetch_status()
-			loading.caption.text = "Preparing %s assets  %d / %d\n%s" % [cell_id,
-				int(status.get("current", 0)), int(status.get("total", 0)), str(status.get("item", ""))]
+			loading.set_status("Preparing %s assets" % cell_id,
+				int(status.get("current", 0)), int(status.get("total", 0)), str(status.get("item", "")))
 		await get_tree().process_frame
 	runtime.finish_cell_asset_prefetch()
 	var error := str(runtime.get_cell_asset_prefetch_status().get("error", ""))
@@ -979,17 +1003,25 @@ func _build_video() -> void:
 	var backdrop := ColorRect.new()
 	backdrop.color = Color(0, 0, 0, 1)
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var video_view := Control.new()
+	video_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	video_view.clip_contents = true
 	video_player = VideoStreamPlayer.new()
 	video_player.set_anchors_preset(Control.PRESET_FULL_RECT)
 	video_player.expand = true
+	video_player.modulate.a = 0.0
+	video_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	video_player.finished.connect(_skip_video)
+	video_art = _make_video_art()
+	video_view.add_child(video_player)
+	video_view.add_child(video_art)
 	var skip := Label.new()
 	skip.text = "Click, Enter, or Esc skips"
 	skip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	skip.offset_top = -36
 	video_layer.add_child(backdrop)
-	video_layer.add_child(video_player)
+	video_layer.add_child(video_view)
 	video_layer.add_child(skip)
 	add_child(video_layer)
 
@@ -1011,8 +1043,10 @@ func _build_title() -> void:
 	menu_player = VideoStreamPlayer.new()
 	menu_player.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu_player.expand = true
+	menu_player.modulate.a = 0.0
 	menu_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_player.finished.connect(_advance_menu_video)
+	menu_video_art = _make_video_art()
 	_title_menu = TitleMenu.new()
 	_title_menu.new_game_requested.connect(_new_game)
 	_title_menu.options_requested.connect(_open_options)
@@ -1027,6 +1061,7 @@ func _build_title() -> void:
 	title_layer.add_child(backdrop)
 	title_layer.add_child(menu_art)
 	title_layer.add_child(menu_player)
+	title_layer.add_child(menu_video_art)
 	title_layer.add_child(_title_menu)
 	add_child(title_layer)
 	title_status = _title_menu.status
@@ -1217,7 +1252,7 @@ func _hud_panel_style() -> StyleBoxFlat:
 func _on_runtime_load_progress(phase: String, item: String, current: int, total: int) -> void:
 	if not loading.visible:
 		return
-	loading.caption.text = "%s  %d / %d\n%s" % [phase, current, total, item]
+	loading.set_status(phase, current, total, item)
 
 
 func _current_cell_node() -> Node3D:
@@ -1431,6 +1466,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_video_texture(video_player, video_art)
+	_update_video_texture(menu_player, menu_video_art)
 	if _touch_controls != null:
 		var touch_active := _on_foot and not get_tree().paused \
 			and (_options_layer == null or not _options_layer.visible)
