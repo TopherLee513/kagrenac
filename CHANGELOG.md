@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Resolve a player profile from the effective race, class, and birthsign, using
+  the race's male or female attributes, height, weight, and skill bonuses.
+  Birthsign ability effects and derived health, magicka, and fatigue remain open.
+
 - Reuse parsed BSA directories for later asset reads, and index TES3 cells,
   lights, sounds, creatures, and activators so cell loads do not scan the full
   plugin for every reference. Record-type queries also use one index instead of

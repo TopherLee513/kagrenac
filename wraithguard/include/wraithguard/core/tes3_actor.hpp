@@ -68,6 +68,27 @@ struct ActorBodyPart {
     std::string model_path;
 };
 
+/**
+ * Chargen selections resolved against the effective race, class, and birthsign.
+ * Attributes and skill bonuses are the race's gender-specific bases. Birthsign
+ * ability effects are not applied here; the profile keeps their record ids.
+ */
+struct PlayerProfile {
+    std::string race_id;
+    std::string race_name;
+    std::string class_id;
+    std::string class_name;
+    std::string birthsign_id;
+    std::string birthsign_name;
+    bool female = false;
+    AttributeValues attributes;
+    SkillValues skill_bonuses;
+    float height = 0.0f;
+    float weight = 0.0f;
+    std::vector<std::string> birthsign_powers;
+    std::vector<std::string> birthsign_spells;
+};
+
 /** Per-instance state; mutable current values are deliberately separate from Keening records. */
 struct ActorState {
     AttributeValues attributes;
@@ -98,6 +119,10 @@ public:
     const keening::tes3::SkillRecord* find_skill(std::int32_t index) const;
     std::optional<ActorDefinition> npc_definition(std::string_view id) const;
     std::vector<ActorBodyPart> npc_body_parts(std::string_view id) const;
+    std::optional<PlayerProfile> player_profile(std::string_view race_id,
+                                                std::string_view class_id,
+                                                std::string_view birthsign_id,
+                                                bool female) const;
 
 private:
     template <typename Record>
