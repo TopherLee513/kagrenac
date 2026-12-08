@@ -30,8 +30,13 @@ target_link_libraries(wraithguard_godot
 )
 
 # ─── Thread Safety ────────────────────────────────────────────────────────
-find_package(Threads REQUIRED)
-target_link_libraries(wraithguard_godot PRIVATE Threads::Threads)
+# The root Emscripten Godot configuration applies -pthread to compilation and
+# links because the Web side module uses shared memory. Avoid CMake's generic
+# Threads probe here; it is not reliable with Emscripten's pthread runtime.
+if(NOT EMSCRIPTEN)
+    find_package(Threads REQUIRED)
+    target_link_libraries(wraithguard_godot PRIVATE Threads::Threads)
+endif()
 
 if(TARGET godot-cpp)
     target_link_libraries(wraithguard_godot PUBLIC godot-cpp)

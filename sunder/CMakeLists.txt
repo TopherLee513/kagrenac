@@ -118,8 +118,11 @@ if(SUNDER_BUILD_VIDEO)
 endif()
 
 # ─── Thread Safety ────────────────────────────────────────────────────────
-# nxdk provides Win32 synchronization through its C++ runtime.
-if(NOT NXDK)
+# nxdk provides Win32 synchronization through its C++ runtime. The portable
+# single-threaded WebAssembly preset has no pthread runtime; std::mutex remains
+# available as a single-threaded no-op in the Emscripten C++ runtime. Threaded
+# Godot Web builds enable pthread support in the root configuration.
+if(NOT NXDK AND NOT EMSCRIPTEN)
     find_package(Threads REQUIRED)
     target_link_libraries(sunder PRIVATE Threads::Threads)
 endif()

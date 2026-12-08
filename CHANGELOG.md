@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Remove obsolete host-side console integration references and keep console SDK
+  claims scoped to verified platform builds.
+
 - Separate build dependency resolution and artifacts by target platform, prevent
   host FFmpeg/Raylib from leaking into cross-build links, and add tagged Web
   package builds alongside Linux and Android. Version-tag releases are gated on

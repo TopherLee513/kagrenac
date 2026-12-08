@@ -96,8 +96,13 @@ elseif(TARGET nlohmann_json::nlohmann_json)
     target_link_libraries(godowind PRIVATE nlohmann_json::nlohmann_json)
 endif()
 
-find_package(Threads REQUIRED)
-target_link_libraries(godowind PRIVATE Threads::Threads)
+# The threaded Web preset adds -pthread globally in the root configuration.
+# Do not run CMake's generic Threads probe for Emscripten; it cannot reliably
+# detect the platform's pthread flags and does not need a separate library.
+if(NOT EMSCRIPTEN)
+    find_package(Threads REQUIRED)
+    target_link_libraries(godowind PRIVATE Threads::Threads)
+endif()
 
 # ---------------------------------------------------------------------------
 # zlib

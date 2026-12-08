@@ -1,6 +1,6 @@
 # Kagrenac roadmap
 
-Use accepted predecessor branches; never directly push to main. When the user has authorized hands-off sequential work, report each completed branch and continue to the next isolated child after its gate. ReXGlue is host-side recompilation, not a native Xbox 360 toolchain.
+Use accepted predecessor branches; never directly push to main. When the user has authorized hands-off sequential work, report each completed branch and continue to the next isolated child after its gate.
 
 ## Branch and version policy
 
@@ -94,7 +94,6 @@ These evidence-based checklists distinguish tested support from goals; release c
 - [x] `feature/wraithguard-engine-neutral` (PR #1, merged in `c1e4ab5`)
 - [x] `fix/platform-builds` (desktop and Godot desktop suites pass; Wii U archives and downstream link pass; hardware and Xbox/PS3 toolchain limitations remain documented)
 - [x] `feature/platform-and-game-modularization` (TES3-only and TES4-only library presets; 8/8 and 7/7 tests pass)
-- [x] `feature/platform-xbox360-rexglue` (SDK feasibility reviewed; no native Xbox 360 toolchain claimed)
 - [x] `feature/editor-dock-expansion` (scrollable Game & Load Order tab; headless Godot dock smoke check and 12/12 CTest pass)
 - [x] `feature/editor-terrain-baking` (Terrain tab, region preview and compressed per-grid ArrayMesh bake; smoke check and 12/12 CTest pass; real-game visual parity remains open)
 - [x] `feature/runtime-audio` (cached TES3 sound-record playback, footstep hook and local animated-door sounds; desktop target, 14/14 CTest and Godot parse checks pass; audible output remains to verify)
@@ -141,7 +140,6 @@ These evidence-based checklists distinguish tested support from goals; release c
 
 - [WRAITHGUARD_ENGINE_NEUTRAL](WRAITHGUARD_ENGINE_NEUTRAL.md)
 - [PLATFORM_SUPPORT](PLATFORM_SUPPORT.md)
-- [XBOX360_REXGLUE](XBOX360_REXGLUE.md)
 - [GODOWIND_EDITOR](GODOWIND_EDITOR.md)
 - [MORROWIND](MORROWIND.md)
 - [CONSTRUCTION_SET](CONSTRUCTION_SET.md)
