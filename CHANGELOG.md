@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add the `v0.1.5` modularization and Workshop milestone plan, plus focused
+  Keening, Sunder, and Wraithguard audit checklists. Record the remaining TES3
+  terrain and character verification work separately from completed CI tests.
+
 - Sign local Android debug exports with a reusable ignored keystore, and run
   beta branch CI as Debug with tests enabled. Fix workflow build paths to match
   platform-scoped CMake presets and verify APK signature, alignment, package ID,
