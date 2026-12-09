@@ -22,6 +22,7 @@
 #include <godot_cpp/classes/omni_light3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/sphere_mesh.hpp>
 #include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/audio_stream_wav.hpp>
@@ -62,6 +63,7 @@
 #include <sunder/terrain.hpp>
 #include <sunder/world_scale.hpp>
 #include <sunder/nif_converter.hpp>
+#include <sunder/nif_schema.hpp>
 #include <wraithguard/asset_builder.hpp>
 
 #include <algorithm>
@@ -330,6 +332,16 @@ godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mes
 
 godot::Ref<godot::Shader> land_blend_shader(godot::Ref<godot::Shader>& shader) {
     if (shader.is_valid()) return shader;
+    if (auto* loader = godot::ResourceLoader::get_singleton()) {
+        godot::Ref<godot::Shader> project_shader = loader->load(
+            "res://shaders/terrain_blend.gdshader");
+        if (project_shader.is_valid()) {
+            shader = project_shader;
+            return shader;
+        }
+        godot::UtilityFunctions::push_warning(
+            "GodowindRuntime: could not load res://shaders/terrain_blend.gdshader; using built-in terrain shader");
+    }
     shader.instantiate();
     shader->set_code(
         "shader_type spatial;\n"
@@ -412,6 +424,7 @@ void GodowindRuntime::_bind_methods() {
 
     ClassDB::bind_method(D_METHOD("set_data_files", "path"), &GodowindRuntime::set_data_files);
     ClassDB::bind_method(D_METHOD("get_data_files"), &GodowindRuntime::get_data_files);
+    ClassDB::bind_method(D_METHOD("configure_nif_schema_path", "path"), &GodowindRuntime::configure_nif_schema_path);
     ClassDB::bind_method(D_METHOD("read_morrowind_ini"), &GodowindRuntime::read_morrowind_ini);
     ClassDB::bind_method(D_METHOD("set_game_id", "game_id"), &GodowindRuntime::set_game_id);
     ClassDB::bind_method(D_METHOD("get_game_id"), &GodowindRuntime::get_game_id);
@@ -488,8 +501,16 @@ void GodowindRuntime::set_data_files(const godot::String& path) {
     m_data_files = gd_to_std(path);
     while (!m_data_files.empty() && (m_data_files.back() == '/' || m_data_files.back() == '\\'))
         m_data_files.pop_back();
-    const fs::path selected(m_data_files);
+    fs::path selected(m_data_files);
     std::error_code ec;
+    if (fs::is_regular_file(selected, ec)) {
+        const std::string extension = lower_copy(selected.extension().string());
+        if (extension == ".esm" || extension == ".esp" || extension == ".omwaddon") {
+            selected = selected.parent_path();
+            m_data_files = selected.string();
+        }
+        ec.clear();
+    }
     if (fs::is_directory(selected / "Data Files", ec))
         m_data_files = (selected / "Data Files").string();
     m_last_error.clear();
@@ -498,6 +519,16 @@ void GodowindRuntime::set_data_files(const godot::String& path) {
 
 godot::String GodowindRuntime::get_data_files() const {
     return std_to_gd(m_data_files);
+}
+
+bool GodowindRuntime::configure_nif_schema_path(const godot::String& path) {
+    std::string error;
+    if (!sunder::nif::configure_default_nif_xml_path(gd_to_std(path), error)) {
+        m_last_error = "Cannot configure nif.xml: " + error;
+        return false;
+    }
+    m_last_error.clear();
+    return true;
 }
 
 godot::Dictionary GodowindRuntime::read_morrowind_ini() const {
@@ -681,7 +712,7 @@ bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
     return true;
 }
 
-bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selected_plugins, bool prefer_terrain_masters) {
+bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selected_plugins) {
     m_plugin_load_order.clear();
     if (m_data_files.empty() || !fs::is_directory(m_data_files)) {
         m_last_error = "Data Files path is not set or does not exist";
@@ -710,7 +741,8 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
             m_last_error = "Morrowind.esm was not found; select a supported game plugin.";
             return false;
         }
-        if (prefer_terrain_masters) take_named("bloodmoon.esm");
+        take_named("tribunal.esm");
+        take_named("bloodmoon.esm");
     } else {
         for (int i = 0; i < selected_plugins.size(); ++i) {
             const std::string wanted = lower_copy(gd_to_std(selected_plugins[i]));
@@ -792,7 +824,28 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
         if (emitted.insert(key).second) ordered.push_back(name);
     };
     for (const auto& name : configured) append_with_masters(name);
-    m_plugin_load_order = ordered;
+
+    // These official TES3 files have a fixed game-defined relative order.
+    // Keep them at the head of every resolved load order, even if the saved
+    // INI or launcher selection lists them differently.
+    static constexpr const char* k_morrowind_base_order[] = {
+        "morrowind.esm", "tribunal.esm", "bloodmoon.esm"
+    };
+    std::vector<std::string> normalized_order;
+    std::set<std::string> pinned;
+    for (const char* fixed_name : k_morrowind_base_order) {
+        for (const auto& name : ordered) {
+            if (lower_copy(name) == fixed_name) {
+                normalized_order.push_back(name);
+                pinned.insert(fixed_name);
+                break;
+            }
+        }
+    }
+    for (const auto& name : ordered) {
+        if (!pinned.count(lower_copy(name))) normalized_order.push_back(name);
+    }
+    m_plugin_load_order = std::move(normalized_order);
     return !m_plugin_load_order.empty();
 }
 
@@ -800,7 +853,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_last_error.clear();
     m_world_loaded = false;
     finish_cell_asset_prefetch();
-    if (!prepare_load_order(selected_plugins, false)) return false;
+    if (!prepare_load_order(selected_plugins)) return false;
 
     m_bsas.clear();
     m_bsa_path.clear();
@@ -861,7 +914,7 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
         m_last_error = "Unknown game id '" + m_game_id + "'. Use tes3, tes4, fo3, or fnv.";
         return false;
     }
-    if (!prepare_load_order(selected_plugins, true)) return false;
+    if (!prepare_load_order(selected_plugins)) return false;
 
     m_bsas.clear();
     m_bsa_path.clear();

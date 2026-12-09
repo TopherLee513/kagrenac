@@ -18,6 +18,10 @@ const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.g
 const DoorActivator = preload("res://addons/godowind/tes3/door_activator.gd")
 const WorldClock = preload("res://scripts/world_clock.gd")
 const WeatherRules = preload("res://scripts/weather_rules.gd")
+const VisualEffects = preload("res://scripts/visual_effects.gd")
+const SkyController = preload("res://scripts/sky_controller.gd")
+const NifSchemaLoader = preload("res://scripts/nif_schema_loader.gd")
+const WATER_SHADER: Shader = preload("res://shaders/water_low_cost.gdshader")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 const TES3_PRISON_START_POSITION := Vector3(0.87155, 0.34291, 1.92885)
 const TES3_PRISON_START_YAW := 0.34906585
@@ -50,6 +54,8 @@ var _yaw := 0.0
 var _pitch := -0.3
 var _fly_speed := 40.0
 var _flying := false
+var _free_camera_enabled := false
+var _hud_enabled := true
 var _on_foot := false
 var _playing_video := false
 var _video_queue: PackedStringArray = PackedStringArray()
@@ -97,16 +103,26 @@ var _last_hud_phase := -1
 var _debug_unlocked := {}
 var _door_states := {}
 var _render_distance := 8000.0
+var _shader_debug_index := -1
 var _title_menu: TitleMenu
 var _options_menu: OptionsMenu
 var _options_layer: CanvasLayer
+var _visual_effects: CanvasLayer
+var _sky_controller: Node
+var _water_material: ShaderMaterial
+var _enhanced_shaders_enabled := false
 var _pause_menu: PauseMenu
+var _nif_schema_loader: NifSchemaLoader
 var _touch_controls: TouchControls
+var _plugin_file_dialog: FileDialog
 var _options_from_pause := false
 var _paused_was_on_foot := false
 
 
 func _ready() -> void:
+	_nif_schema_loader = NifSchemaLoader.new()
+	_nif_schema_loader.name = "NifSchemaLoader"
+	add_child(_nif_schema_loader)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	$World.process_mode = Node.PROCESS_MODE_PAUSABLE
 	menu.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -118,60 +134,104 @@ func _ready() -> void:
 	get_tree().debug_collisions_hint = false
 	if install_path.begins_with("${"):
 		install_path = ""
-	if not ClassDB.can_instantiate("GodowindRuntime"):
-		status_label.text = "Godowind extension unavailable. Check the editor output and reload the project."
-		push_error(status_label.text)
-		return
-	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
-	runtime.name = "GodowindRuntime"
-	runtime.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(runtime)
-	menu.set_runtime(runtime)
-	if runtime.has_signal("load_progress"):
-		runtime.load_progress.connect(_on_runtime_load_progress)
-	runtime.set_debug_mode(debug_mode)
+	# Wire the launcher before probing the optional extension. The launcher must
+	# remain usable for selecting a game and folders even when the runtime fails
+	# to load, so users can still correct their setup from the UI.
+	game_choice.clear()
 	game_choice.add_item("Morrowind", 0)
 	game_choice.set_item_metadata(0, "tes3")
 	game_choice.add_item("Oblivion", 1)
 	game_choice.set_item_metadata(1, "tes4")
 	game_choice.item_selected.connect(_on_game_selected)
 	menu.browse_button.pressed.connect(_browse_install)
+	menu.install_plugin_requested.connect(_browse_install_plugin)
+	install_path_edit.text_submitted.connect(_on_install_path_submitted)
 	menu.scan_button.pressed.connect(_rescan_plugins)
 	menu.start_button.pressed.connect(_start_game)
 	menu.preview_button.pressed.connect(_show_terrain)
 	menu.options_button.pressed.connect(_open_options)
 	menu.exit_button.pressed.connect(_exit_game)
+	file_dialog.title = "Select the game folder or Data Files"
+	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	file_dialog.use_native_dialog = false
+	file_dialog.dir_selected.connect(_install_selected)
+	_plugin_file_dialog = FileDialog.new()
+	_plugin_file_dialog.title = "Select Morrowind.esm"
+	_plugin_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_plugin_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_plugin_file_dialog.use_native_dialog = false
+	_plugin_file_dialog.filters = PackedStringArray(["Morrowind.esm ; Morrowind master plugin"])
+	_plugin_file_dialog.file_selected.connect(_install_plugin_selected)
+	add_child(_plugin_file_dialog)
+	menu.save_path_changed.connect(_on_save_path_changed)
+	menu.save_selected.connect(_on_save_selected)
+	_settings = Loader.load_settings()
+	game_id = str(_settings.get("game_id", game_id))
+	_select_game(game_id)
+	install_path = Loader.install_path_for(_settings)
+	install_path_edit.text = install_path
+	menu.configure_save_browser(str(_settings.get("save_path", "")),
+		str(_settings.get("selected_save", "")))
+	_build_options()
+	_build_visual_effects()
+	_apply_saved_options()
+	if not ClassDB.can_instantiate("GodowindRuntime"):
+		status_label.text = "Godowind runtime extension is unavailable. Game and folder selection are ready; reload the project after installing the extension to scan plugins and start the game."
+		menu.start_button.disabled = true
+		menu.preview_button.disabled = true
+		menu.scan_button.disabled = true
+		return
+	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
+	if runtime == null:
+		status_label.text = "Godowind runtime could not be created. Check the editor output and extension compatibility."
+		menu.start_button.disabled = true
+		menu.preview_button.disabled = true
+		menu.scan_button.disabled = true
+		return
+	runtime.name = "GodowindRuntime"
+	runtime.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(runtime)
+	if OS.get_name() == "Android" and not runtime.configure_nif_schema_path(_nif_schema_loader.schema_path()):
+		push_error("Godowind could not configure the Sunder NIF schema path: %s" % runtime.get_last_error())
+	menu.set_runtime(runtime)
+	if runtime.has_signal("load_progress"):
+		runtime.load_progress.connect(_on_runtime_load_progress)
+	runtime.set_debug_mode(debug_mode)
 	_build_player()
 	_build_video()
 	_build_title()
-	_build_options()
 	_build_pause_menu()
+	_sky_controller = SkyController.new()
+	_sky_controller.name = "SkyController"
+	add_child(_sky_controller)
+	_sky_controller.attach($World/Environment, game_id)
 	_build_touch_controls()
 	_build_hud()
 	add_child(loading)
 	loading.process_mode = Node.PROCESS_MODE_PAUSABLE
-	file_dialog.dir_selected.connect(_install_selected)
 	if OS.get_name() == "Android":
 		get_tree().on_request_permissions_result.connect(_on_android_permission_result)
-		# Godot 4.3's path-based runtime cannot consume SAF content:// URIs.
-		# Use Godot's filesystem dialog so the selection stays an absolute path.
-		file_dialog.use_native_dialog = false
-	_settings = Loader.load_settings()
 	if str(_settings.get("morrowind_install", "")).is_empty() and not install_path.is_empty():
 		_settings["morrowind_install"] = install_path
-	game_id = str(_settings.get("game_id", game_id))
 	_select_game(game_id)
 	center_x = int(_settings.get("grid_x", center_x))
 	center_y = int(_settings.get("grid_y", center_y))
-	radius = int(_settings.get("radius", radius))
+	radius = clampi(int(_settings.get("radius", radius)), 0, 8)
+	menu.configure_save_browser(str(_settings.get("save_path", "")),
+		str(_settings.get("selected_save", "")))
 	_apply_saved_options()
-	install_path_edit.text = Loader.install_path_for(_settings)
+	menu.start_button.disabled = false
+	menu.preview_button.disabled = game_id != "tes3"
+	menu.scan_button.disabled = false
 	_refresh_plugins()
 	_sync_look_from_camera()
 
 
 func _select_game(id: String) -> void:
 	game_id = Loader.normalize_game_id(id)
+	if _sky_controller != null:
+		_sky_controller.set_game(game_id)
 	for i in game_choice.item_count:
 		if str(game_choice.get_item_metadata(i)) == game_id:
 			game_choice.select(i)
@@ -184,9 +244,21 @@ func _capture() -> void:
 	_settings["game_id"] = game_id
 	_settings["grid_x"] = center_x
 	_settings["grid_y"] = center_y
+	radius = clampi(radius, 0, 8)
 	_settings["radius"] = radius
-	_settings["plugins"] = _selected_plugins()
+	if is_instance_valid(runtime):
+		_settings["plugins"] = _selected_plugins()
+	_settings["save_path"] = menu.save_path()
+	_settings["selected_save"] = menu.selected_save_path()
 	Loader.save_settings(_settings)
+
+
+func _on_save_path_changed(_path: String) -> void:
+	_capture()
+
+
+func _on_save_selected(_path: String) -> void:
+	_capture()
 
 
 func _on_game_selected(index: int) -> void:
@@ -194,6 +266,8 @@ func _on_game_selected(index: int) -> void:
 	game_id = str(game_choice.get_item_metadata(index))
 	_settings["game_id"] = game_id
 	install_path_edit.text = Loader.install_path_for(_settings)
+	if str(_settings.get("save_path", "")).is_empty():
+		menu.refresh_default_save_directory(true)
 	_refresh_plugins()
 	if game_id != "tes3":
 		status_label.text = "Oblivion's install path is saved. Terrain streaming is Morrowind LAND and LTEX for now."
@@ -221,18 +295,92 @@ func _browse_install() -> void:
 		status_label.text = "Requesting file access. If Android opens Settings, allow Godowind to manage all files, then return and tap Browse."
 		OS.request_permissions()
 		return
-	if not install_path_edit.text.strip_edges().is_empty() and DirAccess.dir_exists_absolute(install_path_edit.text.strip_edges()):
-		file_dialog.current_dir = install_path_edit.text.strip_edges()
+	var current := install_path_edit.text.strip_edges()
+	if DirAccess.dir_exists_absolute(current):
+		file_dialog.current_dir = current
 	elif OS.get_name() == "Android":
+		file_dialog.current_dir = _android_storage_start_directory()
+	else:
 		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
-		file_dialog.current_dir = documents if DirAccess.dir_exists_absolute(documents) else "/storage/emulated/0"
+		if DirAccess.dir_exists_absolute(documents):
+			file_dialog.current_dir = documents
+		else:
+			file_dialog.current_dir = ProjectSettings.globalize_path("res://")
 	file_dialog.popup_centered_ratio(0.85)
 
 
-func _install_selected(path: String) -> void:
-	install_path_edit.text = path
+func _browse_install_plugin() -> void:
+	if game_id != "tes3":
+		status_label.text = "Direct plugin selection is available for Morrowind."
+		return
+	if not _has_shared_storage_access():
+		status_label.text = "Allow Godowind to manage files in Android Settings, then choose Morrowind.esm."
+		OS.request_permissions()
+		return
+	var current := install_path_edit.text.strip_edges()
+	if DirAccess.dir_exists_absolute(current):
+		_plugin_file_dialog.current_dir = current
+	elif OS.get_name() == "Android":
+		_plugin_file_dialog.current_dir = _android_storage_start_directory()
+	else:
+		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+		_plugin_file_dialog.current_dir = documents if DirAccess.dir_exists_absolute(documents) else ProjectSettings.globalize_path("res://")
+	_plugin_file_dialog.popup_centered_ratio(0.85)
+
+
+func _android_storage_start_directory() -> String:
+	# OS.get_system_dir() is not implemented on Android and raises an error.
+	# Start at /storage so the built-in picker can show both primary storage and
+	# mounted removable volumes (for example /storage/1234-5678).
+	for path in ["/storage", "/storage/emulated/0", "/storage/self/primary"]:
+		if DirAccess.dir_exists_absolute(path):
+			return path
+	return "/"
+
+
+func _on_install_path_submitted(path: String) -> void:
+	install_path = _normalize_install_selection(path)
+	if install_path.is_empty():
+		status_label.text = "Enter an accessible game folder, Data Files folder, or Morrowind.esm path."
+		return
+	install_path_edit.text = install_path
+	menu.refresh_default_save_directory()
 	_capture()
 	_refresh_plugins()
+
+
+func _install_selected(path: String) -> void:
+	install_path = _normalize_install_selection(path)
+	if install_path.is_empty():
+		status_label.text = "The selected folder is not accessible. Choose the game folder or its Data Files folder."
+		return
+	install_path_edit.text = install_path
+	menu.refresh_default_save_directory()
+	_capture()
+	_refresh_plugins()
+
+
+func _install_plugin_selected(path: String) -> void:
+	if path.begins_with("content://"):
+		status_label.text = "This Android picker returned a document URI. Godowind needs a filesystem path; select the game from /storage instead."
+		return
+	if path.get_file().to_lower() != "morrowind.esm" or not FileAccess.file_exists(path):
+		status_label.text = "Select Morrowind.esm from the game's Data Files folder."
+		return
+	_on_install_path_submitted(path.get_base_dir())
+
+
+func _normalize_install_selection(path: String) -> String:
+	var selected := path.strip_edges().trim_suffix("/").trim_suffix("\\")
+	if selected.begins_with("content://"):
+		return ""
+	if FileAccess.file_exists(selected):
+		if selected.get_extension().to_lower() not in ["esm", "esp", "omwaddon"]:
+			return ""
+		selected = selected.get_base_dir()
+	if not DirAccess.dir_exists_absolute(selected):
+		return ""
+	return selected
 
 
 func _rescan_plugins() -> void:
@@ -245,6 +393,10 @@ func _refresh_plugins() -> void:
 	if path.is_empty():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
 		status_label.text = "Choose the game folder or its Data Files folder."
+		return
+	if not is_instance_valid(runtime):
+		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
+		status_label.text = "Game folder selected. Plugin scanning needs the Godowind runtime extension; reload after installing it."
 		return
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
@@ -290,6 +442,9 @@ func _selected_plugins() -> PackedStringArray:
 
 
 func _start_game() -> void:
+	if not is_instance_valid(runtime):
+		status_label.text = "The Godowind runtime extension is unavailable. Reload the project after installing it."
+		return
 	_debug_unlocked.clear()
 	_capture()
 	title_status.text = ""
@@ -298,6 +453,12 @@ func _start_game() -> void:
 		status_label.text = "Select the game folder or its Data Files folder."
 		return
 	status_label.text = "Reading plugins the way the game does..."
+	if not _nif_schema_loader.is_ready():
+		status_label.text = "Downloading and validating the NIF schema..."
+		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
+		if not bool(schema_result.get("ok", false)):
+			status_label.text = str(schema_result.get("message", "NIF schema is unavailable."))
+			return
 	await get_tree().process_frame
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
@@ -472,7 +633,7 @@ func _open_options() -> void:
 	_options_from_pause = _pause_menu != null and _pause_menu.visible
 	if _options_from_pause:
 		_pause_menu.close()
-	if title_layer.visible:
+	if title_layer != null and title_layer.visible:
 		_title_menu.hide()
 	else:
 		menu.process_mode = Node.PROCESS_MODE_DISABLED
@@ -484,12 +645,13 @@ func _open_options() -> void:
 func _close_options() -> void:
 	_options_menu.hide()
 	_options_layer.hide()
+	_apply_visual_options(_settings)
 	menu.process_mode = Node.PROCESS_MODE_PAUSABLE
 	if _options_from_pause:
 		_options_from_pause = false
 		_pause_menu.open(_pause_debug_text())
 		_pause_menu.focus_options()
-	elif title_layer.visible:
+	elif title_layer != null and title_layer.visible:
 		_title_menu.show()
 		_title_menu.focus_options()
 	else:
@@ -497,28 +659,35 @@ func _close_options() -> void:
 
 
 func _save_options(values: Dictionary) -> void:
+	var previous_radius := radius
 	_settings.merge(values, true)
 	center_x = int(_settings.get("grid_x", center_x))
 	center_y = int(_settings.get("grid_y", center_y))
-	radius = int(_settings.get("radius", radius))
+	radius = clampi(int(_settings.get("radius", radius)), 0, 8)
+	_settings["radius"] = radius
+	if radius != previous_radius and _on_foot and not _in_interior:
+		_streamed_grid = Vector2i(2147483647, 2147483647)
 	_apply_saved_options()
 	Loader.save_settings(_settings)
-	var preferred_backend := str(_settings.get("preferred_rendering_backend", "mobile"))
-	if OS.get_name() == "Android":
-		_options_menu.set_backend_status("This APK is using %s. Change the renderer in the Godot project and rebuild the APK to apply %s." % [_configured_rendering_backend(), preferred_backend])
-	else:
-		ProjectSettings.set_setting("rendering/renderer/rendering_method", preferred_backend)
-		ProjectSettings.set_setting("rendering/renderer/rendering_method.mobile", preferred_backend)
-		var save_error := ProjectSettings.save()
-		if save_error == OK:
-			_options_menu.set_backend_status("Project renderer saved as %s. Restart Godot to activate it." % preferred_backend)
-		else:
-			_options_menu.set_backend_status("Project is not writable. Renderer changes need an editable project and rebuild/restart.")
+
+
+func _preview_options(values: Dictionary) -> void:
+	var preview_settings := _settings.duplicate(true)
+	preview_settings.merge(values, true)
+	_apply_visual_options(preview_settings)
+
+
+func _build_visual_effects() -> void:
+	_visual_effects = VisualEffects.new()
+	add_child(_visual_effects)
+	_water_material = ShaderMaterial.new()
+	_water_material.shader = WATER_SHADER
 
 
 func _apply_saved_options() -> void:
 	var volume := clampf(float(_settings.get("audio_volume", 1.0)), 0.0, 1.0)
 	_render_distance = clampf(float(_settings.get("render_distance", 8000.0)), 500.0, 20000.0)
+	_apply_visual_options(_settings)
 	if camera != null:
 		camera.far = _render_distance
 	if AudioServer.get_bus_count() > 0:
@@ -535,6 +704,15 @@ func _apply_saved_options() -> void:
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		DisplayServer.window_set_size(resolution)
+
+
+func _apply_visual_options(settings: Dictionary) -> void:
+	if _visual_effects != null:
+		_visual_effects.apply_settings(settings)
+	_enhanced_shaders_enabled = bool(settings.get("enhanced_shaders", false))
+	if _sky_controller != null:
+		_sky_controller.set_enabled(_enhanced_shaders_enabled)
+	_apply_terrain_shaders()
 
 
 func _play_credits() -> void:
@@ -655,11 +833,12 @@ func _enter_door(body: Object) -> void:
 		_begin_walk(pos, destination_yaw)
 		return
 	await _prefetch_cell_assets("%d_%d" % [gx, gy], true)
-	var count: int = runtime.load_terrain_region(gx, gy, 1, terrain)
+	var count: int = runtime.load_terrain_region(gx, gy, clampi(radius, 0, 8), terrain)
 	loading.hide()
 	if count <= 0:
 		_restore_walk_after_door_error(runtime.get_last_error())
 		return
+	_apply_terrain_shaders()
 	runtime.unload_cells()
 	_sync_terrain_cell_data()
 	_set_interior_mood(_active_terrain_cell(gx, gy))
@@ -679,8 +858,9 @@ func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 	_streaming_grid = true
 	var cell_id := "%d_%d" % [grid_x, grid_y]
 	await _prefetch_cell_assets(cell_id, true)
-	var count: int = runtime.load_terrain_region(grid_x, grid_y, 1, terrain)
+	var count: int = runtime.load_terrain_region(grid_x, grid_y, clampi(radius, 0, 8), terrain)
 	if count > 0:
+		_apply_terrain_shaders()
 		_streamed_grid = Vector2i(grid_x, grid_y)
 		_sync_terrain_cell_data()
 		_set_interior_mood(_active_terrain_cell(grid_x, grid_y))
@@ -709,9 +889,10 @@ func _prefetch_cell_assets(cell_id: String, include_transition_destinations: boo
 
 
 func _current_exterior_grid() -> Vector2i:
+	var world_position: Vector3 = camera.global_position if _free_camera_enabled else player.global_position
 	return Vector2i(
-		floori(player.global_position.x / TES3_CELL_SIZE_METERS),
-		floori(-player.global_position.z / TES3_CELL_SIZE_METERS))
+		floori(world_position.x / TES3_CELL_SIZE_METERS),
+		floori(-world_position.z / TES3_CELL_SIZE_METERS))
 
 
 func _look_target() -> CollisionObject3D:
@@ -728,7 +909,7 @@ func _look_target() -> CollisionObject3D:
 func _physics_process(_delta: float) -> void:
 	if get_tree().paused or _inspection_hud == null:
 		return
-	var walking := _on_foot and not _playing_video
+	var walking := _on_foot and not _free_camera_enabled and not _playing_video
 	var target := _look_target() if walking else null
 	var detail: Dictionary = target.get_meta("kagrenac_inspection", {}) if target != null else {}
 	var action := ""
@@ -880,10 +1061,8 @@ func _update_day_night(_delta: float) -> void:
 	if env.fog_enabled:
 		env.fog_light_color = Color(0.42, 0.24, 0.18) if _active_weather == 7 else Color(0.48, 0.49, 0.52)
 		env.fog_density = weather_fog
-	var sky := env.sky.sky_material as ProceduralSkyMaterial if env.sky != null else null
-	if sky != null:
-		sky.sky_top_color = Color(0.012, 0.018, 0.055).lerp(Color(0.24, 0.43, 0.78), daylight * weather_sunlight)
-		sky.sky_horizon_color = Color(0.025, 0.025, 0.045).lerp(Color(0.78, 0.72, 0.62), daylight * weather_sunlight)
+	if _sky_controller != null:
+		_sky_controller.set_world_state(game_id, _active_weather, sun.global_transform.basis.z)
 
 
 func _apply_weather_for_cell(cell_data) -> void:
@@ -895,6 +1074,34 @@ func _apply_weather_for_cell(cell_data) -> void:
 			cell_data.weather_chances if cell_data != null else PackedByteArray(), _weather_rng)
 	var anchor: Node3D = player if _on_foot and is_instance_valid(player) else camera
 	weather_effects.call("set_weather", _active_weather, true, anchor)
+	_apply_terrain_ground_cover()
+
+
+func _apply_terrain_shaders() -> void:
+	for water in terrain.find_children("CELL_Water", "MeshInstance3D", true, false):
+		var water_mesh := water as MeshInstance3D
+		if not water_mesh.has_meta("kagrenac_original_water_material"):
+			water_mesh.set_meta("kagrenac_original_water_material", {
+				"material": water_mesh.material_override
+			})
+		var original_material: Dictionary = water_mesh.get_meta("kagrenac_original_water_material")
+		water_mesh.material_override = _water_material if _enhanced_shaders_enabled \
+			else original_material.get("material")
+	_apply_terrain_ground_cover()
+
+
+func _apply_terrain_ground_cover() -> void:
+	var snow_amount := 0.58 if _exterior_lighting and _active_weather in [8, 9] else 0.0
+	for terrain_root in terrain.get_children():
+		if not terrain_root is Node3D:
+			continue
+		var land := terrain_root.find_child("LAND", true, false) as MeshInstance3D
+		if land == null:
+			continue
+		var material := land.get_active_material(0) as ShaderMaterial
+		if material == null:
+			continue
+		material.set_shader_parameter("snow_strength", snow_amount)
 
 
 func _advance_world_clock(delta: float) -> void:
@@ -949,6 +1156,7 @@ func _update_clock_hud() -> void:
 func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	_on_foot = true
 	_flying = false
+	_free_camera_enabled = false
 	player.sneaking = false
 	player.active = true
 	menu.visible = false
@@ -962,7 +1170,7 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	player.global_position = pos + Vector3(0, 0.25, 0)
 	player.rotation = Vector3(0, yaw, 0)
 	_yaw = player.rotation.y
-	hud.visible = true
+	hud.visible = _hud_enabled
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if _touch_controls != null:
 		_touch_controls.set_gameplay_active(true)
@@ -970,7 +1178,7 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 
 
 func _on_touch_look(delta: Vector2) -> void:
-	if not _on_foot or get_tree().paused:
+	if not _on_foot or _free_camera_enabled or get_tree().paused:
 		return
 	_yaw -= delta.x * 0.003
 	_pitch = clampf(_pitch - delta.y * 0.003, -1.45, 1.45)
@@ -1077,6 +1285,7 @@ func _build_options() -> void:
 	_options_layer.add_child(shade)
 	_options_menu = OptionsMenu.new()
 	_options_menu.save_requested.connect(_save_options)
+	_options_menu.preview_requested.connect(_preview_options)
 	_options_menu.back_requested.connect(_close_options)
 	_options_layer.add_child(_options_menu)
 	add_child(_options_layer)
@@ -1091,6 +1300,9 @@ func _build_pause_menu() -> void:
 	_pause_menu.main_menu_requested.connect(_pause_main_menu)
 	_pause_menu.launcher_requested.connect(_pause_launcher)
 	_pause_menu.options_requested.connect(_open_options)
+	_pause_menu.debug_markers_requested.connect(_toggle_debug_mode)
+	_pause_menu.free_camera_requested.connect(_pause_toggle_free_camera)
+	_pause_menu.hud_toggle_requested.connect(_pause_toggle_hud)
 	_pause_menu.quit_requested.connect(quit_game)
 	add_child(_pause_menu)
 
@@ -1271,7 +1483,7 @@ func _update_cell_hud() -> void:
 	if not is_instance_valid(hud):
 		return
 	var cell := _current_cell_node() if _on_foot or not terrain.get_children().is_empty() else null
-	debug_hud.visible = debug_mode and cell != null and not title_layer.visible and not _playing_video
+	debug_hud.visible = _hud_enabled and debug_mode and cell != null and not title_layer.visible and not _playing_video
 	if _on_foot:
 		var cell_key := "Resolving cell…"
 		if cell != null:
@@ -1340,12 +1552,21 @@ func _build_debug_hud(cell: Node3D) -> String:
 
 
 func _show_terrain() -> void:
+	if not is_instance_valid(runtime):
+		status_label.text = "Terrain preview needs the Godowind runtime extension."
+		return
 	_capture()
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
 		status_label.text = "Select the game folder or its Data Files folder."
 		return
 	status_label.text = "Reading LAND and LTEX..."
+	if not _nif_schema_loader.is_ready():
+		status_label.text = "Downloading and validating the NIF schema..."
+		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
+		if not bool(schema_result.get("ok", false)):
+			status_label.text = str(schema_result.get("message", "NIF schema is unavailable."))
+			return
 	await get_tree().process_frame
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
@@ -1354,13 +1575,14 @@ func _show_terrain() -> void:
 		return
 	var gx := center_x
 	var gy := center_y
-	var span := radius
+	var span := clampi(radius, 0, 8)
 	await loading.present(runtime, "Loading exterior cells")
 	var count: int = runtime.load_terrain_region(gx, gy, span, terrain)
 	loading.hide()
 	if count <= 0:
 		status_label.text = runtime.get_last_error()
 		return
+	_apply_terrain_shaders()
 	_sync_terrain_cell_data()
 	Loader.frame_camera(camera, terrain)
 	camera.far = _render_distance
@@ -1410,6 +1632,8 @@ func _toggle_debug_mode() -> void:
 		runtime.set_debug_mode(debug_mode)
 	_debug_hud_clock = 0.0
 	_update_cell_hud()
+	if _pause_menu != null:
+		_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1423,15 +1647,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_skip_video()
 			get_viewport().set_input_as_handled()
 		return
-	if DoorActivator.is_unlock_key(event, debug_mode, _on_foot):
+	if DoorActivator.is_unlock_key(event, debug_mode, _on_foot and not _free_camera_enabled):
 		_debug_unlock_target()
 		get_viewport().set_input_as_handled()
 		return
-	if _on_foot and event is InputEventKey and event.pressed and event.keycode in [KEY_E, KEY_F] and not event.echo:
+	if _on_foot and not _free_camera_enabled and event is InputEventKey and event.pressed and event.keycode in [KEY_E, KEY_F] and not event.echo:
 		_try_use()
 		get_viewport().set_input_as_handled()
 		return
-	if _on_foot and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_CTRL:
+	if _on_foot and not _free_camera_enabled and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_CTRL:
 		player.sneaking = not player.sneaking
 		get_viewport().set_input_as_handled()
 		return
@@ -1452,10 +1676,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_fly_speed = minf(_fly_speed * 1.15, 500.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_fly_speed = maxf(_fly_speed / 1.15, 4.0)
-	elif event is InputEventMouseMotion and (_flying or (_on_foot and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)):
+	elif event is InputEventMouseMotion and (_free_camera_enabled or _flying or (_on_foot and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)):
 		_yaw -= event.relative.x * 0.0025
 		_pitch = clampf(_pitch - event.relative.y * 0.0025, -1.45, 1.45)
-		if _on_foot:
+		if _on_foot and not _free_camera_enabled:
 			player.rotation = Vector3(0, _yaw, 0)
 			camera.rotation = Vector3(_pitch, 0, 0)
 		else:
@@ -1468,8 +1692,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_update_video_texture(video_player, video_art)
 	_update_video_texture(menu_player, menu_video_art)
+	if _visual_effects != null:
+		_visual_effects.set_gameplay_active(_on_foot)
 	if _touch_controls != null:
-		var touch_active := _on_foot and not get_tree().paused \
+		var touch_active := _on_foot and not _free_camera_enabled and not get_tree().paused \
 			and (_options_layer == null or not _options_layer.visible)
 		_touch_controls.set_gameplay_active(touch_active)
 		if not touch_active and player != null:
@@ -1486,7 +1712,7 @@ func _process(delta: float) -> void:
 		if _streamed_grid != grid and not _streaming_grid:
 			_stream_exterior_grid(grid_x, grid_y)
 	_advance_world_clock(delta)
-	if _on_foot or _playing_video or (_options_layer != null and _options_layer.visible):
+	if (_on_foot and not _free_camera_enabled) or _playing_video or (_options_layer != null and _options_layer.visible):
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit:
@@ -1562,6 +1788,7 @@ func _open_pause_menu() -> void:
 		player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pause_menu.open(_pause_debug_text())
+	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
 	get_tree().paused = true
 
 
@@ -1569,7 +1796,7 @@ func _resume_game() -> void:
 	get_tree().paused = false
 	_pause_menu.close()
 	if _paused_was_on_foot and player != null:
-		player.active = true
+		player.active = not _free_camera_enabled
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1590,11 +1817,53 @@ func _pause_load_game() -> void:
 	_pause_menu.show_message("Save loading is not available yet. Save inspection is available in the launcher.")
 
 
+func _pause_toggle_free_camera() -> void:
+	if not _free_camera_enabled and not _on_foot:
+		_pause_menu.show_message("FreeCam requires a loaded player world.")
+		return
+	get_tree().paused = false
+	_pause_menu.close()
+	_set_free_camera(not _free_camera_enabled)
+
+
+func _set_free_camera(enabled: bool) -> void:
+	if enabled == _free_camera_enabled:
+		return
+	_free_camera_enabled = enabled
+	_flying = false
+	if enabled:
+		var camera_transform := camera.global_transform
+		camera.reparent($World)
+		camera.global_transform = camera_transform
+		player.active = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		player.rotation = Vector3(0.0, _yaw, 0.0)
+		camera.reparent(player)
+		camera.position = Vector3(0.0, 1.45, 0.0)
+		camera.rotation = Vector3(_pitch, 0.0, 0.0)
+		player.active = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_streamed_grid = Vector2i(2147483647, 2147483647)
+	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
+
+
+func _pause_toggle_hud() -> void:
+	_hud_enabled = not _hud_enabled
+	if _on_foot:
+		hud.visible = _hud_enabled
+		_cell_hud_panel.visible = _hud_enabled
+		_clock_hud_panel.visible = _hud_enabled
+	_update_cell_hud()
+	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
+
+
 func _pause_main_menu() -> void:
 	get_tree().paused = false
 	_pause_menu.close()
 	_on_foot = false
 	_flying = false
+	_free_camera_enabled = false
 	if player != null:
 		player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1608,6 +1877,7 @@ func _pause_launcher() -> void:
 	_pause_menu.close()
 	_on_foot = false
 	_flying = false
+	_free_camera_enabled = false
 	if player != null:
 		player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

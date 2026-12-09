@@ -17,6 +17,8 @@ namespace sunder::nif {
 
 namespace {
 
+std::string g_default_nif_xml_path;
+
 std::string trim(std::string s) {
     while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
     while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
@@ -32,6 +34,7 @@ NifSchema& NifSchema::instance() {
 }
 
 std::string default_nif_xml_path() {
+    if (!g_default_nif_xml_path.empty()) return g_default_nif_xml_path;
 #ifdef KAGRENAC_NIF_XML
     return std::string(KAGRENAC_NIF_XML);
 #else
@@ -48,6 +51,20 @@ std::string default_nif_xml_path() {
     }
     return "third_party/nif.xml";
 #endif
+}
+
+bool configure_default_nif_xml_path(const std::string& path, std::string& error) {
+    if (path.empty()) {
+        error = "nif.xml path cannot be empty";
+        return false;
+    }
+    if (NifSchema::instance().loaded()) {
+        error = "nif.xml path cannot change after the process-wide schema is loaded";
+        return false;
+    }
+    g_default_nif_xml_path = path;
+    error.clear();
+    return true;
 }
 
 bool NifSchema::load(const std::string& path, std::string& error) {
