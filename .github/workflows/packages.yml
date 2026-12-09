@@ -2,7 +2,7 @@ name: Godowind packages
 
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, dev-v0.1.4-beta, main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -16,11 +16,11 @@ concurrency:
 jobs:
   linux-x86_64:
     name: Godowind Linux x86_64
-    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     env:
-      BUILD_TYPE: ${{ github.ref == 'refs/heads/dev' && 'Debug' || 'Release' }}
-      PACKAGE_SUFFIX: ${{ github.ref == 'refs/heads/dev' && '_debug' || '' }}
+      BUILD_TYPE: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta') && 'Debug' || 'Release' }}
+      PACKAGE_SUFFIX: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta') && '_debug' || '' }}
       GODOT_VERSION: '4.3'
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build extension and stage project
-        run: cmake --build _build/godot-desktop --target godowind_project --parallel 2
+        run: cmake --build --preset godot-desktop --target godowind_project --parallel 2
 
       - name: Export Linux package
         run: |
@@ -69,12 +69,12 @@ jobs:
 
   android-arm64:
     name: Godowind Android arm64 APK
-    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: [linux-x86_64]
     runs-on: ubuntu-24.04
     env:
-      BUILD_TYPE: ${{ github.ref == 'refs/heads/dev' && 'Debug' || 'Release' }}
-      PACKAGE_SUFFIX: ${{ github.ref == 'refs/heads/dev' && '_debug' || '' }}
+      BUILD_TYPE: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta') && 'Debug' || 'Release' }}
+      PACKAGE_SUFFIX: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta') && '_debug' || '' }}
       GODOT_VERSION: '4.3'
       ANDROID_NDK_VERSION: '23.2.8568313'
       ANDROID_API_LEVEL: '34'
@@ -118,16 +118,22 @@ jobs:
           cmake --preset godot-android
           -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
           -DKAGRENAC_FFMPEG_ROOT="$GITHUB_WORKSPACE/_deps/ffmpeg-android-theora"
-          -DKAGRENAC_FFMPEG_VERSION=7.1.1
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build Android extension and stage project
-        run: cmake --build _build/godot-android --target godowind_project --parallel 2
+        run: cmake --build --preset godot-android --target godowind_project --parallel 2
 
       - name: Stage desktop host extension for Godot editor
         run: |
           mkdir -p _godot/addons/godowind/bin
           cp desktop-artifact/addons/godowind/bin/libgodowind.so _godot/addons/godowind/bin/
+
+      - name: Restore stable Android debug keystore
+        if: env.BUILD_TYPE == 'Debug'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/kagrenac-debug.keystore
+          key: godowind-android-debug-keystore-v1
 
       - name: Prepare Android signing key
         env:
@@ -146,10 +152,12 @@ jobs:
               echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$RELEASE_KEY_PASSWORD"
             } >> "$GITHUB_ENV"
           else
-            keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/kagrenac-debug.keystore" \
-              -storepass android -keypass android -alias androiddebugkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Kagrenac,C=US"
+            if [[ ! -f "$RUNNER_TEMP/kagrenac-debug.keystore" ]]; then
+              keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/kagrenac-debug.keystore" \
+                -storepass android -keypass android -alias androiddebugkey \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Kagrenac,C=US"
+            fi
             {
               echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/kagrenac-debug.keystore"
               echo 'GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey'
@@ -161,11 +169,18 @@ jobs:
         run: |
           mkdir -p dist/android
           if [[ "$BUILD_TYPE" == Debug ]]; then export_mode=debug; else export_mode=release; fi
+          apk="$GITHUB_WORKSPACE/dist/android/Godowind${PACKAGE_SUFFIX}.apk"
           XDG_CACHE_HOME="$RUNNER_TEMP/godot-cache" "$GODOT_BIN" --headless --path _godot \
             "--export-${export_mode}" Android \
-            "$GITHUB_WORKSPACE/dist/android/Godowind${PACKAGE_SUFFIX}.apk"
+            "$apk"
+          test -s "$apk"
+          "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS_VERSION}/zipalign" -c 4 "$apk"
           "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS_VERSION}/apksigner" \
-            verify --verbose --print-certs "dist/android/Godowind${PACKAGE_SUFFIX}.apk"
+            verify --verbose --print-certs "$apk"
+          "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS_VERSION}/aapt" dump badging "$apk" | \
+            grep -F "package: name='com.topher.godowind'"
+          unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/libgodowind.android.arm64.so'
+          unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/libffmpeg.so'
 
       - uses: actions/upload-artifact@v4
         with:
@@ -176,7 +191,7 @@ jobs:
 
   web-wasm:
     name: Godowind WebAssembly package
-    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     env:
       GODOT_VERSION: '4.3'
@@ -203,7 +218,7 @@ jobs:
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build extension and export Web project
-        run: cmake --build _build/godot-web --target godot_export_web --parallel 2
+        run: cmake --build --preset godot-web --target godot_export_web --parallel 2
 
       - name: Package Web export
         run: |

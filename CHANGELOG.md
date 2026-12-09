@@ -8,6 +8,11 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Sign local Android debug exports with a reusable ignored keystore, and run
+  beta branch CI as Debug with tests enabled. Fix workflow build paths to match
+  platform-scoped CMake presets and verify APK signature, alignment, package ID,
+  and bundled arm64 libraries before publishing artifacts.
+
 - Android startup now downloads the pinned Sunder `nif.xml` schema to `user://nif.xml`, verifies its SHA-256 before installation, reuses a verified cache offline, and blocks mesh-loading entry points until a first download succeeds. Sunder exposes a portable runtime schema-path override for embedders.
 
 - Keep the TES3 base plugins in the required `Morrowind.esm`, `Tribunal.esm`,
