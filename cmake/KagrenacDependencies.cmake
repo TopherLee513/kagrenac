@@ -238,12 +238,8 @@ endif()
 # ---------------------------------------------------------------------------
 # FFmpeg
 # ---------------------------------------------------------------------------
-# Embedded FFmpeg is Android/Termux only: the vendored prebuilt is arm64-v8a
-# (libffmpeg.so). Linking it on desktop Linux/macOS fails with
-# "file in wrong format". Desktop builds use the system ffmpeg executable.
-#
-# Upstream Android prebuilt: https://github.com/hzw1199/Android-FFmpeg-Prebuilt
-# FFmpeg 9.0, arm64-v8a, LGPL, minSdk 28.
+# Embedded FFmpeg is for Android targets and must come from the repository's
+# locally built FFmpeg bundle. Desktop builds use the system ffmpeg executable.
 set(_KAGRENAC_ANDROID FALSE)
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
     set(_KAGRENAC_ANDROID TRUE)
@@ -261,69 +257,24 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
             "${CMAKE_SYSTEM_PROCESSOR}.")
     endif()
 
-    set(KAGRENAC_FFMPEG_ROOT "" CACHE PATH
-        "Existing Android FFmpeg prebuilt root (contains include/ and libffmpeg.so)")
-    set(KAGRENAC_FFMPEG_VERSION "9.0" CACHE STRING
-        "Android FFmpeg prebuilt version")
-    set(KAGRENAC_FFMPEG_PREBUILT_URL
-        "https://github.com/hzw1199/Android-FFmpeg-Prebuilt/archive/refs/heads/main.zip"
-        CACHE STRING "Android FFmpeg prebuilt archive URL")
-
     if(NOT KAGRENAC_FFMPEG_ROOT)
-        set(KAGRENAC_FFMPEG_ROOT
-            "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg-${KAGRENAC_FFMPEG_VERSION}" CACHE PATH
-            "Existing FFmpeg build matching this target platform" FORCE)
+        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-android-theora" CACHE PATH
+            "Locally built Android FFmpeg root (contains include/ and libffmpeg.so)" FORCE)
     endif()
 
     set(_ffmpeg_include "${KAGRENAC_FFMPEG_ROOT}/include")
     set(_ffmpeg_library "${KAGRENAC_FFMPEG_ROOT}/libffmpeg.so")
 
     if(NOT EXISTS "${_ffmpeg_library}")
-        set(_ffmpeg_archive "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg-prebuilt.zip")
-        set(_ffmpeg_unpack "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg-prebuilt-unpack")
-        file(MAKE_DIRECTORY "${_ffmpeg_unpack}")
-
-        message(STATUS "Android FFmpeg: downloading ${KAGRENAC_FFMPEG_PREBUILT_URL}")
-        file(DOWNLOAD
-            "${KAGRENAC_FFMPEG_PREBUILT_URL}"
-            "${_ffmpeg_archive}"
-            SHOW_PROGRESS
-            STATUS _ffmpeg_download_status
-            TLS_VERIFY ON
-        )
-        list(GET _ffmpeg_download_status 0 _ffmpeg_download_code)
-        list(GET _ffmpeg_download_status 1 _ffmpeg_download_message)
-        if(NOT _ffmpeg_download_code EQUAL 0)
-            message(FATAL_ERROR
-                "Failed to download Android FFmpeg prebuilt: ${_ffmpeg_download_message}\n"
-                "URL: ${KAGRENAC_FFMPEG_PREBUILT_URL}")
-        endif()
-
-        file(ARCHIVE_EXTRACT INPUT "${_ffmpeg_archive}" DESTINATION "${_ffmpeg_unpack}")
-        file(GLOB _ffmpeg_roots LIST_DIRECTORIES TRUE "${_ffmpeg_unpack}/Android-FFmpeg-Prebuilt-*")
-        list(LENGTH _ffmpeg_roots _ffmpeg_root_count)
-        if(_ffmpeg_root_count LESS 1)
-            message(FATAL_ERROR "Downloaded Android FFmpeg archive has an unexpected layout")
-        endif()
-        list(GET _ffmpeg_roots 0 _ffmpeg_repo_root)
-
-        set(_ffmpeg_version_dir "${_ffmpeg_repo_root}/ffmpeg-${KAGRENAC_FFMPEG_VERSION}")
-        if(NOT EXISTS "${_ffmpeg_version_dir}/libffmpeg.so")
-            message(FATAL_ERROR
-                "Downloaded Android FFmpeg archive does not contain ffmpeg-${KAGRENAC_FFMPEG_VERSION}/libffmpeg.so")
-        endif()
-
-        file(MAKE_DIRECTORY "${KAGRENAC_PLATFORM_DEPS_DIR}")
-        file(COPY "${_ffmpeg_version_dir}/" DESTINATION "${KAGRENAC_FFMPEG_ROOT}")
+        message(FATAL_ERROR
+            "Android FFmpeg library not found: ${_ffmpeg_library}\n"
+            "Build the local Android backend with scripts/build_android_ffmpeg.sh "
+            "or set KAGRENAC_FFMPEG_ROOT to a compatible local build.")
     endif()
 
     if(NOT EXISTS "${_ffmpeg_include}/libavcodec/avcodec.h")
         message(FATAL_ERROR "Android FFmpeg headers not found under ${_ffmpeg_include}")
     endif()
-    if(NOT EXISTS "${_ffmpeg_library}")
-        message(FATAL_ERROR "Android FFmpeg library not found: ${_ffmpeg_library}")
-    endif()
-
     add_library(ffmpeg_static INTERFACE)
     target_include_directories(ffmpeg_static INTERFACE "${_ffmpeg_include}")
     target_link_libraries(ffmpeg_static INTERFACE "${_ffmpeg_library}")
@@ -336,12 +287,12 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     # linked against a different FFmpeg ABI.
     set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "${_ffmpeg_library}" CACHE FILEPATH
         "Android FFmpeg runtime shared library" FORCE)
-    message(STATUS "Android FFmpeg: ${KAGRENAC_FFMPEG_VERSION} prebuilt")
+    message(STATUS "Android FFmpeg: locally built library")
     message(STATUS "Android FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
     message(STATUS "Android FFmpeg library: ${_ffmpeg_library}")
 elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
     message(WARNING
-        "SUNDER_EMBED_FFMPEG=ON is Android/Termux only (arm64 prebuilt). "
+        "SUNDER_EMBED_FFMPEG=ON is Android/Termux only and requires the local arm64 build. "
         "This host will use the system ffmpeg executable instead.")
 endif()
 

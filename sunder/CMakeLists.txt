@@ -8,7 +8,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # Defaults match the root CMakeLists / desktop presets. Embedded FFmpeg is
 # Android arm64-only; desktop builds should use the system ffmpeg CLI.
 option(SUNDER_BUILD_VIDEO "Build video conversion support" ON)
-option(SUNDER_EMBED_FFMPEG "Link Android FFmpeg prebuilt (Android/Termux only)" OFF)
+option(SUNDER_EMBED_FFMPEG "Link the locally built Android FFmpeg library" OFF)
 option(SUNDER_USE_SYSTEM_FFMPEG "Allow fallback to system ffmpeg executable" ON)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
