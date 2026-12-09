@@ -8,6 +8,8 @@ roadmap and component checklists.
 
 - [Architecture](ARCHITECTURE.md) — component ownership and dependency direction.
 - [Milestone roadmap](milestones/ROADMAP.md) — next concrete work and sequencing.
+- [v0.1.5 refactor plan](milestones/DEV_V0.1.5.md) — project modularization,
+  UI extraction, Workshop, and build layout.
 - [Build guide](BUILD.md) — presets, dependencies, install paths, exports, and
   platform verification.
 - [Capability matrix](CAPABILITY_MATRIX.md) — implemented behavior and limits.
@@ -50,6 +52,13 @@ roadmap and component checklists.
   console toolchain evidence.
 - [Feature branch gate](milestones/FEATURE_BRANCH_GATE.md) — verification before
   merge.
+
+## Component audit checklists
+
+- [Keening audit](../KEENING_AUDIT.md)
+- [Sunder audit](../SUNDER_AUDIT.md)
+- [Wraithguard audit](../WRAITHGUARD_AUDIT.md)
+- [Urgent terrain and character follow-up](../URGENT.md)
 
 ## Build and integration references
 
