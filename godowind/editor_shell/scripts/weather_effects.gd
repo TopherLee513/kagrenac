@@ -4,6 +4,7 @@ const WEATHER_NAMES := [
 	"Clear", "Cloudy", "Fog", "Overcast", "Rain", "Thunderstorm", "Ashstorm", "Blight",
 	"Snow", "Blizzard",
 ]
+const PARTICLE_SHADER: Shader = preload("res://shaders/weather_particles.gdshader")
 
 var weather_id: int = 0
 var _anchor: Node3D
@@ -75,27 +76,29 @@ func _make_particles(kind: int) -> GPUParticles3D:
 	process.direction = Vector3(0.0, -1.0, 0.0)
 	process.spread = 7.0 if kind in [4, 5] else 35.0
 	var mesh := QuadMesh.new()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var material := ShaderMaterial.new()
+	material.shader = PARTICLE_SHADER
 	if kind in [4, 5]:
 		process.initial_velocity_min = 18.0
 		process.initial_velocity_max = 25.0
 		process.gravity = Vector3(0.0, -8.0, 0.0)
 		mesh.size = Vector2(0.035, 0.7)
-		material.albedo_color = Color(0.72, 0.82, 0.92, 0.52)
+		material.set_shader_parameter("particle_color", Color(0.72, 0.82, 0.92, 0.52))
+		material.set_shader_parameter("particle_style", 0)
 	elif kind in [8, 9]:
 		process.initial_velocity_min = 1.0
 		process.initial_velocity_max = 3.4 if kind == 8 else 5.5
 		process.gravity = Vector3(0.0, -0.8, 0.0)
 		mesh.size = Vector2(0.11, 0.11)
-		material.albedo_color = Color(0.92, 0.95, 1.0, 0.82)
+		material.set_shader_parameter("particle_color", Color(0.92, 0.95, 1.0, 0.82))
+		material.set_shader_parameter("particle_style", 1)
 	else:
 		process.initial_velocity_min = 0.3
 		process.initial_velocity_max = 2.0
 		process.gravity = Vector3(0.0, -0.15, 0.0)
 		mesh.size = Vector2(0.16, 0.16)
-		material.albedo_color = Color(0.42, 0.34, 0.25, 0.35 if kind == 6 else 0.48)
+		material.set_shader_parameter("particle_color", Color(0.42, 0.34, 0.25, 0.35 if kind == 6 else 0.48))
+		material.set_shader_parameter("particle_style", 2)
 	mesh.material = material
 	particles.process_material = process
 	particles.draw_pass_1 = mesh

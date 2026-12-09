@@ -96,8 +96,8 @@ release gate. Current TES3 writers include lossless raw ESM writing, selected
 semantic JSON serializers, and an internal world-cache format; this does not
 yet mean that every edited typed record can be emitted as a valid plugin.
 
-The first MWScript source-parser stage is in progress on
-`feature/mwscript-parser`: it groups `begin`/`end`, `if`/`elseif`/`else`/
+The MWScript source parser currently supports structural blocks and basic
+diagnostics: it groups `begin`/`end`, `if`/`elseif`/`else`/
 `endif`, and `while`/`endwhile` blocks, recognizes declarations and `set`
 statements, and reports structural errors while retaining command text. It
 does not yet parse expression grammar, validate command signatures, emit
@@ -111,7 +111,7 @@ options are configured consistently:
 ```sh
 cmake --preset cli-desktop
 cmake --build --preset cli-desktop --parallel 2
-ctest --test-dir _build/cli-desktop --output-on-failure
+ctest --preset cli-desktop
 ```
 
 `library-desktop` and `library-wasm` build portable static libraries. The Wasm

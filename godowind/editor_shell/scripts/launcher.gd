@@ -1,12 +1,18 @@
 extends Control
 
+signal save_path_changed(path: String)
+signal save_selected(path: String)
+signal install_plugin_requested
+
 const MASTER_ICON := preload("res://icons/master.svg")
 const PLUGIN_ICON := preload("res://icons/plugin.svg")
+const Loader = preload("res://addons/godowind/terrain_loader.gd")
 
 @onready var status_label: Label = %Status
 @onready var install_path_edit: LineEdit = %InstallPath
 @onready var game_choice: OptionButton = %GameChoice
 @onready var browse_button: Button = %Browse
+@onready var select_plugin_button: Button = %SelectPlugin
 @onready var scan_button: Button = %RefreshPlugins
 @onready var start_button: Button = %Start
 @onready var preview_button: Button = %ShowTerrain
@@ -14,6 +20,7 @@ const PLUGIN_ICON := preload("res://icons/plugin.svg")
 @onready var exit_button: Button = %Exit
 
 @onready var _plugins: Tree = %PluginList
+@onready var _info_scroll: ScrollContainer = %InfoScroll
 @onready var _title: Label = %PluginTitle
 @onready var _filename: Label = %PluginFilename
 @onready var _file_type: Label = %FileTypeValue
@@ -37,9 +44,16 @@ const PLUGIN_ICON := preload("res://icons/plugin.svg")
 @onready var _masters_heading: Label = %MastersHeading
 var _runtime: Node
 var _save_dialog: FileDialog
+var _browser_tabs: TabContainer
+var _save_path_edit: LineEdit
+var _save_list: Tree
+var _save_status: Label
+var _selected_save_path := ""
 
 
 func _ready() -> void:
+	_build_browser_tabs()
+	select_plugin_button.pressed.connect(install_plugin_requested.emit)
 	_plugins.set_column_expand(0, false)
 	_plugins.set_column_custom_minimum_width(0, 28)
 	_plugins.set_column_expand(1, false)
@@ -47,19 +61,204 @@ func _ready() -> void:
 	_plugins.set_column_expand(2, true)
 	_plugins.item_selected.connect(_inspect_selection)
 	_plugins.item_edited.connect(_inspect_toggled)
-	%InspectSave.pressed.connect(_open_save_dialog)
+	_browser_tabs.tab_changed.connect(_on_browser_tab_changed)
 	_save_dialog = FileDialog.new()
-	_save_dialog.title = "Inspect Morrowind save"
-	_save_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_save_dialog.title = "Choose Save Files folder"
+	_save_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_save_dialog.filters = PackedStringArray(["*.ess ; Morrowind saves", "*.omwsave ; OpenMW saves"])
-	_save_dialog.file_selected.connect(_inspect_save_path)
+	_save_dialog.use_native_dialog = false
+	_save_dialog.dir_selected.connect(_on_save_directory_selected)
 	add_child(_save_dialog)
 	_show_plugin(null)
+	_scan_saves()
 
 
 func set_runtime(value: Node) -> void:
 	_runtime = value
+	_scan_saves()
+
+
+func configure_save_browser(path: String, selected_path: String) -> void:
+	_selected_save_path = selected_path
+	_save_path_edit.text = path if not path.is_empty() else _default_save_directory(install_path_edit.text)
+	if not _save_path_edit.text.is_empty() and DirAccess.dir_exists_absolute(_save_path_edit.text):
+		_save_dialog.current_dir = _save_path_edit.text
+	_scan_saves()
+
+
+func refresh_default_save_directory(force: bool = false) -> void:
+	if force or _save_path_edit.text.is_empty():
+		_save_path_edit.text = _default_save_directory(install_path_edit.text)
+		_scan_saves()
+
+
+func selected_save_path() -> String:
+	return _selected_save_path
+
+
+func save_path() -> String:
+	return _save_path_edit.text.strip_edges()
+
+
+func _build_browser_tabs() -> void:
+	var content := get_node("GamePanel/Content") as VBoxContainer
+	_browser_tabs = TabContainer.new()
+	_browser_tabs.name = "LauncherTabs"
+	_browser_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(_browser_tabs)
+	var game_page := VBoxContainer.new()
+	game_page.name = "Game & Load Order"
+	game_page.add_theme_constant_override("separation", 8)
+	_browser_tabs.add_child(game_page)
+	for child_name in ["Heading", "Divider", "GameRow", "InstallRow", "PluginRow", "PluginList",
+		"LoadHint", "ActionRow", "AuxActions", "Status"]:
+		var child := content.get_node_or_null(child_name)
+		if child != null:
+			child.reparent(game_page)
+
+	var save_page := VBoxContainer.new()
+	save_page.name = "Save Files"
+	save_page.add_theme_constant_override("separation", 8)
+	_browser_tabs.add_child(save_page)
+	var save_hint := Label.new()
+	save_hint.text = "Saves beside Data Files are scanned automatically."
+	save_hint.theme_type_variation = &"SupportingText"
+	save_page.add_child(save_hint)
+	var save_path_row := HBoxContainer.new()
+	save_path_row.add_theme_constant_override("separation", 8)
+	save_page.add_child(save_path_row)
+	_save_path_edit = LineEdit.new()
+	_save_path_edit.name = "SavePath"
+	_save_path_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_save_path_edit.placeholder_text = "Saves folder"
+	_save_path_edit.text_submitted.connect(_on_save_path_submitted)
+	save_path_row.add_child(_save_path_edit)
+	var browse_button := Button.new()
+	browse_button.text = "Choose Save Folder…"
+	browse_button.pressed.connect(_open_save_dialog)
+	save_path_row.add_child(browse_button)
+	var save_list_row := HBoxContainer.new()
+	save_list_row.add_theme_constant_override("separation", 8)
+	save_page.add_child(save_list_row)
+	var save_heading := Label.new()
+	save_heading.text = "Save files"
+	save_heading.theme_type_variation = &"SectionLabel"
+	save_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_list_row.add_child(save_heading)
+	var scan_button := Button.new()
+	scan_button.text = "Rescan"
+	scan_button.pressed.connect(_scan_saves)
+	save_list_row.add_child(scan_button)
+	_save_list = Tree.new()
+	_save_list.name = "SaveList"
+	_save_list.columns = 1
+	_save_list.hide_root = true
+	_save_list.hide_folding = true
+	_save_list.select_mode = Tree.SELECT_ROW
+	_save_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_save_list.custom_minimum_size.y = 190
+	_save_list.item_selected.connect(_on_save_item_selected)
+	_save_list.item_activated.connect(_confirm_save_selection)
+	save_page.add_child(_save_list)
+	var save_action_row := HBoxContainer.new()
+	save_action_row.add_theme_constant_override("separation", 8)
+	save_page.add_child(save_action_row)
+	var select_button := Button.new()
+	select_button.text = "Select Save"
+	select_button.theme_type_variation = &"PrimaryButton"
+	select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	select_button.pressed.connect(_confirm_save_selection)
+	save_action_row.add_child(select_button)
+	_save_status = Label.new()
+	_save_status.name = "SaveStatus"
+	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_save_status.theme_type_variation = &"SupportingText"
+	save_page.add_child(_save_status)
+
+
+func _default_save_directory(game_path: String) -> String:
+	if game_path.strip_edges().is_empty():
+		return ""
+	var data_files: String = Loader.data_files_path(game_path)
+	var game_root: String = data_files.get_base_dir() if data_files.get_file().to_lower() == "data files" else data_files
+	return game_root.path_join("Saves")
+
+
+func _scan_saves() -> void:
+	if _save_list == null:
+		return
+	var previous_path := _selected_save_path
+	_save_list.clear()
+	var root := _save_list.create_item()
+	var directory := _save_path_edit.text.strip_edges()
+	if directory.is_empty() or not DirAccess.dir_exists_absolute(directory):
+		_save_status.text = "Saves folder not found. Choose its location or verify the game install path."
+		return
+	var filenames := DirAccess.get_files_at(directory)
+	filenames.sort()
+	var selected_item: TreeItem
+	var first_item: TreeItem
+	var save_count := 0
+	for filename in filenames:
+		var extension := filename.get_extension().to_lower()
+		if extension not in ["ess", "ks", "omwsave", "kwsave"]:
+			continue
+		var path := directory.path_join(filename)
+		var item := _save_list.create_item(root)
+		item.set_text(0, filename)
+		item.set_metadata(0, path)
+		item.set_tooltip_text(0, path)
+		save_count += 1
+		if first_item == null:
+			first_item = item
+		if path == previous_path:
+			selected_item = item
+	_save_status.text = "%d save file(s) found." % save_count
+	if selected_item == null:
+		selected_item = first_item
+	if selected_item != null:
+		selected_item.select(0)
+		_inspect_save_path(str(selected_item.get_metadata(0)))
+	else:
+		_show_save_error(directory, "No .ess, .ks, .omwsave, or .kwsave files were found here.")
+
+
+func _on_save_item_selected() -> void:
+	var item := _save_list.get_selected()
+	if item != null:
+		_inspect_save_path(str(item.get_metadata(0)))
+
+
+func _confirm_save_selection(_item: TreeItem = null, _column: int = 0, _id: int = 0) -> void:
+	var item := _save_list.get_selected()
+	if item == null:
+		_save_status.text = "Select a save file first."
+		return
+	_selected_save_path = str(item.get_metadata(0))
+	_save_status.text = "Selected %s" % _selected_save_path.get_file()
+	save_selected.emit(_selected_save_path)
+
+
+func _on_save_path_submitted(_text: String) -> void:
+	save_path_changed.emit(_save_path_edit.text.strip_edges())
+	_scan_saves()
+
+
+func _on_save_directory_selected(path: String) -> void:
+	_save_path_edit.text = path
+	save_path_changed.emit(path)
+	_scan_saves()
+
+
+func _on_browser_tab_changed(tab_index: int) -> void:
+	if tab_index == 0:
+		_show_plugin(_plugins.get_selected())
+	else:
+		var item := _save_list.get_selected()
+		if item != null:
+			_inspect_save_path(str(item.get_metadata(0)))
+		else:
+			_show_save_error(_save_path_edit.text, "Select a save file to inspect its metadata.")
 
 
 func populate_plugins(files: PackedStringArray, enabled: PackedStringArray, headers: Dictionary) -> void:
@@ -157,7 +356,24 @@ func _show_plugin(item: TreeItem) -> void:
 
 
 func _open_save_dialog() -> void:
+	var current_path := _save_path_edit.text.strip_edges()
+	if not current_path.is_empty() and DirAccess.dir_exists_absolute(current_path):
+		_save_dialog.current_dir = current_path
+	elif OS.get_name() == "Android":
+		_save_dialog.current_dir = _android_storage_start_directory()
+	else:
+		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+		_save_dialog.current_dir = documents if DirAccess.dir_exists_absolute(documents) else ProjectSettings.globalize_path("res://")
 	_save_dialog.popup_centered_ratio(0.72)
+
+
+func _android_storage_start_directory() -> String:
+	# OS.get_system_dir() is unavailable on Android. Start at the shared storage
+	# mount root so removable SD card volumes can be browsed as well.
+	for path in ["/storage", "/storage/emulated/0", "/storage/self/primary"]:
+		if DirAccess.dir_exists_absolute(path):
+			return path
+	return "/"
 
 
 func _inspect_save_path(path: String) -> void:

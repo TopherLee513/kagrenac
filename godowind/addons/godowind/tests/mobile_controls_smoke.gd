@@ -14,17 +14,11 @@ func _run() -> void:
 	root.add_child(options)
 	options.open({})
 	var backend := options.find_child("RenderingBackendChoice", true, false) as OptionButton
-	if backend == null or backend.item_count != 3:
-		_fail("options menu does not expose the three Godot rendering backends")
+	if backend != null:
+		_fail("options menu exposes renderer backends that cannot be changed at runtime")
 		return
-	var has_mobile := false
-	var has_compatibility := false
-	for index in backend.item_count:
-		var value := str(backend.get_item_metadata(index))
-		has_mobile = has_mobile or value == "mobile"
-		has_compatibility = has_compatibility or value == "gl_compatibility"
-	if not has_mobile or not has_compatibility:
-		_fail("renderer choices are missing Mobile or Compatibility")
+	if options.find_child("EnhancedShadersToggle", true, false) == null:
+		_fail("options menu is missing the enhanced shader toggle")
 		return
 	var player := Player.new()
 	player.set_touch_movement(Vector2(0.4, -0.8))

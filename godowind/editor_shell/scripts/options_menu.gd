@@ -1,43 +1,58 @@
 extends PanelContainer
 
 signal save_requested(values: Dictionary)
+signal preview_requested(values: Dictionary)
 signal back_requested
 
 var _volume_slider: HSlider
 var _volume_value: Label
 var _resolution_choice: OptionButton
 var _fullscreen_toggle: CheckButton
-var _render_backend_choice: OptionButton
 var _render_distance_slider: HSlider
 var _render_distance_value: Label
+var _saturation_slider: HSlider
+var _saturation_value: Label
+var _brightness_slider: HSlider
+var _brightness_value: Label
+var _cel_shading_toggle: CheckButton
+var _enhanced_shaders_toggle: CheckButton
 var _options_status: Label
-var _cell_x: SpinBox
-var _cell_y: SpinBox
 var _cell_radius: SpinBox
 
 
 func _ready() -> void:
 	name = "OptionsMenu"
-	theme = preload("res://themes/menu_theme.tres")
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	offset_left = -270
-	offset_right = 270
-	offset_top = -220
-	offset_bottom = 220
+	theme = preload("res://themes/launcher_theme.tres")
+	set_anchors_preset(Control.PRESET_CENTER)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var panel_width := minf(540.0, viewport_size.x - 32.0)
+	var panel_height := minf(620.0, viewport_size.y - 32.0)
+	offset_left = -panel_width * 0.5
+	offset_right = panel_width * 0.5
+	offset_top = -panel_height * 0.5
+	offset_bottom = panel_height * 0.5
 	add_theme_stylebox_override("panel", preload("res://themes/menu_panel.tres"))
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
-	add_child(box)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	add_child(content)
 	hide()
 	var options_heading := Label.new()
 	options_heading.text = "Options"
 	options_heading.theme_type_variation = &"PanelHeading"
 	options_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(options_heading)
+	content.add_child(options_heading)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	scroll.add_child(box)
 	var volume_row := HBoxContainer.new()
 	var volume_label := Label.new()
 	volume_label.text = "Master volume"
-	volume_label.custom_minimum_size.x = 150
+	volume_label.custom_minimum_size.x = 128
 	_volume_slider = HSlider.new()
 	_volume_slider.min_value = 0.0
 	_volume_slider.max_value = 1.0
@@ -53,7 +68,7 @@ func _ready() -> void:
 	var resolution_row := HBoxContainer.new()
 	var resolution_label := Label.new()
 	resolution_label.text = "Resolution"
-	resolution_label.custom_minimum_size.x = 150
+	resolution_label.custom_minimum_size.x = 128
 	_resolution_choice = OptionButton.new()
 	_resolution_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for resolution in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
@@ -65,26 +80,10 @@ func _ready() -> void:
 	_fullscreen_toggle = CheckButton.new()
 	_fullscreen_toggle.text = "Fullscreen"
 	box.add_child(_fullscreen_toggle)
-	var backend_row := HBoxContainer.new()
-	var backend_label := Label.new()
-	backend_label.text = "Rendering backend"
-	backend_label.custom_minimum_size.x = 150
-	_render_backend_choice = OptionButton.new()
-	_render_backend_choice.name = "RenderingBackendChoice"
-	_render_backend_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for backend in ["mobile", "gl_compatibility", "forward_plus"]:
-		_render_backend_choice.add_item(_backend_name(backend))
-		_render_backend_choice.set_item_metadata(_render_backend_choice.item_count - 1, backend)
-		if OS.get_name() == "Android" and backend == "forward_plus":
-			_render_backend_choice.set_item_disabled(_render_backend_choice.item_count - 1, true)
-	_render_backend_choice.tooltip_text = "Godot selects its renderer at startup. On exported Android apps, changing this requires a new APK."
-	backend_row.add_child(backend_label)
-	backend_row.add_child(_render_backend_choice)
-	box.add_child(backend_row)
 	var render_row := HBoxContainer.new()
 	var render_label := Label.new()
 	render_label.text = "Render distance"
-	render_label.custom_minimum_size.x = 150
+	render_label.custom_minimum_size.x = 128
 	_render_distance_slider = HSlider.new()
 	_render_distance_slider.min_value = 500.0
 	_render_distance_slider.max_value = 20000.0
@@ -97,20 +96,74 @@ func _ready() -> void:
 	render_row.add_child(_render_distance_slider)
 	render_row.add_child(_render_distance_value)
 	box.add_child(render_row)
+	var saturation_row := HBoxContainer.new()
+	var saturation_label := Label.new()
+	saturation_label.text = "Saturation"
+	saturation_label.custom_minimum_size.x = 128
+	_saturation_slider = HSlider.new()
+	_saturation_slider.min_value = 0.0
+	_saturation_slider.max_value = 2.0
+	_saturation_slider.step = 0.05
+	_saturation_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_saturation_slider.value_changed.connect(_update_saturation_label)
+	_saturation_slider.value_changed.connect(_preview_shader_settings)
+	_saturation_value = Label.new()
+	_saturation_value.custom_minimum_size.x = 48
+	saturation_row.add_child(saturation_label)
+	saturation_row.add_child(_saturation_slider)
+	saturation_row.add_child(_saturation_value)
+	box.add_child(saturation_row)
+	var brightness_row := HBoxContainer.new()
+	var brightness_label := Label.new()
+	brightness_label.text = "Brightness"
+	brightness_label.custom_minimum_size.x = 128
+	_brightness_slider = HSlider.new()
+	_brightness_slider.min_value = 0.5
+	_brightness_slider.max_value = 1.5
+	_brightness_slider.step = 0.025
+	_brightness_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_brightness_slider.value_changed.connect(_update_brightness_label)
+	_brightness_slider.value_changed.connect(_preview_shader_settings)
+	_brightness_value = Label.new()
+	_brightness_value.custom_minimum_size.x = 48
+	brightness_row.add_child(brightness_label)
+	brightness_row.add_child(_brightness_slider)
+	brightness_row.add_child(_brightness_value)
+	box.add_child(brightness_row)
+	_cel_shading_toggle = CheckButton.new()
+	_cel_shading_toggle.text = "Cel shading (light bands + outlines)"
+	_cel_shading_toggle.tooltip_text = "Experimental screen-space toon treatment. Best tested on opaque scene geometry."
+	_cel_shading_toggle.toggled.connect(_preview_shader_settings)
+	box.add_child(_cel_shading_toggle)
+	_enhanced_shaders_toggle = CheckButton.new()
+	_enhanced_shaders_toggle.name = "EnhancedShadersToggle"
+	_enhanced_shaders_toggle.text = "Enhanced environment shaders"
+	_enhanced_shaders_toggle.tooltip_text = "Enables Godowind's enhanced water and procedural sky materials. Adds a small GPU cost."
+	_enhanced_shaders_toggle.toggled.connect(_preview_shader_settings)
+	box.add_child(_enhanced_shaders_toggle)
 	var terrain_heading := Label.new()
-	terrain_heading.text = "Terrain preview"
+	terrain_heading.text = "World loading"
 	terrain_heading.theme_type_variation = &"SectionLabel"
 	box.add_child(terrain_heading)
 	var terrain_row := HBoxContainer.new()
 	terrain_row.add_theme_constant_override("separation", 8)
 	box.add_child(terrain_row)
-	_cell_x = _terrain_field(terrain_row, "Cell X", -32768, 32767)
-	_cell_y = _terrain_field(terrain_row, "Cell Y", -32768, 32767)
-	_cell_radius = _terrain_field(terrain_row, "Radius", 0, 8)
+	var radius_label := Label.new()
+	radius_label.text = "Exterior cell radius"
+	radius_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	radius_label.tooltip_text = "Loads this many neighboring cells around the player's current exterior cell."
+	terrain_row.add_child(radius_label)
+	_cell_radius = SpinBox.new()
+	_cell_radius.min_value = 0
+	_cell_radius.max_value = 8
+	_cell_radius.step = 1
+	_cell_radius.value = 1
+	_cell_radius.tooltip_text = "0 loads only the current cell; 1 loads a 3×3 region."
+	terrain_row.add_child(_cell_radius)
 	_options_status = Label.new()
 	_options_status.name = "OptionsStatus"
 	_options_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_options_status)
+	content.add_child(_options_status)
 	var options_actions := HBoxContainer.new()
 	var save_options := Button.new()
 	save_options.text = "Save Settings"
@@ -123,20 +176,7 @@ func _ready() -> void:
 	back_to_menu.pressed.connect(back_requested.emit)
 	options_actions.add_child(save_options)
 	options_actions.add_child(back_to_menu)
-	box.add_child(options_actions)
-
-
-func _terrain_field(row: HBoxContainer, caption: String, minimum: int, maximum: int) -> SpinBox:
-	var label := Label.new()
-	label.text = caption
-	row.add_child(label)
-	var field := SpinBox.new()
-	field.min_value = minimum
-	field.max_value = maximum
-	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	field.get_line_edit().add_theme_constant_override("minimum_character_width", 2)
-	row.add_child(field)
-	return field
+	content.add_child(options_actions)
 
 
 func open(settings: Dictionary) -> void:
@@ -153,51 +193,42 @@ func open(settings: Dictionary) -> void:
 			_resolution_choice.select(index)
 			break
 	_fullscreen_toggle.button_pressed = bool(settings.get("fullscreen", false))
-	var setting_name := "rendering/renderer/rendering_method.mobile" if OS.get_name() == "Android" else "rendering/renderer/rendering_method"
-	var backend := str(settings.get("preferred_rendering_backend", ProjectSettings.get_setting(setting_name, "gl_compatibility")))
-	_select_backend(backend)
 	_render_distance_slider.value = float(settings.get("render_distance", 8000.0))
-	_cell_x.value = int(settings.get("grid_x", -2))
-	_cell_y.value = int(settings.get("grid_y", -9))
-	_cell_radius.value = int(settings.get("radius", 1))
+	_cell_radius.value = clampi(int(settings.get("radius", 1)), 0, 8)
+	_saturation_slider.value = float(settings.get("screen_saturation", 1.0))
+	_brightness_slider.value = float(settings.get("screen_brightness", 1.0))
+	_cel_shading_toggle.button_pressed = bool(settings.get("cell_shading", false))
+	_enhanced_shaders_toggle.button_pressed = bool(settings.get("enhanced_shaders", false))
 	_update_render_distance_label(_render_distance_slider.value)
+	_update_saturation_label(_saturation_slider.value)
+	_update_brightness_label(_brightness_slider.value)
 	show()
 	_volume_slider.grab_focus()
 
 
 func _save() -> void:
-	var resolution: Vector2i = _resolution_choice.get_item_metadata(_resolution_choice.selected)
 	_options_status.text = "Settings saved."
-	save_requested.emit({
+	save_requested.emit(_collect_settings())
+
+
+func _collect_settings() -> Dictionary:
+	var resolution: Vector2i = _resolution_choice.get_item_metadata(_resolution_choice.selected)
+	return {
 		"audio_volume": _volume_slider.value,
 		"display_width": resolution.x,
 		"display_height": resolution.y,
 		"fullscreen": _fullscreen_toggle.button_pressed,
-		"preferred_rendering_backend": str(_render_backend_choice.get_item_metadata(_render_backend_choice.selected)),
 		"render_distance": _render_distance_slider.value,
-		"grid_x": int(_cell_x.value),
-		"grid_y": int(_cell_y.value),
+		"screen_saturation": _saturation_slider.value,
+		"screen_brightness": _brightness_slider.value,
+		"cell_shading": _cel_shading_toggle.button_pressed,
+		"enhanced_shaders": _enhanced_shaders_toggle.button_pressed,
 		"radius": int(_cell_radius.value),
-	})
+	}
 
 
-func set_backend_status(message: String) -> void:
-	_options_status.text = message
-
-
-func _backend_name(backend: String) -> String:
-	match backend:
-		"mobile": return "Mobile (Vulkan)"
-		"forward_plus": return "Forward+ (Desktop)"
-		_: return "Compatibility (OpenGL)"
-
-
-func _select_backend(backend: String) -> void:
-	for index in _render_backend_choice.item_count:
-		if str(_render_backend_choice.get_item_metadata(index)) == backend:
-			_render_backend_choice.select(index)
-			return
-	_render_backend_choice.select(0)
+func _preview_shader_settings(_value: Variant = null) -> void:
+	preview_requested.emit(_collect_settings())
 
 
 func _update_volume_label(value: float) -> void:
@@ -206,3 +237,11 @@ func _update_volume_label(value: float) -> void:
 
 func _update_render_distance_label(value: float) -> void:
 	_render_distance_value.text = "%d m" % roundi(value)
+
+
+func _update_saturation_label(value: float) -> void:
+	_saturation_value.text = "%d%%" % roundi(value * 100.0)
+
+
+func _update_brightness_label(value: float) -> void:
+	_brightness_value.text = "%d%%" % roundi(value * 100.0)

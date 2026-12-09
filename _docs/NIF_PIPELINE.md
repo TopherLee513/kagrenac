@@ -61,6 +61,15 @@ installed as runtime data under `share/kagrenac/nif.xml`. KF inspection uses
 the same document model. Full keyframe-track materialization and NIF-plus-KF
 animation baking are not complete for every controller and block type.
 
+Embedders can call `sunder::nif::configure_default_nif_xml_path()` before any
+NIF/KF parsing to select a runtime-writable schema location. Godowind's Android
+startup downloads the pinned schema snapshot into `user://nif.xml`, validates
+its SHA-256 and XML shape, then configures Sunder to read that path. A verified
+cache is usable offline; first-time startup waits for a successful download
+before entering mesh-loading flows. Desktop builds continue to use the installed
+schema path. The schema's upstream GPL provenance is still a release licensing
+item; fetching it at runtime does not resolve that issue.
+
 Wraithguard's `prepare_model` returns the Sunder-owned portable scene plus
 resolved texture provenance and diagnostics. `prepare_animation` does the same
 for Morrowind KF clips, and `bind_animation` matches case-insensitive KF channel

@@ -1,86 +1,79 @@
-# Kagrenac architecture
+# Architecture
 
-Kagrenac separates Bethesda file formats from engine APIs. The current CMake graph is:
+Kagrenac separates plugin interpretation, asset decoding, portable game content,
+and target-engine realization.
 
-```text
-ESM/ESP ──> Keening ──────────────┐
-                                  ├──> Godowind / Wraithguard ──> Godot
-BSA/NIF/images ──> Sunder ────────┘
-                    │
-                    └──> glTF / engine-neutral asset outputs
+```mermaid
+flowchart LR
+  Game[Game install] --> K[Keening: plugins and records]
+  Game --> S[Sunder: archives and assets]
+  K --> W[Wraithguard core: resolved portable content]
+  S --> W
+  W --> A[Wraithguard adapters]
+  A --> GD[Godot resources and baking]
+  GD --> GW[Godowind: editor shell and runtime]
+  W --> V[Vivec: CLI and TUI orchestration]
+  V --> A
+  W -. future .-> U[Unity / Unreal / native adapters]
 ```
 
-## Current components
+## Component contracts
 
-- **Keening** owns plugin/save containers, TES3 and developing TES4 record/world data, load order and record semantics. It preserves raw bytes for data it does not understand. It has no renderer or Godot dependency.
-- **Sunder** owns BSA/loose-file streams, asset provenance, and supported NIF/KF/image/audio/video parsing and conversion. It does not own plugin semantics and has no Godot dependency.
-- **Wraithguard core** joins Keening's effective records to Sunder's assets as portable cell, actor, model and asset data. It is engine-neutral and links Keening and Sunder only.
-- **Wraithguard Godot adapter** converts portable results to Godot resources, scenes, and baked project output. It uses godot-cpp but is separate from the core.
-- **Godowind** is the Godot GDExtension/runtime facade. It loads selected plugin masters, streams assets and creates live Godot nodes; GDScript coordinates menus, input and high-level gameplay.
-- **Vivec** orchestrates those libraries through the CLI/TUI and optional desktop Raylib GUI.
-
-Godowind and Wraithguard use the same configured Godot API. The default is Godot 4.3; build both and godot-cpp against that API if the project must open in Godot 4.3. `compatibility_minimum` describes a binary's compatibility; it cannot downgrade the binary.
-
-## Engine-neutral target architecture
-
-The project does not yet have a complete engine-neutral world runtime. Add it between Keening/Sunder and engine adapters before promising browser, Unity, or Unreal support:
-
-```text
-Keening + Sunder
-       │
-       v
-Portable GameData / AssetSource / WorldQuery API   (planned)
-       ├── Godot adapter: Wraithguard + Godowind
-       ├── Browser adapter: Emscripten + JavaScript/WebGL
-       ├── Unity adapter: C ABI + C# wrapper
-       └── Unreal adapter: C ABI or narrow C++ module
-```
-
-The portable API should return engine-free values: plugin/load-order metadata, cell records, references, scaled transforms, terrain height/color layers, and decoded mesh/material buffers. File access should go through a stream/provider interface so native files, browser-selected files, and browser storage can share resolution rules. Rendering, resource lifetime, input, and gameplay stay in adapters.
-
-Keep the current `tes3_to_godot` scale at the Godot boundary. The portable world API should expose TES3 units or one documented canonical unit and provide one conversion function per adapter; never bake Godot nodes or types into Keening/Sunder headers.
-
-Wraithguard's common scalar, vector, transform, color, bounds, and deterministic
-collection values live in `<wraithguard/core/types.hpp>`. They contain no engine
-headers or target ABI. Sunder's existing `sunder::scene::Scene` remains the
-shared mesh/scene representation; adapters convert portable values into Godot,
-Unity, Unreal, or another target's native resources.
-
-## Web and other engines
-
-`library-wasm` builds the TES3 Keening, Sunder and Wraithguard core archives. `godot-web` adds the Godot adapter and a threaded WebAssembly side module. Reading an external game install in a browser requires making the files available in its virtual filesystem.
-
-Use a small stable C ABI for JS/Unity/Unreal if compiler/runtime boundaries require it. Keep STL types, exceptions, and ownership rules behind opaque handles and explicit buffer lifetimes. Engine-specific adapters can translate those buffers to Godot `ArrayMesh`, WebGL, Unity meshes, or Unreal assets. Do not build separate ESM/BSA parsers for each engine.
-
-## TES3 scripts and prior art
-
-[`tes4skyrim`](https://github.com/bryantmh/tes4skyrim) is a large conversion application, not a drop-in portable library. Its README describes a Morrowind conversion path that vendors an OpenMW dialogue/MWScript runtime in a separate module. The repository's own tools are described as MIT, but that OpenMW portion is GPL-3.0. It is useful for format/semantic research; adopting or linking its interpreter requires a deliberate license and distribution review. Its OBScript-to-Papyrus conversion work is not a Morrowind runtime implementation.
-
-For a portable TES3 script system, first decide whether Kagrenac needs to inspect/parse scripts, translate them, or execute them. Parsing `SCPT` records is much smaller than an interpreter compatible with Morrowind's commands, globals, timing, references, and event semantics. Prefer a documented parser and an independently testable interpreter API; evaluate OpenMW as a separate optional module if its license and dependency footprint fit.
-
-## Build dependency rules
+- **Keening** parses and serializes ESM/ESP and save metadata. It owns plugin
+  headers, records, references, load order, overrides, and game semantics.
+- **Sunder** reads BSA and loose assets, preserves provenance, parses supported
+  NIF/KF/image/video formats, and converts portable asset data.
+- **Wraithguard core** joins effective Keening records to Sunder assets and
+  exposes engine-neutral world, scene, dependency, diagnostic, and runtime
+  content values. Shared math/value types are in `wraithguard/core`.
+- **Wraithguard Godot adapter** owns Godot-specific resource conversion and
+  baking. It depends on core and `godot-cpp`; core has neither dependency.
+- **Godowind** is the Godot GDExtension, editor project, and runtime shell. It
+  schedules runtime behavior and creates Godot nodes through the adapter.
+- **Vivec** orchestrates shared inspection, resolution, conversion, and baking
+  operations through CLI/TUI and the optional desktop GUI.
 
 ```text
-Vivec ──> Keening + Sunder (+ Wraithguard when enabled)
-Godowind GDExtension ──> Wraithguard Godot adapter ──> Wraithguard core ──> Keening + Sunder
-Wraithguard Godot adapter ──> godot-cpp
-Keening -/-> Sunder, Godot, or renderer APIs
-Sunder  -/-> Keening, Godot, or renderer APIs
+Keening ─┐
+         ├─> Wraithguard core ──> Wraithguard Godot adapter ──> Godowind
+Sunder ──┘             │
+                        ├──> Vivec
+                        └──> future engine/platform adapters
+
+Keening -/-> Sunder, Wraithguard, or Godot
+Sunder  -/-> Keening, Wraithguard, or Godot
+Wraithguard core -/-> godot-cpp or engine SDKs
 ```
 
-For TES3, `RecordParser::parse_load_order` consumes an ordered plugin path list.
-`WorldData::plugin_layers` records each source header and its range in the
-single lossless raw-record stream; `save_load_order` exports the original
-plugins separately, including unsupported record and subrecord payloads. The
-semantic `WorldData` view remains the resolved runtime input. TES4-family
-worldspace/cell/terrain interpretation and scene preparation remain future
-Keening/Wraithguard work and are not implied by the shared raw container reader.
+## Content modes
 
-See [`BUILD.md`](BUILD.md) for the native, Termux, Android NDK, and experimental Emscripten configurations.
+- **Streaming:** resolve original installation records and assets at runtime.
+- **Baking:** prepare content through Wraithguard and serialize it with a target
+  adapter.
+- **Hybrid:** use baked content first and resolve eligible missing content from
+  the source installation.
 
-See [`ARCHITECTURE_AUDIT.md`](ARCHITECTURE_AUDIT.md) for the detailed current pipeline, responsibilities, gaps, cache strategy, and feature order. A reusable Codex prompt is in [`CODEX_FULL_PIPELINE_AUDIT_PROMPT.md`](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md).
-## World generation and next modularization boundaries
+Shared interpretation belongs in Wraithguard. Asset decoding belongs in Sunder;
+plugin semantics belong in Keening; engine objects and resource serialization
+belong in adapters. Supported coverage and verification evidence are summarized
+in the [capability matrix](CAPABILITY_MATRIX.md).
 
-See [World generation and future modular builds](WORLD_GENERATION_AND_MODULAR_BUILDS.md)
-for the current Godowind record-to-scene flow, the Wraithguard adapter diagram,
-TES3 runtime limitations, and the recommended game/platform modularization order.
+## Portability and extension points
+
+Wraithguard values use standard C++ data and Sunder's existing portable scene
+representation. They document game-space units and coordinate conversion at
+the target boundary. File access should remain abstractable through stream or
+provider interfaces; platform-specific threading, filesystem behavior, graphics,
+and audio belong behind optional adapters only when supported use cases require
+that boundary.
+
+Keep game and platform selection as separate build axes. First isolate real
+TES3/TES4-family semantics behind selectable targets, then validate platform
+profiles with their own toolchains. Do not create empty game modules or claim
+console/browser compatibility from target definitions alone. The ordered work
+and acceptance gates are in the [roadmap](milestones/ROADMAP.md) and
+[platform checklist](milestones/PLATFORM_SUPPORT.md).
+
+For current CELL, terrain, and runtime status, see
+[world generation](WORLD_GENERATION_AND_MODULAR_BUILDS.md). Detailed overlaps,
+risks, and refactor tasks are in the [architecture audit](ARCHITECTURE_AUDIT.md).

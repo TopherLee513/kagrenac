@@ -11,7 +11,7 @@
  *   add_child(rt)
  *   rt.set_game_id("tes3")
  *   rt.set_data_files("/path/to/Morrowind/Data Files")
- *   rt.load_terrain_data(PackedStringArray(["Morrowind.esm", "Bloodmoon.esm"]))
+ *   rt.load_terrain_data(PackedStringArray(["Morrowind.esm", "Tribunal.esm", "Bloodmoon.esm"]))
  *   rt.load_terrain_region(-2, -9, 1, $World/Terrain)
  * @endcode
  *
@@ -66,6 +66,9 @@ public:
     /** Game install path or Bethesda "Data Files" path. */
     void set_data_files(const godot::String& path);
     godot::String get_data_files() const;
+
+    /** Configure Sunder's process-wide nif.xml path before any NIF/KF parsing. */
+    bool configure_nif_schema_path(const godot::String& path);
 
     /** Parse the installation's Morrowind.ini with Keening and expose a Godot-safe snapshot. */
     godot::Dictionary read_morrowind_ini() const;
@@ -251,7 +254,7 @@ private:
     std::string m_cell_prefetch_error;
     std::unordered_map<std::string, std::vector<uint8_t>> m_prefetched_asset_bytes;
 
-    bool prepare_load_order(const godot::PackedStringArray& selected_plugins, bool prefer_terrain_masters);
+    bool prepare_load_order(const godot::PackedStringArray& selected_plugins);
 
     const keening::tes3::CellRecord* find_cell(const std::string& id) const;
     const keening::tes3::LightRecord* find_light(const std::string& id) const;

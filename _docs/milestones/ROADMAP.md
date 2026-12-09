@@ -1,174 +1,287 @@
 # Kagrenac roadmap
 
-Use accepted predecessor branches; never directly push to main. When the user has authorized hands-off sequential work, report each completed branch and continue to the next isolated child after its gate.
+This is the project-level sequencing document. Component scope and acceptance
+checklists live in the linked component milestones; this file records order,
+dependencies, and the next concrete gates. A capability is complete only when
+its implementation and named verification evidence are recorded.
 
-## Branch and version policy
+## Current state
 
-- Child feature branches start from the latest accepted milestone branch, not a stale `dev` tip. Merge only after the required build and tests pass; finish and push each predecessor before starting potentially conflicting work.
-- Merge a completed milestone to `dev` as requested. `dev` uses patch releases (`0.0.1`, `0.0.2`, …); record the tag and verification evidence in the milestone log.
-- `main` is reserved for major feature milestones (`0.1.0`, `0.2.0`, …). Do not merge any branch into `main` unless the user explicitly changes that instruction.
-- The user authorized the current branch switches, commits, pushes, and milestone merges in this project conversation. Do not ask for the same permission again for those operations.
+- Current integration line: `dev-v0.1.4-beta`; do not merge development work to
+  `main`. Feature work stays on temporary branches until its build and tests pass.
+- `dev` is the debug integration branch. `main` is reserved for reviewed release
+  candidates. A version tag and release package require an accepted release commit.
+- The source modules remain at the repository root. Platform-first build trees
+  are being established under `_build/<platform>/<preset>`; installs use
+  `_prefix/<platform>` and Godot packages use `_app/<export-platform>`.
+- Morrowind/TES3 is the only game runtime with meaningful current coverage.
+  TES4-family parsing groundwork is not a claim of complete Oblivion, FO3, or FNV
+  support.
 
-## `v0.1.0` development milestone
+## Next concrete steps
 
-The `dev-v0.1.0` candidate was assembled and later promoted into `dev` in the
-`v0.1.1` cycle. No `v0.1.0` tag or GitHub Release was created. Its completed work is
-summarized in [CHANGELOG.md](../../CHANGELOG.md); its remaining feature work is tracked
-in the checklists below.
+1. **Build and export gate** — complete Linux, Android arm64, and Emscripten
+   configure/build/install paths; run desktop CTest; export the Godot project
+   with matching platform libraries. Record actual commands, failures, and
+   artifact locations in [`BUILD.md`](../BUILD.md). Do not label a platform
+   verified when only its libraries or its export target built.
+2. **Debug/Release separation** — add separate build and install configurations
+   per platform. Debug builds compile tests; Release builds omit test targets.
+   Ensure each Godot export stages only the matching GDExtension and dependency
+   libraries. Verify no Debug-to-Release fallback.
+3. **Repository organization** — move C++ subprojects under `kagrenac/`, keep
+   Godowind as the Godot project/export shell, isolate `kagrenac-gd`, and keep
+   Wraithguard's Godot adapter separate. Move outputs only to `_build`,
+   `_prefix`, and `_app`; keep fetched/build dependencies in each build tree.
+4. **Portable data path** — complete typed TES3 semantics and load-order
+   resolution in Keening, asset/source resolution in Sunder, and record-to-asset
+   interpretation in Wraithguard core before adding runtime-only fixes.
+5. **Godowind validation** — use the shared Wraithguard path for streamed and
+   baked cell content; verify static/NPC placement, collision, markers, light,
+   audio, cell transitions, and Android behavior against an installed game.
+6. **Vivec consolidation** — make CLI and TUI operations call the shared
+   Keening/Sunder/Wraithguard conversion pipeline. Preserve supported portable
+   commands when Godot is disabled; add adapters only for enabled targets.
 
-- [x] Create `dev-v0.1.0` from the then-current `dev` tip (`358b2c5`).
-- [x] Merge the TES3 runtime milestone, Android renderer/touch work, and initial
-  structural MWScript parser.
-- [x] Pass the Godot 4.3 host project/staging checks and CTest suite (15/15 at the
-  candidate gate).
-- [ ] Complete the outstanding clean-build/platform matrix (Android device, Web,
-  available console SDKs) and licensing/provenance reviews.
-- [x] Promote the accepted candidate into `dev` as a development baseline. This did
-  not merge anything into `main`.
+## Target repository layout for v0.1.5
 
-## `v0.1.1` development release
+This is the planned source tree after repository organization. It is not the
+current tree: source modules still live at the repository root.
 
-- [x] Create and push `dev-v0.1.1` from the latest `dev`, merge the Android renderer
-  trial, fast-forward `dev`, and push tag `v0.1.1` (commit `553cd3f`).
-- [x] Set the Android renderer override to Compatibility (OpenGL) for the reported
-  gray-screen investigation; local Android arm64 extension/APK export succeeded.
-- [x] Pass desktop CTest (15/15), Godot 4.3 headless startup, GitHub build workflow,
-  and `dev` Linux/Android debug package workflow.
-- [ ] Verify rendering and touch input on the Samsung A17 5G; the renderer change is
-  a test candidate pending device results.
-- [ ] Implement Android BIK playback. Embedded FFmpeg currently produces MP4 while
-  Godot 4.3 playback uses `VideoStreamTheora`/OGV.
-- [ ] Configure the Android release keystore secrets and rerun the tagged package
-  workflow; the tag exists, but GitHub did not publish a Release without signing
-  credentials.
-- [x] Keep `main` untouched.
+```text
+<repo-root>/                         # top-level CMakeLists.txt / CMAKE_SOURCE_DIR
+├── CMakeLists.txt
+├── kagrenac/
+│   ├── keening/                     # parser, record models, serializer, tests
+│   ├── sunder/                      # archives, asset formats, converters, tests
+│   ├── wraithguard/
+│   │   ├── core/                    # engine-neutral content
+│   │   └── adapters/godot/          # Godot resources and bake output
+│   ├── kagrenac-gd/                 # Godot-cpp GDExtension boundary
+│   ├── godowind/                    # Godot export shell, scripts, scenes, addons
+│   ├── apps/{core,cli,tui,gui}/      # shared app services and user interfaces
+│   └── workshop/                    # added when the first real app target exists
+├── cmake/                           # shared dependency, target and platform logic
+├── scripts/                         # build, stage, verify and export entry points
+├── tests/                            # cross-component fixtures and integration
+├── _docs/
+├── _deps/                            # persistent dependency source/download cache
+├── _build/<platform>/<config>/       # each configured tree; FetchContent in _deps/
+├── _prefix/<platform>/<config>/      # installed target libraries and binaries
+└── _app/<godot-export-platform>/<config>/ # exported Godot packages
+```
 
-The initial MWScript parser stage was included in the v0.1.0 development milestone:
-Keening owns source parsing/editing and TES3 record writing; portable execution
-semantics belong in Wraithguard, with Godowind as a host adapter. Compilation,
-execution, and translation remain future validated phases.
+The root CMake project will add sources from `${CMAKE_SOURCE_DIR}/kagrenac/...`.
+For each configure, `CMAKE_BINARY_DIR` is its `_build/<platform>/<config>`
+directory. Build-generated dependency state belongs under that tree; downloaded
+dependency sources may use the repository `_deps` cache. Install prefixes and
+export directories must be explicit and target-scoped.
 
-## Library capability checklists
+## Debug and Release contract
 
-- [Keening](KEENING.md): plugin/save parsing, load-order semantics, editing/writing, JSON/binary interchange, and MWScript syntax.
-- [Sunder](SUNDER.md): archive and loose-file access, asset decode/conversion, provenance, and dependencies.
-- [Wraithguard](WRAITHGUARD.md): portable content joining, Godot resource/scene baking, and runtime/cache contracts.
+- Configure Debug and Release in separate trees/prefixes for every target
+  platform. Multi-config generators must pass the selected configuration to
+  build, install, and package steps.
+- Compile tests only in Debug. Release configuration must omit test targets.
+- A Godot Debug export must load only Debug GDExtension/native libraries; a
+  Release export must load only Release libraries. Export mode does not select
+  the C++ library configuration by itself.
+- Verify the staged descriptor and actual loaded file for Linux, Android, and
+  Web. Never fall back across configurations when an artifact is missing.
 
-These evidence-based checklists distinguish tested support from goals; release completeness is not inferred from a file extension or successful compile alone.
+## Component milestones
 
-### `dev-v0.1.0` verification log
+### Keening — plugin and save data
 
-| Candidate commit | Build/test evidence | Gate still open |
-|---|---|---|
-| `44af550` | `godot-desktop` target `godowind_project` staged `_godot`; Godot 4.3 smoke scripts `mobile_controls_smoke.gd`, `editor_dock_smoke.gd`, and `door_activator_smoke.gd` passed; headless project startup passed; `ctest --preset godot-desktop` 15/15 passed | Android device graphics/touch/audio/storage; candidate APK rebuild/install; clean Linux export; Emscripten/Web; console SDKs; NifTools provenance and FFmpeg redistribution review |
+Detailed checklist: [`KEENING.md`](KEENING.md).
 
-### `dev-v0.1.1` verification log
+1. **TES3 completeness:** inventory every record/subrecord; preserve unknown
+   bytes; finish field semantics, validation, and deterministic load-order
+   overrides. Add small independent fixtures for malformed and boundary cases.
+2. **Round-trip editing:** complete semantic JSON schemas and versioned binary
+   interchange, then create/update/delete records, references, flags, and
+   masters while preserving IDs and reporting lossy operations.
+3. **Save and script data:** finish bounded `.ess`/`.omwsave` inspection and
+   MWScript grammar/source editing. Keep script execution outside Keening.
+4. **TES4 family:** after the TES3 regression gate, complete Oblivion container,
+   FormID/master mapping, group, record, and writer semantics; then implement
+   FO3 and FNV differences behind separate game contexts.
 
-| Candidate commit | Build/test evidence | Gate still open |
-|---|---|---|
-| `553cd3f` | `godot-desktop` rebuilt; CTest 15/15 passed; Godot 4.3 headless project launch had no script parse errors; local Android arm64 extension and debug APK exported with Compatibility renderer; GitHub build and `dev` package workflows passed | Samsung A17 visual/input check; Android BIK playback; tagged Release APK/GitHub Release blocked until Android signing secrets are configured |
+**Gate:** TES3 base masters and representative plugins pass parser, serializer,
+load-order, malformed-input, and real-install checks; public headers remain
+engine-neutral.
 
-## Branch sequence
+### Sunder — archive and asset data
 
-### Data pipeline priorities
+Detailed checklist: [`SUNDER.md`](SUNDER.md).
 
-1. **Keening TES3 completeness first:** preserve and round-trip every input
-   plugin in load order; finish typed record/subrecord semantics, JSON schemas,
-   override validation, and independent real-plugin coverage. Current
-   `feature/wraithguard-types` work adds per-plugin raw boundaries and separate
-   ESM/ESP export; it does not claim all records have complete semantic models.
-2. **Sunder consumption through Wraithguard:** Keening resolves effective
-   records and identifiers, Sunder resolves/decodes the referenced assets, and
-   Wraithguard owns the joined portable content descriptions and diagnostics.
-   Godot and future adapters remain target-specific.
-3. **TES4-family world support:** Keening already has a preliminary TES4
-   `WRLD`/`CELL`/`LAND` parse path. Extend independently tested worldspace,
-   cell, LAND, LTEX/texture-set, reference, and override semantics before
-   adding Wraithguard portable terrain/cell assembly and any target scene
-   construction. Do not describe this as Oblivion/Fallout runtime support yet.
-4. **Independent package versions:** use SemVer metadata per Keening, Sunder,
-   Wraithguard core, `wraithguard-gd`, and `kagrenac-gd`; keep Godowind's
-   current target, extension symbol, and project paths compatible during the
-   naming migration.
+1. **Archive resolver:** define precedence for archives and loose files; verify
+   BSA versions, path normalization, duplicates, corruption bounds, extraction
+   safety, provenance, and concurrent stream lifetime.
+2. **Morrowind asset coverage:** expand NIF/KF scene, material, texture, skin,
+   controller, collision, and animation support using independent fixtures;
+   retain actionable unsupported-block diagnostics.
+3. **Media outputs:** verify DDS/TGA/other used image variants and BIK-to-OGV
+   output, including Android's actual encoder and playback path. Keep MP4
+   optional and record codec/license requirements.
+4. **TES4-family assets:** measure real Oblivion, FO3, and FNV BSA/NIF variants
+   before sharing or adding game-specific decoders.
 
-- [x] `feature/wraithguard-engine-neutral` (PR #1, merged in `c1e4ab5`)
-- [x] `fix/platform-builds` (desktop and Godot desktop suites pass; Wii U archives and downstream link pass; hardware and Xbox/PS3 toolchain limitations remain documented)
-- [x] `feature/platform-and-game-modularization` (TES3-only and TES4-only library presets; 8/8 and 7/7 tests pass)
-- [x] `feature/editor-dock-expansion` (scrollable Game & Load Order tab; headless Godot dock smoke check and 12/12 CTest pass)
-- [x] `feature/editor-terrain-baking` (Terrain tab, region preview and compressed per-grid ArrayMesh bake; smoke check and 12/12 CTest pass; real-game visual parity remains open)
-- [x] `feature/runtime-audio` (cached TES3 sound-record playback, footstep hook and local animated-door sounds; desktop target, 14/14 CTest and Godot parse checks pass; audible output remains to verify)
-- [x] `feature/pause-menu` (Escape/controller Start, pause/debug UI, options return path and safe quit; 14/14 CTest and headless Godot startup pass; Save/Load are explicit placeholders)
-- [x] `feature/architecture-audit-docs` (end-to-end responsibilities, cache plan, platform/export gaps, flow image, Codex implementation prompt, and updated library/runtime READMEs)
-- [x] `feature/godot-export-targets` (Linux package and signed Android debug APK verified, including both Android native libraries; Web package target defined but still awaits Emscripten validation)
-- [x] `feature/tes3-world-streaming` (worker skips already-decoded meshes and prefetches uncached LAND texture bytes; main-thread scene construction and hitch measurements remain open)
-- [x] `feature/android-rendering-touch` (Mobile Android renderer default, interior light floor, renderer preference UI, virtual stick/look/jump/use/pause controls; Android APK and host smoke tests pass, device visual/input validation pending)
-- [x] `feature/mwscript-parser` initial stage (Keening structural parser for TES3 script/control blocks and basic diagnostics; focused CTest passes; compilation/interpreter remain open)
-- [x] `feature/editor-media-pipeline` (loose/BSA media copy plus Sunder-backed DDS-to-PNG and BIK-to-OGV options; real-video verification, provenance, and Godot import validation remain open)
-- [x] `feature/tes3-world-completion` (interior door state persists across cell unload/reload in runtime memory; durable save/load remains open)
-- [x] `feature/tes3-door-activators` (debug `U` unlock, interior open/close animation, destination transition ordering, and runtime state persistence across cell reloads; durable save writing remains open)
-- [ ] `feature/tes3-character-system` (in progress: Wraithguard actor definition/state and effective RACE/CLAS/BSGN/FACT/SKIL lookup; player birthsign/gender and gameplay calculations remain; CELL NPC scene spawning is tracked by the next milestone)
-- [ ] `feature/tes3-npc-rendering-animation` (spawn CELL NPC references through Wraithguard; complete supported NIF rig/KF decoding in Sunder; realize and play idle/locomotion animation through the Godot adapter/Godowind)
-- [ ] `feature/tes3-character-rendering` (player first-/third-person presentation and character creation, reusing the NPC rig pipeline)
-- [ ] `feature/tes3-inventory-system`
-- [ ] `feature/player-controller`
-- [ ] `feature/player-interface`
-- [ ] `feature/navigation-maps`
-- [ ] `feature/tes3-combat-magic`
-- [ ] `feature/tes3-ai-dialogue`
-- [ ] `feature/tes3-scripting-quests`
-- [ ] `feature/tes3-save-system`
-- [ ] `feature/tes3-completion`
-- [ ] `feature/editor-record-editing`
-- [ ] `feature/editor-asset-editing`
-- [ ] `feature/editor-plugin-tools`
-- [ ] `feature/editor-construction-set`
-- [ ] `feature/tes4-foundation`
-- [ ] `feature/tes4-gameplay`
-- [ ] `feature/tes4-completion`
-- [ ] `feature/fo3-foundation`
-- [ ] `feature/fo3-gameplay`
-- [ ] `feature/fo3-completion`
-- [ ] `feature/fnv-foundation`
-- [ ] `feature/fnv-gameplay`
-- [ ] `feature/fnv-completion`
+**Gate:** deterministic conversion fixtures, real archive smoke checks, and
+source provenance survive every output; Keening and Godot remain optional.
 
-## Future independent branch
+### Wraithguard core — portable content
 
-- [ ] `feature/platform-xbox360-native`
+Detailed checklist: [`WRAITHGUARD.md`](WRAITHGUARD.md); value types:
+[`WRAITHGUARD_TYPES.md`](WRAITHGUARD_TYPES.md).
 
-## Checklists
+1. **Stable portable values:** finish common vectors, transforms, bounds,
+   identifiers, diagnostics, provenance, and explicit coordinate/unit rules.
+2. **TES3 interpretation:** resolve ordered Keening records to Sunder assets;
+   expose cells, references, transforms, terrain, collision, lighting, audio,
+   animation/effects metadata, dependencies, and missing-content diagnostics.
+3. **Shared consumption:** expose the same deterministic interpretation to
+   streaming, baking, Vivec, and future adapters. Keep cache keys tied to game,
+   ordered plugins, source assets, and decoder version.
+4. **Game adapters:** add TES4-family interpretation only as Keening and Sunder
+   provide verified inputs; do not place game-specific fields in common types.
 
-- [WRAITHGUARD_ENGINE_NEUTRAL](WRAITHGUARD_ENGINE_NEUTRAL.md)
-- [PLATFORM_SUPPORT](PLATFORM_SUPPORT.md)
-- [GODOWIND_EDITOR](GODOWIND_EDITOR.md)
-- [MORROWIND](MORROWIND.md)
-- [CONSTRUCTION_SET](CONSTRUCTION_SET.md)
-- [OBLIVION](OBLIVION.md)
-- [FALLOUT3](FALLOUT3.md)
-- [FALLOUTNV](FALLOUTNV.md)
-- [FEATURE_BRANCH_GATE](FEATURE_BRANCH_GATE.md)
+**Gate:** portable tests prove identity, transforms, overrides, provenance,
+dependency resolution, diagnostics, determinism, and Godot-free public headers.
 
-## Prompt for resuming development
+### Wraithguard Godot adapter
 
-> Read AGENTS.md, this roadmap, the checklist for the next feature, and FEATURE_BRANCH_GATE.md. Inspect the working tree, local and remote branches, and merge history. An unchecked item may already have shipped. Identify the latest accepted base and record its commit. Preserve unrelated local edits.
->
-> Resume the first unfinished branch in the sequence above. Reproduce the current behavior through its normal entry point, implement one feature, and verify it against the matching checklist. For a platform branch, use the target SDK and distinguish configuring, compiling, linking a consumer, and running on hardware. Record the first failing command and diagnostic for any stage you cannot verify.
->
-> Keep plugin parsing and native writing in Keening, archive and asset conversion in Sunder, and portable gameplay data in Wraithguard. Reuse that work in Vivec and the Godot adapter. For editor baking, exercise the dock with loose files and archive inputs. For gameplay changes, verify the data model before connecting the controller or player interface. Use redistributable fixtures for automated tests.
->
-> Update the relevant checklist with commands, results, and remaining work. Review the diff, commit the scoped changes, push the feature branch, and stop for review before advancing to its successor.
+1. Keep all `godot-cpp` types and Godot resource creation in the adapter.
+2. Translate portable meshes, materials, textures, terrain, lights, collision,
+   audio references, animation, and scenes to Godot resources.
+3. Share bake preparation with Vivec and the EditorPlugin; keep serializers and
+   Godot-specific coordinate conversions here.
+4. Verify streamed and baked output use the same portable interpretation and
+   retain manifests, provenance, and deduplication.
 
-> Do not merge any feature into `main`. Keep the accepted development base and feature branches available for review and for building from Termux. Before running Git commands that change branches, create commits, push, or merge, request the user's permission. Never push or merge without that approval.
+**Gate:** desktop, Android, and Web adapter builds consume the same core API;
+Godot exports contain the matching adapter/extension library.
 
-## Work from the current development session
+### Godowind / `kagrenac-gd` — Godot runtime
 
-- [x] Complete `fix/platform-builds`: document compiler, SDK, C++20, exception, zlib, and host-runtime blockers. Wii U libraries and a downstream PowerPC ELF link have been verified; hardware execution remains open.
-- [x] `feature/tes3-door-activators`: debug-mode `U` unlocks the looked-at lock; local door activators animate and retain state across cell reloads; destination doors transition immediately without animation/state. Updated Godot smoke coverage is present; runtime verification is pending.
-- [ ] Full loader review from Keening/Sunder through Wraithguard/Godowind, covering responsibility ownership, duplicate work, asset precedence, formats, diagnostics, performance measurements, and stream/bake parity. Follow [_docs/LOADER_REVIEW.md](../LOADER_REVIEW.md).
-- [x] Ensure `godot-desktop` and `godot-android` stage all required companion libraries and dependencies into the repository's `_godot` GDExtension project, including FFmpeg where supported. Linux package and Android debug APK export passed, and the APK contains both native libraries. Validate Godot Editor support on Android on-device.
-- [ ] Validate the Emscripten library and Godot Web build presets, their exact export requirements, threading, memory, and browser file access.
-- [ ] Plan and verify console dependency ports per SDK. Compare SDL2 and raylib feasibility on PC first, then Wii, Wii U, PS3, original Xbox, and Xbox 360. Keep console libraries installed under `_app/<preset>`.
-- [ ] Evaluate Sunder schema provenance and replace or obtain compatible rights for the NifTools schema and generated declarations before redistributing them. Preserve the rule that OpenMW, NifSkope, and NifTools projects may be consulted as references only. Do not copy their implementation code.
-- [ ] Implement and test Godowind editor dock, terrain baking, and media-copy/convert workflows using the editor checklist.
-- [ ] Continue Morrowind character data, NPC and player rendering, inventories, controller input, HUD, player screen, and local/world maps in the branch order above.
-- [ ] Develop the planned cross-game asset/plugin GUI after its standalone Wraithguard-backed viewer/export pipeline and game-specific TES3/TES4/FO3/FNV milestones are defined.
+Detailed runtime checklist: [`MORROWIND.md`](MORROWIND.md); EditorPlugin:
+[`GODOWIND_EDITOR.md`](GODOWIND_EDITOR.md); NPC work:
+[`TES3_NPC_RENDERING_ANIMATION.md`](TES3_NPC_RENDERING_ANIMATION.md).
+
+1. **World stability:** verify CELL references and static meshes, prison ship,
+   collision visibility/debug toggles, terrain/water bounds, and cell-radius
+   streaming on a real Morrowind install.
+2. **Environment:** complete TES3 REGN weather selection, lighting/fog/day-night
+   transitions, sky, water, sound emitters, and missing asset diagnostics.
+3. **Actors:** integrate the Wraithguard player profile for gender-specific
+   race values and birthsign selection; then finish attribute/skill calculations,
+   NPC/body-part rig assembly, equipment, animation, and cell lifecycle.
+4. **Loading/performance:** move bounded I/O and decode off the frame-critical
+   path, show cancellable progress, cache portable data with invalidation, and
+   measure cold/warm loads and memory before widening prefetch.
+5. **UI organization:** retain the main scene as composition root; split launcher,
+   world/cell, player, HUD, loading, pause, and options ownership into focused
+   scenes/scripts without changing script-facing API names.
+6. **Save/runtime behavior:** implement save/load only after stable actor,
+   inventory, cell, and settings state contracts exist.
+
+**Gate:** Godot editor import and export are error-free; desktop and Android
+runtime checks verify world loading, input, audio, and frame-safe transitions.
+
+### Vivec — CLI, TUI, and GUI orchestration
+
+Detailed current commands: [`vivec/README.md`](../../vivec/README.md); future
+editor: [`CONSTRUCTION_SET.md`](CONSTRUCTION_SET.md).
+
+1. Stabilize workspace, load-order, plugin inspection, asset index, and
+   conversion commands with explicit diagnostics and machine-readable results.
+2. Have CLI, TUI, and desktop GUI call one shared application/pipeline layer;
+   do not duplicate parsers, resolver precedence, or bake policy.
+3. Preserve portable Keening/Sunder features when Godot is disabled. Load
+   Wraithguard and its target adapter only for the requested operation.
+4. Add progress, cancellation, resumable asset jobs, and output manifests.
+5. Version/rename the CLI and GUI surfaces to Kagrenac only with compatibility
+   entry points for existing scripts.
+
+**Gate:** portable CLI tests, TUI command parity, and target-specific bake smoke
+tests all exercise the same operation layer.
+
+### Kagrenac Workshop — Construction Set successor
+
+Detailed scope: [`CONSTRUCTION_SET.md`](CONSTRUCTION_SET.md).
+
+1. Prototype a desktop shell with Game/Plugin Order, plugin header/details, and
+   BSA browser using Raylib/SDL2 and ImGui only after dependency feasibility is
+   confirmed.
+2. Add Sunder-backed asset preview for one supported static NIF and show source
+   archive/provenance.
+3. Add Keening record inspection and lossless edit/export for verified TES3
+   record families.
+4. Reuse the Wraithguard bake pipeline for preview and project output.
+
+**Gate:** the first vertical slice opens a real load order, selects a BSA entry,
+previews a supported model, and reports unsupported data without duplicating
+Keening/Sunder code.
+
+### Build and platform modularization
+
+Detailed platform checklist: [`PLATFORM_SUPPORT.md`](PLATFORM_SUPPORT.md).
+
+1. Complete Debug/Release isolation and platform-scoped dependency/install
+   layouts before moving source directories.
+2. Make game selection an independent build axis. TES3-only builds must omit
+   TES4/FO3/FNV implementations; share low-level formats only where measured.
+3. Verify Linux, Android, and Web configurations with their own toolchains.
+4. Attempt Wii U, PS3, and original Xbox only with working SDK toolchains; record
+   compile, link, install, and hardware results separately.
+5. Keep console support notes in platform documentation, not as product claims
+   in general READMEs. Never claim hardware compatibility from a cross-compile.
+
+**Gate:** clean checkout configure/build/install/export and a downstream consumer
+work for each claimed platform/configuration pair.
+
+## Game support sequence
+
+1. **TES3 / Morrowind:** complete the shared parser, asset, world, actor, and
+   runtime gates above. Preserve the current vertical slice while broadening
+   verified coverage.
+2. **TES4 / Oblivion:** complete parser/writer and BSA/NIF coverage, then add
+   Keening and Wraithguard worldspace/CELL/LAND interpretation, then a separate
+   Godot game module.
+3. **Fallout 3:** establish its own FormID/master semantics and asset variants;
+   reuse only verified shared TES4-family formats.
+4. **Fallout: New Vegas:** implement its overrides/record differences and
+   validate its archives and NIFs separately.
+5. **Cross-game conversion:** only after source/target schemas and semantic
+   mappings exist. Shared containers alone do not make ESM conversion safe.
+
+## Deferred systems
+
+- **Multiplayer:** first define a supported co-op scope, authority model, and
+  synchronization model after actor, cell, and save contracts stabilize. Keep
+  transport optional and outside Wraithguard content types.
+- **Scripting runtime:** Keening owns parse/edit/serialize; portable execution
+  semantics belong behind an optional Wraithguard runtime interface; Godowind
+  hosts the Godot integration. Do not import OpenMW wholesale.
+- **Full plugin editor/BSA creator:** build after the Workshop vertical slice and
+  lossless TES3 writer gates; do not advertise cross-game conversion before
+  semantic mappings are tested.
+
+## Detailed checklists
+
+- [Keening](KEENING.md)
+- [Sunder](SUNDER.md)
+- [Wraithguard core and adapter](WRAITHGUARD.md)
+- [Wraithguard portable types](WRAITHGUARD_TYPES.md)
+- [Morrowind runtime](MORROWIND.md)
+- [Godowind EditorPlugin](GODOWIND_EDITOR.md)
+- [NPC rendering and animation](TES3_NPC_RENDERING_ANIMATION.md)
+- [Morrowind settings initialization](SETTINGS_INIT.md)
+- [Vivec/Kagrenac Workshop](CONSTRUCTION_SET.md)
+- [Platform support](PLATFORM_SUPPORT.md)
+- [Oblivion](OBLIVION.md), [Fallout 3](FALLOUT3.md), and [Fallout: New Vegas](FALLOUTNV.md)
+- [Feature branch verification gate](FEATURE_BRANCH_GATE.md)
+
+Historical tags, branch summaries, and release notes belong in
+[`CHANGELOG.md`](../../CHANGELOG.md). Do not copy old branch checklists or
+verification logs into this active roadmap.

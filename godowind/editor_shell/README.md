@@ -4,7 +4,7 @@ This tree is what `godot-desktop` stages into `./_godot`.
 
 The Linux, Android, and Web export presets live in `export_presets.cfg`. CMake's `godot-export-linux`, `godot-export-android`, and `godot-export-web` build presets call the matching Godot editor after staging the platform extension. See [`_docs/BUILD.md`](../../_docs/BUILD.md) for editor path, SDK, export template, signing, and Web hosting requirements.
 
-Android uses Godot's Compatibility renderer (OpenGL) by default while mobile rendering is under device verification; the desktop renderer remains unchanged. This backend trial is intended to avoid the gray-only output reported on the Samsung A17 5G. The pause menu's renderer setting is saved for an editable project restart; changing renderer selection in an already exported APK requires rebuilding that APK. A fresh Android export is required to test this change on the device.
+Renderer selection is fixed by the Godot export preset and cannot be changed from the running app. The Options panel omits renderer controls and applies supported visual settings immediately; saved values persist across launches.
 
 Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon, press F5, choose the Morrowind folder, and use Preview Terrain.
 
@@ -12,7 +12,14 @@ On Android, the Game tab uses Godot's in-app filesystem picker, not the native d
 
 On touch devices, tap **Dbg** beside Pause to toggle F3 diagnostics. The overlay reports loaded mesh nodes, visible meshes, NIF surfaces, unresolved meshes, renderer, FPS, ambient lighting, and cell asset diagnostics. This is useful for distinguishing a lighting issue from missing or invisible scene geometry on Android.
 
+Android fetches the pinned `nif.xml` schema during startup and stores the
+checksum-verified file in `user://nif.xml`. A valid cached copy supports offline
+startup; first-time use needs internet before starting a world so Sunder can
+parse meshes.
+
 Godowind streams Morrowind CELL/LAND/LTEX content from the selected load order, resolves model and audio assets through Sunder, and uses Keening's layered TES3 records for CELL lighting, doors, lights, GMST settings, and region metadata. F3 toggles hidden marker meshes. The runtime includes TES3-style first-person controls, exterior day/night lighting, CELL water planes, and spatial sound emitters. The Editor terrain dock and game runtime share the same Godowind extension. TES4/Fallout runtime loading and full weather simulation remain future work.
+
+Godowind's shader resources live in `shaders/` and are staged into `_godot` with the editor project. The water shader uses a small procedural ripple calculation with no refraction or screen-texture sampling. The terrain blend shader preserves the existing four-layer LTEX blend and provides optional slope/height masks for grass tint and snow; it does not create grass geometry. Rain and snow particles use a small unlit shader. Saturation, brightness, and posterized cel shading are optional gameplay screen effects and remain disabled at their neutral defaults; the screen pass is hidden when no adjustment is active.
 
 The launcher shows `splash.png` behind the Game & Load Order and Plugin Information panels. The load-order tree uses separate master/plugin icons and keeps the source filename as the load key. It displays a HEDR name/ID when a format provides one, then falls back to the filename; current TES3 HEDR fields have no dedicated title or plugin ID. The scrollable information panel shows file size, file kind, all parsed HEDR fields, description, and required masters. Labels have minimum heights to prevent clipped text. Keening uses `Morrowind.ini` to order selected plugins and loads required masters ahead of their dependents.
 
@@ -22,9 +29,11 @@ The `Media` tab can copy selected loose `Music`, `Sound`, `Video`, `Textures`, `
 
 The opening sequence attempts the Bethesda logo video, then starts `Music/Special/Morrowind Title.mp3`. The main menu buttons appear directly over the game art or video. `mw_logo.bik` transitions into looping `mw_menu.bik`. New Game plays `mw_intro.bik`, and Credits plays `mw_credits.bik`. BIK conversion to OGV is configured for Android; actual video decode/render behavior on an Android device has not yet been verified.
 
-Options opens a separate panel from the launcher and main menu. It saves master volume, resolution, fullscreen, and render distance in `user://godowind.cfg`. Display-mode changes are skipped in headless runs.
+Options opens a scrollable panel from the launcher, main menu, or pause menu. It exposes exterior cell load radius without manual cell coordinates. Radius 0 loads only the current exterior cell; larger values load a square region around the player, up to the runtime limit of 8. Shader controls preview saturation, brightness, cel shading, and enhanced water/sky materials immediately; Back discards unsaved visual previews and Save Settings persists them. Master volume, resolution, fullscreen, and render distance are saved in `user://godowind.cfg`. Display-mode changes are skipped in headless runs.
 
-Gameplay pause controls are implemented in `scripts/pause_menu.gd`: Escape or controller Start opens the menu, the Debug view shows runtime status and the latest error, and Quit stops audio/video, joins pending asset reads, unloads cells, and exits. Save Game and Load Game currently explain that save writing/restoration is not implemented. Door sounds play only when a non-transitioning door successfully starts its local open/close animation.
+The optional canvas screen pass adjusts final rendered color and quantizes luminance into toon bands with color-edge outlines. Enhanced water and the procedural `bethesda_sky.gdshader` can be toggled live; disabling them restores the environment's fallback sky and each water surface's original material. The sky shader has separate Morrowind and Oblivion color profiles, time-of-day sun/moon lighting, weather-driven cloud cover, and night stars. These are procedural starting points: source-game sky textures, weather-specific art, and visual matching still need review with real installations and in-editor captures.
+
+Gameplay pause controls are implemented in `scripts/pause_menu.gd`: Escape or controller Start opens a compact grouped menu. Debug Options can toggle marker visibility, FreeCam, and the HUD, or show runtime status and the latest error. FreeCam detaches the view camera and returns it to the player when toggled off; exterior streaming follows its position while active. Options remain active over the paused world and preview shader changes immediately. Save Game and Load Game currently explain that save writing/restoration is not implemented. Door sounds play only when a non-transitioning door successfully starts its local open/close animation.
 
 The menu uses MysticCards for headings and controls and DejaVu LGC Sans Mono for plugin filenames and metadata. The font files and matching licenses are in `fonts/`. The OpenMW font bundle also includes DemonicLetters and its license. [OpenMW font sources and licensing](https://github.com/OpenMW/openmw#font-licenses)
 

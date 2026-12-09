@@ -52,6 +52,7 @@
     },
     {
       "name": "cli-desktop",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64/cli-desktop",
       "displayName": "Vivec CLI + GUI (desktop Linux/macOS)",
       "description": "Keening + Sunder + Vivec CLI and optional Raylib desktop GUI. Prefer system packages.",
       "inherits": "base",
@@ -67,6 +68,7 @@
     },
     {
       "name": "cli-termux",
+      "binaryDir": "${sourceDir}/_build/android-arm64/cli-termux",
       "displayName": "CLI only (Termux host)",
       "description": "Native Termux CLI build; no Godot binding, NDK cross-compile, or Raylib GUI.",
       "inherits": "base",
@@ -83,6 +85,7 @@
     },
     {
       "name": "cli-debug",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64-debug/cli-debug",
       "displayName": "CLI Debug",
       "inherits": "cli-desktop",
       "cacheVariables": {
@@ -93,6 +96,7 @@
     },
     {
       "name": "godot-desktop",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64/godot-desktop",
       "displayName": "Godot editor/runtime (desktop)",
       "description": "Desktop full stack with Godowind built against Godot 4.3 API; 4.3+ runtime target.",
       "inherits": "godot-base",
@@ -109,6 +113,7 @@
     },
     {
       "name": "godot-android",
+      "binaryDir": "${sourceDir}/_build/android-arm64/godot-android",
       "displayName": "Godowind GDExtension (Android NDK arm64)",
       "description": "NDK arm64 GDExtension for the Android Godot editor. Bundles libffmpeg.so for .bik. Termux CLI builds use the ffmpeg package instead.",
       "inherits": "godot-base",
@@ -131,12 +136,14 @@
     },
     {
       "name": "library-desktop",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64/library-desktop",
       "displayName": "Portable libraries (desktop)",
       "description": "Keening, Sunder, and Wraithguard core static libraries.",
       "inherits": "library-base"
     },
     {
       "name": "library-tes3",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64/library-tes3",
       "displayName": "Portable libraries (TES3 only)",
       "description": "TES3 Keening semantics and Wraithguard content with shared Sunder assets.",
       "inherits": "library-base",
@@ -148,6 +155,7 @@
     },
     {
       "name": "library-tes4",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64/library-tes4",
       "displayName": "Portable libraries (TES4 only)",
       "description": "TES4 Keening semantics with shared Sunder assets and no TES3 content core.",
       "inherits": "library-base",
@@ -159,6 +167,7 @@
     },
     {
       "name": "library-wasm",
+      "binaryDir": "${sourceDir}/_build/wasm/library-wasm",
       "displayName": "Portable libraries (Emscripten)",
       "description": "Engine-neutral TES3 archives for wasm32.",
       "inherits": "library-cross",
@@ -170,6 +179,7 @@
     },
     {
       "name": "library-wiiu",
+      "binaryDir": "${sourceDir}/_build/wiiu/library-wiiu",
       "displayName": "Portable libraries (Wii U)",
       "description": "Experimental TES3 archives using devkitPPC.",
       "inherits": "library-cross",
@@ -181,6 +191,7 @@
     },
     {
       "name": "library-ps3",
+      "binaryDir": "${sourceDir}/_build/ps3-ppu/library-ps3",
       "displayName": "Portable libraries (PS3)",
       "description": "Experimental TES3 archives using PS3DEV.",
       "inherits": "library-cross",
@@ -192,6 +203,7 @@
     },
     {
       "name": "library-xbox",
+      "binaryDir": "${sourceDir}/_build/xbox-original/library-xbox",
       "displayName": "Portable libraries (original Xbox)",
       "description": "Experimental TES3 archives using nxdk.",
       "inherits": "library-cross",
@@ -208,6 +220,7 @@
     },
     {
       "name": "library-360",
+      "binaryDir": "${sourceDir}/_build/xbox360/library-360",
       "displayName": "Portable libraries (Xbox 360)",
       "description": "Experimental TES3 archives using a C++20-capable Xenon toolchain.",
       "inherits": "library-cross",
@@ -224,6 +237,7 @@
     },
     {
       "name": "godot-web",
+      "binaryDir": "${sourceDir}/_build/wasm/godot-web",
       "displayName": "Godowind GDExtension (Web)",
       "description": "Threaded wasm32 Godowind side module for a Godot Web export with extension support.",
       "inherits": [
@@ -241,6 +255,7 @@
     },
     {
       "name": "godot-wasm",
+      "binaryDir": "${sourceDir}/_build/wasm/godot-wasm",
       "inherits": "godot-web",
       "displayName": "Godowind GDExtension (Emscripten)"
     }

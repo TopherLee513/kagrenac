@@ -98,4 +98,15 @@ private:
 // Resolve default nif.xml path (compile-time KAGRENAC_NIF_XML or relative searches).
 std::string default_nif_xml_path();
 
+/**
+ * Set the process-wide schema path before the first NIF/KF parse.
+ *
+ * This lets embedders provide runtime-writable locations without making
+ * Sunder depend on a particular engine or filesystem API. The caller owns
+ * the path string; Sunder uses it only when opening the schema. Returns false
+ * if the schema has already been loaded or the path is empty. Configure this
+ * during startup, before starting concurrent asset parsing.
+ */
+bool configure_default_nif_xml_path(const std::string& path, std::string& error);
+
 } // namespace sunder::nif
