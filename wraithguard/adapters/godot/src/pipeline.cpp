@@ -632,10 +632,21 @@ struct Pipeline::Impl {
             progress(1.0f, "UI media complete");
             return true;
         }
+        const auto& archives = asset_resolver.archives();
+        const bool has_video = std::any_of(archives.begin(), archives.end(), [](const auto& archive) {
+            return std::any_of(archive.files.begin(), archive.files.end(), [](const auto& entry) {
+                const std::string name = lower_copy(entry.name);
+                return name.ends_with(".bik") || name.ends_with(".bk2");
+            });
+        });
+        if (!has_video) {
+            progress(1.0f, "UI media complete");
+            return true;
+        }
         sunder::BikConverter converter;
         if (!converter.is_available()) { error = "Video conversion requires FFmpeg"; return false; }
         size_t done = 0;
-        for (const auto& archive : asset_resolver.archives()) {
+        for (const auto& archive : archives) {
             for (const auto& e : archive.files) {
                 std::string n=e.name; std::replace(n.begin(),n.end(),'\\','/');
                 std::string low=n; for(char& c:low)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
