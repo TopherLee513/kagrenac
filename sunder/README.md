@@ -103,7 +103,7 @@ and an expanded directory cannot share the same filesystem path.
 ```sh
 cmake --preset library-desktop
 cmake --build --preset library-desktop --parallel 2
-ctest --test-dir _build/library-desktop --output-on-failure
+ctest --test-dir _build/linux-x86_64/library-desktop --output-on-failure
 ```
 
 The root project also defines `cli-desktop`, `godot-desktop`, and Emscripten

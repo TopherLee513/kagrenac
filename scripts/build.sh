@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# Desktop vs Termux/Android — embedded FFmpeg prebuilt is arm64 Android only.
+# Desktop vs Termux/Android — embedded FFmpeg is built from pinned local sources.
 _IS_ANDROID=0
 if [[ -n "${TERMUX_VERSION:-}" ]] || [[ "${ANDROID_ROOT:-}" == /system ]] || \
    [[ -d /data/data/com.termux/files/usr ]]; then

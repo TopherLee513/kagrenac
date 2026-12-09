@@ -8,9 +8,36 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Put CMake compile trees under `_build/<preset>`, install platform libraries and
-  binaries under `_prefix/<platform>`, move build scripts under `scripts/`, and
-  keep Godot exports under `_app/godot-<platform>`.
+- Android startup now downloads the pinned Sunder `nif.xml` schema to `user://nif.xml`, verifies its SHA-256 before installation, reuses a verified cache offline, and blocks mesh-loading entry points until a first download succeeds. Sunder exposes a portable runtime schema-path override for embedders.
+
+- Keep the TES3 base plugins in the required `Morrowind.esm`, `Tribunal.esm`,
+  `Bloodmoon.esm` order in runtime load orders and include all installed base
+  plugins in the default Morrowind selection.
+
+- Add optional Godot shader groundwork for water, terrain blending and ground
+  cover, sky and weather effects, screen adjustments, and cel shading. Expose
+  shader previews and enhanced-environment controls in Options. Shader coverage
+  and visual/device behavior remain to be verified in the Editor and on target
+  hardware.
+
+- Keep the launcher game selector and filesystem folder pickers available when
+  the optional GDExtension is unavailable. Make install-path entry and save
+  folder selection persist and rescan consistently.
+
+- Remove renderer backend controls that cannot take effect in an exported app;
+  simplify and scroll the options UI, compact the pause menu, and preview shader
+  changes immediately. Move screen color/cel adjustments to a canvas overlay and
+  make the enhanced water and sky toggle restore default materials when disabled.
+
+- Remove manual cell-coordinate controls from gameplay options, make exterior
+  load radius apply to streamed and door-transition cells, and add pause-menu
+  Debug Options for markers, FreeCam, HUD visibility, and runtime diagnostics.
+
+- Put CMake compile trees under `_build/<platform>/<preset>`, install platform
+  libraries and binaries under `_prefix/<platform>`, move build scripts under
+  `scripts/`, and keep Godot exports under `_app/godot-<platform>`.
+- Remove the Android FFmpeg prebuilt download from CMake. Android now requires
+  Kagrenac's locally built FFmpeg library; native desktop uses system `ffmpeg`.
 
 - Fix TES3 LAND height decoding by reading the 65x65 signed VHGT deltas directly
   after the 4-byte height offset, restoring terrain heightmaps.
@@ -65,11 +92,13 @@ and the linked game and library checklists.
 - Continue the TES3 world-generation milestone. See
   [`WORLD_GENERATION_AND_MODULAR_BUILDS.md`](_docs/WORLD_GENERATION_AND_MODULAR_BUILDS.md)
   for its current scope and status.
+- Consolidate project documentation around `_docs/milestones/ROADMAP.md`,
+  correct build-directory guidance, and record component-specific next gates.
 
 ## v0.1.1 — 2026-12-06
 
-The `v0.1.1` tag marks the current `dev` state. It includes the v0.1.0 development
-milestone and the following updates:
+At the time of tagging, `v0.1.1` captured the `dev` state after the v0.1.0
+development milestone and included the following updates:
 
 - Set Godot's Android renderer override to Compatibility (OpenGL) as a test for the
   gray-only rendering reported on a Samsung A17 5G. The APK builds; device verification

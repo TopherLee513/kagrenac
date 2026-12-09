@@ -2,13 +2,14 @@
 /build/
 /build-*/
 /_build/
-/_prefix/
-/embuild/
 /_wasm/
+/_prefix/
 /_app/
 /_install/
 /_godot/
+/_godowind-project/
 /_build_gd/
+/embuild/
 /godot_exports/
 /dist/
 /release/
@@ -27,7 +28,7 @@
 *.code-workspace
 # Fetched / compiled dependencies (godot-cpp, Android FFmpeg prebuilt, …)
 /_deps/
-
+/trash/
 # Local export / game data (never commit Bethesda assets)
 /export/
 /_export/

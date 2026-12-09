@@ -4,7 +4,7 @@ const FALLBACK = preload("res://splash.png")
 const HINTS := [
 	"Place the crosshair over an item to see its name, weight, and value.",
 	"Select a game folder or its Data Files directory in the launcher.",
-	"The launcher’s Options panel controls the starting exterior cell and preview radius."
+	"The Options panel sets how many exterior cells stream around the player."
 ]
 
 var caption := Label.new()

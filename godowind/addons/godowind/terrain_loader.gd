@@ -39,6 +39,12 @@ static func load_settings() -> Dictionary:
 		"display_height": 720,
 		"fullscreen": false,
 		"render_distance": 8000.0,
+		"screen_saturation": 1.0,
+		"screen_brightness": 1.0,
+		"cell_shading": false,
+		"enhanced_shaders": false,
+		"save_path": "",
+		"selected_save": "",
 	}
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
@@ -59,6 +65,12 @@ static func load_settings() -> Dictionary:
 	data["display_height"] = int(cfg.get_value("display", "height", 720))
 	data["fullscreen"] = bool(cfg.get_value("display", "fullscreen", false))
 	data["render_distance"] = clampf(float(cfg.get_value("display", "render_distance", 8000.0)), 500.0, 20000.0)
+	data["screen_saturation"] = clampf(float(cfg.get_value("display", "screen_saturation", 1.0)), 0.0, 2.0)
+	data["screen_brightness"] = clampf(float(cfg.get_value("display", "screen_brightness", 1.0)), 0.0, 2.0)
+	data["cell_shading"] = bool(cfg.get_value("display", "cell_shading", false))
+	data["enhanced_shaders"] = bool(cfg.get_value("display", "enhanced_shaders", false))
+	data["save_path"] = str(cfg.get_value("game", "save_path", ""))
+	data["selected_save"] = str(cfg.get_value("game", "selected_save", ""))
 	return data
 
 
@@ -69,6 +81,8 @@ static func save_settings(data: Dictionary) -> void:
 	cfg.set_value("game", "morrowind_install", str(data.get("morrowind_install", "")))
 	cfg.set_value("game", "oblivion_install", str(data.get("oblivion_install", "")))
 	cfg.set_value("game", "selected_plugins", data.get("plugins", PackedStringArray()))
+	cfg.set_value("game", "save_path", str(data.get("save_path", "")))
+	cfg.set_value("game", "selected_save", str(data.get("selected_save", "")))
 	cfg.set_value("game", "grid_x", int(data.get("grid_x", -2)))
 	cfg.set_value("game", "grid_y", int(data.get("grid_y", -9)))
 	cfg.set_value("game", "radius", int(data.get("radius", 1)))
@@ -79,6 +93,10 @@ static func save_settings(data: Dictionary) -> void:
 	cfg.set_value("display", "height", int(data.get("display_height", 720)))
 	cfg.set_value("display", "fullscreen", bool(data.get("fullscreen", false)))
 	cfg.set_value("display", "render_distance", clampf(float(data.get("render_distance", 8000.0)), 500.0, 20000.0))
+	cfg.set_value("display", "screen_saturation", clampf(float(data.get("screen_saturation", 1.0)), 0.0, 2.0))
+	cfg.set_value("display", "screen_brightness", clampf(float(data.get("screen_brightness", 1.0)), 0.0, 2.0))
+	cfg.set_value("display", "cell_shading", bool(data.get("cell_shading", false)))
+	cfg.set_value("display", "enhanced_shaders", bool(data.get("enhanced_shaders", false)))
 	cfg.save(CONFIG_PATH)
 
 
@@ -96,7 +114,7 @@ static func data_files_path(path: String) -> String:
 static func preferred_plugins(game_id: String, scanned: PackedStringArray) -> PackedStringArray:
 	var names := PackedStringArray(["Oblivion.esm"])
 	if normalize_game_id(game_id) != "tes4":
-		names = PackedStringArray(["Morrowind.esm", "Bloodmoon.esm"])
+		names = PackedStringArray(["Morrowind.esm", "Tribunal.esm", "Bloodmoon.esm"])
 	var out := PackedStringArray()
 	for wanted in names:
 		for plugin in scanned:

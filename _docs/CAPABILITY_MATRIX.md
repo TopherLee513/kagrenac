@@ -1,6 +1,6 @@
 # Verified capability and dependency matrix
 
-This matrix reflects the public headers, CMake targets, milestone evidence, and tests in the `dev-v0.1.0` candidate. “Implemented” means a code path exists; only the listed test/device evidence is verified. It does not claim complete support for a file family.
+This matrix reflects repository code and the latest recorded verification evidence on the current development line. “Implemented” means a code path exists; only named test/device evidence is verified. It does not claim complete support for a file family. Keep milestone ordering and next gates in [`milestones/ROADMAP.md`](milestones/ROADMAP.md).
 
 ## Library boundaries
 
