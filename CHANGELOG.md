@@ -12,6 +12,9 @@ and the linked game and library checklists.
   Keening, Sunder, and Wraithguard audit checklists. Record the remaining TES3
   terrain and character verification work separately from completed CI tests.
 
+- Refresh the Keening verification log to remove stale working-tree labels and
+  record the passing beta CI evidence for the TES4 parser regression.
+
 - Sign local Android debug exports with a reusable ignored keystore, and run
   beta branch CI as Debug with tests enabled. Fix workflow build paths to match
   platform-scoped CMake presets and verify APK signature, alignment, package ID,
