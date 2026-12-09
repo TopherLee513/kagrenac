@@ -178,7 +178,13 @@ The editor shell defaults to Godot's Mobile renderer on Android while retaining 
 
 ## Signing an Android export
 
-Enable **Package → Signed** in the Android export preset. A debug export uses the preset credentials or the debug keystore under **Editor Settings → Export → Android**. Its alias and password must match the selected keystore. Updates require the same signing key as the installed application. Keep a private backup of the key and its credentials if you intend to install future builds over this one.
+Enable **Package → Signed** in the Android export preset. CMake's debug export
+target creates and reuses an ignored local debug keystore under its build tree
+when no `GODOT_ANDROID_KEYSTORE_DEBUG_*` variables are set; GitHub Actions
+caches and reuses its debug key across beta runs. Direct Godot Editor exports use the key configured
+under **Editor Settings → Export → Android**. Updates require the same signing
+key as the installed application. Keep a private backup of a key if future
+builds must update an existing installation.
 
 Verify the final APK with Android SDK Build Tools before transferring it:
 

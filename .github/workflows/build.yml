@@ -2,9 +2,9 @@ name: Build Kagrenac
 
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, dev-v0.1.4-beta, main]
   pull_request:
-    branches: [dev, main]
+    branches: [dev, dev-v0.1.4-beta, main]
   workflow_dispatch:
 
 permissions:
@@ -17,9 +17,10 @@ concurrency:
 jobs:
   linux-x86_64:
     name: Linux x86_64 build
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta' || github.ref == 'refs/heads/main'
     env:
       BUILD_TYPE: ${{ (github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main') && 'Release' || 'Debug' }}
+      ENABLE_TESTS: ${{ (github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main') && 'OFF' || 'ON' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -39,8 +40,8 @@ jobs:
         with:
           path: |
             _deps/godot-cpp-godot-4.3-stable
-            _build/godot-desktop/_deps/godot-cpp
-            _build/godot-desktop/_fetchcontent
+            _build/linux-x86_64/godot-desktop/_deps/godot-cpp
+            _build/linux-x86_64/godot-desktop/_fetchcontent
           key: godot-cpp-${{ runner.os }}-${{ runner.arch }}-4.3-gcc-${{ steps.compiler.outputs.version }}-${{ env.BUILD_TYPE }}-v2
 
       - name: Configure desktop
@@ -48,14 +49,18 @@ jobs:
           cmake --preset godot-desktop
           -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
           -DENABLE_RAYLIB_GUI=OFF
-          -DENABLE_TESTS=OFF
+          -DENABLE_TESTS="$ENABLE_TESTS"
           -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/_prefix/linux-x86_64"
 
       - name: Build CLI and Godot extension
-        run: cmake --build _build/godot-desktop --parallel 2
+        run: cmake --build --preset godot-desktop --parallel 2
+
+      - name: Run tests
+        if: env.ENABLE_TESTS == 'ON'
+        run: ctest --preset godot-desktop
 
       - name: Install artifacts
-        run: cmake --install _build/godot-desktop
+        run: cmake --install _build/linux-x86_64/godot-desktop
 
       - name: Package Linux artifacts
         run: tar -czf "kagrenac-linux-x86_64-${GITHUB_SHA::12}.tar.gz" -C _prefix/linux-x86_64 .
