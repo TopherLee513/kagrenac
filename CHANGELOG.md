@@ -13,6 +13,10 @@ and the linked game and library checklists.
   platform-scoped CMake presets and verify APK signature, alignment, package ID,
   and bundled arm64 libraries before publishing artifacts.
 
+- Add an opt-in native desktop FFmpeg embed path for Vivec/CLI and Godot builds.
+  It links the locally installed static Theora-capable bundle from
+  `_deps/ffmpeg-theora`; native system `ffmpeg` remains selectable.
+
 - Android startup now downloads the pinned Sunder `nif.xml` schema to `user://nif.xml`, verifies its SHA-256 before installation, reuses a verified cache offline, and blocks mesh-loading entry points until a first download succeeds. Sunder exposes a portable runtime schema-path override for embedders.
 
 - Keep the TES3 base plugins in the required `Morrowind.esm`, `Tribunal.esm`,

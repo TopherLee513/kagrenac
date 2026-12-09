@@ -55,6 +55,17 @@ if [[ -z "${SUNDER_EMBED_FFMPEG:-}" ]]; then
     fi
 fi
 SUNDER_USE_SYSTEM_FFMPEG="${SUNDER_USE_SYSTEM_FFMPEG:-ON}"
+if [[ -z "${KAGRENAC_FFMPEG_ROOT:-}" ]]; then
+    if [[ "$_IS_ANDROID" -eq 1 ]]; then
+        KAGRENAC_FFMPEG_ROOT="$ROOT/_deps/ffmpeg-android-theora"
+    else
+        KAGRENAC_FFMPEG_ROOT="$ROOT/_deps/ffmpeg-theora"
+    fi
+fi
+FFMPEG_ROOT_ARGS=()
+if [[ "$SUNDER_EMBED_FFMPEG" == "ON" ]]; then
+    FFMPEG_ROOT_ARGS+=("-DKAGRENAC_FFMPEG_ROOT=$KAGRENAC_FFMPEG_ROOT")
+fi
 SILENCE_GODOT_CPP_WARNINGS="${SILENCE_GODOT_CPP_WARNINGS:-ON}"
 PRESET_JOBS="${JOBS:-}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
@@ -106,11 +117,13 @@ else
     echo "  SUNDER_BUILD_VIDEO=$SUNDER_BUILD_VIDEO  EMBED_FFMPEG=$SUNDER_EMBED_FFMPEG"
     echo "  GODOT_CPP_TAG=$GODOT_CPP_TAG"
     echo "  CMake dependency directory: $ROOT/_deps"
-    if [[ "$_IS_ANDROID" -eq 1 ]]; then
-        echo "  Host: Android/Termux"
-    else
-        echo "  Host: desktop (system ffmpeg for video)"
-    fi
+fi
+if [[ "$SUNDER_EMBED_FFMPEG" == "ON" ]]; then
+    echo "  FFmpeg backend: embedded local bundle ($KAGRENAC_FFMPEG_ROOT)"
+elif [[ "$SUNDER_USE_SYSTEM_FFMPEG" == "ON" ]]; then
+    echo "  FFmpeg backend: system executable"
+else
+    echo "  FFmpeg backend: disabled"
 fi
 echo "  Godot-cpp warnings: $SILENCE_GODOT_CPP_WARNINGS (godot-cpp only)"
 echo "  Build log: $LOG_FILE"
@@ -125,7 +138,7 @@ if [[ -n "$PRESET" ]]; then
     if [[ -n "$INSTALL_PREFIX_OVERRIDE" ]]; then
         preset_configure_args+=("-DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX_OVERRIDE")
     fi
-    cmake --preset "$PRESET" "${preset_configure_args[@]}" "$@"
+    cmake --preset "$PRESET" "${preset_configure_args[@]}" "${FFMPEG_ROOT_ARGS[@]}" "$@"
     if [[ -n "$PRESET_JOBS" ]]; then
         build_flags+=(--parallel "$PRESET_JOBS")
     fi
@@ -153,6 +166,7 @@ else
         -DSUNDER_BUILD_VIDEO="$SUNDER_BUILD_VIDEO" \
         -DSUNDER_EMBED_FFMPEG="$SUNDER_EMBED_FFMPEG" \
         -DSUNDER_USE_SYSTEM_FFMPEG="$SUNDER_USE_SYSTEM_FFMPEG" \
+        "${FFMPEG_ROOT_ARGS[@]}" \
         -DGODOT_CPP_TAG="$GODOT_CPP_TAG" \
         -DGODOT_CPP_PATH="$GODOT_CPP_PATH" \
         -DGODOT_CPP_FETCH="$GODOT_CPP_FETCH" \

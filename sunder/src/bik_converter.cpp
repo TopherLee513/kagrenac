@@ -416,6 +416,9 @@ void BikConverter::add_search_dir(const std::string& dir) {
 }
 
 std::string BikConverter::find_ffmpeg() const {
+#if !defined(SUNDER_USE_FFMPEG_EXECUTABLE)
+    return {};
+#else
     std::vector<std::string> candidates;
     if (const char* env = std::getenv("SUNDER_FFMPEG"))
         candidates.emplace_back(env);
@@ -451,6 +454,7 @@ std::string BikConverter::find_ffmpeg() const {
         }
     }
     return {};
+#endif
 }
 
 std::string BikConverter::extension_for(VideoFormat f) {
