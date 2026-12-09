@@ -238,8 +238,8 @@ endif()
 # ---------------------------------------------------------------------------
 # FFmpeg
 # ---------------------------------------------------------------------------
-# Embedded FFmpeg is for Android targets and must come from the repository's
-# locally built FFmpeg bundle. Desktop builds use the system ffmpeg executable.
+# Android FFmpeg uses the repository's locally built shared library. Native
+# desktop embedding uses static archives and pkg-config from its local prefix.
 set(_KAGRENAC_ANDROID FALSE)
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
     set(_KAGRENAC_ANDROID TRUE)
@@ -291,12 +291,52 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     message(STATUS "Android FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
     message(STATUS "Android FFmpeg library: ${_ffmpeg_library}")
 elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
-    message(WARNING
-        "SUNDER_EMBED_FFMPEG=ON is Android/Termux only and requires the local arm64 build. "
-        "This host will use the system ffmpeg executable instead.")
+    if(CMAKE_CROSSCOMPILING OR EMSCRIPTEN OR NXDK OR
+       CMAKE_SYSTEM_NAME MATCHES "[Ww]ii[Uu]|[Pp][Ss]3")
+        message(FATAL_ERROR
+            "SUNDER_EMBED_FFMPEG=ON requires a native desktop FFmpeg build or the Android arm64 build. "
+            "Supply a target-matched backend or disable embedded FFmpeg for ${KAGRENAC_TARGET_PLATFORM}.")
+    endif()
+
+    if(NOT KAGRENAC_FFMPEG_ROOT)
+        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-theora" CACHE PATH
+            "Locally built desktop FFmpeg prefix (static libraries and pkg-config files)" FORCE)
+    endif()
+
+    set(_ffmpeg_pc_dir "${KAGRENAC_FFMPEG_ROOT}/lib/pkgconfig")
+    if(NOT EXISTS "${_ffmpeg_pc_dir}/libavformat.pc")
+        message(FATAL_ERROR
+            "Local desktop FFmpeg pkg-config files were not found under ${_ffmpeg_pc_dir}. "
+            "Build/install the FFmpeg Theora bundle into ${KAGRENAC_FFMPEG_ROOT}, "
+            "or disable SUNDER_EMBED_FFMPEG to use system ffmpeg.")
+    endif()
+    foreach(_ffmpeg_archive IN ITEMS
+            libavformat.a libavcodec.a libavutil.a libswscale.a libswresample.a)
+        if(NOT EXISTS "${KAGRENAC_FFMPEG_ROOT}/lib/${_ffmpeg_archive}")
+            message(FATAL_ERROR
+                "Embedded desktop FFmpeg is missing ${KAGRENAC_FFMPEG_ROOT}/lib/${_ffmpeg_archive}")
+        endif()
+    endforeach()
+
+    find_package(PkgConfig REQUIRED)
+    set(_ffmpeg_saved_pkg_config_path "$ENV{PKG_CONFIG_PATH}")
+    set(ENV{PKG_CONFIG_PATH}
+        "${_ffmpeg_pc_dir}:${KAGRENAC_FFMPEG_ROOT}/xiph/lib/pkgconfig:${_ffmpeg_saved_pkg_config_path}")
+    set(_ffmpeg_saved_pkg_config_argn "${PKG_CONFIG_ARGN}")
+    set(PKG_CONFIG_ARGN --static)
+    pkg_check_modules(KAGRENAC_DESKTOP_FFMPEG REQUIRED IMPORTED_TARGET
+        libavformat libavcodec libavutil libswscale libswresample)
+    set(PKG_CONFIG_ARGN "${_ffmpeg_saved_pkg_config_argn}")
+    set(ENV{PKG_CONFIG_PATH} "${_ffmpeg_saved_pkg_config_path}")
+
+    add_library(ffmpeg_static INTERFACE)
+    target_link_libraries(ffmpeg_static INTERFACE PkgConfig::KAGRENAC_DESKTOP_FFMPEG)
+    set(FFMPEG_HAS_THEORA TRUE)
+    message(STATUS "Desktop FFmpeg: statically linked local bundle")
+    message(STATUS "Desktop FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
 endif()
 
-if(SUNDER_BUILD_VIDEO AND SUNDER_USE_SYSTEM_FFMPEG AND NOT TARGET ffmpeg_static)
+if(SUNDER_BUILD_VIDEO AND SUNDER_USE_SYSTEM_FFMPEG)
     set(KAGRENAC_SYSTEM_FFMPEG_ALLOWED TRUE)
     if(CMAKE_CROSSCOMPILING OR ANDROID OR EMSCRIPTEN OR NXDK OR
        CMAKE_SYSTEM_NAME MATCHES "[Ww]ii[Uu]|[Pp][Ss]3" OR

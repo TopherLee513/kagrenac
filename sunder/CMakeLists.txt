@@ -5,10 +5,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # ─── Options ──────────────────────────────────────────────────────────────
-# Defaults match the root CMakeLists / desktop presets. Embedded FFmpeg is
-# Android arm64-only; desktop builds should use the system ffmpeg CLI.
+# Defaults match the root CMakeLists / desktop presets. Local FFmpeg embedding
+# is optional; otherwise native desktop builds can use the system ffmpeg CLI.
 option(SUNDER_BUILD_VIDEO "Build video conversion support" ON)
-option(SUNDER_EMBED_FFMPEG "Link the locally built Android FFmpeg library" OFF)
+option(SUNDER_EMBED_FFMPEG "Link Kagrenac's locally built FFmpeg libraries" OFF)
 option(SUNDER_USE_SYSTEM_FFMPEG "Allow fallback to system ffmpeg executable" ON)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
@@ -89,27 +89,27 @@ if(TARGET rapidxml)
 endif()
 
 # ─── FFmpeg ───────────────────────────────────────────────────────────────
-# The Android GDExtension bundles libffmpeg.so so .bik conversion works inside
-# the Godot editor, which cannot see Termux's binaries or libraries. A Termux
-# CLI build leaves that library out and runs the ffmpeg package instead.
-# When both are enabled, conversion prefers the executable and falls back to
-# the bundled library.
+# Local FFmpeg can be linked into the desktop CLI/Godot extension or bundled
+# beside the Android extension. The system executable remains an alternative
+# backend for native desktop and Termux builds.
 if(SUNDER_BUILD_VIDEO)
     set(_SUNDER_HAVE_FFMPEG FALSE)
     if(SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
         target_link_libraries(sunder PUBLIC ffmpeg_static)
-        target_compile_definitions(sunder PUBLIC SUNDER_EMBED_FFMPEG=1)
+        target_compile_definitions(sunder PRIVATE SUNDER_EMBED_FFMPEG=1)
         if(FFMPEG_HAS_THEORA)
-            target_compile_definitions(sunder PUBLIC FFMPEG_HAS_THEORA=1)
+            target_compile_definitions(sunder PRIVATE FFMPEG_HAS_THEORA=1)
         endif()
         set(_SUNDER_HAVE_FFMPEG TRUE)
-        message(STATUS "Sunder: bundling Android FFmpeg for the GDExtension")
+        message(STATUS "Sunder: using locally built FFmpeg libraries")
     endif()
-    if(SUNDER_USE_SYSTEM_FFMPEG AND KAGRENAC_SYSTEM_FFMPEG_ALLOWED AND FFMPEG_EXECUTABLE)
+    if(SUNDER_USE_SYSTEM_FFMPEG AND KAGRENAC_SYSTEM_FFMPEG_ALLOWED)
         target_compile_definitions(sunder PRIVATE SUNDER_USE_FFMPEG_EXECUTABLE=1)
-        target_compile_definitions(sunder PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
-        set(_SUNDER_HAVE_FFMPEG TRUE)
-        message(STATUS "Sunder: system ffmpeg executable: ${FFMPEG_EXECUTABLE}")
+        if(FFMPEG_EXECUTABLE)
+            target_compile_definitions(sunder PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
+            set(_SUNDER_HAVE_FFMPEG TRUE)
+            message(STATUS "Sunder: system ffmpeg executable: ${FFMPEG_EXECUTABLE}")
+        endif()
     endif()
     if(NOT _SUNDER_HAVE_FFMPEG)
         target_compile_definitions(sunder PRIVATE SUNDER_NO_VIDEO=1)

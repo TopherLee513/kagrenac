@@ -20,6 +20,32 @@ symbol, and addon path retain their Godowind names for compatibility.
 - Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
+### Optional embedded FFmpeg on desktop
+
+Native desktop CLI/Vivec and Godot builds can link the local static FFmpeg
+Theora bundle instead of relying on a system executable. Install its headers,
+static archives, and pkg-config files under `_deps/ffmpeg-theora`, then opt in:
+
+```sh
+JOBS=4 ./scripts/build_desktop_ffmpeg.sh
+cmake --preset cli-desktop -DSUNDER_EMBED_FFMPEG=ON \
+  -DSUNDER_USE_SYSTEM_FFMPEG=OFF
+cmake --build --preset cli-desktop --parallel 2
+
+cmake --preset godot-desktop -DSUNDER_EMBED_FFMPEG=ON \
+  -DSUNDER_USE_SYSTEM_FFMPEG=OFF
+cmake --build --preset godot-desktop --parallel 2
+```
+
+`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/ffmpeg-theora` on
+desktop and can point at another compatible local build. Static FFmpeg should
+include the Bink demuxer and Theora/Vorbis encoders. With both backends enabled,
+Sunder prefers the system executable when found and uses embedded libav when
+that executable is unavailable. Set `SUNDER_USE_SYSTEM_FFMPEG=OFF` to exercise
+the embedded backend.
+Android continues to use its
+separate `_deps/ffmpeg-android-theora` arm64 shared-library bundle.
+
 Dependency source checkouts and source archives are cached under `_deps/`. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
 
 ### Target-specific dependency selection
