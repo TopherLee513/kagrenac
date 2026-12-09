@@ -42,6 +42,10 @@ and the linked game and library checklists.
 - Fix TES3 LAND height decoding by reading the 65x65 signed VHGT deltas directly
   after the 4-byte height offset, restoring terrain heightmaps.
 
+- Resolve a player profile from the effective race, class, and birthsign, using
+  the race's male or female attributes, height, weight, and skill bonuses.
+  Birthsign ability effects and derived health, magicka, and fatigue remain open.
+
 - Reuse parsed BSA directories for later asset reads, and index TES3 cells,
   lights, sounds, creatures, and activators so cell loads do not scan the full
   plugin for every reference. Record-type queries also use one index instead of

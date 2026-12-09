@@ -173,8 +173,9 @@ Detailed runtime checklist: [`MORROWIND.md`](MORROWIND.md); EditorPlugin:
    streaming on a real Morrowind install.
 2. **Environment:** complete TES3 REGN weather selection, lighting/fog/day-night
    transitions, sky, water, sound emitters, and missing asset diagnostics.
-3. **Actors:** finish player attribute/skill calculations, NPC/body-part rig
-   assembly, equipment selection, idle/locomotion animation, and cell lifecycle.
+3. **Actors:** integrate the Wraithguard player profile for gender-specific
+   race values and birthsign selection; then finish attribute/skill calculations,
+   NPC/body-part rig assembly, equipment, animation, and cell lifecycle.
 4. **Loading/performance:** move bounded I/O and decode off the frame-critical
    path, show cancellable progress, cache portable data with invalidation, and
    measure cold/warm loads and memory before widening prefetch.
