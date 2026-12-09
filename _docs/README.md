@@ -1,33 +1,67 @@
-# Kagrenac Documentation
+# Documentation index
 
-This directory contains repository-level documentation for supported builds,
-module boundaries, data formats, and the TES3 Godot adapter.
+Use this page to find the current source of truth. Historical branch notes and
+release evidence belong in the changelog; active requirements belong in the
+roadmap and component checklists.
 
-## Architecture and builds
+## Start here
 
-- [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md) - end-to-end responsibility audit and prioritized implementation plan.
-- [CODEX_FULL_PIPELINE_AUDIT_PROMPT.md](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md) - reusable full-pass prompt.
-- [architecture/kagrenac-pipeline.svg](architecture/kagrenac-pipeline.svg) - current and planned data-flow image.
+- [Architecture](ARCHITECTURE.md) — component ownership and dependency direction.
+- [Milestone roadmap](milestones/ROADMAP.md) — next concrete work and sequencing.
+- [Build guide](BUILD.md) — presets, dependencies, install paths, exports, and
+  platform verification.
+- [Capability matrix](CAPABILITY_MATRIX.md) — implemented behavior and limits.
+- [Changelog](../CHANGELOG.md) — accepted milestones and unreleased changes.
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) - component boundaries and dependency flow.
-- [WRAITHGUARD_TYPES.md](milestones/WRAITHGUARD_TYPES.md) - portable value types and adapter conversion boundaries.
-- [OBJECT_LOADING_REGRESSION_AUDIT.md](milestones/OBJECT_LOADING_REGRESSION_AUDIT.md) - history-based collision and exterior-cell loading findings.
-- [BUILD.md](BUILD.md) - supported presets and developer setup.
-- [PROJECT_GOALS.md](PROJECT_GOALS.md) - current project scope and target direction.
+## Data pipeline
 
-## TES3 data and assets
+- [Architecture audit](ARCHITECTURE_AUDIT.md) — current code path, overlaps, and
+  technical risks.
+- [Asset pipeline](ASSET_PIPELINE.md) — stream, bake, and hybrid contracts.
+- [Export layout](EXPORT_LAYOUT.md) — generated project files and ownership.
+- [Provenance](PROVENANCE.md) — dependency origins and unresolved distribution
+  questions.
+- [Format naming](FORMAT_NAMING.md) — Kagrenac-specific file extensions.
+- [Save formats](SAVE_FORMATS.md) — save inspection and future state layering.
 
-- [ASSET_PIPELINE.md](ASSET_PIPELINE.md) - asset resolution, scanning, and export behavior.
-- [EXPORT_LAYOUT.md](EXPORT_LAYOUT.md) - generated file and directory layout.
-- [FORMAT_NAMING.md](FORMAT_NAMING.md) - Kagrenac file extensions.
-- [KEENING_READER_WRITER.md](KEENING_READER_WRITER.md) - plugin reader and writer behavior.
-- [GOTY_BUILD_PIPELINE.md](GOTY_BUILD_PIPELINE.md) - GOTY plugin and asset layering.
-- [NIF_PIPELINE.md](NIF_PIPELINE.md) - engine-neutral NIF and KF conversion.
+## Component milestones
 
-## Vivec and Godot
+- [Keening](milestones/KEENING.md) — plugin parsing, semantics, serialization,
+  saves, and MWScript.
+- [Sunder](milestones/SUNDER.md) — archives, asset decoding, conversion, and
+  provenance.
+- [Wraithguard](milestones/WRAITHGUARD.md) — portable content, dependencies,
+  caches, and Godot adapter.
+- [Wraithguard types](milestones/WRAITHGUARD_TYPES.md) — engine-neutral value
+  types and conversion boundaries.
+- [Morrowind runtime](milestones/MORROWIND.md) — world, actors, UI, saves, and
+  gameplay milestones.
+- [TES3 NPCs](milestones/TES3_NPC_RENDERING_ANIMATION.md) — NPC mesh, rig, and
+  animation acceptance path.
+- [Godowind EditorPlugin](milestones/GODOWIND_EDITOR.md) — dock, terrain bake,
+  and media workflows.
+- [Settings initialization](milestones/SETTINGS_INIT.md) — read-only INI data
+  and user settings.
+- [Workshop](milestones/CONSTRUCTION_SET.md) — future Construction Set-style
+  editor.
+- [Oblivion](milestones/OBLIVION.md), [Fallout 3](milestones/FALLOUT3.md), and
+  [Fallout: New Vegas](milestones/FALLOUTNV.md) — game-specific gates.
+- [Platform support](milestones/PLATFORM_SUPPORT.md) — desktop, mobile, Web, and
+  console toolchain evidence.
+- [Feature branch gate](milestones/FEATURE_BRANCH_GATE.md) — verification before
+  merge.
 
-- [PLUGIN_COMMANDS.md](PLUGIN_COMMANDS.md) - plugin loading and export commands.
-- [TUI.md](TUI.md) - terminal interface structure.
-- [GODOWIND_STREAMING.md](GODOWIND_STREAMING.md) - runtime stream and baked modes.
-- [GDEXTENSION_API.md](GDEXTENSION_API.md) - GDExtension classes and build integration.
-- [DOXYGEN.md](DOXYGEN.md) - generated API reference setup.
+## Build and integration references
+
+- [GDExtension API](GDEXTENSION_API.md)
+- [Godowind streaming](GODOWIND_STREAMING.md)
+- [Vivec plugin commands](PLUGIN_COMMANDS.md)
+- [Vivec TUI](TUI.md)
+- [Keening reader/writer](KEENING_READER_WRITER.md)
+- [NIF/KF pipeline](NIF_PIPELINE.md)
+- [Doxygen](DOXYGEN.md)
+
+`PROJECT_GOALS.md` and `vivec/PROJECT_GOALS.md` redirect to the canonical
+roadmap. The reusable audit prompt is a maintenance aid, not a status document.
+Third-party vendored documentation remains with its upstream package under
+`third_party/`.

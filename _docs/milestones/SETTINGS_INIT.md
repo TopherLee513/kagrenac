@@ -1,0 +1,47 @@
+# Morrowind installation settings initialization
+
+Proposed feature branch: `feature/settings-init` from the latest accepted
+development branch. This milestone separates read-only installation data,
+game-provided defaults/state, and Kagrenac user preferences. It does not write
+to the installed `Morrowind.ini`.
+
+## Data ownership
+
+| Source | Owner | Lifetime and use |
+|---|---|---|
+| `Morrowind.ini` | Keening parses the source as read-only; Wraithguard consumes a portable typed snapshot | Installation-specific defaults and configuration. Exclude `[Game Files]`; plugin selection and ordering are resolved by Kagrenac. |
+| TES3 `GMST` records | Keening parses records; Wraithguard resolves the effective values in plugin order | Game-defined defaults and rules. Do not turn simulation values into UI preferences merely because they are configurable data. |
+| TES3 `GLOB` records | Keening parses records; Wraithguard/runtime owns the effective values | Dynamic game state, such as time and other globals. Keep these distinct from static defaults and user preferences. |
+| Kagrenac Settings/Options | Godowind UI plus a separate user-writable settings file | User-selected display, audio, controls, accessibility, and supported streaming preferences. Persist independently of the game installation. |
+| Plugin load order | Keening/Wraithguard load-order services, selected plugins, dependency metadata, and game rules | Ignore `Morrowind.ini` `[Game Files]` as an ordering authority. Preserve required master relationships and the fixed `Morrowind.esm`, `Tribunal.esm`, `Bloodmoon.esm` order. |
+
+## Implementation checklist
+
+- [ ] Inventory every `Morrowind.ini` section and key encountered in real installations. Classify each as immutable installation input, user-adjustable preference, plugin/load-order data, obsolete/unknown, or a value that must be combined with a TES3 `GMST`/`GLOB`. Do not assume a field is invariant until this audit supports it.
+- [ ] Keep Keening's parser lossless and engine-neutral. Add a typed, versioned extraction API for the settings snapshot without changing or saving the source INI.
+- [ ] Define a portable Wraithguard installation-settings snapshot and serialization format. Do not put Godot types, `user://` strings, or UI controls in Wraithguard core.
+- [ ] Store the first parsed snapshot in a platform-provided cache location, scoped to the installation identity and source fingerprint. Reuse it on later launches; refresh atomically if the INI fingerprint or snapshot schema changes. Report parse/cache failures and fall back to a fresh read where possible.
+- [ ] Keep plugin selection and order out of this snapshot. Remove `[Game Files]` ordering from launcher display and runtime ordering; use the selected plugins, plugin master dependencies, deterministic tie-breaking, and explicit TES3 rules instead.
+- [ ] Add a separate user settings file with defaults, validation, versioning, migration, and save/load behavior. Never route UI edits back into the installed `Morrowind.ini`.
+- [ ] Define per-setting precedence rather than a single blanket merge: user preference for presentation controls, TES3 GMST for game defaults/rules, GLOB for mutable simulation state, and installation snapshot only for applicable install configuration.
+- [ ] Expose effective settings through Wraithguard portable values to the Godot adapter/runtime. Keep Settings and Options menus as presentation/editing surfaces, not alternate INI parsers.
+- [ ] Add deterministic tests for read-only behavior, snapshot serialization, source-change invalidation, load-order exclusion, GMST/GLOB combination, user-setting migration, and precedence. Use synthetic INIs and plugin fixtures.
+- [ ] Verify a real installation without changing its `Morrowind.ini`; document fields not yet consumed and settings that intentionally have no UI.
+
+## Acceptance evidence
+
+- The source INI remains byte-identical after launch and after changing/saving every supported option.
+- A second launch reuses a valid snapshot; changing the source INI invalidates only the installation snapshot and refreshes it safely.
+- Plugin order does not depend on `Morrowind.ini` `[Game Files]` and the three official TES3 plugins remain in the required order when present.
+- Effective game values can be traced to their source (INI snapshot, GMST, GLOB, or user preference), with conflicts resolved by documented per-setting rules.
+- Portable serialization and resolver tests pass without Godot; Godot Settings/Options persistence passes its applicable smoke checks.
+
+## Known starting point
+
+Keening already parses and exposes `Morrowind.ini` sections as strings, and
+Godowind currently wraps the result in a mutable Godot `Resource`. The launcher
+uses `[Game Files]` to order its displayed plugin list, and the native runtime
+also reads those entries when preparing a load order. Godowind already stores
+user options separately in `user://godowind.cfg`, but settings are not yet
+classified against INI/GMST/GLOB sources and no Wraithguard-owned portable
+installation snapshot exists.
