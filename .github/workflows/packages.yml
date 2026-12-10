@@ -28,7 +28,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes cmake ninja-build g++ zlib1g-dev curl unzip
+          sudo apt-get install --yes cmake ninja-build g++ nasm zlib1g-dev curl unzip
 
       - name: Install Godot and export templates
         run: bash .github/scripts/install-godot.sh
