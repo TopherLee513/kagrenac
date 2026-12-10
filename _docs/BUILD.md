@@ -16,7 +16,8 @@ symbol, and addon path retain their Godowind names for compatibility.
 
 - Desktop: C++20 compiler, CMake, Ninja, zlib, and `ffmpeg` if video conversion is needed. Raylib is optional and only used by the desktop `vivec-gui` target.
 - Godot: Godot 4.3 and the matching `godot-cpp` `godot-4.3-stable` source. A 4.3-built extension can target later Godot 4.x minor releases; the reverse is not compatible with the 4.3 editor. Build the bindings, Wraithguard, and Godowind against the same API.
-- Termux: `pkg install cmake clang ninja zlib`. `cli-termux` does not require Godot or Raylib. For a Godowind extension, use the Android NDK preset instead of treating a Termux host build as an NDK cross-build.
+- Termux: `pkg install cmake clang ninja zlib`. `cli-termux` does not require Godot or Raylib and explicitly clears Termux's default Android target flags for a native Linux host build. For a Godowind extension, use the Android NDK preset instead of treating a Termux host build as an NDK cross-build.
+- Android Godot from Termux: set `ANDROID_NDK_ROOT` to the installed NDK and use the `godot-termux` preset to build and stage the arm64 extension and editor project under `_godot`; open that project with the Android Godot Editor.
 - Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
@@ -218,6 +219,9 @@ cmake --build --preset godot-export-web
 Each configure preset builds its extension for one platform and installs artifacts into the corresponding `_prefix/<platform>/` directory. The staging step uses those installed binaries and copies available desktop, Android, Web, and FFmpeg companions into `_godot/addons/godowind/bin/`; build the matching preset first on a fresh checkout. Godot exports are written under `_app/godot-<platform>/`. The Android export uses Godot's debug export mode and configured debug keystore, suitable for local installation/testing. A release for distribution must be exported with the release keystore and credentials protected outside the repository. An Android export is not complete until the APK is created and verified; compiling the extension alone does not validate signing or packaging. The Web export enables extension and thread support; serve threaded output over HTTPS or localhost with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Building `library-wasm` alone does not provide a Godot Web runtime.
 
 In this environment, the Linux preset exported a desktop executable, separate PCK, and extension successfully. The Android NDK extension and bundled FFmpeg staged successfully; a debug APK exported, passed APK signature verification, and contains both native libraries. The test used a temporary local keystore in the ignored build tree. The Emscripten SDK is not installed here, so the Web export preset has not yet been exercised end to end.
+
+The `godot-termux` preset uses the host architecture to locate Android NDK
+tools, including `linux-aarch64` on Termux devices.
 
 The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./scripts/build.sh --preset cli-termux`.
 

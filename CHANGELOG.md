@@ -8,6 +8,15 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add a `godot-termux` preset that builds the Android arm64 Godowind extension
+  with the Android NDK, keeps Godot 4.3 `godot-cpp`, and stages the editor
+  project under `_godot` for use with the Android Godot Editor.
+
+- Fix the native `cli-termux` preset to override Termux's Android cross-target
+  compiler environment. Termux CLI builds now configure as Linux host builds;
+  the `godot-android` preset remains the explicit Android NDK build.
+  Fix a filesystem path iteration loop for Termux's libc++ implementation.
+
 - Add separate Clang desktop CLI and Godot presets. The Android NDK preset
   already uses its target Clang toolchain.
 

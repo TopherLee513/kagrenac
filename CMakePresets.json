@@ -38,7 +38,10 @@
       "hidden": true,
       "inherits": "library-base",
       "cacheVariables": {
-        "KEENING_ENABLE_TES4": "OFF"
+        "KEENING_ENABLE_TES3": "ON",
+        "KEENING_ENABLE_TES4": "ON",
+        "SUNDER_BUILD_VIDEO": "ON",
+        "SUNDER_EMBED_FFMPEG": "ON"
       }
     },
     {
@@ -85,6 +88,9 @@
       "description": "Native Termux CLI build; no Godot binding, NDK cross-compile, or Raylib GUI.",
       "inherits": "base",
       "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "Linux",
+        "CMAKE_C_FLAGS": "",
+        "CMAKE_CXX_FLAGS": "",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64",
         "ENABLE_CLI": "ON",
         "ENABLE_RAYLIB_GUI": "OFF",
@@ -154,6 +160,17 @@
         "KAGRENAC_TARGET_PLATFORM": "android-arm64-v8a",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64",
         "KAGRENAC_BUILD_DOCS": "OFF"
+      }
+    },
+    {
+      "name": "godot-termux",
+      "binaryDir": "${sourceDir}/_build/android-arm64/godot-termux",
+      "displayName": "Godowind GDExtension (Termux Android arm64)",
+      "description": "Build and stage the Godot 4.3 Android project from Termux using the Android NDK.",
+      "inherits": "godot-android",
+      "cacheVariables": {
+        "GODOT_CPP_TAG": "godot-4.3-stable",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64"
       }
     },
     {
@@ -360,6 +377,11 @@
     {
       "name": "godot-android",
       "configurePreset": "godot-android",
+      "jobs": 2
+    },
+    {
+      "name": "godot-termux",
+      "configurePreset": "godot-termux",
       "jobs": 2
     },
     {

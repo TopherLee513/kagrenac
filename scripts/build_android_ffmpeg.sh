@@ -28,13 +28,31 @@ for tool in curl tar make pkg-config; do
     fi
 done
 
-HOST_TAG="linux-x86_64"
+HOST_TAG="${ANDROID_NDK_HOST_TAG:-}"
+if [[ -z "${HOST_TAG}" ]]; then
+    case "$(uname -s):$(uname -m)" in
+        Linux:aarch64|Linux:arm64) HOST_TAG="linux-aarch64" ;;
+        Linux:x86_64|Linux:amd64) HOST_TAG="linux-x86_64" ;;
+        *) HOST_TAG="" ;;
+    esac
+fi
 TOOLCHAIN="${NDK_ROOT}/toolchains/llvm/prebuilt/${HOST_TAG}/bin"
 if [[ ! -x "${TOOLCHAIN}/aarch64-linux-android28-clang" ]]; then
-    echo "Android arm64 API 28 clang was not found under ${TOOLCHAIN}." >&2
+    for _ndk_host_root in "${NDK_ROOT}"/toolchains/llvm/prebuilt/linux-*; do
+        if [[ -x "${_ndk_host_root}/bin/aarch64-linux-android28-clang" ]]; then
+            HOST_TAG="$(basename "${_ndk_host_root}")"
+            TOOLCHAIN="${_ndk_host_root}/bin"
+            break
+        fi
+    done
+fi
+if [[ ! -x "${TOOLCHAIN}/aarch64-linux-android28-clang" ]]; then
+    echo "Android arm64 API 28 clang was not found under ${NDK_ROOT}/toolchains/llvm/prebuilt (host tag: ${HOST_TAG:-auto})." >&2
     exit 2
 fi
 
+NDK_SYSROOT="${NDK_ROOT}/toolchains/llvm/prebuilt/${HOST_TAG}/sysroot"
+BUILD_TRIPLET="${ANDROID_NDK_BUILD_TRIPLET:-$(uname -m)-unknown-linux-gnu}"
 mkdir -p "${SOURCE_CACHE}" "${BUILD_ROOT}" "${INSTALL_ROOT}"
 if [[ "${KAGRENAC_FFMPEG_FORCE_REBUILD:-0}" != "1" ]] &&
    [[ -f "${INSTALL_ROOT}/include/libavcodec/avcodec.h" ]] &&
@@ -96,21 +114,22 @@ export CXX="${TOOLCHAIN}/aarch64-linux-android28-clang++"
 export AR="${TOOLCHAIN}/llvm-ar"
 export RANLIB="${TOOLCHAIN}/llvm-ranlib"
 export STRIP="${TOOLCHAIN}/llvm-strip"
-export CFLAGS="-O2 -fPIC"
-export CXXFLAGS="-O2 -fPIC"
+export CFLAGS="-O2 -fPIC --sysroot=${NDK_SYSROOT}"
+export CXXFLAGS="-O2 -fPIC --sysroot=${NDK_SYSROOT}"
+export LDFLAGS="--sysroot=${NDK_SYSROOT} -target aarch64-linux-android28"
 export PKG_CONFIG_LIBDIR="${INSTALL_ROOT}/xiph/lib/pkgconfig"
 export PKG_CONFIG_PATH="${PKG_CONFIG_LIBDIR}"
 
 build_autotools() {
 	local name="$1" archive="$2" source_folder="$3" configure_args="$4"
-	local host="${5:-aarch64-linux-android}"
+	local host="${5:-aarch64-linux-android28}"
 	local source="${BUILD_ROOT}/${source_folder}"
 	local build="${BUILD_ROOT}/${name}"
     extract_source "${SOURCE_CACHE}/${archive}" "${source}"
     mkdir -p "${build}"
     (
         cd "${build}"
-		"${source}/configure" --host="${host}" \
+		"${source}/configure" --build="${BUILD_TRIPLET}" --host="${host}" \
             --prefix="${INSTALL_ROOT}/xiph" --disable-shared --enable-static \
             ${configure_args}
         make -j"${JOBS:-2}"

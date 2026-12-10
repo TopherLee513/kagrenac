@@ -16,6 +16,15 @@ cmake --build --preset godot-desktop --parallel 4
 cmake --build --preset godot-export-linux --parallel 2
 ```
 
+`godot-termux` configures and stages the Android arm64 extension from a
+Termux shell. It uses Godot 4.3 `godot-cpp` and stages the editor project in
+`_godot` for opening with the Android Godot Editor. Run:
+
+```sh
+cmake --preset godot-termux
+cmake --build --preset godot-termux --parallel 2
+```
+
 Use `godot-android` with `ANDROID_NDK_ROOT` for the arm64 extension and
 `godot-export-android` for the APK. Use `godot-web`/`godot-export-web` with an
 activated Emscripten SDK. See [`_docs/BUILD.md`](../_docs/BUILD.md) for required
