@@ -4,10 +4,10 @@ set -euo pipefail
 # Build a native, static FFmpeg/Theora bundle for desktop Sunder consumers.
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_CACHE="${ROOT_DIR}/_deps/desktop-video-src"
-BUILD_ROOT="${ROOT_DIR}/_deps/desktop-video-build"
+BUILD_ROOT="${ROOT_DIR}/_deps/desktop-video-build-ffmpeg-7.1.1-theora-v2"
 INSTALL_ROOT="${KAGRENAC_FFMPEG_ROOT:-${ROOT_DIR}/_deps/ffmpeg-theora}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
-READY_MARKER="${INSTALL_ROOT}/.kagrenac-ffmpeg-desktop-7.1.1-theora-v1"
+READY_MARKER="${INSTALL_ROOT}/.kagrenac-ffmpeg-desktop-7.1.1-theora-v2"
 
 for tool in curl tar make pkg-config; do
     if ! command -v "${tool}" >/dev/null 2>&1; then
@@ -18,6 +18,7 @@ done
 
 mkdir -p "${SOURCE_CACHE}" "${BUILD_ROOT}" "${INSTALL_ROOT}"
 if [[ "${KAGRENAC_FFMPEG_FORCE_REBUILD:-0}" != "1" ]] &&
+   [[ -f "${READY_MARKER}" ]] &&
    [[ -f "${INSTALL_ROOT}/include/libavcodec/avcodec.h" ]] &&
    [[ -f "${INSTALL_ROOT}/lib/libavformat.a" ]] &&
    [[ -f "${INSTALL_ROOT}/lib/libavcodec.a" ]] &&
@@ -28,7 +29,7 @@ if [[ "${KAGRENAC_FFMPEG_FORCE_REBUILD:-0}" != "1" ]] &&
    [[ -f "${INSTALL_ROOT}/xiph/lib/libtheoraenc.a" ]] &&
    [[ -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]] &&
    [[ -f "${INSTALL_ROOT}/xiph/lib/libogg.a" ]]; then
-    printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
+    printf '%s\n' "ffmpeg-7.1.1-theora-v2" > "${READY_MARKER}"
     echo "Desktop FFmpeg/Theora bundle already built: ${INSTALL_ROOT}"
     exit 0
 fi
@@ -116,7 +117,7 @@ mkdir -p "${BUILD_ROOT}/ffmpeg-native"
     ./configure \
         --prefix="${INSTALL_ROOT}" \
         --pkg-config-flags=--static --pkg-config=pkg-config \
-        --extra-cflags="-O2 -fPIC -I${XIPH_PREFIX}/include" \
+        --extra-cflags="-O2 -fPIC -fvisibility=hidden -I${XIPH_PREFIX}/include" \
         --extra-ldflags="-L${XIPH_PREFIX}/lib" \
         --extra-libs="-ltheoraenc -ltheoradec -lvorbisenc -lvorbis -logg -lz -lm" \
         --enable-pic --enable-static --disable-shared \
@@ -148,6 +149,6 @@ for required in \
     fi
 done
 
-printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
+printf '%s\n' "ffmpeg-7.1.1-theora-v2" > "${READY_MARKER}"
 echo "Desktop FFmpeg/Theora static libraries: ${INSTALL_ROOT}"
 echo "Configure with: cmake --preset cli-desktop"
