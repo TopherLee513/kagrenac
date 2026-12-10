@@ -8,9 +8,27 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add separate Clang desktop CLI and Godot presets. The Android NDK preset
+  already uses its target Clang toolchain.
+
+- Improve Android movement controls with a floating virtual stick anchored at
+  the bottom-left when idle, analog speed response, a dead zone, FreeCam
+  movement and vertical controls, and a touch button to exit FreeCam. Add a
+  Morrowind ash-wood, brass, and parchment visual theme as the first step toward
+  game-specific touch-control skins. Add buffered jumps so a jump pressed while
+  running survives a physics-frame boundary, and reduce FreeCam movement speed.
+  Keyboard movement remains compatible.
+
+- Add a cross-platform launcher Debug Menu for plugin-header, BSA, DDS, and
+  video testing. Scan installed BIK files, convert them through the runtime,
+  and play/stop OGV output behind the launcher UI. Add an explicit path-apply
+  action and clearer Android all-files access guidance for the filesystem picker.
+
 - Add the `v0.1.5` modularization and Workshop milestone plan, plus focused
   Keening, Sunder, and Wraithguard audit checklists. Record the remaining TES3
   terrain and character verification work separately from completed CI tests.
+  Include a repository-wide `_docs` and Doxygen pass with validated GitHub Pages
+  publication in the milestone gates.
 
 - Refresh the Keening verification log to remove stale working-tree labels and
   record the passing beta CI evidence for the TES4 parser regression.
@@ -20,9 +38,9 @@ and the linked game and library checklists.
   platform-scoped CMake presets and verify APK signature, alignment, package ID,
   and bundled arm64 libraries before publishing artifacts.
 
-- Add an opt-in native desktop FFmpeg embed path for Vivec/CLI and Godot builds.
-  It links the locally installed static Theora-capable bundle from
-  `_deps/ffmpeg-theora`; native system `ffmpeg` remains selectable.
+- Bootstrap pinned FFmpeg/Theora bundles for Godot Desktop and Android presets.
+  Link desktop static libraries and stage Android `libffmpeg.so` for BIK
+  conversion. The desktop CLI can still select the system `ffmpeg` executable.
 
 - Android startup now downloads the pinned Sunder `nif.xml` schema to `user://nif.xml`, verifies its SHA-256 before installation, reuses a verified cache offline, and blocks mesh-loading entry points until a first download succeeds. Sunder exposes a portable runtime schema-path override for embedders.
 

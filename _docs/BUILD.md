@@ -20,31 +20,54 @@ symbol, and addon path retain their Godowind names for compatibility.
 - Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
-### Optional embedded FFmpeg on desktop
+### Embedded FFmpeg
 
-Native desktop CLI/Vivec and Godot builds can link the local static FFmpeg
-Theora bundle instead of relying on a system executable. Install its headers,
-static archives, and pkg-config files under `_deps/ffmpeg-theora`, then opt in:
+The `cli-desktop`, `godot-desktop`, and `library-desktop` presets use a local
+static FFmpeg/Theora bundle for BIK conversion. On first CMake configuration,
+the dependency setup downloads checksum-verified FFmpeg/Xiph source archives,
+builds them, and installs the results under `_deps/ffmpeg-theora` before
+configuring Sunder. Subsequent configurations reuse the completed bundle.
+The `cli-desktop-clang` and `godot-desktop-clang` presets select `clang++`
+and use separate build trees; Clang and its C++ standard-library development
+files must be installed (for example, `libstdc++-dev` on Debian/Ubuntu).
 
 ```sh
-JOBS=4 ./scripts/build_desktop_ffmpeg.sh
-cmake --preset cli-desktop -DSUNDER_EMBED_FFMPEG=ON \
-  -DSUNDER_USE_SYSTEM_FFMPEG=OFF
+cmake --preset cli-desktop -DKAGRENAC_FFMPEG_BUILD_JOBS=4
 cmake --build --preset cli-desktop --parallel 2
 
-cmake --preset godot-desktop -DSUNDER_EMBED_FFMPEG=ON \
-  -DSUNDER_USE_SYSTEM_FFMPEG=OFF
+cmake --preset cli-desktop-clang
+cmake --build --preset cli-desktop-clang --parallel 2
+
+GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
+  cmake --preset godot-desktop
 cmake --build --preset godot-desktop --parallel 2
+
+GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
+  cmake --preset godot-desktop-clang
+cmake --build --preset godot-desktop-clang --parallel 2
 ```
 
-`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/ffmpeg-theora` on
-desktop and can point at another compatible local build. Static FFmpeg should
-include the Bink demuxer and Theora/Vorbis encoders. With both backends enabled,
-Sunder prefers the system executable when found and uses embedded libav when
-that executable is unavailable. Set `SUNDER_USE_SYSTEM_FFMPEG=OFF` to exercise
-the embedded backend.
-Android continues to use its
-separate `_deps/ffmpeg-android-theora` arm64 shared-library bundle.
+`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/ffmpeg-theora` and can
+point at another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
+control the configure-time build parallelism (default: 2), or set
+`KAGRENAC_FFMPEG_FORCE_REBUILD=1` when running the bootstrap script directly.
+The bundle includes the Bink demuxer and Theora/Vorbis encoders.
+`GODOT_BIN` sets the Godot editor used by `godot-export-*` targets. The
+Android preset uses the Android NDK toolchain, which selects target Clang
+automatically, and runs the corresponding arm64 FFmpeg bootstrap before
+staging its shared `libffmpeg.so` bundle:
+
+```sh
+ANDROID_NDK_ROOT=/path/to/ndk \
+GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
+  cmake --preset godot-android
+cmake --build --preset godot-android --parallel 2
+cmake --build --preset godot-export-android
+```
+
+`cli-termux` continues to use the Termux `ffmpeg` executable and does not
+bundle Android FFmpeg. Cross-target `library-*` presets do not build or link
+host FFmpeg.
 
 Dependency source checkouts and source archives are cached under `_deps/`. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
 
@@ -54,7 +77,7 @@ Each preset resolves and links dependencies for its target toolchain. Cross buil
 
 | Target | Dependency source and link policy |
 |---|---|
-| Native Linux/macOS/Windows | Target zlib from the native package manager; optional host `ffmpeg` executable; Raylib only for native desktop `vivec-gui`; Godot bindings fetched/built only when `ENABLE_GODOT=ON`. |
+| Native Linux/macOS/Windows | Target zlib from the native package manager; Godot Desktop links the local static FFmpeg bundle, while the CLI can use the optional host `ffmpeg` executable; Raylib only for native desktop `vivec-gui`. |
 | Termux CLI | Termux zlib and optional Termux `ffmpeg`; no Android NDK libraries or desktop Raylib. |
 | Android arm64-v8a | Android NDK/sysroot dependencies; matching arm64 FFmpeg shared library only when embedding is enabled; no host `ffmpeg` executable or Raylib. Other Android ABIs must disable the arm64 FFmpeg bundle until a matching build is supplied. |
 | Emscripten/WebAssembly | Emscripten zlib port and Emscripten-built dependencies; no host FFmpeg executable or Raylib. Godot Web bindings are acquired only by the Godot Web preset. |
@@ -198,7 +221,7 @@ In this environment, the Linux preset exported a desktop executable, separate PC
 
 The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./scripts/build.sh --preset cli-termux`.
 
-The Android bundle uses Kagrenac's locally built FFmpeg with Ogg/Theora/Vorbis support because Godot 4.3's `VideoStreamTheora` cannot play MP4 output. With an Android NDK installed, run `ANDROID_NDK_ROOT=/path/to/ndk JOBS=4 ./scripts/build_android_ffmpeg.sh`, then configure with `cmake --preset godot-android -DKAGRENAC_FFMPEG_ROOT="$PWD/_deps/ffmpeg-android-theora"` and rebuild/export. CMake does not fetch an FFmpeg binary: it requires this local build or a target-compatible root supplied explicitly. The script pins and verifies FFmpeg 7.1.1 and the Xiph Ogg, Vorbis, and Theora sources; generated source/build files stay in ignored `_deps/` and are not committed. Desktop conversion uses the system `ffmpeg` executable. Android playback still requires device verification.
+The Android bundle uses Kagrenac's locally built FFmpeg with Ogg/Theora/Vorbis support because Godot 4.3's `VideoStreamTheora` cannot play MP4 output. CMake does not fetch an FFmpeg binary: it requires this local build or a target-compatible root supplied explicitly. The script pins and verifies FFmpeg 7.1.1 and the Xiph Ogg, Vorbis, and Theora sources; generated source/build files stay in ignored `_deps/` and are not committed. Android playback still requires device verification.
 
 The editor shell defaults to Godot's Mobile renderer on Android while retaining Compatibility for the desktop default and Web. The renderer selector in Options writes project settings when the project file is writable. Godot initializes its renderer before game scripts run, so an exported APK cannot hot-switch renderers; change the project setting and export a new APK to apply another backend. Android interior lighting also uses a modest ambient and directional fill to avoid nearly black cells on GLES-class devices. Verify the result on the target device because this host cannot emulate its graphics driver.
 

@@ -238,12 +238,50 @@ endif()
 # ---------------------------------------------------------------------------
 # FFmpeg
 # ---------------------------------------------------------------------------
-# Android FFmpeg uses the repository's locally built shared library. Native
-# desktop embedding uses static archives and pkg-config from its local prefix.
+# Embedded FFmpeg is built from pinned source archives into _deps before Sunder
+# is configured. Keep Android and desktop outputs separate because Android
+# packages a shared arm64 library while desktop links static archives.
 set(_KAGRENAC_ANDROID FALSE)
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
     set(_KAGRENAC_ANDROID TRUE)
 endif()
+
+set(KAGRENAC_FFMPEG_BUILD_JOBS "2" CACHE STRING
+    "Parallel jobs used when CMake bootstraps the local FFmpeg dependency")
+if(NOT KAGRENAC_FFMPEG_BUILD_JOBS MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "KAGRENAC_FFMPEG_BUILD_JOBS must be a positive integer")
+endif()
+
+function(kagrenac_prepare_ffmpeg platform root script)
+    if(NOT EXISTS "${script}")
+        message(FATAL_ERROR "FFmpeg bootstrap script not found: ${script}")
+    endif()
+    find_program(_kagrenac_bash NAMES bash)
+    if(NOT _kagrenac_bash)
+        message(FATAL_ERROR "Building the bundled FFmpeg dependency requires Bash.")
+    endif()
+
+    file(LOCK "${KAGRENAC_DEPS_DIR}/.kagrenac-${platform}-ffmpeg.lock"
+        GUARD FUNCTION TIMEOUT 3600 RESULT_VARIABLE _lock_result)
+    if(NOT _lock_result STREQUAL "0")
+        message(FATAL_ERROR "Could not acquire ${platform} FFmpeg build lock: ${_lock_result}")
+    endif()
+
+    message(STATUS "Preparing ${platform} FFmpeg dependency under ${root}")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "KAGRENAC_FFMPEG_ROOT=${root}"
+            "JOBS=${KAGRENAC_FFMPEG_BUILD_JOBS}"
+            "${_kagrenac_bash}" "${script}"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        RESULT_VARIABLE _ffmpeg_result
+    )
+    if(NOT _ffmpeg_result EQUAL 0)
+        message(FATAL_ERROR
+            "${platform} FFmpeg bootstrap failed (exit ${_ffmpeg_result}). "
+            "See the build output above and check the build tools/network.")
+    endif()
+endfunction()
 
 if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     if(ANDROID AND NOT ANDROID_ABI STREQUAL "arm64-v8a")
@@ -261,6 +299,11 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
         set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-android-theora" CACHE PATH
             "Locally built Android FFmpeg root (contains include/ and libffmpeg.so)" FORCE)
     endif()
+
+    kagrenac_prepare_ffmpeg(
+        "android"
+        "${KAGRENAC_FFMPEG_ROOT}"
+        "${CMAKE_SOURCE_DIR}/scripts/build_android_ffmpeg.sh")
 
     set(_ffmpeg_include "${KAGRENAC_FFMPEG_ROOT}/include")
     set(_ffmpeg_library "${KAGRENAC_FFMPEG_ROOT}/libffmpeg.so")
@@ -302,6 +345,11 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
         set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-theora" CACHE PATH
             "Locally built desktop FFmpeg prefix (static libraries and pkg-config files)" FORCE)
     endif()
+
+    kagrenac_prepare_ffmpeg(
+        "desktop"
+        "${KAGRENAC_FFMPEG_ROOT}"
+        "${CMAKE_SOURCE_DIR}/scripts/build_desktop_ffmpeg.sh")
 
     set(_ffmpeg_pc_dir "${KAGRENAC_FFMPEG_ROOT}/lib/pkgconfig")
     if(NOT EXISTS "${_ffmpeg_pc_dir}/libavformat.pc")

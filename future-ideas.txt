@@ -1,0 +1,9 @@
+# Future Ideas:
+
+### LAN/Online Multiplayer
+
+[] Sync Player Positions
+[] Show Player Character names
+[] Sync Client to Host Plugin Load List
+
+#

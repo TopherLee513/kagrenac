@@ -3,6 +3,9 @@ extends SceneTree
 const OptionsMenu = preload("res://scripts/options_menu.gd")
 const Player = preload("res://addons/godowind/tes3/player.gd")
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
+const DebugMenu = preload("res://scripts/debug_menu.gd")
+
+var observed_movement := Vector2.ZERO
 
 
 func _initialize() -> void:
@@ -26,15 +29,66 @@ func _run() -> void:
 	if player.touch_move != Vector2(0.4, -0.8) or not player.touch_jump:
 		_fail("player controller rejected virtual touch input")
 		return
+	if player._jump_buffer_seconds <= 0.0:
+		_fail("jump input should be buffered so a running jump is not dropped between physics frames")
+		return
 	var controls := TouchControls.new()
 	root.add_child(controls)
-	if controls.get_node_or_null("TouchControlsRoot/MoveStickBase") == null \
+	await process_frame
+	controls.movement_changed.connect(func(value: Vector2) -> void: observed_movement = value)
+	var stick := controls.get_node_or_null("TouchControlsRoot/MoveStickBase") as Panel
+	if stick == null \
 		or controls.get_node_or_null("TouchControlsRoot/Jump") == null \
 		or controls.get_node_or_null("TouchControlsRoot/Use") == null:
 		_fail("touch controls are missing their joystick, jump or use UI")
 		return
+	if not is_equal_approx(stick.anchor_left, 0.0) \
+		or not is_equal_approx(stick.anchor_top, 1.0) \
+		or not is_equal_approx(stick.anchor_right, 0.0) \
+		or not is_equal_approx(stick.anchor_bottom, 1.0) \
+		or not is_equal_approx(stick.offset_left, 30.0) \
+		or not is_equal_approx(stick.offset_bottom, -30.0):
+		_fail("movement joystick should stay anchored 30 units from the bottom-left corner")
+		return
+	controls._stick_origin = Vector2(100, 100)
+	controls._update_stick(Vector2(100, 50))
+	if observed_movement.y >= -0.5:
+		_fail("pushing the movement stick up should produce forward input")
+		return
+	controls.set_free_camera_mode(true)
+	var exit_free_camera := controls.get_node_or_null("TouchControlsRoot/ExitCam") as Button
+	var ascend := controls.get_node_or_null("TouchControlsRoot/Up") as Button
+	var descend := controls.get_node_or_null("TouchControlsRoot/Down") as Button
+	if exit_free_camera == null or not exit_free_camera.visible \
+		or ascend == null or not ascend.visible or descend == null or not descend.visible:
+		_fail("touch FreeCam is missing its exit or vertical movement controls")
+		return
+	var jump_button := controls.get_node("TouchControlsRoot/Jump") as Button
+	var use_button := controls.get_node("TouchControlsRoot/Use") as Button
+	if jump_button.visible or use_button.visible:
+		_fail("walk-only controls should be hidden while touch FreeCam is active")
+		return
+	controls.set_free_camera_mode(false)
+	controls.set_debug_mode(true)
+	var unlock_button := controls.get_node_or_null("TouchControlsRoot/Unlock") as Button
+	if unlock_button == null or not unlock_button.visible:
+		_fail("debug touch controls are missing the unlock action")
+		return
+	var pause_button := controls.get_node("TouchControlsRoot/Pause") as Button
+	var debug_button := controls.get_node("TouchControlsRoot/Debug") as Button
+	if pause_button.text != "Pause" or debug_button.text != "Debug" \
+		or pause_button.offset_top >= debug_button.offset_top:
+		_fail("touch Pause and Debug buttons are not clearly placed and labeled")
+		return
+	var debug_menu := DebugMenu.new()
+	root.add_child(debug_menu)
+	var debug_tabs := debug_menu.get_node_or_null("DebugTabs") as TabContainer
+	if debug_tabs == null or debug_tabs.get_child_count() < 4:
+		_fail("launcher Debug Menu is missing plugin, video, BSA or DDS parser tools")
+		return
 	player.free()
 	controls.free()
+	debug_menu.free()
 	options.free()
 	print("MOBILE_CONTROLS_PASS")
 	quit(0)

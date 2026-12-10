@@ -86,6 +86,12 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Choose Data Files…"
 
+[node name="ApplyInstallPath" type="Button" parent="GamePanel/Content/InstallRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Use"
+tooltip_text = "Apply the typed game or Data Files path"
+
 [node name="SelectPlugin" type="Button" parent="GamePanel/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)

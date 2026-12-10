@@ -8,7 +8,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_CACHE="${ROOT_DIR}/_deps/android-video-src"
 BUILD_ROOT="${ROOT_DIR}/_deps/android-video-build"
-INSTALL_ROOT="${ROOT_DIR}/_deps/ffmpeg-android-theora"
+INSTALL_ROOT="${KAGRENAC_FFMPEG_ROOT:-${ROOT_DIR}/_deps/ffmpeg-android-theora}"
+READY_MARKER="${INSTALL_ROOT}/.kagrenac-ffmpeg-android-7.1.1-theora-v1"
 NDK_ROOT="${ANDROID_NDK_ROOT:-}"
 if [[ -z "${NDK_ROOT}" ]]; then
     NDK_BUILD="$(command -v ndk-build || true)"
@@ -20,6 +21,12 @@ if [[ -z "${NDK_ROOT}" || ! -f "${NDK_ROOT}/build/cmake/android.toolchain.cmake"
     echo "Set ANDROID_NDK_ROOT to an installed Android NDK." >&2
     exit 2
 fi
+for tool in curl tar make pkg-config; do
+    if ! command -v "${tool}" >/dev/null 2>&1; then
+        echo "Android FFmpeg build requires '${tool}' in PATH." >&2
+        exit 2
+    fi
+done
 
 HOST_TAG="linux-x86_64"
 TOOLCHAIN="${NDK_ROOT}/toolchains/llvm/prebuilt/${HOST_TAG}/bin"
@@ -29,13 +36,35 @@ if [[ ! -x "${TOOLCHAIN}/aarch64-linux-android28-clang" ]]; then
 fi
 
 mkdir -p "${SOURCE_CACHE}" "${BUILD_ROOT}" "${INSTALL_ROOT}"
+if [[ "${KAGRENAC_FFMPEG_FORCE_REBUILD:-0}" != "1" ]] &&
+   [[ -f "${INSTALL_ROOT}/include/libavcodec/avcodec.h" ]] &&
+   [[ -f "${INSTALL_ROOT}/libffmpeg.so" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libavformat.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libavcodec.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libtheoraenc.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libogg.a" ]]; then
+    printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
+    echo "Android FFmpeg bundle already built: ${INSTALL_ROOT}"
+    exit 0
+fi
+
 fetch_source() {
 	local name="$1" url="$2" sha256="$3"
 	local archive="${SOURCE_CACHE}/${name}"
     if [[ ! -f "${archive}" ]]; then
         curl --fail --location --retry 2 "${url}" --output "${archive}"
     fi
-    echo "${sha256}  ${archive}" | sha256sum --check --status || {
+    local actual_sha
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual_sha="$(sha256sum "${archive}" | cut -d ' ' -f 1)"
+    elif command -v shasum >/dev/null 2>&1; then
+        actual_sha="$(shasum -a 256 "${archive}" | cut -d ' ' -f 1)"
+    else
+        echo "sha256sum or shasum is required to verify ${archive}." >&2
+        exit 2
+    fi
+    [[ "${actual_sha}" == "${sha256}" ]] || {
         echo "Checksum mismatch for ${archive}; remove it and retry." >&2
         exit 2
     }
@@ -154,5 +183,6 @@ FFMPEG_LIB="${INSTALL_ROOT}/libffmpeg.so"
     -o "${FFMPEG_LIB}"
 
 "${STRIP}" --strip-unneeded "${FFMPEG_LIB}"
+printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
 echo "Android FFmpeg with Bink + Theora/Vorbis support: ${FFMPEG_LIB}"
 echo "Configure Kagrenac with: cmake --preset godot-android -DKAGRENAC_FFMPEG_ROOT=${INSTALL_ROOT}"

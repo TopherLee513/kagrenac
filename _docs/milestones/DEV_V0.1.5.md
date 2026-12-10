@@ -10,6 +10,8 @@ platform build directory, split Godowind's oversized script responsibilities,
 and begin Kagrenac Workshop with a usable Game / Plugin Order window and
 asset-inspection path backed by the existing libraries.
 
+![Planned v0.1.5 architecture, Workshop integration, and platform build layout](../architecture/kagrenac-pipeline-v0.1.5.svg)
+
 ## Planned work
 
 1. **Map the current project before changing boundaries.** Record the actual
@@ -62,6 +64,11 @@ asset-inspection path backed by the existing libraries.
    saved settings, accessibility, and runtime flow. Do this incrementally with
    smoke coverage at each extraction; do not replace the working runtime with a
    new UI framework or move portable content interpretation into GDScript.
+   Give touch controls a shared behavior/layout layer with per-game visual
+   themes: establish Morrowind's ash-wood, muted brass, and parchment palette
+   first, then add distinct Oblivion and Fallout themes alongside those games'
+   interfaces. Keep touch targets, safe-area placement, contrast, and input
+   semantics consistent across skins.
 7. **Audit each component for duplication and cost.** For Keening, consolidate
    common record/container mechanics while keeping game-specific semantics
    isolated. For Sunder, identify duplicate archive lookup, asset resolution,
@@ -84,12 +91,29 @@ asset-inspection path backed by the existing libraries.
    3D model viewer that displays Sunder-decoded NIF content through Wraithguard's
    portable scene data. Keep this GUI optional so the core libraries and
    headless builds do not acquire GUI dependencies.
-9. **Document and gate the migration.** Update architecture/build docs, target
-   dependency diagrams, changelog, and contributor commands. Verify clean
-   portable and Godot builds, per-platform dependency isolation, existing
-   library/front-end tests, Godot project staging/export, extracted Godowind
-   UI flows and runtime smoke checks, and the Workshop's startup, load-order,
-   BSA, and model-viewer paths before promoting the branch.
+9. **Complete the documentation and Doxygen pass.** Audit all of `_docs/` for
+   stale claims, duplicated guidance, broken links, and conflicting ownership;
+   consolidate it into a concise index with clear component, build, workflow,
+   platform, migration, and milestone guides. Document verified behavior
+   separately from planned or untested support. Add Doxygen-compatible API
+   documentation for public headers across Keening, Sunder, Wraithguard core
+   and Godot adapter, Kagrenac-GD, Godowind native APIs, Vivec core/frontends,
+   and Workshop as those targets are introduced. Cover ownership and lifetime,
+   errors, threading, units and coordinate conversion, and practical examples.
+   Align the Doxygen input and exclusions with the new source tree; make
+   undocumented public interfaces and missing parameter descriptions visible
+   in a reviewed warning log instead of silently suppressing them. Keep the
+   CMake `docs` target reproducible and add CI generation/validation. Provide a
+   navigable API-and-guides landing page and a GitHub Pages workflow that builds
+   and deploys the generated site from `main`; pull requests validate the site
+   without publishing it. Verify links, assets, API indexes, and the deployed
+   Pages URL before considering documentation complete.
+10. **Gate the migration.** Update architecture/build docs, target dependency
+    diagrams, changelog, and contributor commands. Verify clean portable and
+    Godot builds, per-platform dependency isolation, existing library/front-end
+    tests, Godot project staging/export, extracted Godowind UI flows and runtime
+    smoke checks, and the Workshop's startup, load-order, BSA, and model-viewer
+    paths before promoting the branch.
 
 ## Proposed source and binary layout
 
@@ -157,6 +181,14 @@ operations; keep those execution requirements explicit for CLI use.
   consolidated without removing distinct supported behavior.
 - Component and target renames have a migration map, and compatibility aliases
   remain for documented legacy commands, targets, GDScript classes, and settings.
+- `_docs/` has one coherent, current navigation structure; component/build
+  documentation distinguishes verified behavior from planned and untested
+  work, and cross-links resolve.
+- Doxygen documents the public C++ APIs for enabled components, generates from
+  the reorganized source tree, and reports undocumented declarations and
+  parameter gaps for review. CI validates generation and the GitHub Pages site.
+- A GitHub Pages workflow deploys the generated API reference and guides from
+  `main`; pull requests build and validate the same site without deploying it.
 - Claimed optimizations have a measured baseline or a concrete reduction in
   duplicate parsing, scanning, conversion, compilation, or linked dependencies.
 - Workshop can choose a game, inspect plugin headers/load order, browse a BSA,

@@ -72,10 +72,11 @@ BIK-to-OGV when FFmpeg is available. Browser/Wasm builds disable video
 conversion. Console availability depends on the target toolchain and external
 dependencies; do not infer console support from desktop builds.
 
-Native desktop CLI/Vivec and Godot builds can optionally link Kagrenac's local
-static FFmpeg bundle from `_deps/ffmpeg-theora` with
-`SUNDER_EMBED_FFMPEG=ON`. Set `SUNDER_USE_SYSTEM_FFMPEG=OFF` to use the embedded
-backend directly; Android uses the separate arm64 shared bundle. See the
+Native desktop CLI/Vivec, Godot, and library-desktop configurations build
+Kagrenac's pinned static FFmpeg/Theora bundle under `_deps/ffmpeg-theora`
+during CMake configuration when `SUNDER_EMBED_FFMPEG=ON`. Android uses the
+separate arm64 shared bundle, also prepared by CMake when enabled.
+Cross-target library presets do not link host FFmpeg. See the
 [build guide](../_docs/BUILD.md) for configuration examples.
 
 See the [Sunder feature-complete checklist](../_docs/milestones/SUNDER.md)

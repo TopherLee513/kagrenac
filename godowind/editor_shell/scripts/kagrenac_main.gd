@@ -52,9 +52,11 @@ var morrowind_ini
 var _settings := {}
 var _yaw := 0.0
 var _pitch := -0.3
-var _fly_speed := 40.0
+var _fly_speed := 20.0
 var _flying := false
 var _free_camera_enabled := false
+var _touch_move := Vector2.ZERO
+var _touch_free_vertical := 0.0
 var _hud_enabled := true
 var _on_foot := false
 var _playing_video := false
@@ -144,6 +146,8 @@ func _ready() -> void:
 	game_choice.set_item_metadata(1, "tes4")
 	game_choice.item_selected.connect(_on_game_selected)
 	menu.browse_button.pressed.connect(_browse_install)
+	menu.install_path_submitted.connect(_on_install_path_submitted)
+	menu.storage_access_requested.connect(_request_android_storage_access)
 	menu.install_plugin_requested.connect(_browse_install_plugin)
 	install_path_edit.text_submitted.connect(_on_install_path_submitted)
 	menu.scan_button.pressed.connect(_rescan_plugins)
@@ -171,6 +175,7 @@ func _ready() -> void:
 	_select_game(game_id)
 	install_path = Loader.install_path_for(_settings)
 	install_path_edit.text = install_path
+	menu.refresh_debug_menu()
 	menu.configure_save_browser(str(_settings.get("save_path", "")),
 		str(_settings.get("selected_save", "")))
 	_build_options()
@@ -266,6 +271,7 @@ func _on_game_selected(index: int) -> void:
 	game_id = str(game_choice.get_item_metadata(index))
 	_settings["game_id"] = game_id
 	install_path_edit.text = Loader.install_path_for(_settings)
+	menu.refresh_debug_menu()
 	if str(_settings.get("save_path", "")).is_empty():
 		menu.refresh_default_save_directory(true)
 	_refresh_plugins()
@@ -281,6 +287,13 @@ func _has_shared_storage_access() -> bool:
 	return OS.get_granted_permissions().has("android.permission.MANAGE_EXTERNAL_STORAGE")
 
 
+func _request_android_storage_access() -> void:
+	if OS.get_name() != "Android" or _has_shared_storage_access():
+		return
+	status_label.text = "Enable Settings → Apps → Godowind → Special app access → All files access, then apply the typed path or tap Browse again."
+	OS.request_permissions()
+
+
 func _on_android_permission_result(permission: String, granted: bool) -> void:
 	if permission != "android.permission.MANAGE_EXTERNAL_STORAGE" and permission != "android.permission.READ_EXTERNAL_STORAGE":
 		return
@@ -292,8 +305,7 @@ func _on_android_permission_result(permission: String, granted: bool) -> void:
 
 func _browse_install() -> void:
 	if not _has_shared_storage_access():
-		status_label.text = "Requesting file access. If Android opens Settings, allow Godowind to manage all files, then return and tap Browse."
-		OS.request_permissions()
+		_request_android_storage_access()
 		return
 	var current := install_path_edit.text.strip_edges()
 	if DirAccess.dir_exists_absolute(current):
@@ -314,8 +326,7 @@ func _browse_install_plugin() -> void:
 		status_label.text = "Direct plugin selection is available for Morrowind."
 		return
 	if not _has_shared_storage_access():
-		status_label.text = "Allow Godowind to manage files in Android Settings, then choose Morrowind.esm."
-		OS.request_permissions()
+		_request_android_storage_access()
 		return
 	var current := install_path_edit.text.strip_edges()
 	if DirAccess.dir_exists_absolute(current):
@@ -344,6 +355,7 @@ func _on_install_path_submitted(path: String) -> void:
 		status_label.text = "Enter an accessible game folder, Data Files folder, or Morrowind.esm path."
 		return
 	install_path_edit.text = install_path
+	menu.refresh_debug_menu()
 	menu.refresh_default_save_directory()
 	_capture()
 	_refresh_plugins()
@@ -355,6 +367,7 @@ func _install_selected(path: String) -> void:
 		status_label.text = "The selected folder is not accessible. Choose the game folder or its Data Files folder."
 		return
 	install_path_edit.text = install_path
+	menu.refresh_debug_menu()
 	menu.refresh_default_save_directory()
 	_capture()
 	_refresh_plugins()
@@ -400,6 +413,7 @@ func _refresh_plugins() -> void:
 		return
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
+	menu.refresh_debug_menu()
 	var resolved_path := str(runtime.get_data_files())
 	if not DirAccess.dir_exists_absolute(resolved_path):
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
@@ -1178,12 +1192,21 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 
 
 func _on_touch_look(delta: Vector2) -> void:
-	if not _on_foot or _free_camera_enabled or get_tree().paused:
+	if not _on_foot or get_tree().paused:
 		return
 	_yaw -= delta.x * 0.003
 	_pitch = clampf(_pitch - delta.y * 0.003, -1.45, 1.45)
-	player.rotation = Vector3(0, _yaw, 0)
-	camera.rotation = Vector3(_pitch, 0, 0)
+	if _free_camera_enabled:
+		camera.global_rotation = Vector3(_pitch, _yaw, 0.0)
+	else:
+		player.rotation = Vector3(0, _yaw, 0)
+		camera.rotation = Vector3(_pitch, 0, 0)
+
+
+func _on_touch_movement(value: Vector2) -> void:
+	_touch_move = value
+	if player != null:
+		player.set_touch_movement(value if not _free_camera_enabled else Vector2.ZERO)
 
 
 func _build_player() -> void:
@@ -1309,14 +1332,19 @@ func _build_pause_menu() -> void:
 
 func _build_touch_controls() -> void:
 	_touch_controls = TouchControls.new()
-	_touch_controls.movement_changed.connect(player.set_touch_movement)
+	_touch_controls.movement_changed.connect(_on_touch_movement)
 	_touch_controls.look_changed.connect(_on_touch_look)
 	_touch_controls.jump_pressed.connect(func() -> void: player.set_touch_jump(true))
 	_touch_controls.jump_released.connect(func() -> void: player.set_touch_jump(false))
 	_touch_controls.use_pressed.connect(_try_use)
 	_touch_controls.pause_pressed.connect(_open_pause_menu)
 	_touch_controls.debug_pressed.connect(_toggle_debug_mode)
+	_touch_controls.unlock_pressed.connect(_debug_unlock_target)
+	_touch_controls.free_camera_exit_requested.connect(func() -> void: _set_free_camera(false))
+	_touch_controls.free_camera_vertical_changed.connect(func(value: float) -> void: _touch_free_vertical = value)
 	add_child(_touch_controls)
+	_touch_controls.set_free_camera_mode(_free_camera_enabled)
+	_touch_controls.set_debug_mode(debug_mode)
 
 
 func _build_hud() -> void:
@@ -1628,6 +1656,8 @@ func _input(event: InputEvent) -> void:
 
 func _toggle_debug_mode() -> void:
 	debug_mode = not debug_mode
+	if _touch_controls != null:
+		_touch_controls.set_debug_mode(debug_mode)
 	if runtime != null:
 		runtime.set_debug_mode(debug_mode)
 	_debug_hud_clock = 0.0
@@ -1695,12 +1725,15 @@ func _process(delta: float) -> void:
 	if _visual_effects != null:
 		_visual_effects.set_gameplay_active(_on_foot)
 	if _touch_controls != null:
-		var touch_active := _on_foot and not _free_camera_enabled and not get_tree().paused \
+		var touch_active := _on_foot and not get_tree().paused \
 			and (_options_layer == null or not _options_layer.visible)
 		_touch_controls.set_gameplay_active(touch_active)
+		_touch_controls.set_free_camera_mode(_free_camera_enabled)
 		if not touch_active and player != null:
 			player.set_touch_movement(Vector2.ZERO)
 			player.set_touch_jump(false)
+			_touch_move = Vector2.ZERO
+			_touch_free_vertical = 0.0
 	if get_tree().paused:
 		return
 	_update_light_effects(delta)
@@ -1719,6 +1752,7 @@ func _process(delta: float) -> void:
 		return
 	var wish := Vector3.ZERO
 	var cam_basis := camera.global_transform.basis
+	wish += cam_basis.x * _touch_move.x + cam_basis.z * _touch_move.y
 	if Input.is_physical_key_pressed(KEY_W):
 		wish -= cam_basis.z
 	if Input.is_physical_key_pressed(KEY_S):
@@ -1731,6 +1765,7 @@ func _process(delta: float) -> void:
 		wish += Vector3.UP
 	if Input.is_physical_key_pressed(KEY_Q):
 		wish -= Vector3.UP
+	wish += Vector3.UP * _touch_free_vertical
 	if wish.length_squared() < 0.0001:
 		return
 	var speed := _fly_speed * (4.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
@@ -1784,6 +1819,8 @@ func _is_pause_event(event: InputEvent) -> bool:
 
 func _open_pause_menu() -> void:
 	_paused_was_on_foot = _on_foot
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_active(false)
 	if player != null:
 		player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1798,6 +1835,8 @@ func _resume_game() -> void:
 	if _paused_was_on_foot and player != null:
 		player.active = not _free_camera_enabled
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if _touch_controls != null:
+			_touch_controls.set_gameplay_active(true)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_paused_was_on_foot = false
@@ -1831,6 +1870,12 @@ func _set_free_camera(enabled: bool) -> void:
 		return
 	_free_camera_enabled = enabled
 	_flying = false
+	_touch_move = Vector2.ZERO
+	_touch_free_vertical = 0.0
+	if player != null:
+		player.set_touch_movement(Vector2.ZERO)
+	if _touch_controls != null:
+		_touch_controls.set_free_camera_mode(enabled)
 	if enabled:
 		var camera_transform := camera.global_transform
 		camera.reparent($World)
@@ -1845,6 +1890,8 @@ func _set_free_camera(enabled: bool) -> void:
 		player.active = true
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_streamed_grid = Vector2i(2147483647, 2147483647)
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_active(_on_foot)
 	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
 
 

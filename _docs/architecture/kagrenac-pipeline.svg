@@ -1,107 +1,120 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1040" viewBox="0 0 1560 1040" role="img" aria-labelledby="title desc">
-  <title id="title">Kagrenac data, asset, runtime, and platform architecture</title>
-  <desc id="desc">Keening owns plugin records, Sunder owns archives and media, Wraithguard joins portable game content, and Godowind plus adapters deliver runtime and baked Godot projects. Vivec and the planned Kagrenac GUI reuse the libraries. Console builds currently produce libraries only.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Kagrenac content pipeline and application architecture</title>
+  <desc id="desc">Keening interprets game plugins and Sunder resolves and decodes assets. Wraithguard combines them into portable content. Godowind and Vivec use that content. Planned Kagrenac's Workshop will use Wraithguard and shared Vivec core workflows to inspect records and assets; the Wraithguard Godot adapter is an optional path for Godot baking and package export.</desc>
   <defs>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#7189a5"/></marker>
-    <marker id="planned" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#b18448"/></marker>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8498af"/></marker>
+    <marker id="planned-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#bd9652"/></marker>
     <style>
-      text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#e8edf4}
-      .title{font-size:30px;font-weight:700}.subtitle{font-size:15px;fill:#aab8c9}
-      .head{font-size:20px;font-weight:700}.body{font-size:14px;fill:#d1d9e4}.small{font-size:12px;fill:#aab8c9}
-      .box{stroke-width:2;rx:14}.source{fill:#192638;stroke:#7890aa}.lib{fill:#1d3441;stroke:#55a3a8}.portable{fill:#263a31;stroke:#78ad7f}.engine{fill:#352b40;stroke:#b28bc6}.platform{fill:#2c3340;stroke:#8b9bb0}.plannedbox{fill:#322d25;stroke:#b18448;stroke-dasharray:8 6}
-      .arrow{fill:none;stroke:#7189a5;stroke-width:3;marker-end:url(#arrow)}.future{fill:none;stroke:#b18448;stroke-width:3;stroke-dasharray:8 6;marker-end:url(#planned)}
-      .lineLabel{font-size:12px;fill:#aab8c9}
+      text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#e9edf2}
+      .title{font-size:30px;font-weight:700}.subtitle{font-size:15px;fill:#abb8c7}
+      .head{font-size:19px;font-weight:700}.body{font-size:14px;fill:#d6dde6}.small{font-size:12px;fill:#abb8c7}
+      .box{stroke-width:2;rx:14}.source{fill:#1b2838;stroke:#718aa6}.lib{fill:#1e3541;stroke:#54a3a8}.core{fill:#263a31;stroke:#78ad7f}.godot{fill:#352c40;stroke:#b28bc6}.app{fill:#273244;stroke:#8299b4}.planned{fill:#302b23;stroke:#bd9652;stroke-dasharray:9 6}
+      .arrow{fill:none;stroke:#8498af;stroke-width:3;marker-end:url(#arrow)}.planned-arrow{fill:none;stroke:#bd9652;stroke-width:3;stroke-dasharray:9 6;marker-end:url(#planned-arrow)}
+      .section{font-size:13px;font-weight:700;letter-spacing:1.5px;fill:#8999aa}
     </style>
   </defs>
-  <rect width="1560" height="1040" fill="#101722"/>
-  <text x="52" y="58" class="title">Kagrenac: plugin data → assets → portable content → engines</text>
-  <text x="52" y="86" class="subtitle">Solid arrows show current code paths; dashed arrows show planned or experimental consumers and stages.</text>
+  <rect width="1600" height="1000" fill="#101722"/>
+  <text x="48" y="55" class="title">Kagrenac: records + assets → portable content → tools and runtimes</text>
+  <text x="48" y="83" class="subtitle">Solid arrows are current shared-library paths; dashed arrows and borders mark planned v0.1.5 Workshop integration.</text>
 
-  <!-- Sources -->
-  <rect x="50" y="150" width="250" height="128" class="box source"/>
-  <text x="74" y="184" class="head">Game plugins</text>
-  <text x="74" y="212" class="body">ESM / ESP / ESS / OMW save</text>
-  <text x="74" y="238" class="small">record bytes, load order, save metadata</text>
+  <text x="48" y="132" class="section">SOURCE CONTENT</text>
+  <rect x="48" y="155" width="244" height="132" class="box source"/>
+  <text x="72" y="190" class="head">Game plugins</text>
+  <text x="72" y="218" class="body">ESM / ESP and load order</text>
+  <text x="72" y="245" class="small">records, references, overrides</text>
+  <text x="72" y="268" class="small">save formats where supported</text>
 
-  <rect x="50" y="340" width="250" height="154" class="box source"/>
-  <text x="74" y="375" class="head">Game assets</text>
-  <text x="74" y="403" class="body">BSA + loose Data Files</text>
-  <text x="74" y="429" class="small">NIF / KF / DDS / audio / BIK / terrain</text>
-  <text x="74" y="453" class="small">proprietary game content stays user-supplied</text>
+  <rect x="48" y="337" width="244" height="146" class="box source"/>
+  <text x="72" y="372" class="head">Game assets</text>
+  <text x="72" y="400" class="body">BSA + loose Data Files</text>
+  <text x="72" y="428" class="small">NIF / KF / DDS / audio / video</text>
+  <text x="72" y="455" class="small">game files remain user-supplied</text>
 
-  <!-- Core libraries -->
-  <rect x="380" y="150" width="260" height="128" class="box lib"/>
-  <text x="405" y="184" class="head">Keening</text>
-  <text x="405" y="212" class="body">Plugin and save semantics</text>
-  <text x="405" y="238" class="small">containers, records, overrides, metadata</text>
+  <text x="350" y="132" class="section">FORMAT LIBRARIES</text>
+  <rect x="350" y="174" width="254" height="112" class="box lib"/>
+  <text x="374" y="210" class="head">Keening</text>
+  <text x="374" y="238" class="body">Plugin records and semantics</text>
+  <text x="374" y="263" class="small">parse · serialize · resolve load order</text>
+  <rect x="350" y="355" width="254" height="112" class="box lib"/>
+  <text x="374" y="391" class="head">Sunder</text>
+  <text x="374" y="419" class="body">Archives and asset decoding</text>
+  <text x="374" y="444" class="small">resolve · parse · convert · retain provenance</text>
+  <path d="M292 220H342" class="arrow"/><path d="M292 410H342" class="arrow"/>
 
-  <rect x="380" y="340" width="260" height="154" class="box lib"/>
-  <text x="405" y="375" class="head">Sunder</text>
-  <text x="405" y="403" class="body">Archive and asset mechanics</text>
-  <text x="405" y="429" class="small">BSA / streams / decode / convert / provenance</text>
-  <text x="405" y="453" class="small">does not own plugin or scene semantics</text>
+  <text x="656" y="132" class="section">SHARED PORTABLE CONTENT</text>
+  <rect x="656" y="230" width="300" height="206" class="box core"/>
+  <text x="682" y="270" class="head">Wraithguard core</text>
+  <text x="682" y="302" class="body">Effective records + resolved assets</text>
+  <text x="682" y="332" class="small">world, cell, scene and actor content</text>
+  <text x="682" y="357" class="small">asset association and dependencies</text>
+  <text x="682" y="382" class="small">provenance, diagnostics, runtime queries</text>
+  <text x="682" y="410" class="small">engine-neutral; no engine SDK</text>
+  <path d="M604 230C625 230 632 274 650 274" class="arrow"/>
+  <path d="M604 410C625 410 632 370 650 370" class="arrow"/>
 
-  <path d="M300 214H374" class="arrow"/><path d="M300 417H374" class="arrow"/>
+  <text x="1010" y="132" class="section">CURRENT CONSUMERS</text>
+  <rect x="1010" y="155" width="254" height="120" class="box app"/>
+  <text x="1034" y="190" class="head">Vivec</text>
+  <text x="1034" y="218" class="body">CLI / TUI / optional GUI</text>
+  <text x="1034" y="246" class="small">shared inspection and batch orchestration</text>
+  <path d="M956 272C980 272 984 218 1004 218" class="arrow"/>
 
-  <rect x="735" y="215" width="290" height="206" class="box portable"/>
-  <text x="760" y="251" class="head">Wraithguard core</text>
-  <text x="760" y="281" class="body">Portable game-content operations</text>
-  <text x="760" y="309" class="small">effective record lookup and cell resolution</text>
-  <text x="760" y="333" class="small">actor definitions and runtime state</text>
-  <text x="760" y="357" class="small">model/asset association, canonical transforms</text>
-  <text x="760" y="385" class="small">engine-neutral; no editor or scene-tree policy</text>
-  <path d="M640 214C680 214 686 276 729 276" class="arrow"/>
-  <path d="M640 417C680 417 686 358 729 358" class="arrow"/>
+  <rect x="1010" y="324" width="254" height="146" class="box godot"/>
+  <text x="1034" y="360" class="head">Wraithguard Godot adapter</text>
+  <text x="1034" y="390" class="body">Godot resources and scenes</text>
+  <text x="1034" y="418" class="small">bake · serialize · stage project content</text>
+  <text x="1034" y="444" class="small">all Godot types stay at this boundary</text>
+  <path d="M956 332H1004" class="arrow"/>
 
-  <!-- Frontends -->
-  <rect x="1110" y="135" width="390" height="126" class="box platform"/>
-  <text x="1136" y="171" class="head">Vivec</text>
-  <text x="1136" y="199" class="body">CLI / TUI / optional desktop GUI</text>
-  <text x="1136" y="225" class="small">inspection, conversion, project orchestration</text>
-  <path d="M1025 260C1068 260 1067 198 1104 198" class="arrow"/>
+  <rect x="1320" y="324" width="232" height="146" class="box godot"/>
+  <text x="1344" y="360" class="head">Godowind</text>
+  <text x="1344" y="390" class="body">Godot extension + runtime</text>
+  <text x="1344" y="418" class="small">streaming · physics · sound</text>
+  <text x="1344" y="444" class="small">Godot node realization</text>
+  <path d="M956 388C1110 510 1220 390 1314 390" class="arrow"/>
+  <path d="M1264 397H1314" class="arrow"/>
 
-  <rect x="1110" y="300" width="390" height="144" class="box engine"/>
-  <text x="1136" y="336" class="head">Wraithguard Godot adapter</text>
-  <text x="1136" y="364" class="body">Bake portable content into Godot resources</text>
-  <text x="1136" y="392" class="small">per-cell scenes, mesh arrays, project layout</text>
-  <text x="1136" y="418" class="small">conversion boundary; no gameplay UI policy</text>
-  <path d="M1025 322H1104" class="arrow"/>
+  <rect x="1320" y="520" width="232" height="108" class="box app"/>
+  <text x="1344" y="556" class="head">Godot packages</text>
+  <text x="1344" y="584" class="body">Desktop · Android · Web</text>
+  <text x="1344" y="609" class="small">platform export configurations</text>
+  <path d="M1436 470V512" class="arrow"/>
 
-  <rect x="1110" y="490" width="390" height="176" class="box engine"/>
-  <text x="1136" y="526" class="head">Godowind GDExtension + runtime</text>
-  <text x="1136" y="554" class="body">Live reads, scene realization, physics, sound</text>
-  <text x="1136" y="582" class="small">runtime facade uses Keening / Sunder / Wraithguard</text>
-  <text x="1136" y="606" class="small">GDScript owns menus, input, clock/weather orchestration</text>
-  <text x="1136" y="630" class="small">Godot nodes/resources stay on the main thread</text>
-  <path d="M1025 378C1074 378 1066 545 1104 545" class="arrow"/>
-  <path d="M640 214C930 95 1020 500 1104 520" class="arrow"/>
-  <path d="M640 417C930 484 1020 590 1104 590" class="arrow"/>
+  <text x="48" y="560" class="section">PLANNED V0.1.5 WORKSHOP</text>
+  <rect x="48" y="586" width="332" height="170" class="box planned"/>
+  <text x="74" y="624" class="head">Kagrenac's Workshop</text>
+  <text x="74" y="654" class="body">Kagrenac-GUI Construction Set</text>
+  <text x="74" y="684" class="small">visualize ESM / ESP records and references</text>
+  <text x="74" y="710" class="small">browse BSA, NIF, DDS and decoded assets</text>
+  <text x="74" y="736" class="small">Raylib + SDL2 + ImGui desktop UI</text>
 
-  <rect x="1110" y="720" width="390" height="110" class="box platform"/>
-  <text x="1136" y="756" class="head">Godot projects</text>
-  <text x="1136" y="784" class="body">Desktop · Android · Web (export path in progress)</text>
-  <text x="1136" y="808" class="small">_godot contains the project and staged extensions</text>
-  <path d="M1305 666V714" class="arrow"/><path d="M1305 444V714" class="arrow"/>
+  <rect x="438" y="608" width="254" height="126" class="box planned"/>
+  <text x="462" y="645" class="head">vivec-core</text>
+  <text x="462" y="675" class="body">Shared workflow orchestration</text>
+  <text x="462" y="704" class="small">reduce duplicate commands and policies</text>
 
-  <!-- Planned tools and platform libraries -->
-  <rect x="380" y="580" width="260" height="132" class="box plannedbox"/>
-  <text x="405" y="616" class="head">Kagrenac-GUI</text>
-  <text x="405" y="644" class="body">Planned asset / plugin workbench</text>
-  <text x="405" y="672" class="small">preview, export, record editing, safe cleaning</text>
-  <path d="M510 494V574" class="future"/>
-  <path d="M640 645C850 645 904 230 1104 220" class="future"/>
+  <rect x="748" y="608" width="254" height="126" class="box planned"/>
+  <text x="772" y="645" class="head">Workshop views</text>
+  <text x="772" y="675" class="body">Records · load order · assets</text>
+  <text x="772" y="704" class="small">powered by Wraithguard content APIs</text>
 
-  <rect x="735" y="760" width="290" height="134" class="box plannedbox"/>
-  <text x="760" y="796" class="head">Console library builds</text>
-  <text x="760" y="824" class="body">Wii U · PS3 · Xbox / 360 feasibility</text>
-  <text x="760" y="852" class="small">library archives only; SDK/window/audio ports remain</text>
-  <path d="M880 421V754" class="future"/>
+  <path d="M380 635H430" class="planned-arrow"/>
+  <path d="M380 704C540 800 740 800 830 740" class="planned-arrow"/>
+  <path d="M692 670H740" class="planned-arrow"/>
+  <path d="M956 290C1030 590 770 560 690 620" class="planned-arrow"/>
+  <path d="M956 380C1080 720 850 740 750 720" class="planned-arrow"/>
 
-  <rect x="1110" y="875" width="390" height="105" class="box plannedbox"/>
-  <text x="1136" y="911" class="head">Console frontends</text>
-  <text x="1136" y="939" class="body">SDL2 / platform portlibs / renderer adapters</text>
-  <text x="1136" y="963" class="small">not available just because portable libraries compile</text>
-  <path d="M1025 826H1104" class="future"/>
+  <rect x="1050" y="648" width="254" height="126" class="box planned"/>
+  <text x="1074" y="685" class="head">Optional Godot baking</text>
+  <text x="1074" y="715" class="body">Wraithguard Godot adapter</text>
+  <text x="1074" y="744" class="small">build / export Godot project packages</text>
+  <path d="M1002 680H1042" class="planned-arrow"/>
+  <path d="M1177 648C1250 615 1300 592 1314 580" class="planned-arrow"/>
 
-  <text x="52" y="1008" class="small">Optimization boundary: stream bytes in workers → decode portable data with bounded caches → create Godot resources/nodes on the main thread → attach within a frame budget.</text>
+  <rect x="48" y="835" width="1504" height="102" class="box source"/>
+  <text x="74" y="873" class="head">The boundary stays clear</text>
+  <text x="74" y="902" class="body">Keening owns plugin formats · Sunder owns asset formats · Wraithguard owns portable interpretation · adapters own target output</text>
+  <text x="74" y="925" class="small">Workshop composes those APIs; it does not add another ESM/ESP parser, BSA reader, NIF decoder, or asset resolver.</text>
+
+  <text x="48" y="972" class="small">Solid = current shared paths   ·   Dashed = planned v0.1.5 Workshop integration   ·   User game files remain outside the repository.</text>
 </svg>

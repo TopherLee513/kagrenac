@@ -5,17 +5,50 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_CACHE="${ROOT_DIR}/_deps/desktop-video-src"
 BUILD_ROOT="${ROOT_DIR}/_deps/desktop-video-build"
-INSTALL_ROOT="${ROOT_DIR}/_deps/ffmpeg-theora"
+INSTALL_ROOT="${KAGRENAC_FFMPEG_ROOT:-${ROOT_DIR}/_deps/ffmpeg-theora}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
+READY_MARKER="${INSTALL_ROOT}/.kagrenac-ffmpeg-desktop-7.1.1-theora-v1"
+
+for tool in curl tar make pkg-config; do
+    if ! command -v "${tool}" >/dev/null 2>&1; then
+        echo "Desktop FFmpeg build requires '${tool}' in PATH." >&2
+        exit 2
+    fi
+done
 
 mkdir -p "${SOURCE_CACHE}" "${BUILD_ROOT}" "${INSTALL_ROOT}"
+if [[ "${KAGRENAC_FFMPEG_FORCE_REBUILD:-0}" != "1" ]] &&
+   [[ -f "${INSTALL_ROOT}/include/libavcodec/avcodec.h" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libavformat.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libavcodec.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libavutil.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libswscale.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libswresample.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/pkgconfig/libavformat.pc" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libtheoraenc.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libogg.a" ]]; then
+    printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
+    echo "Desktop FFmpeg/Theora bundle already built: ${INSTALL_ROOT}"
+    exit 0
+fi
+
 fetch_source() {
     local name="$1" url="$2" sha256="$3"
     local archive="${SOURCE_CACHE}/${name}"
     if [[ ! -f "${archive}" ]]; then
         curl --fail --location --retry 2 "${url}" --output "${archive}"
     fi
-    echo "${sha256}  ${archive}" | sha256sum --check --status || {
+    local actual_sha
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual_sha="$(sha256sum "${archive}" | cut -d ' ' -f 1)"
+    elif command -v shasum >/dev/null 2>&1; then
+        actual_sha="$(shasum -a 256 "${archive}" | cut -d ' ' -f 1)"
+    else
+        echo "sha256sum or shasum is required to verify ${archive}." >&2
+        exit 2
+    fi
+    [[ "${actual_sha}" == "${sha256}" ]] || {
         echo "Checksum mismatch for ${archive}; remove it and retry." >&2
         exit 2
     }
@@ -98,5 +131,23 @@ mkdir -p "${BUILD_ROOT}/ffmpeg-native"
     make install
 )
 
+for required in \
+    "${INSTALL_ROOT}/include/libavcodec/avcodec.h" \
+    "${INSTALL_ROOT}/lib/libavformat.a" \
+    "${INSTALL_ROOT}/lib/libavcodec.a" \
+    "${INSTALL_ROOT}/lib/libavutil.a" \
+    "${INSTALL_ROOT}/lib/libswscale.a" \
+    "${INSTALL_ROOT}/lib/libswresample.a" \
+    "${INSTALL_ROOT}/lib/pkgconfig/libavformat.pc" \
+    "${XIPH_PREFIX}/lib/libtheoraenc.a" \
+    "${XIPH_PREFIX}/lib/libvorbisenc.a" \
+    "${XIPH_PREFIX}/lib/libogg.a"; do
+    if [[ ! -f "${required}" ]]; then
+        echo "Desktop FFmpeg build did not produce required file: ${required}" >&2
+        exit 2
+    fi
+done
+
+printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
 echo "Desktop FFmpeg/Theora static libraries: ${INSTALL_ROOT}"
-echo "Configure with: cmake --preset cli-desktop -DSUNDER_EMBED_FFMPEG=ON -DSUNDER_USE_SYSTEM_FFMPEG=OFF"
+echo "Configure with: cmake --preset cli-desktop"

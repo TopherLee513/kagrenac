@@ -49,7 +49,7 @@ The primary risk is two frontends making independent copies of the same policy. 
 | Godowind GDExtension/runtime | Godot-facing bridge, high-throughput runtime reads/decodes, Godot resource/node realization, native diagnostics | Editor UI layout, input mapping, feature policy that can be expressed portably |
 | Godowind GDScript | Launcher/dock/menu, movement/input routing, pause flow, clock/weather orchestration, cell scheduling and presentation | Binary parsing, BSA decompression, NIF byte decoding, duplicate record indexes |
 | Vivec | CLI/TUI and batch-job orchestration; optional desktop frontend | Independent copies of parser/converter implementations |
-| Planned Kagrenac-GUI | Cross-game browsing/editing workflows over library APIs | New private format implementations where a library API can be extended |
+| Planned Kagrenac's Workshop (`Kagrenac-GUI`) | Wraithguard-backed record/asset visualization and inspection; shared workflow services from `vivec-core`; optional Godot adapter for Godot baking/export | Private ESM/ESP parsers, BSA readers, NIF/DDS decoders, or duplicate asset-resolution and conversion policy |
 
 ## Findings: gaps and overlap to manage
 
@@ -91,7 +91,7 @@ Console presets currently target portable libraries. Wii U, PS3, and Xbox-family
 5. **Godot export pipeline:** finish desktop staging and export first; then Android APK with required SDK/signing inputs; then validate a non-threaded Web package, followed by an explicit threaded build if Godot's export/runtime requires it. Validate the project after clean checkout so generated `.godot` cache is not a hidden dependency.
 6. **Complete Morrowind data/runtime:** follow [MORROWIND.md](milestones/MORROWIND.md) from record fidelity and real-install assets through NPC/player/inventory, maps, gameplay, save deltas, and release gates.
 7. **Oblivion, then Fallout 3/New Vegas:** follow their separate checklists; prove format-family abstractions with fixtures before sharing record assumptions. Reuse BSA/asset infrastructure only where format behavior matches.
-8. **Kagrenac-GUI:** build a desktop Wraithguard-backed viewer and safe exporter, then plugin conflict/record-edit operations with preview and round-trip fixtures, then Android. Add Oblivion/FO3/FNV only after game-specific libraries pass their milestone gates.
+8. **Kagrenac's Workshop (`Kagrenac-GUI`):** build a desktop viewer over Wraithguard's effective plugin and resolved asset content, and reuse `vivec-core` inspection/conversion workflows. Add optional Wraithguard Godot adapter integration for baking and Godot package export. Then add plugin conflict/record-edit operations with preview and round-trip fixtures. Add Android and Oblivion/FO3/FNV only after their UI/platform and game-library gates pass.
 9. **Consoles:** only after core APIs and a desktop test frontend are stable, bring up one SDK/platform at a time. Prove compile, link, package, and hardware execution separately; use SDL2/Raylib candidates only after native portlibs are verified.
 
 ## Licensing and reference-use audit

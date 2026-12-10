@@ -3,15 +3,19 @@ extends Control
 signal save_path_changed(path: String)
 signal save_selected(path: String)
 signal install_plugin_requested
+signal install_path_submitted(path: String)
+signal storage_access_requested
 
 const MASTER_ICON := preload("res://icons/master.svg")
 const PLUGIN_ICON := preload("res://icons/plugin.svg")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
+const DebugMenu = preload("res://scripts/debug_menu.gd")
 
 @onready var status_label: Label = %Status
 @onready var install_path_edit: LineEdit = %InstallPath
 @onready var game_choice: OptionButton = %GameChoice
 @onready var browse_button: Button = %Browse
+@onready var apply_path_button: Button = %ApplyInstallPath
 @onready var select_plugin_button: Button = %SelectPlugin
 @onready var scan_button: Button = %RefreshPlugins
 @onready var start_button: Button = %Start
@@ -49,11 +53,16 @@ var _save_path_edit: LineEdit
 var _save_list: Tree
 var _save_status: Label
 var _selected_save_path := ""
+var _debug_menu: KagrenacDebugMenu
+var _debug_video_player: VideoStreamPlayer
+var _debug_video_art: TextureRect
 
 
 func _ready() -> void:
+	_build_debug_video_layer()
 	_build_browser_tabs()
 	select_plugin_button.pressed.connect(install_plugin_requested.emit)
+	apply_path_button.pressed.connect(func() -> void: install_path_submitted.emit(install_path_edit.text))
 	_plugins.set_column_expand(0, false)
 	_plugins.set_column_custom_minimum_width(0, 28)
 	_plugins.set_column_expand(1, false)
@@ -76,6 +85,14 @@ func _ready() -> void:
 func set_runtime(value: Node) -> void:
 	_runtime = value
 	_scan_saves()
+	if _debug_menu != null:
+		_debug_menu.set_runtime(value)
+
+
+func refresh_debug_menu() -> void:
+	if _debug_menu != null:
+		_debug_menu.set_data_files_path(install_path_edit.text)
+		_debug_menu.refresh()
 
 
 func configure_save_browser(path: String, selected_path: String) -> void:
@@ -174,6 +191,67 @@ func _build_browser_tabs() -> void:
 	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_save_status.theme_type_variation = &"SupportingText"
 	save_page.add_child(_save_status)
+
+	_debug_menu = DebugMenu.new()
+	_debug_menu.name = "Debug Menu"
+	_debug_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_debug_menu.play_video_requested.connect(_play_debug_video)
+	_debug_menu.stop_video_requested.connect(_stop_debug_video)
+	_debug_menu.storage_access_requested.connect(func() -> void: storage_access_requested.emit())
+	_browser_tabs.add_child(_debug_menu)
+
+
+func _build_debug_video_layer() -> void:
+	_debug_video_player = VideoStreamPlayer.new()
+	_debug_video_player.name = "DebugVideoStreamPlayer"
+	_debug_video_player.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_debug_video_player.expand = true
+	_debug_video_player.modulate.a = 0.0
+	_debug_video_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_debug_video_player.finished.connect(_on_debug_video_finished)
+	add_child(_debug_video_player)
+	move_child(_debug_video_player, 1)
+	_debug_video_art = TextureRect.new()
+	_debug_video_art.name = "DebugVideoTexture"
+	_debug_video_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_debug_video_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_debug_video_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_debug_video_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_debug_video_art)
+	move_child(_debug_video_art, 2)
+
+
+func _play_debug_video(path: String) -> void:
+	if not ClassDB.can_instantiate("VideoStreamTheora"):
+		_debug_menu.set_video_status("This Godot build does not include the Theora video decoder.")
+		return
+	var stream := VideoStreamTheora.new()
+	stream.file = path
+	_debug_video_player.stream = stream
+	_debug_video_art.texture = null
+	_debug_video_art.show()
+	_debug_video_player.play()
+
+
+func _stop_debug_video() -> void:
+	_debug_video_player.stop()
+	_debug_video_art.texture = null
+	_debug_video_art.hide()
+
+
+func _on_debug_video_finished() -> void:
+	_debug_video_art.hide()
+	if _debug_menu != null:
+		_debug_menu.set_video_status("Video finished.")
+
+
+func _process(_delta: float) -> void:
+	if _debug_video_player == null or not _debug_video_player.is_playing():
+		return
+	var texture := _debug_video_player.get_video_texture()
+	if texture != null and texture.get_width() > 0 and texture.get_height() > 0:
+		if _debug_video_art.texture != texture:
+			_debug_video_art.texture = texture
 
 
 func _default_save_directory(game_path: String) -> String:
@@ -356,6 +434,10 @@ func _show_plugin(item: TreeItem) -> void:
 
 
 func _open_save_dialog() -> void:
+	if OS.get_name() == "Android" and not OS.get_granted_permissions().has("android.permission.MANAGE_EXTERNAL_STORAGE"):
+		storage_access_requested.emit()
+		_save_status.text = "Allow Godowind's all-files access in Android Settings, then tap Choose Save Folder again."
+		return
 	var current_path := _save_path_edit.text.strip_edges()
 	if not current_path.is_empty() and DirAccess.dir_exists_absolute(current_path):
 		_save_dialog.current_dir = current_path

@@ -14,7 +14,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_SHARED_LIBS": "OFF",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64",
+        "KAGRENAC_USE_VENDORED": "ON"
       }
     },
     {
@@ -26,7 +27,7 @@
         "ENABLE_GODOT": "OFF",
         "ENABLE_TESTS": "OFF",
         "ENABLE_RAYLIB_GUI": "OFF",
-        "SUNDER_BUILD_VIDEO": "OFF",
+        "SUNDER_BUILD_VIDEO": "ON",
         "SUNDER_EMBED_FFMPEG": "OFF",
         "SUNDER_USE_SYSTEM_FFMPEG": "OFF",
         "KAGRENAC_BUILD_DOCS": "OFF"
@@ -47,14 +48,15 @@
       "cacheVariables": {
         "ENABLE_GODOT": "ON",
         "GODOT_CPP_TAG": "godot-4.3-stable",
-        "GODOT_CPP_OPTIMIZATION_LEVEL": "1"
+        "GODOT_CPP_OPTIMIZATION_LEVEL": "1",
+        "KAGRENAC_GODOT_EXECUTABLE": "$env{GODOT_BIN}"
       }
     },
     {
       "name": "cli-desktop",
       "binaryDir": "${sourceDir}/_build/linux-x86_64/cli-desktop",
       "displayName": "Vivec CLI + GUI (desktop Linux/macOS)",
-      "description": "Keening + Sunder + Vivec CLI and optional Raylib desktop GUI. Prefer system packages.",
+      "description": "Keening + Sunder + Vivec CLI and optional Raylib GUI; statically builds the pinned FFmpeg/Theora backend.",
       "inherits": "base",
       "cacheVariables": {
         "ENABLE_CLI": "ON",
@@ -62,8 +64,18 @@
         "ENABLE_GODOT": "OFF",
         "ENABLE_TESTS": "ON",
         "SUNDER_BUILD_VIDEO": "ON",
-        "SUNDER_EMBED_FFMPEG": "OFF",
-        "SUNDER_USE_SYSTEM_FFMPEG": "ON"
+        "SUNDER_EMBED_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF"
+      }
+    },
+    {
+      "name": "cli-desktop-clang",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64/cli-desktop-clang",
+      "displayName": "Vivec CLI + GUI (desktop Clang)",
+      "description": "Desktop CLI build using Clang and the pinned FFmpeg/Theora backend.",
+      "inherits": "cli-desktop",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++"
       }
     },
     {
@@ -98,7 +110,7 @@
       "name": "godot-desktop",
       "binaryDir": "${sourceDir}/_build/linux-x86_64/godot-desktop",
       "displayName": "Godot editor/runtime (desktop)",
-      "description": "Desktop full stack with Godowind built against Godot 4.3 API; 4.3+ runtime target.",
+      "description": "Godot 4.3 Desktop build with embedded static FFmpeg for BIK conversion.",
       "inherits": "godot-base",
       "cacheVariables": {
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64",
@@ -107,15 +119,25 @@
         "ENABLE_RAYLIB_GUI": "ON",
         "ENABLE_TESTS": "ON",
         "SUNDER_BUILD_VIDEO": "ON",
-        "SUNDER_EMBED_FFMPEG": "OFF",
-        "SUNDER_USE_SYSTEM_FFMPEG": "ON"
+        "SUNDER_EMBED_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF"
+      }
+    },
+    {
+      "name": "godot-desktop-clang",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64/godot-desktop-clang",
+      "displayName": "Godot editor/runtime (desktop Clang)",
+      "description": "Godot 4.3 Desktop build using Clang and embedded static FFmpeg.",
+      "inherits": "godot-desktop",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++"
       }
     },
     {
       "name": "godot-android",
       "binaryDir": "${sourceDir}/_build/android-arm64/godot-android",
       "displayName": "Godowind GDExtension (Android NDK arm64)",
-      "description": "NDK arm64 GDExtension for the Android Godot editor. Bundles libffmpeg.so for .bik. Termux CLI builds use the ffmpeg package instead.",
+      "description": "NDK arm64 GDExtension using the NDK Clang toolchain. Bundles libffmpeg.so for .bik.",
       "inherits": "godot-base",
       "toolchainFile": "$env{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake",
       "cacheVariables": {
@@ -139,7 +161,11 @@
       "binaryDir": "${sourceDir}/_build/linux-x86_64/library-desktop",
       "displayName": "Portable libraries (desktop)",
       "description": "Keening, Sunder, and Wraithguard core static libraries.",
-      "inherits": "library-base"
+      "inherits": "library-base",
+      "cacheVariables": {
+        "SUNDER_EMBED_FFMPEG": "ON",
+        "SUNDER_USE_SYSTEM_FFMPEG": "OFF"
+      }
     },
     {
       "name": "library-tes3",
@@ -178,6 +204,30 @@
       }
     },
     {
+      "name": "library-gamecube",
+      "binaryDir": "${sourceDir}/_build/gamecube/library-gamecube",
+      "displayName": "Portable libraries (GameCube)",
+      "description": "Experimental TES3 archives using devkitPPC.",
+      "inherits": "library-cross",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/GameCube.cmake",
+      "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "gamecube-devkitppc",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/gamecube"
+      }
+    },
+    {
+      "name": "library-wii",
+      "binaryDir": "${sourceDir}/_build/wii/library-wii",
+      "displayName": "Portable libraries (Wii)",
+      "description": "Experimental TES3 archives using devkitPPC.",
+      "inherits": "library-cross",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/Wii.cmake",
+      "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "wii-devkitppc",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wii"
+      }
+    },
+    {
       "name": "library-wiiu",
       "binaryDir": "${sourceDir}/_build/wiiu/library-wiiu",
       "displayName": "Portable libraries (Wii U)",
@@ -187,6 +237,18 @@
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "wiiu-devkitppc",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wiiu"
+      }
+    },
+    {
+      "name": "library-switch",
+      "binaryDir": "${sourceDir}/_build/switch/library-switch",
+      "displayName": "Portable libraries (Switch)",
+      "description": "Experimental TES3 archives using devkitA64.",
+      "inherits": "library-cross",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/Switch.cmake",
+      "cacheVariables": {
+        "KAGRENAC_TARGET_PLATFORM": "switch-devkita64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/switch"
       }
     },
     {
@@ -268,6 +330,12 @@
       "jobs": 2
     },
     {
+      "name": "cli-desktop-clang",
+      "configurePreset": "cli-desktop-clang",
+      "targets": ["install"],
+      "jobs": 2
+    },
+    {
       "name": "cli-termux",
       "configurePreset": "cli-termux",
       "targets": ["install"],
@@ -282,6 +350,11 @@
     {
       "name": "godot-desktop",
       "configurePreset": "godot-desktop",
+      "jobs": 2
+    },
+    {
+      "name": "godot-desktop-clang",
+      "configurePreset": "godot-desktop-clang",
       "jobs": 2
     },
     {
@@ -335,8 +408,26 @@
       "jobs": 2
     },
     {
+      "name": "library-gamecube",
+      "configurePreset": "library-gamecube",
+      "targets": ["install"],
+      "jobs": 2
+    },
+    {
+      "name": "library-wii",
+      "configurePreset": "library-wii",
+      "targets": ["install"],
+      "jobs": 2
+    },
+    {
       "name": "library-wiiu",
       "configurePreset": "library-wiiu",
+      "targets": ["install"],
+      "jobs": 2
+    },
+    {
+      "name": "library-switch",
+      "configurePreset": "library-switch",
       "targets": ["install"],
       "jobs": 2
     },
@@ -378,6 +469,13 @@
       }
     },
     {
+      "name": "cli-desktop-clang",
+      "configurePreset": "cli-desktop-clang",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "cli-debug",
       "configurePreset": "cli-debug",
       "output": {
@@ -408,6 +506,13 @@
     {
       "name": "godot-desktop",
       "configurePreset": "godot-desktop",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "godot-desktop-clang",
+      "configurePreset": "godot-desktop-clang",
       "output": {
         "outputOnFailure": true
       }
