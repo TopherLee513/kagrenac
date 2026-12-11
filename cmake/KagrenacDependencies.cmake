@@ -264,45 +264,15 @@ if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION
     set(_KAGRENAC_ANDROID TRUE)
 endif()
 
+set(KAGRENAC_FFMPEG_ROOT "" CACHE PATH "Override the platform FFmpeg bundle directory")
+option(KAGRENAC_FFMPEG_FORCE_REBUILD "Reconfigure the bundled FFmpeg build" OFF)
 set(KAGRENAC_FFMPEG_BUILD_JOBS "2" CACHE STRING
     "Parallel jobs used when CMake bootstraps the local FFmpeg dependency")
 if(NOT KAGRENAC_FFMPEG_BUILD_JOBS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "KAGRENAC_FFMPEG_BUILD_JOBS must be a positive integer")
 endif()
 
-function(kagrenac_prepare_ffmpeg platform root script)
-    if(NOT EXISTS "${script}")
-        message(FATAL_ERROR "FFmpeg bootstrap script not found: ${script}")
-    endif()
-    find_program(_kagrenac_bash NAMES bash)
-    if(NOT _kagrenac_bash)
-        message(FATAL_ERROR "Building the bundled FFmpeg dependency requires Bash.")
-    endif()
-
-    file(REAL_PATH "${root}" _bundle_path)
-    string(SHA256 _bundle_key "${_bundle_path}")
-    file(LOCK "${KAGRENAC_DEPS_DIR}/.kagrenac-ffmpeg-${_bundle_key}.lock"
-        GUARD FUNCTION TIMEOUT 3600 RESULT_VARIABLE _lock_result)
-    if(NOT _lock_result STREQUAL "0")
-        message(FATAL_ERROR "Could not acquire ${platform} FFmpeg build lock: ${_lock_result}")
-    endif()
-
-    message(STATUS "Preparing ${platform} FFmpeg dependency under ${root}")
-    execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E env
-            "KAGRENAC_FFMPEG_ROOT=${root}"
-            "KAGRENAC_DEPS_DIR=${KAGRENAC_DEPS_DIR}"
-            "JOBS=${KAGRENAC_FFMPEG_BUILD_JOBS}"
-            "${_kagrenac_bash}" "${script}"
-        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        RESULT_VARIABLE _ffmpeg_result
-    )
-    if(NOT _ffmpeg_result EQUAL 0)
-        message(FATAL_ERROR
-            "${platform} FFmpeg bootstrap failed (exit ${_ffmpeg_result}). "
-            "See the build output above and check the build tools/network.")
-    endif()
-endfunction()
+include("${CMAKE_CURRENT_LIST_DIR}/KagrenacFFmpeg.cmake")
 
 if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     if(ANDROID AND NOT ANDROID_ABI STREQUAL "arm64-v8a")
@@ -322,7 +292,7 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     kagrenac_prepare_ffmpeg(
         "android"
         "${KAGRENAC_FFMPEG_ROOT}"
-        "${CMAKE_SOURCE_DIR}/scripts/build_android_ffmpeg.sh")
+        "${KAGRENAC_FFMPEG_BUILD_JOBS}")
 
     set(_ffmpeg_include "${KAGRENAC_FFMPEG_ROOT}/include")
     set(_ffmpeg_library "${KAGRENAC_FFMPEG_ROOT}/libffmpeg.so")
@@ -330,8 +300,7 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     if(NOT EXISTS "${_ffmpeg_library}")
         message(FATAL_ERROR
             "Android FFmpeg library not found: ${_ffmpeg_library}\n"
-            "Build the local Android backend with scripts/build_android_ffmpeg.sh "
-            "or set KAGRENAC_FFMPEG_ROOT to a compatible local build.")
+            "Check the configure output or set KAGRENAC_FFMPEG_ROOT to a compatible local build.")
     endif()
 
     if(NOT EXISTS "${_ffmpeg_include}/libavcodec/avcodec.h")
@@ -366,7 +335,7 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
     kagrenac_prepare_ffmpeg(
         "desktop"
         "${KAGRENAC_FFMPEG_ROOT}"
-        "${CMAKE_SOURCE_DIR}/scripts/build_desktop_ffmpeg.sh")
+        "${KAGRENAC_FFMPEG_BUILD_JOBS}")
 
     set(_ffmpeg_pc_dir "${KAGRENAC_FFMPEG_ROOT}/lib/pkgconfig")
     if(NOT EXISTS "${_ffmpeg_pc_dir}/libavformat.pc")

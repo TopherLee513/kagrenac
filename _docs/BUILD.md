@@ -51,7 +51,12 @@ cmake --build --preset godot-desktop-clang --parallel 2
 `KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/ffmpeg-linux-x86_64` and can
 point at another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
 control the configure-time build parallelism (default: 2), or set
-`KAGRENAC_FFMPEG_FORCE_REBUILD=1` when running the bootstrap script directly.
+`-DKAGRENAC_FFMPEG_FORCE_REBUILD=ON` to reconfigure the bundled FFmpeg build.
+A cold bundle build uses the upstream POSIX configure scripts, Make, and
+pkg-config. Install NASM for the desktop x86_64 bundle. Kagrenac runs those tools directly from CMake. For a standalone
+bundle build, use
+`cmake -DFFMPEG_PLATFORM=desktop -P cmake/build_ffmpeg.cmake` (or
+`-DFFMPEG_PLATFORM=android` with the Android NDK).
 The bundle includes the Bink demuxer and Theora/Vorbis encoders.
 `GODOT_BIN` sets the Godot editor used by `godot-export-*` targets. The
 Android preset uses the Android NDK toolchain, which selects target Clang
@@ -120,12 +125,19 @@ Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings
 ## Common commands
 
 ```sh
-./scripts/build.sh --preset cli-desktop
-./scripts/build.sh --preset godot-desktop
-./scripts/build.sh --preset cli-termux
-ANDROID_NDK_ROOT=/path/to/ndk JOBS=2 ./scripts/build.sh --preset godot-android
-cmake --build --preset cli-desktop --parallel 2
+cmake --preset cli-desktop
+cmake --build --preset cli-desktop
 ctest --preset cli-desktop
+
+cmake --preset godot-desktop
+cmake --build --preset godot-desktop
+cmake --install _build/linux-x86_64/godot-desktop
+
+cmake --preset cli-termux
+cmake --build --preset cli-termux
+
+ANDROID_NDK_ROOT=/path/to/ndk cmake --preset godot-android
+cmake --build --preset godot-export-android
 ```
 
 CTest suites can also be selected by format family with `ctest --test-dir _build/portable -L core`, `-L tes3`, `-L tes4`, `-L fo3`, or `-L fnv`. The TES4 parser is shared across Oblivion and Fallout 3/New Vegas containers; FO3/FNV selections currently verify the explicit family context and its archive-version policy, not independent game-specific record semantics. TES4 plugin headers alone do not distinguish those three games, so callers must provide the game context when the installation or filename cannot identify it.
@@ -138,7 +150,9 @@ requests targeting either branch. A push to `dev` builds Debug; a push to
 with the build type and commit SHA for 30 days. `workflow_dispatch` remains
 available for a manual run on a selected branch.
 
-`scripts/build.sh` follows the preset binary directory `_build/<platform>/<preset>` and installs artifacts under `_prefix/<platform>/`. Godot export presets place runnable packages under `_app/godot-desktop/`, `_app/godot-android/`, and `_app/godot-web/`. Set `INSTALL_PREFIX=/custom/path` to override the install directory. Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
+`scripts/build.sh --preset <name>` is a shortcut for configuring and building
+that preset with logging. Configure presets define the build directory
+`_build/<platform>/<preset>` and install prefix `_prefix/<platform>/`. Godot export presets place runnable packages under `_app/godot-desktop/`, `_app/godot-android/`, and `_app/godot-web/`. Set `INSTALL_PREFIX=/custom/path` to override the install directory. Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
 
 ### GitHub Godowind packages and releases
 
@@ -228,7 +242,7 @@ cmake --preset godot-web \
 cmake --build --preset godot-export-web
 ```
 
-Each configure preset builds its extension for one platform and installs artifacts into the corresponding `_prefix/<platform>/` directory. The staging step uses those installed binaries and copies available desktop, Android, Web, and FFmpeg companions into `_godot/addons/godowind/bin/`; build the matching preset first on a fresh checkout. Godot exports are written under `_app/godot-<platform>/`. The Android export uses Godot's debug export mode and configured debug keystore, suitable for local installation/testing. A release for distribution must be exported with the release keystore and credentials protected outside the repository. An Android export is not complete until the APK is created and verified; compiling the extension alone does not validate signing or packaging. The Web export enables extension and thread support; serve threaded output over HTTPS or localhost with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Building `library-wasm` alone does not provide a Godot Web runtime.
+Each Godot build preset builds an extension for one platform. The staging step copies the current build and restores available companion platforms into `_godot/addons/godowind/bin/`. Use `cmake --install` to populate the install prefix. For a fresh project, build the matching preset first on a fresh checkout. Godot exports are written under `_app/godot-<platform>/`. The Android export uses Godot's debug export mode and configured debug keystore, suitable for local installation/testing. A release for distribution must be exported with the release keystore and credentials protected outside the repository. An Android export is not complete until the APK is created and verified; compiling the extension alone does not validate signing or packaging. The Web export enables extension and thread support; serve threaded output over HTTPS or localhost with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Building `library-wasm` alone does not provide a Godot Web runtime.
 
 In this environment, the Linux preset exported a desktop executable, separate PCK, and extension successfully. The Android NDK extension and bundled FFmpeg staged successfully; a debug APK exported, passed APK signature verification, and contains both native libraries. The test used a temporary local keystore in the ignored build tree. The Emscripten SDK is not installed here, so the Web export preset has not yet been exercised end to end.
 
@@ -237,7 +251,7 @@ tools, including `linux-aarch64` on Termux devices.
 
 The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. The `cli-termux` preset uses the same FFmpeg bundle.
 
-The Android bundle uses Kagrenac's locally built FFmpeg with Ogg/Theora/Vorbis support because Godot 4.3's `VideoStreamTheora` cannot play MP4 output. CMake does not fetch an FFmpeg binary: it requires this local build or a target-compatible root supplied explicitly. The script pins and verifies FFmpeg 7.1.1 and the Xiph Ogg, Vorbis, and Theora sources; generated source/build files stay in ignored `_deps/` and are not committed. Android playback still requires device verification.
+The Android bundle uses Kagrenac's locally built FFmpeg with Ogg/Theora/Vorbis support because Godot 4.3's `VideoStreamTheora` cannot play MP4 output. CMake downloads and verifies pinned FFmpeg 7.1.1 and Xiph Ogg, Vorbis, and Theora source archives when the target bundle is missing. A target-compatible prebuilt bundle can be supplied through `KAGRENAC_FFMPEG_ROOT`; generated source/build files stay in ignored `_deps/` and are not committed. Android playback still requires device verification.
 
 The editor shell defaults to Godot's Mobile renderer on Android while retaining Compatibility for the desktop default and Web. The renderer selector in Options writes project settings when the project file is writable. Godot initializes its renderer before game scripts run, so an exported APK cannot hot-switch renderers; change the project setting and export a new APK to apply another backend. Android interior lighting also uses a modest ambient and directional fill to avoid nearly black cells on GLES-class devices. Verify the result on the target device because this host cannot emulate its graphics driver.
 
@@ -290,5 +304,5 @@ On Android, the launcher uses Godot's in-app filesystem directory picker and req
 prefix with the CLI and libraries. Linux and Web export targets select the
 Godot debug template when configured with `CMAKE_BUILD_TYPE=Debug`. GitHub
 Actions caches finished FFmpeg
-bundles by platform and bootstrap script, with Android entries scoped to
+bundles by platform and CMake bootstrap implementation, with Android entries scoped to
 the NDK version. Linux jobs also cache C++ compilation through ccache.

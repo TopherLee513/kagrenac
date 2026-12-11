@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Configure, build, and reuse desktop and Android FFmpeg bundles from CMake.
+  The shell entry points are optional shortcuts.
+
 - Stage Godowind packages directly from the current build and reuse completed
   FFmpeg bundles and compatible desktop compiler outputs in CI.
 

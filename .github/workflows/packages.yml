@@ -41,7 +41,7 @@ jobs:
             _deps/ffmpeg-linux-x86_64/include
             _deps/ffmpeg-linux-x86_64/lib
             _deps/ffmpeg-linux-x86_64/xiph
-          key: ffmpeg-ubuntu24-linux-x86_64-${{ hashFiles('scripts/build_desktop_ffmpeg.sh') }}
+          key: ffmpeg-ubuntu24-linux-x86_64-${{ hashFiles('cmake/KagrenacFFmpeg.cmake') }}
 
       - name: Cache desktop C++ compilation
         uses: actions/cache@v4
@@ -135,10 +135,8 @@ jobs:
           path: |
             _deps/ffmpeg-android-armv8/.kagrenac-ffmpeg-android-*
             _deps/ffmpeg-android-armv8/include
-            _deps/ffmpeg-android-armv8/lib
             _deps/ffmpeg-android-armv8/libffmpeg.so
-            _deps/ffmpeg-android-armv8/xiph
-          key: ffmpeg-ubuntu24-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('scripts/build_android_ffmpeg.sh') }}
+          key: ffmpeg-ubuntu24-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('cmake/KagrenacFFmpeg.cmake') }}
 
       - name: Install Godot and export templates
         run: bash .github/scripts/install-godot.sh

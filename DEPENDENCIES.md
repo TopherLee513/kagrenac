@@ -30,9 +30,10 @@ Build tools include [CMake](https://github.com/Kitware/CMake) (BSD-3-Clause),
 [ccache](https://github.com/ccache/ccache) (GPL-3.0-or-later), and
 [pkgconf](https://github.com/pkgconf/pkgconf) (ISC) or
 [pkg-config](https://gitlab.freedesktop.org/pkg-config/pkg-config) (GPL-2.0-or-later).
-The FFmpeg scripts also use [Bash](https://www.gnu.org/software/bash/) and
-[GNU Make](https://www.gnu.org/software/make/) (GPL-3.0-or-later),
-[curl](https://github.com/curl/curl) (curl license), and local archive/checksum tools.
+A cold FFmpeg build uses a POSIX shell for the upstream configure scripts
+and [GNU Make](https://www.gnu.org/software/make/) (GPL-3.0-or-later). CMake
+handles downloads, checksums, and extraction. The optional build shortcuts
+use [Bash](https://www.gnu.org/software/bash/) (GPL-3.0-or-later).
 
 Target toolchains and SDK packages follow their own component notices.
 See [LLVM](https://github.com/llvm/llvm-project) (Apache-2.0 with LLVM
