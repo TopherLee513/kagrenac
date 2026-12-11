@@ -6,10 +6,24 @@ set -euo pipefail
 # Theora/Vorbis encoders instead of relying on a generic FFmpeg Android bundle.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SOURCE_CACHE="${ROOT_DIR}/_deps/android-video-src"
-BUILD_ROOT="${ROOT_DIR}/_deps/android-video-build"
-INSTALL_ROOT="${KAGRENAC_FFMPEG_ROOT:-${ROOT_DIR}/_deps/ffmpeg-android-theora}"
+DEPS_DIR="${KAGRENAC_DEPS_DIR:-${ROOT_DIR}/_deps}"
+SOURCE_CACHE="${DEPS_DIR}/video-src"
+INSTALL_ROOT="${KAGRENAC_FFMPEG_ROOT:-${DEPS_DIR}/ffmpeg-android-armv8}"
 READY_MARKER="${INSTALL_ROOT}/.kagrenac-ffmpeg-android-7.1.1-theora-v1"
+BUILD_ROOT="${INSTALL_ROOT}/.build"
+if [[ "${KAGRENAC_FFMPEG_FORCE_REBUILD:-0}" != "1" ]] &&
+   [[ -f "${INSTALL_ROOT}/include/libavcodec/avcodec.h" ]] &&
+   [[ -f "${INSTALL_ROOT}/libffmpeg.so" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libavformat.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/lib/libavcodec.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libtheoraenc.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]] &&
+   [[ -f "${INSTALL_ROOT}/xiph/lib/libogg.a" ]]; then
+    printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
+    echo "Android FFmpeg bundle already built: ${INSTALL_ROOT}"
+    exit 0
+fi
+
 NDK_ROOT="${ANDROID_NDK_ROOT:-}"
 if [[ -z "${NDK_ROOT}" ]]; then
     NDK_BUILD="$(command -v ndk-build || true)"
@@ -54,38 +68,36 @@ fi
 NDK_SYSROOT="${NDK_ROOT}/toolchains/llvm/prebuilt/${HOST_TAG}/sysroot"
 BUILD_TRIPLET="${ANDROID_NDK_BUILD_TRIPLET:-$(uname -m)-unknown-linux-gnu}"
 mkdir -p "${SOURCE_CACHE}" "${BUILD_ROOT}" "${INSTALL_ROOT}"
-if [[ "${KAGRENAC_FFMPEG_FORCE_REBUILD:-0}" != "1" ]] &&
-   [[ -f "${INSTALL_ROOT}/include/libavcodec/avcodec.h" ]] &&
-   [[ -f "${INSTALL_ROOT}/libffmpeg.so" ]] &&
-   [[ -f "${INSTALL_ROOT}/lib/libavformat.a" ]] &&
-   [[ -f "${INSTALL_ROOT}/lib/libavcodec.a" ]] &&
-   [[ -f "${INSTALL_ROOT}/xiph/lib/libtheoraenc.a" ]] &&
-   [[ -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]] &&
-   [[ -f "${INSTALL_ROOT}/xiph/lib/libogg.a" ]]; then
-    printf '%s\n' "ffmpeg-7.1.1-theora-v1" > "${READY_MARKER}"
-    echo "Android FFmpeg bundle already built: ${INSTALL_ROOT}"
-    exit 0
-fi
 
 fetch_source() {
 	local name="$1" url="$2" sha256="$3"
 	local archive="${SOURCE_CACHE}/${name}"
+    local download=""
     if [[ ! -f "${archive}" ]]; then
-        curl --fail --location --retry 2 "${url}" --output "${archive}"
+        download="$(mktemp "${archive}.XXXXXX")"
+        if ! curl --fail --location --retry 2 "${url}" --output "${download}"; then
+            rm -f "${download}"
+            return 1
+        fi
     fi
+    local input="${download:-${archive}}"
     local actual_sha
     if command -v sha256sum >/dev/null 2>&1; then
-        actual_sha="$(sha256sum "${archive}" | cut -d ' ' -f 1)"
+        actual_sha="$(sha256sum "${input}" | cut -d ' ' -f 1)"
     elif command -v shasum >/dev/null 2>&1; then
-        actual_sha="$(shasum -a 256 "${archive}" | cut -d ' ' -f 1)"
+        actual_sha="$(shasum -a 256 "${input}" | cut -d ' ' -f 1)"
     else
         echo "sha256sum or shasum is required to verify ${archive}." >&2
         exit 2
     fi
     [[ "${actual_sha}" == "${sha256}" ]] || {
+        if [[ -n "${download}" ]]; then rm -f "${download}"; fi
         echo "Checksum mismatch for ${archive}; remove it and retry." >&2
         exit 2
     }
+    if [[ -n "${download}" ]]; then
+        mv -f "${download}" "${archive}"
+    fi
 }
 
 fetch_source ffmpeg-7.1.1.tar.xz \

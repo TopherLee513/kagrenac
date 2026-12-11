@@ -39,7 +39,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            _deps/godot-cpp-godot-4.3-stable
+            _deps/godot-cpp-src
             _build/linux-x86_64/godot-desktop/_deps/godot-cpp
             _build/linux-x86_64/godot-desktop/_fetchcontent
           key: godot-cpp-${{ runner.os }}-${{ runner.arch }}-4.3-gcc-${{ steps.compiler.outputs.version }}-${{ env.BUILD_TYPE }}-v2

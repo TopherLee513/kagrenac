@@ -101,5 +101,10 @@ if(ENABLE_RAYLIB_GUI)
     endif()
 endif()
 
+if(SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID AND KAGRENAC_FFMPEG_RUNTIME_LIBRARY)
+    set_property(TARGET vivec APPEND PROPERTY INSTALL_RPATH "$ORIGIN/../lib")
+    install(FILES "${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}" DESTINATION lib)
+endif()
+
 install(TARGETS vivec RUNTIME DESTINATION bin)
 # vivec headers are not a public installed SDK

@@ -20,8 +20,10 @@ file(MAKE_DIRECTORY "${KAGRENAC_DEPS_DIR}")
 
 # Make the target identity visible in configure logs and to platform-specific
 # dependency checks. CMake's toolchain still owns compiler/sysroot selection.
-if(ANDROID)
+if(ANDROID AND NOT ANDROID_ABI STREQUAL "arm64-v8a")
     set(_KAGRENAC_TARGET_PLATFORM "android-${ANDROID_ABI}")
+elseif(ANDROID OR DEFINED ENV{TERMUX_VERSION})
+    set(_KAGRENAC_TARGET_PLATFORM "android-armv8")
 elseif(EMSCRIPTEN)
     set(_KAGRENAC_TARGET_PLATFORM "wasm32-emscripten")
 elseif(NXDK)
@@ -131,9 +133,19 @@ if(ENABLE_GODOT)
     if(NOT GODOT_CPP_TAG)
         set(GODOT_CPP_TAG "godot-4.3-stable")
     endif()
-    if(NOT GODOT_CPP_PATH)
-        set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-${GODOT_CPP_TAG}" CACHE PATH
-            "Existing tag-specific godot-cpp checkout; empty selects FetchContent")
+    if(NOT GODOT_CPP_PATH OR GODOT_CPP_PATH STREQUAL "${KAGRENAC_DEPS_DIR}/godot-cpp-${GODOT_CPP_TAG}")
+        set(_legacy_godot_cpp "${KAGRENAC_DEPS_DIR}/godot-cpp-${GODOT_CPP_TAG}")
+        if(GODOT_CPP_TAG STREQUAL "godot-4.3-stable")
+            set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-src")
+        else()
+            string(MAKE_C_IDENTIFIER "${GODOT_CPP_TAG}" _godot_tag_id)
+            set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-src-${_godot_tag_id}")
+        endif()
+        # Existing offline checkouts remain usable during migration.
+        if(NOT EXISTS "${GODOT_CPP_PATH}/CMakeLists.txt" AND
+           EXISTS "${_legacy_godot_cpp}/CMakeLists.txt")
+            set(GODOT_CPP_PATH "${_legacy_godot_cpp}")
+        endif()
     endif()
     # Generated bindings and compiler flags belong to the configured build tree.
     set(_godot_cpp_build_dir "${CMAKE_BINARY_DIR}/_deps/godot-cpp")
@@ -147,28 +159,25 @@ if(ENABLE_GODOT)
             IMPORTED_LOCATION "${GODOT_CPP_PREBUILT}"
             INTERFACE_INCLUDE_DIRECTORIES "${GODOT_CPP_PATH}/include;${GODOT_CPP_PREBUILT_ROOT}/gen/include;${GODOT_CPP_PATH}/gdextension")
         message(STATUS "Godot-cpp: using prebuilt ${GODOT_CPP_PREBUILT}")
-    elseif(EXISTS "${GODOT_CPP_PATH}/CMakeLists.txt")
+    else()
+        file(LOCK "${GODOT_CPP_PATH}.lock" TIMEOUT 600)
+        if(NOT EXISTS "${GODOT_CPP_PATH}/CMakeLists.txt")
+            if(NOT GODOT_CPP_FETCH)
+                message(FATAL_ERROR "godot-cpp is unavailable at ${GODOT_CPP_PATH}. Enable GODOT_CPP_FETCH or set GODOT_CPP_PATH.")
+            endif()
+            message(STATUS "Godot-cpp: fetching ${GODOT_CPP_TAG} into ${GODOT_CPP_PATH}")
+            FetchContent_Populate(godot_cpp
+                SUBBUILD_DIR   "${FETCHCONTENT_BASE_DIR}/godot-cpp-subbuild"
+                GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
+                GIT_TAG        ${GODOT_CPP_TAG}
+                GIT_SHALLOW    TRUE
+                SOURCE_DIR     "${GODOT_CPP_PATH}"
+                BINARY_DIR     "${_godot_cpp_build_dir}"
+            )
+        endif()
+        file(LOCK "${GODOT_CPP_PATH}.lock" RELEASE)
         message(STATUS "Godot-cpp: using ${GODOT_CPP_PATH}")
         add_subdirectory("${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}")
-    elseif(GODOT_CPP_FETCH)
-        # Prefer GODOT_CPP_TAG (root cache); accept legacy GODOT_CPP_GIT_TAG from older build.sh.
-        if(NOT GODOT_CPP_TAG AND GODOT_CPP_GIT_TAG)
-            set(GODOT_CPP_TAG "${GODOT_CPP_GIT_TAG}")
-        endif()
-        message(STATUS "Godot-cpp: fetching ${GODOT_CPP_TAG} into ${GODOT_CPP_PATH}")
-        FetchContent_Declare(godot_cpp
-            GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
-            GIT_TAG        ${GODOT_CPP_TAG}
-            GIT_SHALLOW    TRUE
-            SOURCE_DIR     "${GODOT_CPP_PATH}"
-            BINARY_DIR     "${_godot_cpp_build_dir}"
-        )
-        FetchContent_MakeAvailable(godot_cpp)
-    else()
-        message(FATAL_ERROR
-            "ENABLE_GODOT=ON but godot-cpp is unavailable.\n"
-            "Expected: ${GODOT_CPP_PATH}\n"
-            "Or enable GODOT_CPP_FETCH=ON.")
     endif()
 
     if(NOT TARGET godot-cpp)
@@ -229,6 +238,13 @@ if(ENABLE_GODOT)
     endif()
 
     if(NOT GODOT_CPP_PREBUILT)
+        if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
+            find_program(KAGRENAC_CCACHE ccache)
+            if(KAGRENAC_CCACHE)
+                set_property(TARGET godot-cpp PROPERTY CXX_COMPILER_LAUNCHER
+                    "${CMAKE_COMMAND};-E;env;CCACHE_DIR=${KAGRENAC_PLATFORM_DEPS_DIR}/ccache;${KAGRENAC_CCACHE}")
+            endif()
+        endif()
         set_target_properties(godot-cpp PROPERTIES
             POSITION_INDEPENDENT_CODE ON
             FOLDER "dependencies/godot-cpp")
@@ -242,7 +258,8 @@ endif()
 # is configured. Keep Android and desktop outputs separate because Android
 # packages a shared arm64 library while desktop links static archives.
 set(_KAGRENAC_ANDROID FALSE)
-if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
+if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION} OR
+   KAGRENAC_TARGET_PLATFORM STREQUAL "android-armv8")
     set(_KAGRENAC_ANDROID TRUE)
 endif()
 
@@ -271,6 +288,7 @@ function(kagrenac_prepare_ffmpeg platform root script)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -E env
             "KAGRENAC_FFMPEG_ROOT=${root}"
+            "KAGRENAC_DEPS_DIR=${KAGRENAC_DEPS_DIR}"
             "JOBS=${KAGRENAC_FFMPEG_BUILD_JOBS}"
             "${_kagrenac_bash}" "${script}"
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -288,16 +306,14 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
         message(FATAL_ERROR
             "The bundled FFmpeg library is built for Android arm64-v8a, but ANDROID_ABI=${ANDROID_ABI}. "
             "Disable SUNDER_EMBED_FFMPEG or provide a matching platform build.")
-    elseif(DEFINED ENV{TERMUX_VERSION} AND
-           NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    elseif(NOT ANDROID AND NOT CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
         message(FATAL_ERROR
             "The bundled FFmpeg library is built for Termux arm64, but the target processor is "
-            "${CMAKE_SYSTEM_PROCESSOR}.")
+            "${CMAKE_HOST_SYSTEM_PROCESSOR}.")
     endif()
 
     if(NOT KAGRENAC_FFMPEG_ROOT)
-        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-android-theora" CACHE PATH
-            "Locally built Android FFmpeg root (contains include/ and libffmpeg.so)" FORCE)
+        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-android-armv8")
     endif()
 
     kagrenac_prepare_ffmpeg(
@@ -342,8 +358,7 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
     endif()
 
     if(NOT KAGRENAC_FFMPEG_ROOT)
-        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-theora" CACHE PATH
-            "Locally built desktop FFmpeg prefix (static libraries and pkg-config files)" FORCE)
+        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-${KAGRENAC_TARGET_PLATFORM}")
     endif()
 
     kagrenac_prepare_ffmpeg(

@@ -3,9 +3,11 @@ set -euo pipefail
 
 # Build a native, static FFmpeg/Theora bundle for desktop Sunder consumers.
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SOURCE_CACHE="${ROOT_DIR}/_deps/desktop-video-src"
-BUILD_ROOT="${ROOT_DIR}/_deps/desktop-video-build-ffmpeg-7.1.1-theora-v2"
-INSTALL_ROOT="${KAGRENAC_FFMPEG_ROOT:-${ROOT_DIR}/_deps/ffmpeg-theora}"
+DEPS_DIR="${KAGRENAC_DEPS_DIR:-${ROOT_DIR}/_deps}"
+SOURCE_CACHE="${DEPS_DIR}/video-src"
+PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | tr '[:upper:]' '[:lower:]')"
+INSTALL_ROOT="${KAGRENAC_FFMPEG_ROOT:-${DEPS_DIR}/ffmpeg-${PLATFORM}}"
+BUILD_ROOT="${INSTALL_ROOT}/.build"
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
 READY_MARKER="${INSTALL_ROOT}/.kagrenac-ffmpeg-desktop-7.1.1-theora-v2"
 
@@ -37,22 +39,32 @@ fi
 fetch_source() {
     local name="$1" url="$2" sha256="$3"
     local archive="${SOURCE_CACHE}/${name}"
+    local download=""
     if [[ ! -f "${archive}" ]]; then
-        curl --fail --location --retry 2 "${url}" --output "${archive}"
+        download="$(mktemp "${archive}.XXXXXX")"
+        if ! curl --fail --location --retry 2 "${url}" --output "${download}"; then
+            rm -f "${download}"
+            return 1
+        fi
     fi
+    local input="${download:-${archive}}"
     local actual_sha
     if command -v sha256sum >/dev/null 2>&1; then
-        actual_sha="$(sha256sum "${archive}" | cut -d ' ' -f 1)"
+        actual_sha="$(sha256sum "${input}" | cut -d ' ' -f 1)"
     elif command -v shasum >/dev/null 2>&1; then
-        actual_sha="$(shasum -a 256 "${archive}" | cut -d ' ' -f 1)"
+        actual_sha="$(shasum -a 256 "${input}" | cut -d ' ' -f 1)"
     else
         echo "sha256sum or shasum is required to verify ${archive}." >&2
         exit 2
     fi
     [[ "${actual_sha}" == "${sha256}" ]] || {
+        if [[ -n "${download}" ]]; then rm -f "${download}"; fi
         echo "Checksum mismatch for ${archive}; remove it and retry." >&2
         exit 2
     }
+    if [[ -n "${download}" ]]; then
+        mv -f "${download}" "${archive}"
+    fi
 }
 
 fetch_source ffmpeg-7.1.1.tar.xz \

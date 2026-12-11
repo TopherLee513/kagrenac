@@ -32,7 +32,7 @@ KEENING_ENABLE_TES4="${KEENING_ENABLE_TES4:-ON}"
 KAGRENAC_BUILD_DOCS="${KAGRENAC_BUILD_DOCS:-ON}"
 GODOT_CPP_FETCH="${GODOT_CPP_FETCH:-ON}"
 GODOT_CPP_TAG="${GODOT_CPP_TAG:-${GODOT_CPP_GIT_TAG:-godot-4.3-stable}}"
-GODOT_CPP_PATH="${GODOT_CPP_PATH:-$ROOT/_deps/godot-cpp-$GODOT_CPP_TAG}"
+GODOT_CPP_PATH="${GODOT_CPP_PATH:-}"
 FETCHCONTENT_BASE_DIR="${FETCHCONTENT_BASE_DIR:-$BUILD_DIR/_fetchcontent}"
 GODOTCPP_API_VERSION="${GODOTCPP_API_VERSION:-}"
 KAGRENAC_GODOT_COMPATIBILITY_MINIMUM="${KAGRENAC_GODOT_COMPATIBILITY_MINIMUM:-}"
@@ -55,15 +55,8 @@ if [[ -z "${SUNDER_EMBED_FFMPEG:-}" ]]; then
     fi
 fi
 SUNDER_USE_SYSTEM_FFMPEG="${SUNDER_USE_SYSTEM_FFMPEG:-ON}"
-if [[ -z "${KAGRENAC_FFMPEG_ROOT:-}" ]]; then
-    if [[ "$_IS_ANDROID" -eq 1 ]]; then
-        KAGRENAC_FFMPEG_ROOT="$ROOT/_deps/ffmpeg-android-theora"
-    else
-        KAGRENAC_FFMPEG_ROOT="$ROOT/_deps/ffmpeg-theora"
-    fi
-fi
 FFMPEG_ROOT_ARGS=()
-if [[ "$SUNDER_EMBED_FFMPEG" == "ON" ]]; then
+if [[ -n "${KAGRENAC_FFMPEG_ROOT:-}" ]]; then
     FFMPEG_ROOT_ARGS+=("-DKAGRENAC_FFMPEG_ROOT=$KAGRENAC_FFMPEG_ROOT")
 fi
 SILENCE_GODOT_CPP_WARNINGS="${SILENCE_GODOT_CPP_WARNINGS:-ON}"
@@ -119,7 +112,7 @@ else
     echo "  CMake dependency directory: $ROOT/_deps"
 fi
 if [[ "$SUNDER_EMBED_FFMPEG" == "ON" ]]; then
-    echo "  FFmpeg backend: embedded local bundle ($KAGRENAC_FFMPEG_ROOT)"
+    echo "  FFmpeg backend: embedded local bundle (${KAGRENAC_FFMPEG_ROOT:-platform default})"
 elif [[ "$SUNDER_USE_SYSTEM_FFMPEG" == "ON" ]]; then
     echo "  FFmpeg backend: system executable"
 else

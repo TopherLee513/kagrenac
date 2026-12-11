@@ -26,7 +26,7 @@ symbol, and addon path retain their Godowind names for compatibility.
 The `cli-desktop`, `godot-desktop`, and `library-desktop` presets use a local
 static FFmpeg/Theora bundle for BIK conversion. On first CMake configuration,
 the dependency setup downloads checksum-verified FFmpeg/Xiph source archives,
-builds them, and installs the results under `_deps/ffmpeg-theora` before
+builds them, and installs the results under `_deps/ffmpeg-linux-x86_64` before
 configuring Sunder. Subsequent configurations reuse the completed bundle.
 The `cli-desktop-clang` and `godot-desktop-clang` presets select `clang++`
 and use separate build trees; Clang and its C++ standard-library development
@@ -48,7 +48,7 @@ GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
 cmake --build --preset godot-desktop-clang --parallel 2
 ```
 
-`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/ffmpeg-theora` and can
+`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/ffmpeg-linux-x86_64` and can
 point at another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
 control the configure-time build parallelism (default: 2), or set
 `KAGRENAC_FFMPEG_FORCE_REBUILD=1` when running the bootstrap script directly.
@@ -66,11 +66,23 @@ cmake --build --preset godot-android --parallel 2
 cmake --build --preset godot-export-android
 ```
 
-`cli-termux` continues to use the Termux `ffmpeg` executable and does not
-bundle Android FFmpeg. Cross-target `library-*` presets do not build or link
-host FFmpeg.
+`cli-termux`, `godot-android`, and `godot-termux` use the same Android arm64
+bundle at `_deps/ffmpeg-android-armv8`. Build it with the NDK once or copy the
+completed directory to the Termux checkout. A native Termux CLI build can
+consume the completed bundle without an NDK. The installed CLI finds
+`libffmpeg.so` in its sibling `lib/` directory. Cross-target portable library
+and Web presets omit video conversion.
 
-Dependency source checkouts and source archives are cached under `_deps/`. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
+CMake shares the default Godot binding source at `_deps/godot-cpp-src` and the
+pinned FFmpeg/Xiph archives at `_deps/video-src`. An existing
+`_deps/godot-cpp-godot-4.3-stable` checkout also works offline. When available,
+ccache reuses compatible Godot binding compilations within a target platform.
+To reuse a completed compatible Godot binding archive, pass
+`GODOT_CPP_PREBUILT` and `GODOT_CPP_PREBUILT_ROOT` (the directory containing
+`gen/include`) with a matching source checkout, API, compiler ABI, and build
+configuration. CLI-only presets have no Godot binding dependency.
+
+See [DEPENDENCIES.md](../DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
 
 ### Target-specific dependency selection
 
@@ -79,7 +91,7 @@ Each preset resolves and links dependencies for its target toolchain. Cross buil
 | Target | Dependency source and link policy |
 |---|---|
 | Native Linux/macOS/Windows | Target zlib from the native package manager; Godot Desktop links the local static FFmpeg bundle, while the CLI can use the optional host `ffmpeg` executable; Raylib only for native desktop `vivec-gui`. |
-| Termux CLI | Termux zlib and optional Termux `ffmpeg`; no Android NDK libraries or desktop Raylib. |
+| Termux CLI | Termux zlib and the shared Android arm64 FFmpeg bundle. |
 | Android arm64-v8a | Android NDK/sysroot dependencies; matching arm64 FFmpeg shared library only when embedding is enabled; no host `ffmpeg` executable or Raylib. Other Android ABIs must disable the arm64 FFmpeg bundle until a matching build is supplied. |
 | Emscripten/WebAssembly | Emscripten zlib port and Emscripten-built dependencies; no host FFmpeg executable or Raylib. Godot Web bindings are acquired only by the Godot Web preset. |
 | Wii U, PS3, original Xbox, Xbox 360 | SDK/toolchain headers and libraries, including target zlib where required; no desktop GUI, host FFmpeg executable, Android FFmpeg, or Godot dependency in the portable library presets. |
@@ -223,7 +235,7 @@ In this environment, the Linux preset exported a desktop executable, separate PC
 The `godot-termux` preset uses the host architecture to locate Android NDK
 tools, including `linux-aarch64` on Termux devices.
 
-The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. A Termux CLI build does not bundle it: `pkg install ffmpeg` and `./scripts/build.sh --preset cli-termux`.
+The Android preset stages the arm64 extension, `libffmpeg.so`, and the descriptor in `_godot/addons/godowind/`. `godot-export-android` produces the APK after Android SDK/export template prerequisites are met. The editor cannot see Termux libraries, so `.bik` conversion uses that bundled FFmpeg. The `cli-termux` preset uses the same FFmpeg bundle.
 
 The Android bundle uses Kagrenac's locally built FFmpeg with Ogg/Theora/Vorbis support because Godot 4.3's `VideoStreamTheora` cannot play MP4 output. CMake does not fetch an FFmpeg binary: it requires this local build or a target-compatible root supplied explicitly. The script pins and verifies FFmpeg 7.1.1 and the Xiph Ogg, Vorbis, and Theora sources; generated source/build files stay in ignored `_deps/` and are not committed. Android playback still requires device verification.
 

@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Share FFmpeg bundles across compatible desktop and Android presets, share
+  Godot binding sources, and document dependency sources and licenses.
+
 - Populate the game selector during launcher startup, restore or discover local
   Data Files paths, and refresh Android storage access when returning from Settings.
 

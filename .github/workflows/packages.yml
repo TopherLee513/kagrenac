@@ -117,7 +117,7 @@ jobs:
         run: >-
           cmake --preset godot-android
           -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
-          -DKAGRENAC_FFMPEG_ROOT="$GITHUB_WORKSPACE/_deps/ffmpeg-android-theora"
+          -DKAGRENAC_FFMPEG_ROOT="$GITHUB_WORKSPACE/_deps/ffmpeg-android-armv8"
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build Android extension and stage project
