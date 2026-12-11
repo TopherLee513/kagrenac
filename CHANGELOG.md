@@ -16,6 +16,8 @@ and the linked game and library checklists.
   scene with a dedicated widget layer for future HUD components.
 - Add an outdoor minimap that shows loaded TES3 exterior cells and the player's
   position and heading.
+- Add a pausing TES3 world-map overlay showing exterior cell coverage, with
+  keyboard and touch controls.
 
 - Add a `godot-termux` preset that builds the Android arm64 Godowind extension
   with the Android NDK, keeps Godot 4.3 `godot-cpp`, and stages the editor

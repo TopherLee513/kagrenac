@@ -14,3 +14,4 @@ class_name GodowindHUD
 @onready var debug_label: Label = %DebugHud
 @onready var widget_layer: Control = %HUDWidgets
 @onready var minimap: GodowindMiniMap = %Minimap
+@onready var world_map: GodowindWorldMap = %WorldMap

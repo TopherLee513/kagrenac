@@ -103,6 +103,7 @@ var _phase_label: Label
 var _cell_hud_panel: PanelContainer
 var _clock_hud_panel: PanelContainer
 var _hud_root: GodowindHUD
+var _world_map: GodowindWorldMap
 var _minimap: GodowindMiniMap
 var _minimap_clock := 0.0
 var _hud_icon_atlas: Texture2D
@@ -1016,6 +1017,8 @@ func _active_terrain_cell(grid_x: int = -999999, grid_y: int = -999999) -> Node3
 func _set_interior_mood(cell: Node3D) -> void:
 	var env: Environment = $World/Environment.environment
 	_in_interior = cell == null or bool(cell.get_meta("kagrenac_interior", true))
+	if _touch_controls != null:
+		_touch_controls.set_world_map_enabled(not _in_interior)
 	var cell_data = cell.get_meta("tes3_cell_data") if cell != null and cell.has_meta("tes3_cell_data") else null
 	var sun: DirectionalLight3D = $World/Sun
 	_exterior_lighting = not _in_interior or (cell_data != null and cell_data.behave_like_exterior)
@@ -1341,6 +1344,7 @@ func _build_touch_controls() -> void:
 	_touch_controls.jump_released.connect(func() -> void: player.set_touch_jump(false))
 	_touch_controls.use_pressed.connect(_try_use)
 	_touch_controls.pause_pressed.connect(_open_pause_menu)
+	_touch_controls.world_map_requested.connect(_toggle_world_map)
 	_touch_controls.debug_pressed.connect(_toggle_debug_mode)
 	_touch_controls.unlock_pressed.connect(_debug_unlock_target)
 	_touch_controls.free_camera_exit_requested.connect(func() -> void: _set_free_camera(false))
@@ -1348,6 +1352,7 @@ func _build_touch_controls() -> void:
 	add_child(_touch_controls)
 	_touch_controls.set_free_camera_mode(_free_camera_enabled)
 	_touch_controls.set_debug_mode(debug_mode)
+	_touch_controls.set_world_map_enabled(not _in_interior)
 
 
 func _build_hud() -> void:
@@ -1361,6 +1366,8 @@ func _build_hud() -> void:
 	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_hud_root)
 	_minimap = _hud_root.minimap
+	_world_map = _hud_root.world_map
+	_world_map.close_requested.connect(_close_world_map)
 	hud = _hud_root.location_label
 	hud.visible = false
 	hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1483,7 +1490,9 @@ func _sync_look_from_camera() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _is_pause_event(event):
-		if _options_layer != null and _options_layer.visible:
+		if _world_map != null and _world_map.visible:
+			_close_world_map()
+		elif _options_layer != null and _options_layer.visible:
 			_close_options()
 		elif _pause_menu.visible:
 			_resume_game()
@@ -1513,8 +1522,47 @@ func _toggle_debug_mode() -> void:
 		_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
 
 
+func _toggle_world_map() -> void:
+	if _world_map == null:
+		push_error("The world map scene is unavailable.")
+		return
+	if _world_map.visible:
+		_close_world_map()
+		return
+	if not _on_foot or _in_interior or _free_camera_enabled or get_tree().paused \
+			or (_pause_menu != null and _pause_menu.visible) \
+			or (_options_layer != null and _options_layer.visible):
+		return
+	if runtime == null or not runtime.has_method("list_exterior_cells"):
+		status_label.text = "World map data is unavailable in this runtime build."
+		return
+	_world_map.set_map_data(runtime.list_exterior_cells(), player.global_position)
+	_world_map.show()
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_world_map() -> void:
+	if _world_map == null or not _world_map.visible:
+		return
+	_world_map.hide()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _options_layer != null and _options_layer.visible:
+		return
+	if _world_map != null and _world_map.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+			_close_world_map()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M \
+			and _on_foot and not _in_interior and not _free_camera_enabled \
+			and not get_tree().paused and not _pause_menu.visible:
+		_toggle_world_map()
+		get_viewport().set_input_as_handled()
 		return
 	if _playing_video and event.is_pressed():
 		var skip := false

@@ -14,6 +14,8 @@ The in-game HUD is authored in `scenes/hud.tscn`; `HUDWidgets` is the extension 
 
 The minimap is a north-up grid of loaded TES3 exterior cells with the player's position and heading. Terrain imagery, interior maps, and quest markers are not included yet.
 
+Press **M** or tap **Map** outdoors to open the world-map overlay; it pauses gameplay and plots exterior cells present in the selected load order. This is a coarse cell atlas, not a textured map, and it does not provide fast travel.
+
 On Android, the Game tab uses Godot's in-app filesystem picker, not the native document picker, because the current asset/runtime APIs need an absolute filesystem path. The exported app requests shared storage access; if Android does not open the access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and tap Browse again. Choose either the game directory or `Data Files`. The launcher reports whether the resolved directory is accessible and whether plugin files were found. SAF `content://` directory grants are not supported by this Godot 4.3 path-based pipeline yet.
 
 On touch devices, tap **Dbg** beside Pause to toggle F3 diagnostics. The overlay reports loaded mesh nodes, visible meshes, NIF surfaces, unresolved meshes, renderer, FPS, ambient lighting, and cell asset diagnostics. This is useful for distinguishing a lighting issue from missing or invisible scene geometry on Android.
