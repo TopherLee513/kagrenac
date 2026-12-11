@@ -105,6 +105,46 @@ static func install_path_for(data: Dictionary) -> String:
 	return str(data.get(key, ""))
 
 
+static func has_shared_storage_access() -> bool:
+	if OS.get_name() != "Android":
+		return true
+	var permissions := OS.get_granted_permissions()
+	var permission := "android.permission.MANAGE_EXTERNAL_STORAGE"
+	if OS.get_version().get_slice(".", 0).to_int() < 11:
+		permission = "android.permission.READ_EXTERNAL_STORAGE"
+	return permissions.has(permission)
+
+
+static func find_install_path(game_id: String, configured_path: String) -> String:
+	var title := "Oblivion" if normalize_game_id(game_id) == "tes4" else "Morrowind"
+	var candidates := PackedStringArray([configured_path, OS.get_environment("DATA_FILES_PATH")])
+	var roots := PackedStringArray([ProjectSettings.globalize_path("user://")])
+	if OS.get_name() == "Android":
+		if has_shared_storage_access():
+			roots.append_array(PackedStringArray(["/storage/emulated/0", "/storage/emulated/0/Download", "/storage/emulated/0/Games"]))
+			for volume in DirAccess.get_directories_at("/storage"):
+				if volume not in ["emulated", "self"]:
+					roots.append("/storage".path_join(volume))
+	else:
+		roots.append(OS.get_executable_path().get_base_dir())
+		roots.append(OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS))
+	for root in roots:
+		if not root.is_empty():
+			candidates.append(root.path_join(title))
+			candidates.append(root.path_join("Data Files"))
+			candidates.append(root)
+	for candidate in candidates:
+		if candidate.is_empty():
+			continue
+		var folder := data_files_path(candidate)
+		for file in DirAccess.get_files_at(folder):
+			if file.to_lower() == title.to_lower() + ".esm":
+				var master := FileAccess.open(folder.path_join(file), FileAccess.READ)
+				if master != null:
+					return folder
+	return ""
+
+
 static func data_files_path(path: String) -> String:
 	var selected := path.strip_edges().trim_suffix("/").trim_suffix("\\")
 	var nested := selected.path_join("Data Files")

@@ -64,6 +64,11 @@ var _compact_layout := false
 
 
 func _ready() -> void:
+	game_choice.add_item("Morrowind")
+	game_choice.set_item_metadata(0, "tes3")
+	game_choice.add_item("Oblivion")
+	game_choice.set_item_metadata(1, "tes4")
+	game_choice.select(0)
 	_setup_debug_menu()
 	_plugin_info_button.pressed.connect(_show_plugin_info)
 	_close_plugin_info_button.pressed.connect(_hide_plugin_info)
@@ -95,7 +100,7 @@ func _ready() -> void:
 	add_child(_save_dialog)
 	_show_plugin(null)
 	_scan_saves()
-	_create_world()
+	_create_world.call_deferred()
 
 
 func _apply_responsive_layout() -> void:
@@ -428,7 +433,7 @@ func _show_plugin(item: TreeItem) -> void:
 
 
 func _open_save_dialog() -> void:
-	if OS.get_name() == "Android" and not OS.get_granted_permissions().has("android.permission.MANAGE_EXTERNAL_STORAGE"):
+	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
 		storage_access_requested.emit()
 		_save_status.text = "Allow Godowind's all-files access in Android Settings, then tap Choose Save Folder again."
 		return

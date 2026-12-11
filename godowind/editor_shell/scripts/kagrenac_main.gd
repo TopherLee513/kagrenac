@@ -126,6 +126,8 @@ var _touch_controls: TouchControls
 @onready var _plugin_file_dialog: FileDialog = menu.plugin_file_dialog
 var _options_from_pause := false
 var _paused_was_on_foot := false
+var _android_storage_granted := false
+var _pending_storage_action := Callable()
 
 
 func set_launcher_menu(value: Node) -> void:
@@ -150,11 +152,6 @@ func _ready() -> void:
 	# Wire the launcher before probing the optional extension. The launcher must
 	# remain usable for selecting a game and folders even when the runtime fails
 	# to load, so users can still correct their setup from the UI.
-	game_choice.clear()
-	game_choice.add_item("Morrowind", 0)
-	game_choice.set_item_metadata(0, "tes3")
-	game_choice.add_item("Oblivion", 1)
-	game_choice.set_item_metadata(1, "tes4")
 	game_choice.item_selected.connect(_on_game_selected)
 	menu.browse_button.pressed.connect(_browse_install)
 	menu.install_path_submitted.connect(_on_install_path_submitted)
@@ -178,11 +175,15 @@ func _ready() -> void:
 	_plugin_file_dialog.file_selected.connect(_install_plugin_selected)
 	menu.save_path_changed.connect(_on_save_path_changed)
 	menu.save_selected.connect(_on_save_selected)
+	if OS.get_name() == "Android":
+		_android_storage_granted = Loader.has_shared_storage_access()
+		get_window().focus_entered.connect(_refresh_android_storage_access)
+		get_tree().on_request_permissions_result.connect(_on_android_permission_result)
+	var configured_path := install_path
 	_settings = Loader.load_settings()
 	game_id = str(_settings.get("game_id", game_id))
 	_select_game(game_id)
-	install_path = Loader.install_path_for(_settings)
-	install_path_edit.text = install_path
+	_restore_install_path(configured_path)
 	menu.refresh_debug_menu()
 	menu.configure_save_browser(str(_settings.get("save_path", "")),
 		str(_settings.get("selected_save", "")))
@@ -221,11 +222,6 @@ func _ready() -> void:
 	_build_hud()
 	add_child(loading)
 	loading.process_mode = Node.PROCESS_MODE_PAUSABLE
-	if OS.get_name() == "Android":
-		get_tree().on_request_permissions_result.connect(_on_android_permission_result)
-	if str(_settings.get("morrowind_install", "")).is_empty() and not install_path.is_empty():
-		_settings["morrowind_install"] = install_path
-	_select_game(game_id)
 	center_x = int(_settings.get("grid_x", center_x))
 	center_y = int(_settings.get("grid_y", center_y))
 	radius = clampi(int(_settings.get("radius", radius)), 0, 8)
@@ -275,7 +271,7 @@ func _on_game_selected(index: int) -> void:
 	_capture()
 	game_id = str(game_choice.get_item_metadata(index))
 	_settings["game_id"] = game_id
-	install_path_edit.text = Loader.install_path_for(_settings)
+	_restore_install_path()
 	menu.refresh_debug_menu()
 	if str(_settings.get("save_path", "")).is_empty():
 		menu.refresh_default_save_directory(true)
@@ -284,32 +280,49 @@ func _on_game_selected(index: int) -> void:
 		status_label.text = "Oblivion's install path is saved. Terrain streaming is Morrowind LAND and LTEX for now."
 
 
-func _has_shared_storage_access() -> bool:
-	if OS.get_name() != "Android":
-		return true
-	# READ_EXTERNAL_STORAGE can be granted on Android 11+ while still being
-	# insufficient for arbitrary game folders. This app declares all-files access.
-	return OS.get_granted_permissions().has("android.permission.MANAGE_EXTERNAL_STORAGE")
+func _restore_install_path(configured_path: String = "") -> void:
+	install_path = Loader.install_path_for(_settings)
+	if install_path.is_empty():
+		install_path = Loader.find_install_path(game_id, configured_path)
+		if not install_path.is_empty():
+			_settings[Loader.install_key(game_id)] = install_path
+			Loader.save_settings(_settings)
+	install_path_edit.text = install_path
 
 
 func _request_android_storage_access() -> void:
-	if OS.get_name() != "Android" or _has_shared_storage_access():
+	if Loader.has_shared_storage_access():
 		return
-	status_label.text = "Enable Settings → Apps → Godowind → Special app access → All files access, then apply the typed path or tap Browse again."
+	status_label.text = "Allow Godowind file access in Android Settings, then return to the launcher."
 	OS.request_permissions()
 
 
-func _on_android_permission_result(permission: String, granted: bool) -> void:
-	if permission != "android.permission.MANAGE_EXTERNAL_STORAGE" and permission != "android.permission.READ_EXTERNAL_STORAGE":
+func _on_android_permission_result(permission: String, _granted: bool) -> void:
+	if permission.ends_with("EXTERNAL_STORAGE"):
+		_refresh_android_storage_access.call_deferred()
+
+
+func _refresh_android_storage_access() -> void:
+	var granted := Loader.has_shared_storage_access()
+	if granted == _android_storage_granted:
 		return
-	if _has_shared_storage_access():
-		status_label.text = "Storage access granted. Tap Browse to select the game folder or Data Files."
-	else:
-		status_label.text = "Storage access is required. Allow Godowind's file access in Android Settings, then return and tap Browse."
+	_android_storage_granted = granted
+	if not menu.visible:
+		return
+	if granted:
+		if install_path_edit.text.strip_edges().is_empty():
+			_restore_install_path()
+		menu.refresh_default_save_directory()
+	_refresh_plugins()
+	if granted and _pending_storage_action.is_valid():
+		var action := _pending_storage_action
+		_pending_storage_action = Callable()
+		action.call()
 
 
 func _browse_install() -> void:
-	if not _has_shared_storage_access():
+	if not Loader.has_shared_storage_access():
+		_pending_storage_action = _browse_install
 		_request_android_storage_access()
 		return
 	var current := install_path_edit.text.strip_edges()
@@ -330,7 +343,8 @@ func _browse_install_plugin() -> void:
 	if game_id != "tes3":
 		status_label.text = "Direct plugin selection is available for Morrowind."
 		return
-	if not _has_shared_storage_access():
+	if not Loader.has_shared_storage_access():
+		_pending_storage_action = _browse_install_plugin
 		_request_android_storage_access()
 		return
 	var current := install_path_edit.text.strip_edges()
@@ -410,7 +424,7 @@ func _refresh_plugins() -> void:
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
-		status_label.text = "Choose the game folder or its Data Files folder."
+		status_label.text = "Choose the game folder or its Data Files folder." if Loader.has_shared_storage_access() else "Choose Data Files to grant Android file access."
 		return
 	if not is_instance_valid(runtime):
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})

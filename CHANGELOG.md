@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Populate the game selector during launcher startup, restore or discover local
+  Data Files paths, and refresh Android storage access when returning from Settings.
+
 - Make `scenes/launcher.tscn` the app entry point, move the 3D runtime into
   `scenes/tes3_world.tscn`, and remove the in-app terrain-preview action.
 - Adapt the launcher to compact viewports, showing plugin details as a

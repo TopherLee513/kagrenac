@@ -204,7 +204,7 @@ func _make_dialog(dialog_title: String, filters: PackedStringArray) -> FileDialo
 
 
 func _has_file_access() -> bool:
-	if OS.get_name() != "Android" or OS.get_granted_permissions().has("android.permission.MANAGE_EXTERNAL_STORAGE"):
+	if Loader.has_shared_storage_access():
 		return true
 	storage_access_requested.emit()
 	return false

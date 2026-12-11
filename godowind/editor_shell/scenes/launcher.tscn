@@ -117,6 +117,7 @@ theme_type_variation = &"SectionLabel"
 [node name="RefreshPlugins" type="Button" parent="LauncherTabs/GamePanel/Content/PluginRow"]
 unique_name_in_owner = true
 layout_mode = 2
+disabled = true
 text = "Rescan"
 
 [node name="PluginList" type="Tree" parent="LauncherTabs/GamePanel/Content"]
@@ -151,6 +152,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 size_flags_horizontal = 3
+disabled = true
 text = "Start Game"
 theme_type_variation = &"PrimaryButton"
 
