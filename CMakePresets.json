@@ -14,7 +14,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_SHARED_LIBS": "OFF",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/linux-x86_64",
         "KAGRENAC_USE_VENDORED": "ON"
       }
     },
@@ -92,7 +92,7 @@
         "CMAKE_SYSTEM_NAME": "Linux",
         "CMAKE_C_FLAGS": "",
         "CMAKE_CXX_FLAGS": "",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-armv8",
         "ENABLE_CLI": "ON",
         "ENABLE_RAYLIB_GUI": "OFF",
         "ENABLE_GODOT": "OFF",
@@ -109,7 +109,7 @@
       "inherits": "cli-desktop",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64-debug",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/linux-x86_64-debug",
         "ENABLE_TESTS": "ON"
       }
     },
@@ -120,7 +120,7 @@
       "description": "Godot 4.3 Desktop build with embedded static FFmpeg for BIK conversion.",
       "inherits": "godot-base",
       "cacheVariables": {
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/linux-x86_64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/linux-x86_64",
         "ENABLE_CLI": "ON",
         "ENABLE_GODOT": "ON",
         "ENABLE_RAYLIB_GUI": "ON",
@@ -159,7 +159,7 @@
         "ANDROID_PLATFORM": "android-28",
         "ANDROID_STL": "c++_static",
         "KAGRENAC_TARGET_PLATFORM": "android-armv8",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-armv8",
         "KAGRENAC_BUILD_DOCS": "OFF"
       }
     },
@@ -171,7 +171,7 @@
       "inherits": "godot-android",
       "cacheVariables": {
         "GODOT_CPP_TAG": "godot-4.3-stable",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/android-arm64"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-armv8"
       }
     },
     {
@@ -383,6 +383,18 @@
     {
       "name": "godot-termux",
       "configurePreset": "godot-termux",
+      "jobs": 2
+    },
+    {
+      "name": "godot-install-desktop",
+      "configurePreset": "godot-desktop",
+      "targets": ["install"],
+      "jobs": 2
+    },
+    {
+      "name": "godot-install-android",
+      "configurePreset": "godot-android",
+      "targets": ["install"],
       "jobs": 2
     },
     {

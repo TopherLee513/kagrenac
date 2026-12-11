@@ -37,11 +37,19 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            _deps/ffmpeg-linux-x86_64/.kagrenac-ffmpeg-desktop-*
-            _deps/ffmpeg-linux-x86_64/include
-            _deps/ffmpeg-linux-x86_64/lib
-            _deps/ffmpeg-linux-x86_64/xiph
+            _deps/linux-x86_64/ffmpeg/.kagrenac-ffmpeg-desktop-*
+            _deps/linux-x86_64/ffmpeg/include
+            _deps/linux-x86_64/ffmpeg/lib
+            _deps/linux-x86_64/ffmpeg/xiph
           key: ffmpeg-ubuntu24-linux-x86_64-${{ hashFiles('cmake/KagrenacFFmpeg.cmake') }}
+
+      - name: Cache compiled desktop Godot bindings
+        uses: actions/cache@v4
+        with:
+          path: _deps/linux-x86_64/godot-cpp
+          key: godot-cpp-linux-x86_64-${{ env.BUILD_TYPE }}-package-${{ github.sha }}
+          restore-keys: |
+            godot-cpp-linux-x86_64-${{ env.BUILD_TYPE }}-
 
       - name: Cache desktop C++ compilation
         uses: actions/cache@v4
@@ -133,13 +141,21 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            _deps/ffmpeg-android-armv8/.kagrenac-ffmpeg-android-*
-            _deps/ffmpeg-android-armv8/include
-            _deps/ffmpeg-android-armv8/libffmpeg.so
+            _deps/android-armv8/ffmpeg/.kagrenac-ffmpeg-android-*
+            _deps/android-armv8/ffmpeg/include
+            _deps/android-armv8/ffmpeg/libffmpeg.so
           key: ffmpeg-ubuntu24-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('cmake/KagrenacFFmpeg.cmake') }}
 
       - name: Install Godot and export templates
         run: bash .github/scripts/install-godot.sh
+
+      - name: Cache compiled Android Godot bindings
+        uses: actions/cache@v4
+        with:
+          path: _deps/android-armv8/godot-cpp
+          key: godot-cpp-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ env.BUILD_TYPE }}-${{ github.sha }}
+          restore-keys: |
+            godot-cpp-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ env.BUILD_TYPE }}-
 
       - name: Configure Android extension
         run: >-

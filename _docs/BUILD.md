@@ -26,7 +26,7 @@ symbol, and addon path retain their Godowind names for compatibility.
 The `cli-desktop`, `godot-desktop`, and `library-desktop` presets use a local
 static FFmpeg/Theora bundle for BIK conversion. On first CMake configuration,
 the dependency setup downloads checksum-verified FFmpeg/Xiph source archives,
-builds them, and installs the results under `_deps/ffmpeg-linux-x86_64` before
+builds them, and installs the results under `_deps/linux-x86_64/ffmpeg` before
 configuring Sunder. Subsequent configurations reuse the completed bundle.
 The `cli-desktop-clang` and `godot-desktop-clang` presets select `clang++`
 and use separate build trees; Clang and its C++ standard-library development
@@ -48,7 +48,7 @@ GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
 cmake --build --preset godot-desktop-clang --parallel 2
 ```
 
-`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/ffmpeg-linux-x86_64` and can
+`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/linux-x86_64/ffmpeg` and can
 point at another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
 control the configure-time build parallelism (default: 2), or set
 `-DKAGRENAC_FFMPEG_FORCE_REBUILD=ON` to reconfigure the bundled FFmpeg build.
@@ -72,22 +72,29 @@ cmake --build --preset godot-export-android
 ```
 
 `cli-termux`, `godot-android`, and `godot-termux` use the same Android arm64
-bundle at `_deps/ffmpeg-android-armv8`. Build it with the NDK once or copy the
+bundle at `_deps/android-armv8/ffmpeg`. Build it with the NDK once or copy the
 completed directory to the Termux checkout. A native Termux CLI build can
 consume the completed bundle without an NDK. The installed CLI finds
 `libffmpeg.so` in its sibling `lib/` directory. Cross-target portable library
 and Web presets omit video conversion.
 
-CMake shares the default Godot binding source at `_deps/godot-cpp-src` and the
-pinned FFmpeg/Xiph archives at `_deps/video-src`. An existing
-`_deps/godot-cpp-godot-4.3-stable` checkout also works offline. When available,
-ccache reuses compatible Godot binding compilations within a target platform.
-To reuse a completed compatible Godot binding archive, pass
-`GODOT_CPP_PREBUILT` and `GODOT_CPP_PREBUILT_ROOT` (the directory containing
-`gen/include`) with a matching source checkout, API, compiler ABI, and build
-configuration. CLI-only presets have no Godot binding dependency.
+CMake shares pinned sources in `_deps/godot-cpp-src/` and `_deps/ffmpeg-src/`.
+Linux x86_64 and Android armv8 keep their compiled bundles in
+`_deps/<platform>/ffmpeg/` and `_deps/<platform>/godot-cpp/`. A clean, standard
+Godot checkout is cached with its generated headers and static archive.
+Subsequent configure runs reuse the archive when the source revision, compiler,
+toolchain, ABI, flags, and build configuration match. Debug and Release entries
+can coexist. Use `-DKAGRENAC_CACHE_GODOT_CPP=OFF` for an uncached build. Custom API
+and Web builds retain their own build trees. Compatible prebuilt archives can
+also be supplied with `GODOT_CPP_PREBUILT` and `GODOT_CPP_PREBUILT_ROOT`.
 
-See [DEPENDENCIES.md](../DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/targets/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
+Keep the preset's `_build/` directory for incremental application builds and
+preserve `_deps/` across cleans. Use `cmake --build --preset godot-install-desktop`
+or `cmake --build --preset godot-install-android` after the matching configure.
+They install linkable outputs to `_app/linux-x86_64/` and `_app/android-armv8/`.
+The export presets continue to produce runnable packages.
+
+See [DEPENDENCIES.md](../DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
 
 ### Target-specific dependency selection
 

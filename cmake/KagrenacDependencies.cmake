@@ -38,8 +38,12 @@ endif()
 set(KAGRENAC_TARGET_PLATFORM "${_KAGRENAC_TARGET_PLATFORM}" CACHE STRING
     "Target platform identifier used to scope dependency builds")
 set(KAGRENAC_PLATFORM_DEPS_DIR
-    "${KAGRENAC_DEPS_DIR}/targets/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
+    "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
     "Prebuilt or generated dependencies for this target platform")
+if(KAGRENAC_PLATFORM_DEPS_DIR STREQUAL "${KAGRENAC_DEPS_DIR}/targets/${KAGRENAC_TARGET_PLATFORM}")
+    set(KAGRENAC_PLATFORM_DEPS_DIR "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
+        "Prebuilt or generated dependencies for this target platform" FORCE)
+endif()
 message(STATUS "Kagrenac target platform: ${KAGRENAC_TARGET_PLATFORM}")
 message(STATUS "Kagrenac platform dependency root: ${KAGRENAC_PLATFORM_DEPS_DIR}")
 
@@ -129,6 +133,8 @@ endif()
 # ---------------------------------------------------------------------------
 # godot-cpp
 # ---------------------------------------------------------------------------
+option(KAGRENAC_CACHE_GODOT_CPP "Reuse compatible compiled Godot bindings across presets" ON)
+set(KAGRENAC_GODOT_CPP_TARGET godot-cpp)
 if(ENABLE_GODOT)
     if(NOT GODOT_CPP_TAG)
         set(GODOT_CPP_TAG "godot-4.3-stable")
@@ -177,7 +183,7 @@ if(ENABLE_GODOT)
         endif()
         file(LOCK "${GODOT_CPP_PATH}.lock" RELEASE)
         message(STATUS "Godot-cpp: using ${GODOT_CPP_PATH}")
-        add_subdirectory("${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}")
+        add_subdirectory("${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}" EXCLUDE_FROM_ALL)
     endif()
 
     if(NOT TARGET godot-cpp)
@@ -249,6 +255,20 @@ if(ENABLE_GODOT)
             POSITION_INDEPENDENT_CODE ON
             FOLDER "dependencies/godot-cpp")
     endif()
+    if(NOT GODOT_CPP_PREBUILT)
+        include("${CMAKE_CURRENT_LIST_DIR}/KagrenacGodotCppCache.cmake")
+        kagrenac_select_godot_cpp("${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}")
+    endif()
+    if(KAGRENAC_TARGET_PLATFORM MATCHES "^(linux-x86_64|android-armv8)$")
+        install(FILES "$<TARGET_FILE:${KAGRENAC_GODOT_CPP_TARGET}>" DESTINATION lib RENAME libgodot-cpp.a)
+        get_target_property(_godot_headers ${KAGRENAC_GODOT_CPP_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
+        foreach(_header_dir IN LISTS _godot_headers)
+            if(IS_ABSOLUTE "${_header_dir}")
+                install(DIRECTORY "${_header_dir}/" DESTINATION include
+                    FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.inc")
+            endif()
+        endforeach()
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -286,7 +306,7 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     endif()
 
     if(NOT KAGRENAC_FFMPEG_ROOT)
-        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-android-armv8")
+        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg")
     endif()
 
     kagrenac_prepare_ffmpeg(
@@ -329,7 +349,7 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
     endif()
 
     if(NOT KAGRENAC_FFMPEG_ROOT)
-        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_DEPS_DIR}/ffmpeg-${KAGRENAC_TARGET_PLATFORM}")
+        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg")
     endif()
 
     kagrenac_prepare_ffmpeg(
@@ -374,6 +394,14 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
     set(FFMPEG_HAS_THEORA TRUE)
     message(STATUS "Desktop FFmpeg: statically linked local bundle")
     message(STATUS "Desktop FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
+endif()
+
+if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
+    install(DIRECTORY "${KAGRENAC_FFMPEG_ROOT}/include/" DESTINATION include)
+    if(NOT _KAGRENAC_ANDROID)
+        install(DIRECTORY "${KAGRENAC_FFMPEG_ROOT}/lib/" "${KAGRENAC_FFMPEG_ROOT}/xiph/lib/"
+            DESTINATION lib FILES_MATCHING PATTERN "*.a")
+    endif()
 endif()
 
 if(SUNDER_BUILD_VIDEO AND SUNDER_USE_SYSTEM_FFMPEG)

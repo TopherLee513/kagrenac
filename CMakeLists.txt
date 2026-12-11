@@ -5,7 +5,12 @@ project(Kagrenac VERSION 0.2.1 LANGUAGES CXX)
 # Never default a Termux/Android checkout to /usr/local. A local install tree
 # keeps the CLI, headers and GDExtension artifacts inside the repository.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/_prefix/linux-x86_64" CACHE PATH "Kagrenac local install prefix" FORCE)
+    if(ANDROID OR DEFINED ENV{TERMUX_VERSION})
+        set(_kagrenac_default_prefix "${CMAKE_SOURCE_DIR}/_app/android-armv8")
+    else()
+        set(_kagrenac_default_prefix "${CMAKE_SOURCE_DIR}/_app/linux-x86_64")
+    endif()
+    set(CMAKE_INSTALL_PREFIX "${_kagrenac_default_prefix}" CACHE PATH "Kagrenac local install prefix" FORCE)
 endif()
 
 set(CMAKE_CXX_STANDARD 20 CACHE STRING "C++ standard")

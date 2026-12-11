@@ -48,15 +48,19 @@ foreach(_companion IN ITEMS
         linux-x86_64/share/godowind/addons/godowind/bin/libgodowind.so
         linux-x86_64/share/godowind/addons/godowind/bin/libgodowind.dylib
         linux-x86_64/share/godowind/addons/godowind/bin/godowind.dll
+        android-armv8/share/godowind/addons/godowind/bin/libgodowind.android.arm64.so
+        android-armv8/share/godowind/addons/godowind/bin/libffmpeg.so
         android-arm64/share/godowind/addons/godowind/bin/libgodowind.android.arm64.so
         android-arm64/share/godowind/addons/godowind/bin/libffmpeg.so
         wasm/share/godowind/addons/godowind/bin/libgodowind.web.threads.wasm)
-    if(EXISTS "${PREFIX_ROOT}/${_companion}")
-        get_filename_component(_name "${_companion}" NAME)
-        if(NOT EXISTS "${DEST}/addons/godowind/bin/${_name}")
-            file(COPY_FILE "${PREFIX_ROOT}/${_companion}" "${DEST}/addons/godowind/bin/${_name}")
+    foreach(root IN ITEMS "${APP_ROOT}" "${PREFIX_ROOT}")
+        if(root AND EXISTS "${root}/${_companion}")
+            get_filename_component(_name "${_companion}" NAME)
+            if(NOT EXISTS "${DEST}/addons/godowind/bin/${_name}")
+                file(COPY_FILE "${root}/${_companion}" "${DEST}/addons/godowind/bin/${_name}")
+            endif()
         endif()
-    endif()
+    endforeach()
 endforeach()
 
 get_filename_component(_libname "${LIBRARY}" NAME)

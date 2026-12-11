@@ -82,8 +82,11 @@ else()
     target_link_libraries(godowind PUBLIC ${_GODOWIND_CORE_LIBS})
 endif()
 
-if(TARGET godot-cpp)
-    target_link_libraries(godowind PUBLIC godot-cpp)
+if(TARGET kagrenac_cache_godot_cpp)
+    add_dependencies(godowind kagrenac_cache_godot_cpp)
+endif()
+if(TARGET ${KAGRENAC_GODOT_CPP_TARGET})
+    target_link_libraries(godowind PUBLIC ${KAGRENAC_GODOT_CPP_TARGET})
 elseif(TARGET godot::cpp)
     target_link_libraries(godowind PUBLIC godot::cpp)
 else()
@@ -237,6 +240,7 @@ set(_stage_project_args
     "-DGDEXTENSION=${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
     "-DLIBRARY=$<TARGET_FILE:godowind>"
     "-DPREFIX_ROOT=${CMAKE_SOURCE_DIR}/_prefix"
+    "-DAPP_ROOT=${CMAKE_SOURCE_DIR}/_app"
     "-DFFMPEG=${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}"
     "-DWEB=${EMSCRIPTEN}"
     -P "${CMAKE_SOURCE_DIR}/cmake/stage_godot_project.cmake")

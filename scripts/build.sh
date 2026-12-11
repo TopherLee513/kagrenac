@@ -19,9 +19,9 @@ INSTALL_PREFIX_OVERRIDE="${INSTALL_PREFIX:-}"
 if [[ -n "$INSTALL_PREFIX_OVERRIDE" ]]; then
     INSTALL_PREFIX="$INSTALL_PREFIX_OVERRIDE"
 elif [[ "$_IS_ANDROID" -eq 1 ]]; then
-    INSTALL_PREFIX="$ROOT/_prefix/android-arm64"
+    INSTALL_PREFIX="$ROOT/_app/android-armv8"
 else
-    INSTALL_PREFIX="$ROOT/_prefix/linux-x86_64"
+    INSTALL_PREFIX="$ROOT/_app/linux-x86_64"
 fi
 ENABLE_GODOT="${ENABLE_GODOT:-ON}"
 ENABLE_CLI="${ENABLE_CLI:-ON}"

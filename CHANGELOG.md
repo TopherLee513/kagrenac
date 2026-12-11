@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Cache Linux and Android FFmpeg and compatible Godot C++ archives by target
+  platform, and install linkable products into the corresponding app prefix.
+
 - Configure, build, and reuse desktop and Android FFmpeg bundles from CMake.
   The shell entry points are optional shortcuts.
 

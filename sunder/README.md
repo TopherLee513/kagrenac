@@ -73,7 +73,7 @@ conversion. Console availability depends on the target toolchain and external
 dependencies; do not infer console support from desktop builds.
 
 Native desktop CLI/Vivec, Godot, and library-desktop configurations build
-Kagrenac's pinned static FFmpeg/Theora bundle under `_deps/ffmpeg-linux-x86_64`
+Kagrenac's pinned static FFmpeg/Theora bundle under `_deps/linux-x86_64/ffmpeg`
 during CMake configuration when `SUNDER_EMBED_FFMPEG=ON`. Android uses the
 separate arm64 shared bundle, also prepared by CMake when enabled.
 Cross-target library presets do not link host FFmpeg. See the
