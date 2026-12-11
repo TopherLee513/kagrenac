@@ -6,7 +6,7 @@ The Linux, Android, and Web export presets live in `export_presets.cfg`. CMake's
 
 Renderer selection is fixed by the Godot export preset and cannot be changed from the running app. The Options panel omits renderer controls and applies supported visual settings immediately; saved values persist across launches.
 
-Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon, press F5, choose the Morrowind folder, and use Preview Terrain.
+Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon and press F5 to start in `scenes/launcher.tscn`. Choose a Morrowind folder and select **Start Game**; the TES3 runtime scene is `scenes/tes3_world.tscn`.
 
 On Android, the Game tab uses Godot's in-app filesystem picker, not the native document picker, because the current asset/runtime APIs need an absolute filesystem path. The exported app requests shared storage access; if Android does not open the access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and tap Browse again. Choose either the game directory or `Data Files`. The launcher reports whether the resolved directory is accessible and whether plugin files were found. SAF `content://` directory grants are not supported by this Godot 4.3 path-based pipeline yet.
 

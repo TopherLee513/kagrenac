@@ -19,10 +19,17 @@ const DebugMenu = preload("res://scripts/debug_menu.gd")
 @onready var select_plugin_button: Button = %SelectPlugin
 @onready var scan_button: Button = %RefreshPlugins
 @onready var start_button: Button = %Start
-@onready var preview_button: Button = %ShowTerrain
 @onready var options_button: Button = %Options
 @onready var exit_button: Button = %Exit
+@onready var install_dialog: FileDialog = %InstallDialog
+@onready var plugin_file_dialog: FileDialog = %InstallPluginDialog
 
+@onready var _browser_tabs: TabContainer = %LauncherTabs
+@onready var _save_path_edit: LineEdit = %SavePath
+@onready var _save_list: Tree = %SaveList
+@onready var _save_status: Label = %SaveStatus
+@onready var _debug_video_player: VideoStreamPlayer = %DebugVideoStreamPlayer
+@onready var _debug_video_art: TextureRect = %DebugVideoTexture
 @onready var _plugins: Tree = %PluginList
 @onready var _info_scroll: ScrollContainer = %InfoScroll
 @onready var _title: Label = %PluginTitle
@@ -48,19 +55,12 @@ const DebugMenu = preload("res://scripts/debug_menu.gd")
 @onready var _masters_heading: Label = %MastersHeading
 var _runtime: Node
 var _save_dialog: FileDialog
-var _browser_tabs: TabContainer
-var _save_path_edit: LineEdit
-var _save_list: Tree
-var _save_status: Label
 var _selected_save_path := ""
 var _debug_menu: KagrenacDebugMenu
-var _debug_video_player: VideoStreamPlayer
-var _debug_video_art: TextureRect
 
 
 func _ready() -> void:
-	_build_debug_video_layer()
-	_build_browser_tabs()
+	_setup_debug_menu()
 	select_plugin_button.pressed.connect(install_plugin_requested.emit)
 	apply_path_button.pressed.connect(func() -> void: install_path_submitted.emit(install_path_edit.text))
 	_plugins.set_column_expand(0, false)
@@ -71,6 +71,13 @@ func _ready() -> void:
 	_plugins.item_selected.connect(_inspect_selection)
 	_plugins.item_edited.connect(_inspect_toggled)
 	_browser_tabs.tab_changed.connect(_on_browser_tab_changed)
+	_save_path_edit.text_submitted.connect(_on_save_path_submitted)
+	_save_list.item_selected.connect(_on_save_item_selected)
+	_save_list.item_activated.connect(_confirm_save_selection)
+	%ChooseSaveFolder.pressed.connect(_open_save_dialog)
+	%RescanSaves.pressed.connect(_scan_saves)
+	%SelectSave.pressed.connect(_confirm_save_selection)
+	_debug_video_player.finished.connect(_on_debug_video_finished)
 	_save_dialog = FileDialog.new()
 	_save_dialog.title = "Choose Save Files folder"
 	_save_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
@@ -80,6 +87,44 @@ func _ready() -> void:
 	add_child(_save_dialog)
 	_show_plugin(null)
 	_scan_saves()
+	_create_world()
+
+
+func _setup_debug_menu() -> void:
+	_debug_menu = DebugMenu.new()
+	_debug_menu.name = "Debug"
+	_debug_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_debug_menu.play_video_requested.connect(_play_debug_video)
+	_debug_menu.stop_video_requested.connect(_stop_debug_video)
+	_debug_menu.storage_access_requested.connect(func() -> void: storage_access_requested.emit())
+	_browser_tabs.add_child(_debug_menu)
+	_browser_tabs.set_tab_title(0, "Game & Load Order")
+	_browser_tabs.set_tab_title(1, "Save Files")
+	_browser_tabs.set_tab_title(2, "Debug")
+
+
+func _create_world() -> void:
+	var world_scene := load("res://scenes/tes3_world.tscn") as PackedScene
+	if world_scene == null:
+		push_error("Could not load the TES3 world scene.")
+		status_label.text = "The TES3 world scene is unavailable."
+		start_button.disabled = true
+		return
+	var world := world_scene.instantiate() as Node3D
+	if world == null:
+		push_error("The TES3 world scene root is not a Node3D.")
+		status_label.text = "The TES3 world scene could not be created."
+		start_button.disabled = true
+		return
+	if not world.has_method("set_launcher_menu"):
+		push_error("The TES3 world scene does not accept a launcher instance.")
+		status_label.text = "The TES3 world scene is incompatible with this launcher."
+		start_button.disabled = true
+		world.free()
+		return
+	world.name = "TES3World"
+	world.call("set_launcher_menu", self)
+	get_tree().root.add_child(world)
 
 
 func set_runtime(value: Node) -> void:
@@ -115,110 +160,6 @@ func selected_save_path() -> String:
 
 func save_path() -> String:
 	return _save_path_edit.text.strip_edges()
-
-
-func _build_browser_tabs() -> void:
-	var content := get_node("GamePanel/Content") as VBoxContainer
-	_browser_tabs = TabContainer.new()
-	_browser_tabs.name = "LauncherTabs"
-	_browser_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(_browser_tabs)
-	var game_page := VBoxContainer.new()
-	game_page.name = "Game & Load Order"
-	game_page.add_theme_constant_override("separation", 8)
-	_browser_tabs.add_child(game_page)
-	for child_name in ["Heading", "Divider", "GameRow", "InstallRow", "PluginRow", "PluginList",
-		"LoadHint", "ActionRow", "AuxActions", "Status"]:
-		var child := content.get_node_or_null(child_name)
-		if child != null:
-			child.reparent(game_page)
-
-	var save_page := VBoxContainer.new()
-	save_page.name = "Save Files"
-	save_page.add_theme_constant_override("separation", 8)
-	_browser_tabs.add_child(save_page)
-	var save_hint := Label.new()
-	save_hint.text = "Saves beside Data Files are scanned automatically."
-	save_hint.theme_type_variation = &"SupportingText"
-	save_page.add_child(save_hint)
-	var save_path_row := HBoxContainer.new()
-	save_path_row.add_theme_constant_override("separation", 8)
-	save_page.add_child(save_path_row)
-	_save_path_edit = LineEdit.new()
-	_save_path_edit.name = "SavePath"
-	_save_path_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_save_path_edit.placeholder_text = "Saves folder"
-	_save_path_edit.text_submitted.connect(_on_save_path_submitted)
-	save_path_row.add_child(_save_path_edit)
-	var browse_button := Button.new()
-	browse_button.text = "Choose Save Folder…"
-	browse_button.pressed.connect(_open_save_dialog)
-	save_path_row.add_child(browse_button)
-	var save_list_row := HBoxContainer.new()
-	save_list_row.add_theme_constant_override("separation", 8)
-	save_page.add_child(save_list_row)
-	var save_heading := Label.new()
-	save_heading.text = "Save files"
-	save_heading.theme_type_variation = &"SectionLabel"
-	save_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_list_row.add_child(save_heading)
-	var scan_button := Button.new()
-	scan_button.text = "Rescan"
-	scan_button.pressed.connect(_scan_saves)
-	save_list_row.add_child(scan_button)
-	_save_list = Tree.new()
-	_save_list.name = "SaveList"
-	_save_list.columns = 1
-	_save_list.hide_root = true
-	_save_list.hide_folding = true
-	_save_list.select_mode = Tree.SELECT_ROW
-	_save_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_save_list.custom_minimum_size.y = 190
-	_save_list.item_selected.connect(_on_save_item_selected)
-	_save_list.item_activated.connect(_confirm_save_selection)
-	save_page.add_child(_save_list)
-	var save_action_row := HBoxContainer.new()
-	save_action_row.add_theme_constant_override("separation", 8)
-	save_page.add_child(save_action_row)
-	var select_button := Button.new()
-	select_button.text = "Select Save"
-	select_button.theme_type_variation = &"PrimaryButton"
-	select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	select_button.pressed.connect(_confirm_save_selection)
-	save_action_row.add_child(select_button)
-	_save_status = Label.new()
-	_save_status.name = "SaveStatus"
-	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_save_status.theme_type_variation = &"SupportingText"
-	save_page.add_child(_save_status)
-
-	_debug_menu = DebugMenu.new()
-	_debug_menu.name = "Debug Menu"
-	_debug_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_debug_menu.play_video_requested.connect(_play_debug_video)
-	_debug_menu.stop_video_requested.connect(_stop_debug_video)
-	_debug_menu.storage_access_requested.connect(func() -> void: storage_access_requested.emit())
-	_browser_tabs.add_child(_debug_menu)
-
-
-func _build_debug_video_layer() -> void:
-	_debug_video_player = VideoStreamPlayer.new()
-	_debug_video_player.name = "DebugVideoStreamPlayer"
-	_debug_video_player.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_debug_video_player.expand = true
-	_debug_video_player.modulate.a = 0.0
-	_debug_video_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_debug_video_player.finished.connect(_on_debug_video_finished)
-	add_child(_debug_video_player)
-	move_child(_debug_video_player, 1)
-	_debug_video_art = TextureRect.new()
-	_debug_video_art.name = "DebugVideoTexture"
-	_debug_video_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_debug_video_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_debug_video_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_debug_video_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_debug_video_art)
-	move_child(_debug_video_art, 2)
 
 
 func _play_debug_video(path: String) -> void:
@@ -380,10 +321,6 @@ func selected_plugins() -> PackedStringArray:
 			selected.append(_plugin_filename(item))
 		item = item.get_next()
 	return selected
-
-
-func set_preview(active: bool) -> void:
-	%Background.visible = not active
 
 
 func _inspect_selection() -> void:

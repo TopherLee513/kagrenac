@@ -69,7 +69,7 @@ func _build_ui() -> void:
 	add_child(status_bar)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.text = "Open scenes/main.tscn, or press F5."
+	_status.text = "Open scenes/tes3_world.tscn, or press F5."
 	status_bar.add_child(_status)
 
 	var hint := Label.new()
@@ -353,11 +353,11 @@ func _preview() -> void:
 		return
 	var root := _plugin.get_editor_interface().get_edited_scene_root()
 	if root == null:
-		_status.text = "Open scenes/main.tscn, then preview. F5 runs the menu."
+		_status.text = "Open scenes/tes3_world.tscn, then preview. F5 runs the launcher."
 		return
 	var terrain := root.get_node_or_null("World/Terrain") as Node3D
 	if terrain == null:
-		_status.text = "The open scene has no World/Terrain node. Open scenes/main.tscn."
+		_status.text = "The open scene has no World/Terrain node. Open scenes/tes3_world.tscn."
 		return
 	if not ClassDB.class_exists("GodowindRuntime"):
 		_status.text = "Godowind GDExtension is not loaded."

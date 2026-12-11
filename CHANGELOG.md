@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Make `scenes/launcher.tscn` the app entry point, move the 3D runtime into
+  `scenes/tes3_world.tscn`, and remove the in-app terrain-preview action.
+
 - Add a `godot-termux` preset that builds the Android arm64 Godowind extension
   with the Android NDK, keeps Godot 4.3 `godot-cpp`, and stages the editor
   project under `_godot` for use with the Android Godot Editor.

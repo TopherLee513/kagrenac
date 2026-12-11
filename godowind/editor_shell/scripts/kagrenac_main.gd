@@ -38,13 +38,15 @@ const TES3_PRISON_START_YAW := 0.34906585
 @export_range(1, 9999) var game_year: int = 427
 @export_range(0.0, 240.0) var game_time_scale: float = 30.0
 
+var launcher_menu: Node
+
 @onready var terrain: Node3D = $World/Terrain
 @onready var camera: Camera3D = $World/Camera3D
-@onready var menu: Launcher = $Menu
+@onready var menu: Launcher = launcher_menu as Launcher
 @onready var status_label: Label = menu.status_label
 @onready var install_path_edit: LineEdit = menu.install_path_edit
 @onready var game_choice: OptionButton = menu.game_choice
-@onready var file_dialog: FileDialog = $InstallDialog
+@onready var file_dialog: FileDialog = menu.install_dialog
 @onready var weather_effects: Node3D = $World/WeatherEffects
 
 var runtime: Node3D
@@ -116,9 +118,13 @@ var _enhanced_shaders_enabled := false
 var _pause_menu: PauseMenu
 var _nif_schema_loader: NifSchemaLoader
 var _touch_controls: TouchControls
-var _plugin_file_dialog: FileDialog
+@onready var _plugin_file_dialog: FileDialog = menu.plugin_file_dialog
 var _options_from_pause := false
 var _paused_was_on_foot := false
+
+
+func set_launcher_menu(value: Node) -> void:
+	launcher_menu = value
 
 
 func _ready() -> void:
@@ -152,7 +158,6 @@ func _ready() -> void:
 	install_path_edit.text_submitted.connect(_on_install_path_submitted)
 	menu.scan_button.pressed.connect(_rescan_plugins)
 	menu.start_button.pressed.connect(_start_game)
-	menu.preview_button.pressed.connect(_show_terrain)
 	menu.options_button.pressed.connect(_open_options)
 	menu.exit_button.pressed.connect(_exit_game)
 	file_dialog.title = "Select the game folder or Data Files"
@@ -160,14 +165,12 @@ func _ready() -> void:
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.use_native_dialog = false
 	file_dialog.dir_selected.connect(_install_selected)
-	_plugin_file_dialog = FileDialog.new()
 	_plugin_file_dialog.title = "Select Morrowind.esm"
 	_plugin_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_plugin_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_plugin_file_dialog.use_native_dialog = false
 	_plugin_file_dialog.filters = PackedStringArray(["Morrowind.esm ; Morrowind master plugin"])
 	_plugin_file_dialog.file_selected.connect(_install_plugin_selected)
-	add_child(_plugin_file_dialog)
 	menu.save_path_changed.connect(_on_save_path_changed)
 	menu.save_selected.connect(_on_save_selected)
 	_settings = Loader.load_settings()
@@ -184,14 +187,12 @@ func _ready() -> void:
 	if not ClassDB.can_instantiate("GodowindRuntime"):
 		status_label.text = "Godowind runtime extension is unavailable. Game and folder selection are ready; reload the project after installing the extension to scan plugins and start the game."
 		menu.start_button.disabled = true
-		menu.preview_button.disabled = true
 		menu.scan_button.disabled = true
 		return
 	runtime = ClassDB.instantiate("GodowindRuntime") as Node3D
 	if runtime == null:
 		status_label.text = "Godowind runtime could not be created. Check the editor output and extension compatibility."
 		menu.start_button.disabled = true
-		menu.preview_button.disabled = true
 		menu.scan_button.disabled = true
 		return
 	runtime.name = "GodowindRuntime"
@@ -227,7 +228,6 @@ func _ready() -> void:
 		str(_settings.get("selected_save", "")))
 	_apply_saved_options()
 	menu.start_button.disabled = false
-	menu.preview_button.disabled = game_id != "tes3"
 	menu.scan_button.disabled = false
 	_refresh_plugins()
 	_sync_look_from_camera()
@@ -448,7 +448,7 @@ func _refresh_plugins() -> void:
 	elif game_id == "tes3":
 		status_label.text = "%d plugin files found." % plugins.size()
 	else:
-		status_label.text = "Terrain preview and New Game require Morrowind."
+		status_label.text = "New Game is currently supported only for Morrowind."
 
 
 func _selected_plugins() -> PackedStringArray:
@@ -1285,7 +1285,6 @@ func _build_title() -> void:
 	_title_menu.return_requested.connect(func() -> void:
 		menu_player.stop()
 		title_layer.hide()
-		menu.set_preview(false)
 		menu.show()
 		menu.start_button.grab_focus()
 	)
@@ -1577,56 +1576,6 @@ func _build_debug_hud(cell: Node3D) -> String:
 	if diagnostics.size() > 16:
 		lines.append("  ... and %d more; see Godot Output" % (diagnostics.size() - 16))
 	return "\n".join(lines)
-
-
-func _show_terrain() -> void:
-	if not is_instance_valid(runtime):
-		status_label.text = "Terrain preview needs the Godowind runtime extension."
-		return
-	_capture()
-	var path := install_path_edit.text.strip_edges()
-	if path.is_empty():
-		status_label.text = "Select the game folder or its Data Files folder."
-		return
-	status_label.text = "Reading LAND and LTEX..."
-	if not _nif_schema_loader.is_ready():
-		status_label.text = "Downloading and validating the NIF schema..."
-		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
-		if not bool(schema_result.get("ok", false)):
-			status_label.text = str(schema_result.get("message", "NIF schema is unavailable."))
-			return
-	await get_tree().process_frame
-	runtime.set_game_id(game_id)
-	runtime.set_data_files(path)
-	if not runtime.load_terrain_data(_selected_plugins()):
-		status_label.text = runtime.get_last_error()
-		return
-	var gx := center_x
-	var gy := center_y
-	var span := clampi(radius, 0, 8)
-	await loading.present(runtime, "Loading exterior cells")
-	var count: int = runtime.load_terrain_region(gx, gy, span, terrain)
-	loading.hide()
-	if count <= 0:
-		status_label.text = runtime.get_last_error()
-		return
-	_apply_terrain_shaders()
-	_sync_terrain_cell_data()
-	Loader.frame_camera(camera, terrain)
-	camera.far = _render_distance
-	_on_foot = false
-	player.active = false
-	_flying = false
-	if camera.get_parent() != $World:
-		var kept := camera.global_transform
-		camera.reparent($World)
-		camera.global_transform = kept
-	_set_interior_mood(_active_terrain_cell(gx, gy))
-	_sync_look_from_camera()
-	menu.set_preview(true)
-	menu.visible = true
-	hud.visible = false
-	status_label.text = "%d terrain tiles loaded. F3 toggles debug markers." % count
 
 
 func _sync_look_from_camera() -> void:
@@ -1929,7 +1878,6 @@ func _pause_launcher() -> void:
 		player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	title_layer.visible = false
-	menu.set_preview(true)
 	menu.visible = true
 	hud.visible = false
 	status_label.text = "Returned to the game launcher."

@@ -1,8 +1,6 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/kagrenac_main.gd" id="1_script"]
-
-[ext_resource type="PackedScene" path="res://scenes/launcher.tscn" id="2_launcher"]
 
 [ext_resource type="Script" path="res://scripts/weather_effects.gd" id="3_weather"]
 
@@ -22,7 +20,7 @@ sky = SubResource("Sky")
 ambient_light_source = 3
 ambient_light_energy = 1.0
 
-[node name="Kagrenac" type="Node3D"]
+[node name="TES3World" type="Node3D"]
 script = ExtResource("1_script")
 
 [node name="World" type="Node3D" parent="."]
@@ -46,10 +44,3 @@ shadow_enabled = true
 [node name="Environment" type="WorldEnvironment" parent="World"]
 environment = SubResource("Environment_main")
 
-[node name="Menu" parent="." instance=ExtResource("2_launcher")]
-
-[node name="InstallDialog" type="FileDialog" parent="."]
-file_mode = 2
-access = 2
-use_native_dialog = true
-title = "Select the game folder or Data Files"

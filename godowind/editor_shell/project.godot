@@ -1,4 +1,10 @@
-; Godowind editor project. The godot-desktop build copies this tree to ./_godot.
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -6,14 +12,12 @@ config_version=5
 
 config/name="Godowind"
 config/description="Kagrenac runtime. TES3 records and assets stream through Keening, Sunder, and Wraithguard."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/launcher.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.04, 0.035, 0.03, 1)
-boot_splash/show_image=true
 boot_splash/image="res://splash.png"
 boot_splash/fullsize=false
-boot_splash/use_filter=true
+config/icon="res://icon.png"
 
 [display]
 
@@ -27,7 +31,6 @@ enabled=PackedStringArray("res://addons/godowind/plugin.cfg")
 
 [rendering]
 
-textures/vram_compression/import_etc2_astc=true
-
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

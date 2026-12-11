@@ -30,7 +30,8 @@ texture = ExtResource("2_splash")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="GamePanel" type="PanelContainer" parent="."]
+[node name="LauncherTabs" type="TabContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchor_left = 0.0
 anchor_right = 0.0
@@ -40,40 +41,45 @@ offset_left = 42.0
 offset_top = -316.0
 offset_right = 466.0
 offset_bottom = 316.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="GamePanel" type="PanelContainer" parent="LauncherTabs"]
+layout_mode = 2
 theme_override_styles/panel = ExtResource("4_panel")
 
-[node name="Content" type="VBoxContainer" parent="GamePanel"]
+[node name="Content" type="VBoxContainer" parent="LauncherTabs/GamePanel"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="GamePanel/Content"]
+[node name="Heading" type="Label" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 text = "Game & Load Order"
 theme_type_variation = &"PanelHeading"
 
-[node name="Divider" type="HSeparator" parent="GamePanel/Content"]
+[node name="Divider" type="HSeparator" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 
-[node name="GameRow" type="HBoxContainer" parent="GamePanel/Content"]
+[node name="GameRow" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="GameLabel" type="Label" parent="GamePanel/Content/GameRow"]
+[node name="GameLabel" type="Label" parent="LauncherTabs/GamePanel/Content/GameRow"]
 layout_mode = 2
 text = "Game"
 custom_minimum_size = Vector2(88, 0)
 
-[node name="GameChoice" type="OptionButton" parent="GamePanel/Content/GameRow"]
+[node name="GameChoice" type="OptionButton" parent="LauncherTabs/GamePanel/Content/GameRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="InstallRow" type="HBoxContainer" parent="GamePanel/Content"]
+[node name="InstallRow" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="InstallPath" type="LineEdit" parent="GamePanel/Content/InstallRow"]
+[node name="InstallPath" type="LineEdit" parent="LauncherTabs/GamePanel/Content/InstallRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -81,39 +87,39 @@ theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 13
 placeholder_text = "Morrowind install or Data Files folder"
 
-[node name="Browse" type="Button" parent="GamePanel/Content/InstallRow"]
+[node name="Browse" type="Button" parent="LauncherTabs/GamePanel/Content/InstallRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Choose Data Files…"
 
-[node name="ApplyInstallPath" type="Button" parent="GamePanel/Content/InstallRow"]
+[node name="ApplyInstallPath" type="Button" parent="LauncherTabs/GamePanel/Content/InstallRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Use"
 tooltip_text = "Apply the typed game or Data Files path"
 
-[node name="SelectPlugin" type="Button" parent="GamePanel/Content"]
+[node name="SelectPlugin" type="Button" parent="LauncherTabs/GamePanel/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "Or select Morrowind.esm directly…"
 theme_type_variation = &"SupportingText"
 
-[node name="PluginRow" type="HBoxContainer" parent="GamePanel/Content"]
+[node name="PluginRow" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 
-[node name="PluginLabel" type="Label" parent="GamePanel/Content/PluginRow"]
+[node name="PluginLabel" type="Label" parent="LauncherTabs/GamePanel/Content/PluginRow"]
 layout_mode = 2
 text = "Plugin files"
 size_flags_horizontal = 3
 theme_type_variation = &"SectionLabel"
 
-[node name="RefreshPlugins" type="Button" parent="GamePanel/Content/PluginRow"]
+[node name="RefreshPlugins" type="Button" parent="LauncherTabs/GamePanel/Content/PluginRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Rescan"
 
-[node name="PluginList" type="Tree" parent="GamePanel/Content"]
+[node name="PluginList" type="Tree" parent="LauncherTabs/GamePanel/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
@@ -125,16 +131,16 @@ select_mode = 1
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
 
-[node name="LoadHint" type="Label" parent="GamePanel/Content"]
+[node name="LoadHint" type="Label" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 text = "Required masters load automatically."
 theme_type_variation = &"SupportingText"
 
-[node name="ActionRow" type="HBoxContainer" parent="GamePanel/Content"]
+[node name="ActionRow" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Start" type="Button" parent="GamePanel/Content/ActionRow"]
+[node name="Start" type="Button" parent="LauncherTabs/GamePanel/Content/ActionRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
@@ -142,32 +148,91 @@ size_flags_horizontal = 3
 text = "Start Game"
 theme_type_variation = &"PrimaryButton"
 
-[node name="ShowTerrain" type="Button" parent="GamePanel/Content/ActionRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Preview Terrain"
-
-[node name="AuxActions" type="HBoxContainer" parent="GamePanel/Content"]
+[node name="AuxActions" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Options" type="Button" parent="GamePanel/Content/AuxActions"]
+[node name="Options" type="Button" parent="LauncherTabs/GamePanel/Content/AuxActions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Options"
 
-[node name="Exit" type="Button" parent="GamePanel/Content/AuxActions"]
+[node name="Exit" type="Button" parent="LauncherTabs/GamePanel/Content/AuxActions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Quit"
 
-[node name="Status" type="Label" parent="GamePanel/Content"]
+[node name="Status" type="Label" parent="LauncherTabs/GamePanel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"SupportingText"
+
+[node name="SavePanel" type="PanelContainer" parent="LauncherTabs"]
+layout_mode = 2
+theme_override_styles/panel = ExtResource("4_panel")
+
+[node name="SaveContent" type="VBoxContainer" parent="LauncherTabs/SavePanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SaveHint" type="Label" parent="LauncherTabs/SavePanel/SaveContent"]
+layout_mode = 2
+text = "Saves beside Data Files are scanned automatically."
+theme_type_variation = &"SupportingText"
+
+[node name="SavePathRow" type="HBoxContainer" parent="LauncherTabs/SavePanel/SaveContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SavePath" type="LineEdit" parent="LauncherTabs/SavePanel/SaveContent/SavePathRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Saves folder"
+
+[node name="ChooseSaveFolder" type="Button" parent="LauncherTabs/SavePanel/SaveContent/SavePathRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Choose Folder…"
+
+[node name="SaveActions" type="HBoxContainer" parent="LauncherTabs/SavePanel/SaveContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SaveHeading" type="Label" parent="LauncherTabs/SavePanel/SaveContent/SaveActions"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Save files"
+theme_type_variation = &"SectionLabel"
+
+[node name="RescanSaves" type="Button" parent="LauncherTabs/SavePanel/SaveContent/SaveActions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rescan"
+
+[node name="SaveList" type="Tree" parent="LauncherTabs/SavePanel/SaveContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 190)
+layout_mode = 2
+size_flags_vertical = 3
+columns = 1
+hide_root = true
+hide_folding = true
+select_mode = 1
+
+[node name="SelectSave" type="Button" parent="LauncherTabs/SavePanel/SaveContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Select Save"
+theme_type_variation = &"PrimaryButton"
+
+[node name="SaveStatus" type="Label" parent="LauncherTabs/SavePanel/SaveContent"]
 unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
@@ -389,3 +454,43 @@ layout_mode = 2
 autowrap_mode = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
+
+[node name="DebugVideoStreamPlayer" type="VideoStreamPlayer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+modulate = Color(1, 1, 1, 0)
+expand = true
+
+[node name="DebugVideoTexture" type="TextureRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="InstallDialog" type="FileDialog" parent="."]
+unique_name_in_owner = true
+file_mode = 2
+access = 2
+use_native_dialog = false
+title = "Select the game folder or Data Files"
+
+[node name="InstallPluginDialog" type="FileDialog" parent="."]
+unique_name_in_owner = true
+file_mode = 0
+access = 2
+use_native_dialog = false
+filters = PackedStringArray("Morrowind.esm ; Morrowind master plugin")
+title = "Select Morrowind.esm"
