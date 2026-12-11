@@ -14,6 +14,8 @@ and the linked game and library checklists.
   full-screen panel instead of squeezing the desktop two-column layout.
 - Move the existing location, world-status, and debug HUD into a reusable
   scene with a dedicated widget layer for future HUD components.
+- Add an outdoor minimap that shows loaded TES3 exterior cells and the player's
+  position and heading.
 
 - Add a `godot-termux` preset that builds the Android arm64 Godowind extension
   with the Android NDK, keeps Godot 4.3 `godot-cpp`, and stages the editor

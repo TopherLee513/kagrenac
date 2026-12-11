@@ -103,6 +103,8 @@ var _phase_label: Label
 var _cell_hud_panel: PanelContainer
 var _clock_hud_panel: PanelContainer
 var _hud_root: GodowindHUD
+var _minimap: GodowindMiniMap
+var _minimap_clock := 0.0
 var _hud_icon_atlas: Texture2D
 var _last_hud_weather := -99
 var _last_hud_phase := -1
@@ -1358,6 +1360,7 @@ func _build_hud() -> void:
 		return
 	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_hud_root)
+	_minimap = _hud_root.minimap
 	hud = _hud_root.location_label
 	hud.visible = false
 	hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1578,6 +1581,7 @@ func _process(delta: float) -> void:
 			player.set_touch_jump(false)
 			_touch_move = Vector2.ZERO
 			_touch_free_vertical = 0.0
+	_update_minimap(delta)
 	if get_tree().paused:
 		return
 	_update_light_effects(delta)
@@ -1614,6 +1618,36 @@ func _process(delta: float) -> void:
 		return
 	var speed := _fly_speed * (4.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 	camera.global_position += wish.normalized() * speed * delta
+
+
+func _update_minimap(delta: float) -> void:
+	if _minimap == null:
+		return
+	var should_show := hud.visible and _on_foot and not _in_interior and not _playing_video
+	_minimap.visible = should_show
+	if not should_show:
+		_minimap_clock = 0.0
+		return
+	_minimap_clock -= delta
+	if _minimap_clock > 0.0:
+		return
+	_minimap_clock = 0.2
+	_minimap.update_map(player.global_position, player.global_rotation.y, _loaded_exterior_grids())
+
+
+func _loaded_exterior_grids() -> Array[Vector2i]:
+	var grids: Array[Vector2i] = []
+	var cell_nodes: Array[Node] = terrain.get_children()
+	for tile in terrain.get_children():
+		if tile is Node3D:
+			cell_nodes.append_array(tile.get_children())
+	for cell in cell_nodes:
+		if not cell.has_meta("kagrenac_grid_x") or not cell.has_meta("kagrenac_grid_y"):
+			continue
+		var grid := Vector2i(int(cell.get_meta("kagrenac_grid_x")), int(cell.get_meta("kagrenac_grid_y")))
+		if not grids.has(grid):
+			grids.append(grid)
+	return grids
 
 
 func _update_light_effects(delta: float) -> void:
