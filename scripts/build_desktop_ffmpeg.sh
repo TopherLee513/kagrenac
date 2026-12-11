@@ -83,8 +83,14 @@ fetch_source libtheora-1.1.1.tar.xz \
 extract_source() {
     local archive="$1" directory="$2"
     if [[ ! -d "${directory}" ]]; then
-        mkdir -p "${directory}"
-        tar -xf "${archive}" --strip-components=1 -C "${directory}"
+        # A cancelled extraction must not look like a completed source tree.
+        local staging
+        staging="$(mktemp -d "${directory}.XXXXXX")"
+        if ! tar -xf "${archive}" --strip-components=1 -C "${staging}"; then
+            rm -rf -- "${staging}"
+            return 1
+        fi
+        mv -- "${staging}" "${directory}"
     fi
 }
 
@@ -123,10 +129,15 @@ fi
 
 FFMPEG_SOURCE="${BUILD_ROOT}/ffmpeg-7.1.1"
 extract_source "${SOURCE_CACHE}/ffmpeg-7.1.1.tar.xz" "${FFMPEG_SOURCE}"
-mkdir -p "${BUILD_ROOT}/ffmpeg-native"
+FFMPEG_BUILD="${BUILD_ROOT}/ffmpeg-native"
+# Resume bundles that were configured in the source directory by older scripts.
+if [[ -f "${FFMPEG_SOURCE}/ffbuild/config.mak" ]]; then
+    FFMPEG_BUILD="${FFMPEG_SOURCE}"
+fi
+mkdir -p "${FFMPEG_BUILD}"
 (
-    cd "${FFMPEG_SOURCE}"
-    ./configure \
+    cd "${FFMPEG_BUILD}"
+    "${FFMPEG_SOURCE}/configure" \
         --prefix="${INSTALL_ROOT}" \
         --pkg-config-flags=--static --pkg-config=pkg-config \
         --extra-cflags="-O2 -fPIC -fvisibility=hidden -I${XIPH_PREFIX}/include" \

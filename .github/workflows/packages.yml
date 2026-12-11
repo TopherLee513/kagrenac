@@ -19,6 +19,9 @@ jobs:
     if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     env:
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 750M
       BUILD_TYPE: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta') && 'Debug' || 'Release' }}
       PACKAGE_SUFFIX: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.4-beta') && '_debug' || '' }}
       GODOT_VERSION: '4.3'
@@ -28,7 +31,26 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes cmake ninja-build g++ nasm zlib1g-dev curl unzip
+          sudo apt-get install --yes cmake ninja-build g++ nasm zlib1g-dev curl unzip ccache
+
+      - name: Cache desktop FFmpeg bundle
+        uses: actions/cache@v4
+        with:
+          path: |
+            _deps/ffmpeg-linux-x86_64/.kagrenac-ffmpeg-desktop-*
+            _deps/ffmpeg-linux-x86_64/include
+            _deps/ffmpeg-linux-x86_64/lib
+            _deps/ffmpeg-linux-x86_64/xiph
+          key: ffmpeg-ubuntu24-linux-x86_64-${{ hashFiles('scripts/build_desktop_ffmpeg.sh') }}
+
+      - name: Cache desktop C++ compilation
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-ubuntu24-linux-x86_64-${{ env.BUILD_TYPE }}-package-${{ github.sha }}
+          restore-keys: |
+            ccache-ubuntu24-linux-x86_64-${{ env.BUILD_TYPE }}-package-
+            ccache-ubuntu24-linux-x86_64-${{ env.BUILD_TYPE }}-
 
       - name: Install Godot and export templates
         run: bash .github/scripts/install-godot.sh
@@ -107,8 +129,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes cmake ninja-build g++ make autoconf automake libtool pkg-config zlib1g-dev curl unzip
 
-      - name: Build Android BIK-to-Theora FFmpeg
-        run: ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" JOBS=2 ./scripts/build_android_ffmpeg.sh
+      - name: Cache Android FFmpeg bundle
+        uses: actions/cache@v4
+        with:
+          path: |
+            _deps/ffmpeg-android-armv8/.kagrenac-ffmpeg-android-*
+            _deps/ffmpeg-android-armv8/include
+            _deps/ffmpeg-android-armv8/lib
+            _deps/ffmpeg-android-armv8/libffmpeg.so
+            _deps/ffmpeg-android-armv8/xiph
+          key: ffmpeg-ubuntu24-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('scripts/build_android_ffmpeg.sh') }}
 
       - name: Install Godot and export templates
         run: bash .github/scripts/install-godot.sh
@@ -117,7 +147,6 @@ jobs:
         run: >-
           cmake --preset godot-android
           -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
-          -DKAGRENAC_FFMPEG_ROOT="$GITHUB_WORKSPACE/_deps/ffmpeg-android-armv8"
           -DKAGRENAC_GODOT_EXECUTABLE="$GODOT_BIN"
 
       - name: Build Android extension and stage project

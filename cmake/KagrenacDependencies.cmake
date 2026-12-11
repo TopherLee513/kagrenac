@@ -242,7 +242,7 @@ if(ENABLE_GODOT)
             find_program(KAGRENAC_CCACHE ccache)
             if(KAGRENAC_CCACHE)
                 set_property(TARGET godot-cpp PROPERTY CXX_COMPILER_LAUNCHER
-                    "${CMAKE_COMMAND};-E;env;CCACHE_DIR=${KAGRENAC_PLATFORM_DEPS_DIR}/ccache;${KAGRENAC_CCACHE}")
+                    "${CMAKE_COMMAND};-E;env;CCACHE_DIR=${KAGRENAC_PLATFORM_DEPS_DIR}/ccache;CCACHE_BASEDIR=${CMAKE_BINARY_DIR};${KAGRENAC_CCACHE}")
             endif()
         endif()
         set_target_properties(godot-cpp PROPERTIES
@@ -257,6 +257,7 @@ endif()
 # Embedded FFmpeg is built from pinned source archives into _deps before Sunder
 # is configured. Keep Android and desktop outputs separate because Android
 # packages a shared arm64 library while desktop links static archives.
+set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "")
 set(_KAGRENAC_ANDROID FALSE)
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION} OR
    KAGRENAC_TARGET_PLATFORM STREQUAL "android-armv8")
@@ -278,7 +279,9 @@ function(kagrenac_prepare_ffmpeg platform root script)
         message(FATAL_ERROR "Building the bundled FFmpeg dependency requires Bash.")
     endif()
 
-    file(LOCK "${KAGRENAC_DEPS_DIR}/.kagrenac-${platform}-ffmpeg.lock"
+    file(REAL_PATH "${root}" _bundle_path)
+    string(SHA256 _bundle_key "${_bundle_path}")
+    file(LOCK "${KAGRENAC_DEPS_DIR}/.kagrenac-ffmpeg-${_bundle_key}.lock"
         GUARD FUNCTION TIMEOUT 3600 RESULT_VARIABLE _lock_result)
     if(NOT _lock_result STREQUAL "0")
         message(FATAL_ERROR "Could not acquire ${platform} FFmpeg build lock: ${_lock_result}")
@@ -344,8 +347,7 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     # Keep the staged/runtime path in sync when callers switch FFmpeg roots.
     # A stale cached library can otherwise be bundled beside an extension
     # linked against a different FFmpeg ABI.
-    set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "${_ffmpeg_library}" CACHE FILEPATH
-        "Android FFmpeg runtime shared library" FORCE)
+    set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "${_ffmpeg_library}")
     message(STATUS "Android FFmpeg: locally built library")
     message(STATUS "Android FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
     message(STATUS "Android FFmpeg library: ${_ffmpeg_library}")
@@ -382,18 +384,24 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
     endforeach()
 
     find_package(PkgConfig REQUIRED)
+    # Use a distinct query key when switching bundle roots. FindPkgConfig caches
+    # library locations under this prefix, even across CMake reconfiguration.
+    string(SHA256 _ffmpeg_query_hash "${KAGRENAC_FFMPEG_ROOT}")
+    string(SUBSTRING "${_ffmpeg_query_hash}" 0 12 _ffmpeg_query_hash)
+    set(_ffmpeg_query "KAGRENAC_DESKTOP_FFMPEG_${_ffmpeg_query_hash}")
+
     set(_ffmpeg_saved_pkg_config_path "$ENV{PKG_CONFIG_PATH}")
+    set(_ffmpeg_saved_pkg_config_argn "${PKG_CONFIG_ARGN}")
     set(ENV{PKG_CONFIG_PATH}
         "${_ffmpeg_pc_dir}:${KAGRENAC_FFMPEG_ROOT}/xiph/lib/pkgconfig:${_ffmpeg_saved_pkg_config_path}")
-    set(_ffmpeg_saved_pkg_config_argn "${PKG_CONFIG_ARGN}")
     set(PKG_CONFIG_ARGN --static)
-    pkg_check_modules(KAGRENAC_DESKTOP_FFMPEG REQUIRED IMPORTED_TARGET
+    pkg_check_modules(${_ffmpeg_query} REQUIRED IMPORTED_TARGET
         libavformat libavcodec libavutil libswscale libswresample)
     set(PKG_CONFIG_ARGN "${_ffmpeg_saved_pkg_config_argn}")
     set(ENV{PKG_CONFIG_PATH} "${_ffmpeg_saved_pkg_config_path}")
 
     add_library(ffmpeg_static INTERFACE)
-    target_link_libraries(ffmpeg_static INTERFACE PkgConfig::KAGRENAC_DESKTOP_FFMPEG)
+    target_link_libraries(ffmpeg_static INTERFACE PkgConfig::${_ffmpeg_query})
     set(FFMPEG_HAS_THEORA TRUE)
     message(STATUS "Desktop FFmpeg: statically linked local bundle")
     message(STATUS "Desktop FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")

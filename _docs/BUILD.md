@@ -281,3 +281,14 @@ Use matching Godot export templates and enable **Extensions Support** and **Thre
 With Doxygen installed, run `cmake --build _build --target docs`; HTML is written to `_build/docs/html/`.
 
 On Android, the launcher uses Godot's in-app filesystem directory picker and requires shared filesystem access because Keening/Sunder currently consume absolute paths (the runtime does not yet import Storage Access Framework `content://` URIs). Tap **Browse** and grant Godowind's all-files access if Android asks, then return to the app and tap **Browse** again to select either the game folder or its `Data Files` folder. Godowind resolves a selected game folder to its nested `Data Files` directory and reports whether that directory is accessible and contains plugin files. If Android does not show an access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and browse again. The Android export preset declares `MANAGE_EXTERNAL_STORAGE` and `READ_EXTERNAL_STORAGE`; this broad access is intended for sideload/debug builds. A Play-distributed build should use a scoped directory-grant importer instead.
+
+
+### Incremental builds and packaging
+
+`godowind_project` stages the current extension and editor shell under
+`_godot/`. Use the CMake install step separately to populate the install
+prefix with the CLI and libraries. Linux and Web export targets select the
+Godot debug template when configured with `CMAKE_BUILD_TYPE=Debug`. GitHub
+Actions caches finished FFmpeg
+bundles by platform and bootstrap script, with Android entries scoped to
+the NDK version. Linux jobs also cache C++ compilation through ccache.

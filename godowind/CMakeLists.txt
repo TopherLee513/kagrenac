@@ -236,15 +236,14 @@ set(_stage_project_args
     "-DADDON=${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind"
     "-DGDEXTENSION=${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
     "-DLIBRARY=$<TARGET_FILE:godowind>"
-    "-DPREFIX=${CMAKE_INSTALL_PREFIX}"
     "-DPREFIX_ROOT=${CMAKE_SOURCE_DIR}/_prefix"
     "-DFFMPEG=${KAGRENAC_FFMPEG_RUNTIME_LIBRARY}"
     "-DWEB=${EMSCRIPTEN}"
     -P "${CMAKE_SOURCE_DIR}/cmake/stage_godot_project.cmake")
 add_custom_target(godowind_project ALL
-    COMMAND "${CMAKE_COMMAND}" --install "${CMAKE_BINARY_DIR}"
+    COMMAND "${CMAKE_COMMAND}" ${_stage_project_args}
     DEPENDS godowind
-    COMMENT "Installing the platform build and staging the Godowind editor project"
+    COMMENT "Staging the Godowind editor project"
     VERBATIM)
 install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" \"$<JOIN:${_stage_project_args},\" \">\" COMMAND_ERROR_IS_FATAL ANY)")
 
@@ -291,12 +290,13 @@ function(kagrenac_add_godot_export target preset relative_output export_mode)
         VERBATIM)
 endfunction()
 
-kagrenac_add_godot_export(godot_export_linux Linux godot-desktop/Godowind.x86_64 release
+set(_godot_config_export_mode "$<IF:$<CONFIG:Debug>,debug,release>")
+kagrenac_add_godot_export(godot_export_linux Linux godot-desktop/Godowind.x86_64 "${_godot_config_export_mode}"
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.so")
 kagrenac_add_godot_export(godot_export_android Android godot-android/Godowind.apk debug
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.android.arm64.so"
     "${_godot_project_dir}/addons/godowind/bin/libffmpeg.so")
-kagrenac_add_godot_export(godot_export_web "Godowind Web" godot-web/index.html release
+kagrenac_add_godot_export(godot_export_web "Godowind Web" godot-web/index.html "${_godot_config_export_mode}"
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.web.threads.wasm")
 
 message(STATUS "Godowind: Godot-facing game/editor layer over Wraithguard")

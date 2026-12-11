@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Stage Godowind packages directly from the current build and reuse completed
+  FFmpeg bundles and compatible desktop compiler outputs in CI.
+
 - Share FFmpeg bundles across compatible desktop and Android presets, share
   Godot binding sources, and document dependency sources and licenses.
 

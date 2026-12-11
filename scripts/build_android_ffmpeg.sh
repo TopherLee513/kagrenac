@@ -116,8 +116,14 @@ fetch_source libtheora-1.1.1.tar.xz \
 extract_source() {
     local archive="$1" directory="$2"
     if [[ ! -d "${directory}" ]]; then
-        mkdir -p "${directory}"
-        tar -xf "${archive}" --strip-components=1 -C "${directory}"
+        # A cancelled extraction must not look like a completed source tree.
+        local staging
+        staging="$(mktemp -d "${directory}.XXXXXX")"
+        if ! tar -xf "${archive}" --strip-components=1 -C "${staging}"; then
+            rm -rf -- "${staging}"
+            return 1
+        fi
+        mv -- "${staging}" "${directory}"
     fi
 }
 
@@ -133,28 +139,27 @@ export PKG_CONFIG_LIBDIR="${INSTALL_ROOT}/xiph/lib/pkgconfig"
 export PKG_CONFIG_PATH="${PKG_CONFIG_LIBDIR}"
 
 build_autotools() {
-	local name="$1" archive="$2" source_folder="$3" configure_args="$4"
-	local host="${5:-aarch64-linux-android28}"
-	local source="${BUILD_ROOT}/${source_folder}"
-	local build="${BUILD_ROOT}/${name}"
+    local name="$1" archive="$2" source_folder="$3" host="$4"
+    shift 4
+    local source="${BUILD_ROOT}/${source_folder}"
+    local build="${BUILD_ROOT}/${name}"
     extract_source "${SOURCE_CACHE}/${archive}" "${source}"
     mkdir -p "${build}"
     (
         cd "${build}"
-		"${source}/configure" --build="${BUILD_TRIPLET}" --host="${host}" \
-            --prefix="${INSTALL_ROOT}/xiph" --disable-shared --enable-static \
-            ${configure_args}
+        "${source}/configure" --build="${BUILD_TRIPLET}" --host="${host}" \
+            --prefix="${INSTALL_ROOT}/xiph" --disable-shared --enable-static "$@"
         make -j"${JOBS:-2}"
         make install
     )
 }
 
 if [[ ! -f "${INSTALL_ROOT}/xiph/lib/libogg.a" ]]; then
-	build_autotools ogg libogg-1.3.5.tar.xz libogg-1.3.5 ""
+	build_autotools ogg libogg-1.3.5.tar.xz libogg-1.3.5 aarch64-linux-android28
 fi
 if [[ ! -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]]; then
-	build_autotools vorbis libvorbis-1.3.7.tar.xz libvorbis-1.3.7 \
-		"--with-ogg=${INSTALL_ROOT}/xiph --disable-docs --disable-examples --disable-oggtest"
+	build_autotools vorbis libvorbis-1.3.7.tar.xz libvorbis-1.3.7 aarch64-linux-android28 \
+        "--with-ogg=${INSTALL_ROOT}/xiph" --disable-docs --disable-examples --disable-oggtest
 fi
 # FFmpeg's libvorbis wrapper calls the encoder API, so keep vorbisenc enabled.
 if ! [[ -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]]; then
@@ -162,18 +167,22 @@ if ! [[ -f "${INSTALL_ROOT}/xiph/lib/libvorbisenc.a" ]]; then
     exit 2
 fi
 if [[ ! -f "${INSTALL_ROOT}/xiph/lib/libtheoraenc.a" ]]; then
-	build_autotools theora libtheora-1.1.1.tar.xz libtheora-1.1.1 \
-		"--with-ogg=${INSTALL_ROOT}/xiph --disable-examples --disable-spec --disable-oggtest" \
-		aarch64-unknown-linux-gnu
+	build_autotools theora libtheora-1.1.1.tar.xz libtheora-1.1.1 aarch64-unknown-linux-gnu \
+        "--with-ogg=${INSTALL_ROOT}/xiph" --disable-examples --disable-spec --disable-oggtest
 fi
 
 FFMPEG_SOURCE="${BUILD_ROOT}/ffmpeg-7.1.1"
 extract_source "${SOURCE_CACHE}/ffmpeg-7.1.1.tar.xz" "${FFMPEG_SOURCE}"
-mkdir -p "${BUILD_ROOT}/ffmpeg-arm64"
+FFMPEG_BUILD="${BUILD_ROOT}/ffmpeg-arm64"
+# Resume bundles that were configured in the source directory by older scripts.
+if [[ -f "${FFMPEG_SOURCE}/ffbuild/config.mak" ]]; then
+    FFMPEG_BUILD="${FFMPEG_SOURCE}"
+fi
+mkdir -p "${FFMPEG_BUILD}"
 XIPH_PREFIX="${INSTALL_ROOT}/xiph"
 (
-    cd "${FFMPEG_SOURCE}"
-    ./configure \
+    cd "${FFMPEG_BUILD}"
+    "${FFMPEG_SOURCE}/configure" \
         --prefix="${INSTALL_ROOT}" \
         --target-os=android --arch=aarch64 --cpu=armv8-a \
         --cc="${CC}" --cxx="${CXX}" --ar="${AR}" --ranlib="${RANLIB}" \
