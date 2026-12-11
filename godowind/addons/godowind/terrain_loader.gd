@@ -5,6 +5,8 @@ extends RefCounted
 
 const CONFIG_PATH := "user://godowind.cfg"
 
+static var _android_sdk_level := -1
+
 
 static func normalize_game_id(game_id: String) -> String:
 	var id := game_id.strip_edges().to_lower()
@@ -109,10 +111,17 @@ static func has_shared_storage_access() -> bool:
 	if OS.get_name() != "Android":
 		return true
 	var permissions := OS.get_granted_permissions()
-	var permission := "android.permission.MANAGE_EXTERNAL_STORAGE"
-	if OS.get_version().get_slice(".", 0).to_int() < 11:
-		permission = "android.permission.READ_EXTERNAL_STORAGE"
-	return permissions.has(permission)
+	if permissions.has("android.permission.MANAGE_EXTERNAL_STORAGE"):
+		return true
+	if not permissions.has("android.permission.READ_EXTERNAL_STORAGE"):
+		return false
+	if _android_sdk_level == -1:
+		# Godot 4.3 can report a custom ROM version instead of the SDK level.
+		var output: Array = []
+		_android_sdk_level = 0
+		if OS.execute("/system/bin/getprop", ["ro.build.version.sdk"], output) == 0 and not output.is_empty():
+			_android_sdk_level = str(output[0]).strip_edges().to_int()
+	return _android_sdk_level > 0 and _android_sdk_level < 30
 
 
 static func find_install_path(game_id: String, configured_path: String) -> String:
