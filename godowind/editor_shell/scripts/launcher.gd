@@ -25,6 +25,9 @@ const DebugMenu = preload("res://scripts/debug_menu.gd")
 @onready var plugin_file_dialog: FileDialog = %InstallPluginDialog
 
 @onready var _browser_tabs: TabContainer = %LauncherTabs
+@onready var _plugin_info: PanelContainer = %PluginInfo
+@onready var _plugin_info_button: Button = %ShowPluginInfo
+@onready var _close_plugin_info_button: Button = %ClosePluginInfo
 @onready var _save_path_edit: LineEdit = %SavePath
 @onready var _save_list: Tree = %SaveList
 @onready var _save_status: Label = %SaveStatus
@@ -57,10 +60,15 @@ var _runtime: Node
 var _save_dialog: FileDialog
 var _selected_save_path := ""
 var _debug_menu: KagrenacDebugMenu
+var _compact_layout := false
 
 
 func _ready() -> void:
 	_setup_debug_menu()
+	_plugin_info_button.pressed.connect(_show_plugin_info)
+	_close_plugin_info_button.pressed.connect(_hide_plugin_info)
+	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_responsive_layout()
 	select_plugin_button.pressed.connect(install_plugin_requested.emit)
 	apply_path_button.pressed.connect(func() -> void: install_path_submitted.emit(install_path_edit.text))
 	_plugins.set_column_expand(0, false)
@@ -88,6 +96,55 @@ func _ready() -> void:
 	_show_plugin(null)
 	_scan_saves()
 	_create_world()
+
+
+func _apply_responsive_layout() -> void:
+	var viewport_size := get_viewport_rect().size
+	_compact_layout = viewport_size.x < 980.0 or viewport_size.y < 680.0
+	_plugin_info_button.visible = _compact_layout
+	_close_plugin_info_button.visible = _compact_layout
+	if _compact_layout:
+		_browser_tabs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_browser_tabs.offset_left = 18.0
+		_browser_tabs.offset_top = 18.0
+		_browser_tabs.offset_right = -18.0
+		_browser_tabs.offset_bottom = -18.0
+		_plugin_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_plugin_info.offset_left = 18.0
+		_plugin_info.offset_top = 18.0
+		_plugin_info.offset_right = -18.0
+		_plugin_info.offset_bottom = -18.0
+		_plugin_info.hide()
+		return
+	_browser_tabs.anchor_left = 0.0
+	_browser_tabs.anchor_right = 0.0
+	_browser_tabs.anchor_top = 0.5
+	_browser_tabs.anchor_bottom = 0.5
+	_browser_tabs.offset_left = 42.0
+	_browser_tabs.offset_top = -316.0
+	_browser_tabs.offset_right = 466.0
+	_browser_tabs.offset_bottom = 316.0
+	_plugin_info.anchor_left = 1.0
+	_plugin_info.anchor_right = 1.0
+	_plugin_info.anchor_top = 0.5
+	_plugin_info.anchor_bottom = 0.5
+	_plugin_info.offset_left = -466.0
+	_plugin_info.offset_top = -316.0
+	_plugin_info.offset_right = -42.0
+	_plugin_info.offset_bottom = 316.0
+	_plugin_info.show()
+
+
+func _show_plugin_info() -> void:
+	if not _compact_layout:
+		return
+	_plugin_info.show()
+	_plugin_info.move_to_front()
+
+
+func _hide_plugin_info() -> void:
+	if _compact_layout:
+		_plugin_info.hide()
 
 
 func _setup_debug_menu() -> void:

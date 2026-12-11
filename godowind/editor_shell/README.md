@@ -8,6 +8,8 @@ Renderer selection is fixed by the Godot export preset and cannot be changed fro
 
 Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon and press F5 to start in `scenes/launcher.tscn`. Choose a Morrowind folder and select **Start Game**; the TES3 runtime scene is `scenes/tes3_world.tscn`.
 
+The launcher switches to a single-panel layout on compact viewports. Select **Plugin Details** to inspect the selected file, then use **Back** to return to the launcher.
+
 On Android, the Game tab uses Godot's in-app filesystem picker, not the native document picker, because the current asset/runtime APIs need an absolute filesystem path. The exported app requests shared storage access; if Android does not open the access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and tap Browse again. Choose either the game directory or `Data Files`. The launcher reports whether the resolved directory is accessible and whether plugin files were found. SAF `content://` directory grants are not supported by this Godot 4.3 path-based pipeline yet.
 
 On touch devices, tap **Dbg** beside Pause to toggle F3 diagnostics. The overlay reports loaded mesh nodes, visible meshes, NIF surfaces, unresolved meshes, renderer, FPS, ambient lighting, and cell asset diagnostics. This is useful for distinguishing a lighting issue from missing or invisible scene geometry on Android.

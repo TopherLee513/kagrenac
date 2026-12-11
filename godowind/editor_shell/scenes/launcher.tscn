@@ -131,6 +131,12 @@ select_mode = 1
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
 
+[node name="ShowPluginInfo" type="Button" parent="LauncherTabs/GamePanel/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "Plugin Details"
+
 [node name="LoadHint" type="Label" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
 text = "Required masters load automatically."
@@ -239,6 +245,7 @@ autowrap_mode = 3
 theme_type_variation = &"SupportingText"
 
 [node name="PluginInfo" type="PanelContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchor_left = 1.0
 anchor_right = 1.0
@@ -255,11 +262,21 @@ theme_override_styles/panel = ExtResource("4_panel")
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="PluginInfoHeading" type="Label" parent="PluginInfo/Content"]
+[node name="InfoHeadingRow" type="HBoxContainer" parent="PluginInfo/Content"]
+layout_mode = 2
+
+[node name="PluginInfoHeading" type="Label" parent="PluginInfo/Content/InfoHeadingRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 text = "PLUGIN INFORMATION"
 theme_type_variation = &"PanelHeading"
+
+[node name="ClosePluginInfo" type="Button" parent="PluginInfo/Content/InfoHeadingRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "Back"
 
 [node name="Divider" type="HSeparator" parent="PluginInfo/Content"]
 layout_mode = 2
