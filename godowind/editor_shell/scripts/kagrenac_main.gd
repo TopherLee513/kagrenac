@@ -5,6 +5,7 @@ signal actor_interacted(object_id: String, actor_kind: String)
 
 const LoadingScreen = preload("res://scripts/loading_screen.gd")
 const InspectionHud = preload("res://scripts/inspection_hud.gd")
+const HudScene = preload("res://scenes/hud.tscn")
 const Launcher = preload("res://scripts/launcher.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
 const OptionsMenu = preload("res://scripts/options_menu.gd")
@@ -101,6 +102,7 @@ var _weather_label: Label
 var _phase_label: Label
 var _cell_hud_panel: PanelContainer
 var _clock_hud_panel: PanelContainer
+var _hud_root: GodowindHUD
 var _hud_icon_atlas: Texture2D
 var _last_hud_weather := -99
 var _last_hud_phase := -1
@@ -1350,98 +1352,24 @@ func _build_hud() -> void:
 	var icon_image := Image.new()
 	if icon_image.load("res://icons/hud_icons.png") == OK:
 		_hud_icon_atlas = ImageTexture.create_from_image(icon_image)
-	hud = Label.new()
-	hud.name = "CellHud"
+	_hud_root = HudScene.instantiate() as GodowindHUD
+	if _hud_root == null:
+		push_error("Could not instantiate the HUD scene.")
+		return
+	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_hud_root)
+	hud = _hud_root.location_label
 	hud.visible = false
-	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	hud.add_theme_font_size_override("font_size", 16)
-	hud.add_theme_color_override("font_color", Color(0.96, 0.91, 0.78))
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cell_hud_panel = PanelContainer.new()
-	_cell_hud_panel.name = "LocationCard"
-	_cell_hud_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_cell_hud_panel.offset_left = 18
-	_cell_hud_panel.offset_top = 14
-	_cell_hud_panel.offset_right = 420
-	_cell_hud_panel.offset_bottom = 78
-	_cell_hud_panel.add_theme_stylebox_override("panel", _hud_panel_style())
-	var location_row := HBoxContainer.new()
-	location_row.add_theme_constant_override("separation", 12)
-	var location_icon := TextureRect.new()
-	location_icon.texture = _hud_icon_texture(15)
-	location_icon.custom_minimum_size = Vector2(34, 34)
-	location_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	location_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	location_icon.modulate = Color(0.91, 0.73, 0.43)
-	location_row.add_child(location_icon)
-	var location_text := VBoxContainer.new()
-	location_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	location_text.add_theme_constant_override("separation", 0)
-	location_text.add_child(_hud_label("LOCATION", 10, Color(0.66, 0.62, 0.53)))
-	location_text.add_child(hud)
-	location_row.add_child(location_text)
-	_cell_hud_panel.add_child(location_row)
-	debug_hud = Label.new()
-	debug_hud.name = "DebugHud"
-	debug_hud.visible = false
-	debug_hud.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	debug_hud.offset_left = -650
-	debug_hud.offset_top = 18
-	debug_hud.offset_right = -18
-	debug_hud.offset_bottom = 420
-	debug_hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	debug_hud.add_theme_font_size_override("font_size", 14)
-	debug_hud.add_theme_color_override("font_color", Color(0.82, 1.0, 0.84))
-	debug_hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
-	debug_hud.add_theme_constant_override("shadow_offset_x", 2)
-	debug_hud.add_theme_constant_override("shadow_offset_y", 2)
-	debug_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hud_layer := CanvasLayer.new()
-	hud_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
-	hud_layer.layer = 10
-	hud_layer.add_child(_cell_hud_panel)
-	_clock_hud_panel = PanelContainer.new()
-	_clock_hud_panel.name = "WorldStatusCard"
-	_clock_hud_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_clock_hud_panel.offset_left = -408
-	_clock_hud_panel.offset_top = 14
-	_clock_hud_panel.offset_right = -18
-	_clock_hud_panel.offset_bottom = 78
-	_clock_hud_panel.add_theme_stylebox_override("panel", _hud_panel_style())
-	var status_row := HBoxContainer.new()
-	status_row.add_theme_constant_override("separation", 9)
-	_phase_icon = _hud_icon_node()
-	_phase_icon.name = "DayNightIcon"
-	_phase_label = _hud_label("DAWN", 9, Color(0.76, 0.69, 0.54))
-	_clock_hud = _hud_label("08:00", 20, Color(0.98, 0.91, 0.73))
-	_date_hud = _hud_label("16 Hearthfire, 3E 427", 10, Color(0.71, 0.68, 0.61))
-	var clock_column := VBoxContainer.new()
-	clock_column.add_theme_constant_override("separation", 0)
-	clock_column.add_child(_clock_hud)
-	clock_column.add_child(_date_hud)
-	var time_column := VBoxContainer.new()
-	time_column.add_theme_constant_override("separation", 1)
-	time_column.add_child(_phase_label)
-	time_column.add_child(clock_column)
-	status_row.add_child(_phase_icon)
-	status_row.add_child(time_column)
-	var divider := VSeparator.new()
-	divider.add_theme_color_override("separator", Color(0.65, 0.54, 0.38, 0.55))
-	status_row.add_child(divider)
-	_weather_icon = _hud_icon_node()
-	_weather_icon.name = "WeatherIcon"
-	_weather_label = _hud_label("CLEAR", 10, Color(0.83, 0.86, 0.85))
-	var weather_column := VBoxContainer.new()
-	weather_column.alignment = BoxContainer.ALIGNMENT_CENTER
-	weather_column.add_child(_hud_label("WEATHER", 9, Color(0.61, 0.66, 0.67)))
-	weather_column.add_child(_weather_label)
-	status_row.add_child(_weather_icon)
-	status_row.add_child(weather_column)
-	_clock_hud_panel.add_child(status_row)
-	hud_layer.add_child(_clock_hud_panel)
-	hud_layer.add_child(debug_hud)
-	add_child(hud_layer)
+	_cell_hud_panel = _hud_root.location_card
+	_clock_hud_panel = _hud_root.world_status_card
+	_phase_icon = _hud_root.day_night_icon
+	_phase_label = _hud_root.phase_label
+	_clock_hud = _hud_root.clock_label
+	_date_hud = _hud_root.date_label
+	_weather_icon = _hud_root.weather_icon
+	_weather_label = _hud_root.weather_label
+	debug_hud = _hud_root.debug_label
 	_inspection_hud = InspectionHud.new()
 	_inspection_hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_inspection_hud)
@@ -1453,39 +1381,6 @@ func _hud_icon_texture(icon_index: int) -> AtlasTexture:
 	icon.atlas = _hud_icon_atlas
 	icon.region = Rect2((icon_index % 6) * 160, int(icon_index / 6) * 160, 160, 160)
 	return icon
-
-
-func _hud_icon_node() -> TextureRect:
-	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(34, 34)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.modulate = Color(0.91, 0.83, 0.66)
-	return icon
-
-
-func _hud_label(text_value: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text_value
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
-
-
-func _hud_panel_style() -> StyleBoxFlat:
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.035, 0.043, 0.047, 0.84)
-	panel.border_color = Color(0.57, 0.46, 0.32, 0.62)
-	panel.set_border_width_all(1)
-	panel.set_corner_radius_all(8)
-	panel.content_margin_left = 13
-	panel.content_margin_top = 7
-	panel.content_margin_right = 13
-	panel.content_margin_bottom = 7
-	panel.shadow_color = Color(0.0, 0.0, 0.0, 0.28)
-	panel.shadow_size = 5
-	return panel
 
 
 func _on_runtime_load_progress(phase: String, item: String, current: int, total: int) -> void:

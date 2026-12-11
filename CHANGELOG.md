@@ -12,6 +12,8 @@ and the linked game and library checklists.
   `scenes/tes3_world.tscn`, and remove the in-app terrain-preview action.
 - Adapt the launcher to compact viewports, showing plugin details as a
   full-screen panel instead of squeezing the desktop two-column layout.
+- Move the existing location, world-status, and debug HUD into a reusable
+  scene with a dedicated widget layer for future HUD components.
 
 - Add a `godot-termux` preset that builds the Android arm64 Godowind extension
   with the Android NDK, keeps Godot 4.3 `godot-cpp`, and stages the editor

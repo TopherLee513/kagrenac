@@ -1,0 +1,172 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/hud.gd" id="1_script"]
+[ext_resource type="StyleBoxFlat" path="res://themes/hud_card.tres" id="2_card"]
+[ext_resource type="Texture2D" path="res://icons/hud_icons.png" id="3_icons"]
+
+[sub_resource type="AtlasTexture" id="LocationIcon"]
+atlas = ExtResource("3_icons")
+region = Rect2(480, 320, 160, 160)
+
+[node name="HUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_script")
+
+[node name="HUDWidgets" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LocationCard" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 18.0
+offset_top = 14.0
+offset_right = 420.0
+offset_bottom = 78.0
+theme_override_styles/panel = ExtResource("2_card")
+
+[node name="LocationRow" type="HBoxContainer" parent="LocationCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LocationIcon" type="TextureRect" parent="LocationCard/LocationRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+texture = SubResource("LocationIcon")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.91, 0.73, 0.43, 1)
+
+[node name="LocationText" type="VBoxContainer" parent="LocationCard/LocationRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="LocationHeading" type="Label" parent="LocationCard/LocationRow/LocationText"]
+layout_mode = 2
+text = "LOCATION"
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.66, 0.62, 0.53, 1)
+mouse_filter = 2
+
+[node name="LocationLabel" type="Label" parent="LocationCard/LocationRow/LocationText"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Resolving cell…"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.96, 0.91, 0.78, 1)
+mouse_filter = 2
+
+[node name="WorldStatusCard" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -408.0
+offset_top = 14.0
+offset_right = -18.0
+offset_bottom = 78.0
+theme_override_styles/panel = ExtResource("2_card")
+
+[node name="StatusRow" type="HBoxContainer" parent="WorldStatusCard"]
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="DayNightIcon" type="TextureRect" parent="WorldStatusCard/StatusRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.91, 0.83, 0.66, 1)
+mouse_filter = 2
+
+[node name="TimeColumn" type="VBoxContainer" parent="WorldStatusCard/StatusRow"]
+layout_mode = 2
+theme_override_constants/separation = 1
+
+[node name="PhaseLabel" type="Label" parent="WorldStatusCard/StatusRow/TimeColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "DAWN"
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.76, 0.69, 0.54, 1)
+mouse_filter = 2
+
+[node name="ClockColumn" type="VBoxContainer" parent="WorldStatusCard/StatusRow/TimeColumn"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="ClockLabel" type="Label" parent="WorldStatusCard/StatusRow/TimeColumn/ClockColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "08:00"
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.98, 0.91, 0.73, 1)
+mouse_filter = 2
+
+[node name="DateLabel" type="Label" parent="WorldStatusCard/StatusRow/TimeColumn/ClockColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "16 Hearthfire, 3E 427"
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.71, 0.68, 0.61, 1)
+mouse_filter = 2
+
+[node name="Divider" type="VSeparator" parent="WorldStatusCard/StatusRow"]
+layout_mode = 2
+theme_override_colors/separator = Color(0.65, 0.54, 0.38, 0.55)
+
+[node name="WeatherIcon" type="TextureRect" parent="WorldStatusCard/StatusRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.91, 0.83, 0.66, 1)
+mouse_filter = 2
+
+[node name="WeatherColumn" type="VBoxContainer" parent="WorldStatusCard/StatusRow"]
+layout_mode = 2
+alignment = 1
+
+[node name="WeatherHeading" type="Label" parent="WorldStatusCard/StatusRow/WeatherColumn"]
+layout_mode = 2
+text = "WEATHER"
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.61, 0.66, 0.67, 1)
+mouse_filter = 2
+
+[node name="WeatherLabel" type="Label" parent="WorldStatusCard/StatusRow/WeatherColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "CLEAR"
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.83, 0.86, 0.85, 1)
+mouse_filter = 2
+
+[node name="DebugHud" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -650.0
+offset_top = 18.0
+offset_right = -18.0
+offset_bottom = 420.0
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.82, 1, 0.84, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.95)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+mouse_filter = 2
+visible = false
