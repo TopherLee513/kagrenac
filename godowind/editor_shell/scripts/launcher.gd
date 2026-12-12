@@ -2,8 +2,6 @@ extends Control
 
 signal save_path_changed(path: String)
 signal save_selected(path: String)
-signal install_plugin_requested
-signal install_path_submitted(path: String)
 signal storage_access_requested
 
 const MASTER_ICON := preload("res://icons/master.svg")
@@ -15,14 +13,11 @@ const DebugMenu = preload("res://scripts/debug_menu.gd")
 @onready var install_path_edit: LineEdit = %InstallPath
 @onready var game_choice: OptionButton = %GameChoice
 @onready var browse_button: Button = %Browse
-@onready var apply_path_button: Button = %ApplyInstallPath
-@onready var select_plugin_button: Button = %SelectPlugin
 @onready var scan_button: Button = %RefreshPlugins
 @onready var start_button: Button = %Start
 @onready var options_button: Button = %Options
 @onready var exit_button: Button = %Exit
 @onready var install_dialog: FileDialog = %InstallDialog
-@onready var plugin_file_dialog: FileDialog = %InstallPluginDialog
 
 @onready var _browser_tabs: TabContainer = %LauncherTabs
 @onready var _plugin_info: PanelContainer = %PluginInfo
@@ -74,8 +69,6 @@ func _ready() -> void:
 	_close_plugin_info_button.pressed.connect(_hide_plugin_info)
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
-	select_plugin_button.pressed.connect(install_plugin_requested.emit)
-	apply_path_button.pressed.connect(func() -> void: install_path_submitted.emit(install_path_edit.text))
 	_plugins.set_column_expand(0, false)
 	_plugins.set_column_custom_minimum_width(0, 28)
 	_plugins.set_column_expand(1, false)

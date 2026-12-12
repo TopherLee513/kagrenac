@@ -124,7 +124,6 @@ var _enhanced_shaders_enabled := false
 var _pause_menu: PauseMenu
 var _nif_schema_loader: NifSchemaLoader
 var _touch_controls: TouchControls
-@onready var _plugin_file_dialog: FileDialog = menu.plugin_file_dialog
 var _options_from_pause := false
 var _paused_was_on_foot := false
 var _android_storage_granted := false
@@ -155,25 +154,17 @@ func _ready() -> void:
 	# to load, so users can still correct their setup from the UI.
 	game_choice.item_selected.connect(_on_game_selected)
 	menu.browse_button.pressed.connect(_browse_install)
-	menu.install_path_submitted.connect(_on_install_path_submitted)
 	menu.storage_access_requested.connect(_request_android_storage_access)
-	menu.install_plugin_requested.connect(_browse_install_plugin)
-	install_path_edit.text_submitted.connect(_on_install_path_submitted)
 	menu.scan_button.pressed.connect(_rescan_plugins)
 	menu.start_button.pressed.connect(_start_game)
 	menu.options_button.pressed.connect(_open_options)
 	menu.exit_button.pressed.connect(_exit_game)
-	file_dialog.title = "Select the game folder or Data Files"
-	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	file_dialog.title = "Select %s.esm" % ("Oblivion" if game_id == "tes4" else "Morrowind")
+	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.use_native_dialog = false
-	file_dialog.dir_selected.connect(_install_selected)
-	_plugin_file_dialog.title = "Select Morrowind.esm"
-	_plugin_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_plugin_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_plugin_file_dialog.use_native_dialog = false
-	_plugin_file_dialog.filters = PackedStringArray(["Morrowind.esm ; Morrowind master plugin"])
-	_plugin_file_dialog.file_selected.connect(_install_plugin_selected)
+	file_dialog.filters = PackedStringArray(["*.esm ; Game master plugin"])
+	file_dialog.file_selected.connect(_install_plugin_selected)
 	menu.save_path_changed.connect(_on_save_path_changed)
 	menu.save_selected.connect(_on_save_selected)
 	if OS.get_name() == "Android":
@@ -283,6 +274,9 @@ func _on_game_selected(index: int) -> void:
 
 func _restore_install_path(configured_path: String = "") -> void:
 	install_path = Loader.install_path_for(_settings)
+	if not install_path.is_empty() and Loader.has_shared_storage_access():
+		if not Loader.is_valid_master_file(install_path.path_join("Oblivion.esm" if game_id == "tes4" else "Morrowind.esm"), game_id):
+			install_path = ""
 	if install_path.is_empty():
 		install_path = Loader.find_install_path(game_id, configured_path)
 		if not install_path.is_empty():
@@ -337,26 +331,9 @@ func _browse_install() -> void:
 			file_dialog.current_dir = documents
 		else:
 			file_dialog.current_dir = ProjectSettings.globalize_path("res://")
+	file_dialog.title = "Select %s.esm" % ("Oblivion" if game_id == "tes4" else "Morrowind")
+	file_dialog.filters = PackedStringArray(["*.esm ; %s master plugin" % ("Oblivion" if game_id == "tes4" else "Morrowind")])
 	file_dialog.popup_centered_ratio(0.85)
-
-
-func _browse_install_plugin() -> void:
-	if game_id != "tes3":
-		status_label.text = "Direct plugin selection is available for Morrowind."
-		return
-	if not Loader.has_shared_storage_access():
-		_pending_storage_action = _browse_install_plugin
-		_request_android_storage_access()
-		return
-	var current := install_path_edit.text.strip_edges()
-	if DirAccess.dir_exists_absolute(current):
-		_plugin_file_dialog.current_dir = current
-	elif OS.get_name() == "Android":
-		_plugin_file_dialog.current_dir = _android_storage_start_directory()
-	else:
-		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
-		_plugin_file_dialog.current_dir = documents if DirAccess.dir_exists_absolute(documents) else ProjectSettings.globalize_path("res://")
-	_plugin_file_dialog.popup_centered_ratio(0.85)
 
 
 func _android_storage_start_directory() -> String:
@@ -369,23 +346,8 @@ func _android_storage_start_directory() -> String:
 	return "/"
 
 
-func _on_install_path_submitted(path: String) -> void:
-	install_path = _normalize_install_selection(path)
-	if install_path.is_empty():
-		status_label.text = "Enter an accessible game folder, Data Files folder, or Morrowind.esm path."
-		return
-	install_path_edit.text = install_path
-	menu.refresh_debug_menu()
-	menu.refresh_default_save_directory()
-	_capture()
-	_refresh_plugins()
-
-
-func _install_selected(path: String) -> void:
-	install_path = _normalize_install_selection(path)
-	if install_path.is_empty():
-		status_label.text = "The selected folder is not accessible. Choose the game folder or its Data Files folder."
-		return
+func _set_install_data_files(data_files: String) -> void:
+	install_path = data_files
 	install_path_edit.text = install_path
 	menu.refresh_debug_menu()
 	menu.refresh_default_save_directory()
@@ -395,25 +357,17 @@ func _install_selected(path: String) -> void:
 
 func _install_plugin_selected(path: String) -> void:
 	if path.begins_with("content://"):
-		status_label.text = "This Android picker returned a document URI. Godowind needs a filesystem path; select the game from /storage instead."
+		status_label.text = "Android returned a document URI. Godowind needs filesystem access; enable All files access and select the master file from shared storage."
 		return
-	if path.get_file().to_lower() != "morrowind.esm" or not FileAccess.file_exists(path):
-		status_label.text = "Select Morrowind.esm from the game's Data Files folder."
+	var expected_name := "oblivion.esm" if game_id == "tes4" else "morrowind.esm"
+	var expected_header := "TES4" if game_id == "tes4" else "TES3"
+	if not FileAccess.file_exists(path) or path.get_file().to_lower() != expected_name:
+		status_label.text = "Select %s from the game's Data Files folder." % expected_name.capitalize()
 		return
-	_on_install_path_submitted(path.get_base_dir())
-
-
-func _normalize_install_selection(path: String) -> String:
-	var selected := path.strip_edges().trim_suffix("/").trim_suffix("\\")
-	if selected.begins_with("content://"):
-		return ""
-	if FileAccess.file_exists(selected):
-		if selected.get_extension().to_lower() not in ["esm", "esp", "omwaddon"]:
-			return ""
-		selected = selected.get_base_dir()
-	if not DirAccess.dir_exists_absolute(selected):
-		return ""
-	return selected
+	if not Loader.is_valid_master_file(path, game_id):
+		status_label.text = "%s has an invalid %s master header." % [path.get_file(), expected_header]
+		return
+	_set_install_data_files(path.get_base_dir())
 
 
 func _rescan_plugins() -> void:
@@ -425,7 +379,7 @@ func _refresh_plugins() -> void:
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
-		status_label.text = "Choose the game folder or its Data Files folder." if Loader.has_shared_storage_access() else "Choose Data Files to grant Android file access."
+		status_label.text = "Select %s.esm to locate the game's Data Files." % ("Oblivion" if game_id == "tes4" else "Morrowind") if Loader.has_shared_storage_access() else "Grant Android All files access, then select the game's .esm master file."
 		return
 	if not is_instance_valid(runtime):
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
@@ -484,7 +438,7 @@ func _start_game() -> void:
 	title_status.text = ""
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
-		status_label.text = "Select the game folder or its Data Files folder."
+		status_label.text = "Select the game's .esm master file first."
 		return
 	status_label.text = "Reading plugins the way the game does..."
 	if not _nif_schema_loader.is_ready():

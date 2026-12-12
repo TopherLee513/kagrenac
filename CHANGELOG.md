@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Replace the launcher’s game-folder picker with direct `Morrowind.esm` or
+  `Oblivion.esm` selection, validate TES3/TES4 headers, and derive the Data Files
+  path from the verified master. Apply the same validation during startup discovery.
 - Tokenize MWScript statements with source columns and report malformed
   assignments, empty elseif conditions, and mismatched script names.
 - Preserve TES3 actor script attachments and expose effective object scripts

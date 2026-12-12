@@ -85,25 +85,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 13
-placeholder_text = "Morrowind install or Data Files folder"
+placeholder_text = "Select Morrowind.esm or Oblivion.esm"
+editable = false
 
 [node name="Browse" type="Button" parent="LauncherTabs/GamePanel/Content/InstallRow"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Choose Data Files…"
-
-[node name="ApplyInstallPath" type="Button" parent="LauncherTabs/GamePanel/Content/InstallRow"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Use"
-tooltip_text = "Apply the typed game or Data Files path"
-
-[node name="SelectPlugin" type="Button" parent="LauncherTabs/GamePanel/Content"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-text = "Or select Morrowind.esm directly…"
-theme_type_variation = &"SupportingText"
+text = "Select master .esm…"
 
 [node name="PluginRow" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
@@ -501,15 +489,8 @@ stretch_mode = 6
 
 [node name="InstallDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
-file_mode = 2
-access = 2
-use_native_dialog = false
-title = "Select the game folder or Data Files"
-
-[node name="InstallPluginDialog" type="FileDialog" parent="."]
-unique_name_in_owner = true
 file_mode = 0
 access = 2
 use_native_dialog = false
-filters = PackedStringArray("Morrowind.esm ; Morrowind master plugin")
-title = "Select Morrowind.esm"
+filters = PackedStringArray("*.esm ; Game master plugin")
+title = "Select game master .esm"

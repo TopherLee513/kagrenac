@@ -148,10 +148,20 @@ static func find_install_path(game_id: String, configured_path: String) -> Strin
 		var folder := data_files_path(candidate)
 		for file in DirAccess.get_files_at(folder):
 			if file.to_lower() == title.to_lower() + ".esm":
-				var master := FileAccess.open(folder.path_join(file), FileAccess.READ)
-				if master != null:
+				if is_valid_master_file(folder.path_join(file), game_id):
 					return folder
 	return ""
+
+
+static func is_valid_master_file(path: String, game_id: String) -> bool:
+	var expected_name := "oblivion.esm" if normalize_game_id(game_id) == "tes4" else "morrowind.esm"
+	var expected_header := "TES4" if normalize_game_id(game_id) == "tes4" else "TES3"
+	if path.get_file().to_lower() != expected_name:
+		return false
+	var master := FileAccess.open(path, FileAccess.READ)
+	if master == null or master.get_length() < 16:
+		return false
+	return master.get_buffer(4).get_string_from_ascii() == expected_header
 
 
 static func data_files_path(path: String) -> String:
