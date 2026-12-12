@@ -35,9 +35,10 @@ Oblivion, FO3, or FNV plugins are fully semantically supported or writable.
   otherwise discard information; report lossy transforms explicitly.
 - [ ] Finish per-record JSON schemas and document compatibility/version rules.
   Round-trip every emitted JSON record through read and write helpers.
-- [ ] Decide and implement preservation of parsed LAND VHGT trailer bytes in
-  JSON and the internal binary cache. The current `LandRecord` carries these
-  bytes, but the serializers omit them.
+- [x] Preserve parsed LAND VHGT trailer bytes in typed JSON. Older JSON without
+  the field defaults to zero bytes. See `keening_tes3_field_semantics`.
+- [ ] Preserve parsed LAND VHGT trailer bytes in the internal binary cache
+  with backwards-compatible reading of earlier cache versions.
 - [ ] Verify TES3 terrain parsing with synthetic signed-delta fixtures and real
   base-game/expansion LAND records, including neighboring-cell continuity.
 - [ ] Expand plugin layering tests for duplicate IDs, deleted records, override

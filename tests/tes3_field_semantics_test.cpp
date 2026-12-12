@@ -1,6 +1,7 @@
 #include "keening/core/esm_reader.hpp"
 #include "keening/core/esm_writer.hpp"
 #include "keening/tes3/record_parser.hpp"
+#include "keening/tes3/record_serializer.hpp"
 
 #include <array>
 #include <cstring>
@@ -194,6 +195,15 @@ int main() {
         || l.height_trailer[1] != 0x5a || l.height_trailer[2] != 0xc3
         || l.heightmap.size() != 4225 || l.heightmap[0] != 24.0f
         || l.heightmap[1] != 32.0f || l.heightmap[65] != 24.0f) return 12;
+    auto json_land = RecordSerializer::to_json(l);
+    tes3::LandRecord restored;
+    if (!RecordSerializer::from_json(json_land, restored) ||
+        restored.height_trailer != l.height_trailer || restored.heights != l.heights) return 13;
+    json_land.erase("height_trailer");
+    if (!RecordSerializer::from_json(json_land, restored) ||
+        restored.height_trailer != std::array<uint8_t, 3>{}) return 14;
+    json_land["height_trailer"] = {1, 2, 256};
+    if (RecordSerializer::from_json(json_land, restored)) return 15;
     std::cout << "TES3 field-level semantics PASS\n";
     return 0;
 }

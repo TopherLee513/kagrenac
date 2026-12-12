@@ -30,6 +30,7 @@ json RecordSerializer::land_to_json(const tes3::LandRecord& land) {
     
     if (land.has_heights) {
         j["heights"] = land.heights;
+        j["height_trailer"] = land.height_trailer;
         j["heightmap"] = land.heightmap;
     }
     if (land.has_normals) {
@@ -59,6 +60,17 @@ bool RecordSerializer::land_from_json(const json& j, tes3::LandRecord& land) {
         land.has_textures = j.value("has_textures", false);
         land.has_world_map = j.value("has_world_map", false);
         
+        land.height_trailer = {};
+        if (land.has_heights && j.contains("height_trailer")) {
+            const auto& trailer = j.at("height_trailer");
+            if (!trailer.is_array() || trailer.size() != land.height_trailer.size()) return false;
+            for (size_t i = 0; i < trailer.size(); ++i) {
+                if (!trailer[i].is_number_integer()) return false;
+                const auto value = trailer[i].get<uint64_t>();
+                if (value > 255) return false;
+                land.height_trailer[i] = static_cast<uint8_t>(value);
+            }
+        }
         if (land.has_heights && j.contains("heights")) {
             land.heights = j["heights"].get<std::vector<int8_t>>();
             land.heightmap = j["heightmap"].get<std::vector<float>>();
