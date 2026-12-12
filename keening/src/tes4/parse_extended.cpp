@@ -115,8 +115,7 @@ bool RecordParser::ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecor
     a.model_path = rec.get_string("MODL");
     a.display_name = rec.get_string("FULL");
     a.icon_path = rec.get_string("ICON");
-    if (const auto* scpt = rec.find("SCRI"))
-        a.script_id = read_formid(scpt, 0);
+    a.script_id = read_script_id(rec);
     if (const auto* data = rec.find("DATA")) {
         if (data->data.size() >= 12) {
             a.weight = read_float(data, 0);
@@ -149,8 +148,7 @@ bool RecordParser::ingest_ingredient(const ESMRecord& rec, std::vector<Ingredien
     a.model_path = rec.get_string("MODL");
     a.display_name = rec.get_string("FULL");
     a.icon_path = rec.get_string("ICON");
-    if (const auto* scpt = rec.find("SCRI"))
-        a.script_id = read_formid(scpt, 0);
+    a.script_id = read_script_id(rec);
     if (const auto* data = rec.find("DATA")) {
         if (data->data.size() >= 8) {
             a.weight = read_float(data, 0);
@@ -182,8 +180,7 @@ bool RecordParser::ingest_misc(const ESMRecord& rec, std::vector<MiscRecord>& ou
     m.model_path = rec.get_string("MODL");
     m.display_name = rec.get_string("FULL");
     m.icon_path = rec.get_string("ICON");
-    if (const auto* scpt = rec.find("SCRI"))
-        m.script_id = read_formid(scpt, 0);
+    m.script_id = read_script_id(rec);
     if (const auto* data = rec.find("DATA")) {
         if (data->data.size() >= 12) {
             m.weight = read_float(data, 0);
@@ -208,6 +205,7 @@ bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out)
     n.form_id = rec.form_id;
     n.editor_id = rec.get_string("EDID");
     n.display_name = rec.get_string("FULL");
+    n.script_id = read_script_id(rec);
     n.model_path = rec.get_string("MODL");
     n.voice_type = rec.get_string("VTCK");
 
@@ -260,6 +258,7 @@ bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRec
     c.form_id = rec.form_id;
     c.editor_id = rec.get_string("EDID");
     c.display_name = rec.get_string("FULL");
+    c.script_id = read_script_id(rec);
     c.model_path = rec.get_string("MODL");
 
     if (const auto* npdt = rec.find("NPDT"))

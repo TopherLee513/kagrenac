@@ -14,6 +14,7 @@ bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out)
         n.editor_id = rec.get_string("NAME");
         n.display_name = rec.get_string("FNAM");
         n.model_path = rec.get_string("MODL");
+        n.script_id = rec.get_string("SCRI");
         n.death_item = rec.get_string("ANAM");
         n.class_id = rec.get_string("CLAS");
         n.race_id = rec.get_string("RACE");
@@ -98,6 +99,7 @@ bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRec
         c.editor_id = rec.get_string("NAME");
         c.display_name = rec.get_string("FNAM");
         c.model_path = rec.get_string("MODL");
+        c.script_id = rec.get_string("SCRI");
         c.class_id = rec.get_string("CLAS");
         c.race_id = rec.get_string("RACE");
         if (const auto* ctdt = rec.find("NPDT")) {

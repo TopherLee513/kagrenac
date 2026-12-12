@@ -27,9 +27,41 @@ std::string lower(std::string_view text) {
     return value;
 }
 
-std::string first_word(const std::string& line) {
-    const auto end = line.find_first_of(" \t");
-    return lower(std::string_view(line).substr(0, end));
+std::vector<Token> tokenize(std::string_view text, std::size_t column) {
+    std::vector<Token> tokens;
+    for (std::size_t i = 0; i < text.size();) {
+        if (std::isspace(static_cast<unsigned char>(text[i]))) {
+            ++i;
+            continue;
+        }
+        const auto start = i++;
+        const char first = text[start];
+        auto kind = TokenKind::Symbol;
+        if (first == '"') {
+            kind = TokenKind::String;
+            while (i < text.size()) {
+                const char c = text[i++];
+                if (c == '"') break;
+                if (c == '\\' && i < text.size()) ++i;
+            }
+        } else if (std::isdigit(static_cast<unsigned char>(first)) ||
+                   (first == '.' && i < text.size() &&
+                    std::isdigit(static_cast<unsigned char>(text[i])))) {
+            kind = TokenKind::Number;
+            while (i < text.size() &&
+                   (std::isdigit(static_cast<unsigned char>(text[i])) || text[i] == '.')) ++i;
+        } else if (std::isalpha(static_cast<unsigned char>(first)) || first == '_') {
+            kind = TokenKind::Word;
+            while (i < text.size() &&
+                   (std::isalnum(static_cast<unsigned char>(text[i])) || text[i] == '_')) ++i;
+        } else if (i < text.size() &&
+                   ((first == '-' && text[i] == '>') ||
+                    ((first == '=' || first == '!' || first == '<' || first == '>') && text[i] == '='))) {
+            ++i;
+        }
+        tokens.push_back({kind, column + start, std::string(text.substr(start, i - start))});
+    }
+    return tokens;
 }
 
 struct OpenBlock {
@@ -72,10 +104,11 @@ ParseResult Parser::parse(const std::string& source) const {
             continue;
         }
 
-        const auto word = first_word(line);
         Statement statement;
         statement.line = line_number;
         statement.source = line;
+        statement.tokens = tokenize(line, raw_line.find(line) + 1);
+        const auto word = lower(statement.tokens.front().text);
 
         if (word == "begin") {
             if (!blocks.empty()) {
@@ -102,7 +135,13 @@ ParseResult Parser::parse(const std::string& source) const {
                 result.diagnostics.push_back({line_number, 1, "end closes the wrong block"});
                 continue;
             }
-            statement.kind = StatementKind::End;
+            const auto& opening = blocks.back().statement->tokens;
+            if (statement.tokens.size() > 1 &&
+                (statement.tokens.size() != 2 || opening.size() < 2 ||
+                 lower(statement.tokens[1].text) != lower(opening[1].text))) {
+                result.diagnostics.push_back({line_number, statement.tokens[1].column,
+                                              "end name does not match begin"});
+            }
             blocks.pop_back();
             continue;
         }
@@ -126,6 +165,10 @@ ParseResult Parser::parse(const std::string& source) const {
             if (blocks.size() < 2 || blocks.back().expected_end != "endif" \
                     || blocks.back().branch_owner == nullptr || blocks.back().has_else) {
                 result.diagnostics.push_back({line_number, 1, "elseif without an open if block"});
+                continue;
+            }
+            if (statement.tokens.size() == 1) {
+                result.diagnostics.push_back({line_number, 1, "elseif requires a condition"});
                 continue;
             }
             statement.kind = StatementKind::ElseIf;
@@ -171,8 +214,14 @@ ParseResult Parser::parse(const std::string& source) const {
             statement.kind = StatementKind::VariableDeclaration;
             parent->children.push_back(std::move(statement));
         } else if (word == "set") {
-            if (lower(line).find(" to ") == std::string::npos) {
-                result.diagnostics.push_back({line_number, 1, "set statement requires 'to'"});
+            const auto& tokens = statement.tokens;
+            const auto separator = std::find_if(tokens.begin() + 1, tokens.end(), [](const Token& token) {
+                return token.kind == TokenKind::Word && lower(token.text) == "to";
+            });
+            if (separator == tokens.end() || separator == tokens.begin() + 1 ||
+                separator + 1 == tokens.end()) {
+                result.diagnostics.push_back({line_number, tokens.front().column,
+                                              "set requires a target and a value separated by 'to'"});
                 continue;
             }
             statement.kind = StatementKind::Assignment;

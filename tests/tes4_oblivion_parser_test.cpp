@@ -77,6 +77,21 @@ int main(int argc, char** argv) {
     auto top_group = grup(fourcc("STAT"), 0, stat);
     file.insert(file.end(),top_group.begin(),top_group.end());
 
+    std::vector<uint8_t> npc_payload;
+    sub(npc_payload, "EDID", str("ScriptedNpc"));
+    std::vector<uint8_t> script_ref;
+    u32(script_ref, 0x01001234);
+    sub(npc_payload, "SCRI", script_ref);
+    sub(npc_payload, "SCPT", {1, 0, 0, 0});
+    const auto npc_group = grup(fourcc("NPC_"), 0, record("NPC_", 0x01000005, npc_payload));
+    file.insert(file.end(), npc_group.begin(), npc_group.end());
+
+    std::vector<uint8_t> container_payload;
+    sub(container_payload, "EDID", str("ScriptedContainer"));
+    sub(container_payload, "SCRI", {1, 2, 3});
+    const auto container_group = grup(fourcc("CONT"), 0, record("CONT", 0x01000006, container_payload));
+    file.insert(file.end(), container_group.begin(), container_group.end());
+
     const uint32_t printable_cell_form_id = fourcc("ABCD");
     std::vector<uint8_t> cell_payload;
     sub(cell_payload, "EDID", str("TestCell"));
@@ -128,7 +143,9 @@ int main(int argc, char** argv) {
 
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
-    assert(parser.parse_all(reader, world));
+    if (!parser.parse_all(reader, world)) return 13;
+    if (world.npcs.size() != 1 || world.npcs.front().script_id != 0x01001234 ||
+        world.containers.size() != 1 || world.containers.front().script_id != 0) return 14;
     assert(world.statics.size() == 1);
     assert(world.statics[0].editor_id == "TestStatic");
     assert(world.statics[0].model_path == "Meshes\\Test\\Test.nif");

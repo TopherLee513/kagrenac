@@ -18,11 +18,20 @@ enum class StatementKind {
     End
 };
 
+enum class TokenKind { Word, Number, String, Symbol };
+
+struct Token {
+    TokenKind kind;
+    std::size_t column;
+    std::string text;
+};
+
 struct Statement {
     StatementKind kind = StatementKind::Command;
     std::size_t line = 1;
     std::string source;
     std::vector<Statement> children;
+    std::vector<Token> tokens;
 };
 
 struct Diagnostic {
@@ -40,8 +49,8 @@ struct ParseResult {
 
 /**
  * Parse MWScript's line-oriented block structure and common statement forms.
- * Command arguments and expressions remain source text in this first parser
- * stage; this is not a compiler, validator, or runtime interpreter.
+ * Statements retain source text and column-aware tokens. Expression evaluation
+ * and command semantics are outside this parser.
  */
 class Parser {
 public:

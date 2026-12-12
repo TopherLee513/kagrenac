@@ -83,6 +83,11 @@ bool RecordParser::parse_full_reference(const SubRecord& ref_sub, CellReference&
     return true;
 }
 
+FormID RecordParser::read_script_id(const ESMRecord& record) {
+    const auto* script = record.find("SCRI");
+    return read_formid(script ? script : record.find("SCPT"), 0);
+}
+
 bool RecordParser::ingest_worldspace(const ESMRecord& rec, std::vector<WorldspaceRecord>& out) {
         WorldspaceRecord w;
         w.form_id = rec.form_id;
@@ -377,6 +382,7 @@ bool RecordParser::ingest_container(const ESMRecord& rec, std::vector<ContainerR
         c.editor_id = rec.get_string("EDID");
         c.model_path = rec.get_string("MODL");
         c.display_name = rec.get_string("FULL");
+        c.script_id = read_script_id(rec);
         
         if (const auto* data = rec.find("DATA")) {
             if (data->data.size() >= 12) {
@@ -414,6 +420,7 @@ bool RecordParser::ingest_door(const ESMRecord& rec, std::vector<DoorRecord>& ou
         d.editor_id = rec.get_string("EDID");
         d.model_path = rec.get_string("MODL");
         d.display_name = rec.get_string("FULL");
+        d.script_id = read_script_id(rec);
         
         if (const auto* data = rec.find("DATA")) {
             if (data->data.size() >= 8) {
@@ -451,7 +458,7 @@ bool RecordParser::ingest_activator(const ESMRecord& rec, std::vector<ActivatorR
         a.model_path = rec.get_string("MODL");
         a.display_name = rec.get_string("FULL");
         
-        if (const auto* scpt = rec.find("SCPT")) a.script_id = read_formid(scpt, 0);
+        a.script_id = read_script_id(rec);
         if (const auto* snam = rec.find("SNAM")) a.sound_id = read_formid(snam, 0);
         
         if (const auto* data = rec.find("DATA")) {
@@ -477,6 +484,7 @@ bool RecordParser::ingest_light(const ESMRecord& rec, std::vector<LightRecord>& 
         l.editor_id = rec.get_string("EDID");
         l.model_path = rec.get_string("MODL");
         l.display_name = rec.get_string("FULL");
+        l.script_id = read_script_id(rec);
         
         if (const auto* data = rec.find("DATA")) {
             if (data->data.size() >= 24) {
@@ -531,7 +539,7 @@ bool RecordParser::ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>
         }
         
         if (const auto* enam = rec.find("ENAM")) w.enchantment_id = read_formid(enam, 0);
-        if (const auto* scpt = rec.find("SCPT")) w.script_id = read_formid(scpt, 0);
+        w.script_id = read_script_id(rec);
         
         if (const auto* crdt = rec.find("CRDT")) {
             if (crdt->data.size() >= 4) {
@@ -573,7 +581,7 @@ bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& 
         }
         
         if (const auto* enam = rec.find("ENAM")) a.enchantment_id = read_formid(enam, 0);
-        if (const auto* scpt = rec.find("SCPT")) a.script_id = read_formid(scpt, 0);
+        a.script_id = read_script_id(rec);
         
         out.push_back(std::move(a));
     return true;
@@ -606,7 +614,7 @@ bool RecordParser::ingest_clothing(const ESMRecord& rec, std::vector<ClothingRec
         }
         
         if (const auto* enam = rec.find("ENAM")) c.enchantment_id = read_formid(enam, 0);
-        if (const auto* scpt = rec.find("SCPT")) c.script_id = read_formid(scpt, 0);
+        c.script_id = read_script_id(rec);
         
         out.push_back(std::move(c));
     return true;
@@ -639,7 +647,7 @@ bool RecordParser::ingest_book(const ESMRecord& rec, std::vector<BookRecord>& ou
         
         b.text = rec.get_string("DESC");
         if (const auto* enam = rec.find("ENAM")) b.enchantment_id = read_formid(enam, 0);
-        if (const auto* scpt = rec.find("SCPT")) b.script_id = read_formid(scpt, 0);
+        b.script_id = read_script_id(rec);
         
         out.push_back(std::move(b));
     return true;

@@ -90,6 +90,9 @@ Do not infer those games from the common `TES4` magic alone.
 
 ## Priority 1 — MWScript, saves, and mod tooling
 
+- [x] Preserve TES3 NPC and creature script attachments and expose effective
+  base-object and reference scripts to the Godowind inspector.
+- [x] Expose column-aware MWScript tokens for commands and expressions.
 - [ ] Complete MWScript lexical and expression grammar, source spans, typed AST,
   diagnostics, and round-trip serialization of source and compiled payloads.
 - [ ] Keep script parsing separate from execution. Specify command/event/runtime

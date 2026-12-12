@@ -36,6 +36,13 @@ int main() {
     assert(valid.scripts.front().children[2].children[2].children.size() == 1);
     assert(valid.scripts.front().children[2].children[2].children[0].kind == StatementKind::Command);
 
+    const auto tokens = parser.parse("begin Script\n  set\tstate\tto\t1\n"
+        "  \"door;name\"->Activate\nend script\n");
+    if (!tokens.ok()) return 1;
+    const auto& command = tokens.scripts.front().children[1].tokens;
+    if (command.size() != 3 || command[0].column != 3 || command[1].text != "->") return 2;
+    if (parser.parse("begin A\n set x to\nend B\n").diagnostics.size() != 2) return 3;
+
     const auto invalid = parser.parse(
         "set value to 1\n"
         "begin Broken\n"

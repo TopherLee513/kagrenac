@@ -419,6 +419,7 @@ struct NPCRecord {
     EditorID editor_id;                 // NAME
     std::string display_name;           // FNAM
     ModelPath model_path;               // MODL
+    EditorID script_id;                 // SCRI
     NPCAttributes attributes;           // NPDT
     std::array<int32_t, 27> skills = {}; // NPDT
     uint32_t ai_flags = 0;             // AIDT

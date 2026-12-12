@@ -119,6 +119,16 @@ int main() {
     clothing.subrecords.push_back({"BNAM", {'c','l','o','t','h','.','n','i','f',0}});
     records.push_back(std::move(clothing));
 
+    ESMRecord scripted_npc{"NPC_"};
+    scripted_npc.subrecords.push_back({"NAME", {'n', 'p', 'c', 0}});
+    scripted_npc.subrecords.push_back({"SCRI", {'n', 'p', 'c', '_', 's', 0}});
+    records.push_back(std::move(scripted_npc));
+
+    ESMRecord scripted_creature{"CREA"};
+    scripted_creature.subrecords.push_back({"NAME", {'c', 'r', 'e', 'a', 0}});
+    scripted_creature.subrecords.push_back({"SCRI", {'c', 'r', 'e', 'a', '_', 's', 0}});
+    records.push_back(std::move(scripted_creature));
+
     ESMRecord script{"SCPT"};
     auto schd = sub("SCHD", 52);
     std::memcpy(schd.data.data(), "typed_script", 12);
@@ -204,6 +214,11 @@ int main() {
         restored.height_trailer != std::array<uint8_t, 3>{}) return 14;
     json_land["height_trailer"] = {1, 2, 256};
     if (RecordSerializer::from_json(json_land, restored)) return 15;
+    if (world.npcs.size() != 1 || world.npcs.front().script_id != "npc_s" ||
+        world.creatures.size() != 1 || world.creatures.front().script_id != "crea_s") return 16;
+    tes3::NPCRecord restored_npc;
+    if (!RecordSerializer::from_json(RecordSerializer::to_json(world.npcs.front()), restored_npc) ||
+        restored_npc.script_id != "npc_s") return 17;
     std::cout << "TES3 field-level semantics PASS\n";
     return 0;
 }

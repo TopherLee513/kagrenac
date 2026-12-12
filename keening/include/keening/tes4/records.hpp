@@ -196,6 +196,7 @@ struct ContainerRecord {
     std::string editor_id;               // EDID
     ModelPath model_path;               // MODL
     std::string display_name;           // FULL
+    FormID script_id = 0;               // SCRI - attached script
     uint32_t flags = 0;                 // DATA - container flags
     float weight = 0.0f;               // DATA - weight
     uint32_t capacity = 0;              // DATA - capacity
@@ -207,6 +208,7 @@ struct DoorRecord {
     std::string editor_id;               // EDID
     ModelPath model_path;               // MODL
     std::string display_name;           // FULL
+    FormID script_id = 0;               // SCRI - attached script
     uint32_t flags = 0;                 // DATA - door flags
     float open_delay = 0.0f;            // DATA - open delay
     FormID destination_cell = 0;        // DODT - destination cell
@@ -223,7 +225,7 @@ struct ActivatorRecord {
     ModelPath model_path;               // MODL
     std::string display_name;           // FULL
     uint32_t flags = 0;                 // DATA - flags
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
     FormID sound_id = 0;                // SNAM - sound
 };
 
@@ -232,6 +234,7 @@ struct LightRecord {
     std::string editor_id;               // EDID
     ModelPath model_path;               // MODL
     std::string display_name;           // FULL
+    FormID script_id = 0;               // SCRI - attached script
     uint32_t flags = 0;                 // DATA - flags
     float radius = 0.0f;               // DATA - light radius
     Color3 color;                       // DATA - light color
@@ -262,7 +265,7 @@ struct WeaponRecord {
     float stagger = 0.0f;              // DATA - stagger
     float critical_multiplier = 0.0f;  // DATA - critical multiplier
     FormID enchantment_id = 0;          // ENAM - enchantment
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
     FormID critical_effect = 0;         // CRDT - critical effect
     std::vector<FormID> attack_effects; // ATTK - attack effects
 };
@@ -283,7 +286,7 @@ struct ArmorRecord {
     uint8_t armor_type = 0;            // DATA - armor type
     float durability = 0.0f;           // DATA - durability
     FormID enchantment_id = 0;          // ENAM - enchantment
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
 };
 
 struct ClothingRecord {
@@ -299,7 +302,7 @@ struct ClothingRecord {
     uint8_t body_part = 0;             // DATA - body part
     uint8_t clothing_type = 0;         // DATA - clothing type
     FormID enchantment_id = 0;          // ENAM - enchantment
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
 };
 
 struct BookRecord {
@@ -315,7 +318,7 @@ struct BookRecord {
     uint32_t enchantment = 0;          // DATA - enchantment
     std::string text;                   // DESC - book text
     FormID enchantment_id = 0;          // ENAM - enchantment
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
 };
 
 struct AlchemyRecord {
@@ -329,7 +332,7 @@ struct AlchemyRecord {
     uint32_t flags = 0;                // DATA - flags
     uint32_t alchemy_type = 0;          // DATA - alchemy type
     std::vector<std::pair<uint32_t, uint32_t>> effects; // EFCT - effects
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
 };
 
 struct IngredientRecord {
@@ -342,7 +345,7 @@ struct IngredientRecord {
     float value = 0.0f;                // DATA - value
     uint32_t flags = 0;                // DATA - flags
     std::vector<std::pair<uint32_t, uint32_t>> effects; // EFCT - effects
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
 };
 
 struct MiscRecord {
@@ -354,7 +357,7 @@ struct MiscRecord {
     float weight = 0.0f;               // DATA - weight
     float value = 0.0f;                // DATA - value
     uint32_t flags = 0;                // DATA - flags
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
 };
 
 // ─── CHARACTERS ─────────────────────────────────────────────────────────────
@@ -420,6 +423,7 @@ struct NPCRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     std::string display_name;           // FULL
+    FormID script_id = 0;               // SCRI - attached script
     ModelPath model_path;               // MODL
     Attributes attributes;              // NPC_ - attributes
     std::array<int32_t, 27> skills = {}; // NPC_ - skills
@@ -446,6 +450,7 @@ struct CreatureRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     std::string display_name;           // FULL
+    FormID script_id = 0;               // SCRI - attached script
     ModelPath model_path;               // MODL
     Attributes attributes;              // CREA - attributes
     uint32_t creature_flags = 0;        // DATA - creature flags
@@ -597,7 +602,7 @@ struct SpellRecord {
     int32_t cost = 0;                  // DATA - casting cost
     int32_t flags = 0;                 // DATA - spell flags
     std::vector<SpellEffect> effects;   // EFIT - spell effects
-    FormID script_id = 0;               // SCPT - script
+    FormID script_id = 0;               // SCRI - attached script
     uint32_t level = 0;                // DATA - spell level
 };
 

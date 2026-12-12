@@ -181,6 +181,7 @@ json RecordSerializer::npc_to_json(const tes3::NPCRecord& npc) {
     j["editor_id"] = npc.editor_id;
     j["display_name"] = npc.display_name;
     j["model_path"] = npc.model_path;
+    j["script_id"] = npc.script_id;
     j["race_id"] = npc.race_id;
     j["class_id"] = npc.class_id;
     j["faction_id"] = npc.faction_id;
@@ -236,6 +237,7 @@ bool RecordSerializer::npc_from_json(const json& j, tes3::NPCRecord& npc) {
         npc.editor_id = j.value("editor_id", "");
         npc.display_name = j.value("display_name", "");
         npc.model_path = j.value("model_path", "");
+        npc.script_id = j.value("script_id", "");
         npc.race_id = j.value("race_id", "");
         npc.class_id = j.value("class_id", "");
         npc.faction_id = j.value("faction_id", "");

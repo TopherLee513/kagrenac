@@ -99,6 +99,7 @@ public:
     static uint16_t read_uint16(const SubRecord* sub, size_t offset = 0);
     static int16_t read_int16(const SubRecord* sub, size_t offset = 0);
     static uint8_t read_uint8(const SubRecord* sub, size_t offset = 0);
+    static FormID read_script_id(const ESMRecord& record);
     static FormID read_formid(const SubRecord* sub, size_t offset = 0);
 
     template<typename T>
