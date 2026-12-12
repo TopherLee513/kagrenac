@@ -6,6 +6,7 @@
 // sunder/src/bsa_reader.cpp
 // Correct TES3 BSA (UESP / Ghostwheel), verified on Tribunal.bsa
 
+#include "sunder/bsa_format.hpp"
 #include "sunder/bsa_reader.hpp"
 
 #include <algorithm>
@@ -265,7 +266,7 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
         !f.read(reinterpret_cast<char*>(&file_flags),4)) {
         info.error = "Truncated TES4 BSA header"; return false;
     }
-    if (std::memcmp(magic,"BSA\0",4)!=0 || (version!=103u && version!=104u)) {
+    if (std::memcmp(magic,"BSA\0",4)!=0 || !is_supported_tes4_bsa_version(version)) {
         info.error = "Unsupported TES4 BSA version (expected 103 or 104)"; return false;
     }
     if (folders==0 || folders>1000000u || files>5000000u) { info.error="Invalid TES4 BSA counts"; return false; }

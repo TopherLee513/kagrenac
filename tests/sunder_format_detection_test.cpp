@@ -1,5 +1,6 @@
 #include "sunder/asset_exporter.hpp"
 #include "sunder/asset_format.hpp"
+#include "sunder/bsa_format.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -39,6 +40,19 @@ int main() {
     }
     assert(sunder::AssetFormatDetector::detect_file(temp.string()) == sunder::AssetFormat::BIK);
     assert(exporter.detect_type(temp.string()) == sunder::AssetExporter::AssetType::Video);
+    const auto probe = [&temp](std::initializer_list<uint8_t> bytes) {
+        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+        file.write(reinterpret_cast<const char*>(bytes.begin()), bytes.size());
+        file.close();
+        return sunder::probe_bsa(temp.string());
+    };
+    const auto tes3 = probe({0, 1, 0, 0});
+    if (tes3.format != sunder::BsaFormat::TES3 || tes3.version != 0x100) return 1;
+    const auto tes4 = probe({'B', 'S', 'A', 0, 104, 0, 0, 0});
+    if (tes4.format != sunder::BsaFormat::TES4 || tes4.version != 104) return 2;
+    if (probe({'B', 'S', 'A', 0, 104}).format != sunder::BsaFormat::Unknown) return 3;
+    if (probe({'B', 'A', 'D', 0, 104, 0, 0, 0}).format != sunder::BsaFormat::Unknown) return 4;
+    if (probe({'B', 'S', 'A', 0, 105, 0, 0, 0}).format != sunder::BsaFormat::Unknown) return 5;
     std::filesystem::remove(temp);
     return 0;
 }

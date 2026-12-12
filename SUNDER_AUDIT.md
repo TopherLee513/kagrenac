@@ -23,9 +23,9 @@ NIF, KF, image, audio, or video compatibility for any whole game release.
   detection labels the archive TES4; it does not distinguish Oblivion, FO3, or
   FNV. Use version, flags, game context, and known structural differences where
   required, and report ambiguity rather than guessing.
-- [ ] Consolidate BSA version probing. `bsa_format.hpp` repeats version cases
-  and does not fully validate magic; make the probe bounded and consistent with
-  `BSATypeDetector` and archive parsers.
+- [x] Validate TES3 and later BSA signatures in the bounded version probe.
+  Share the supported later-version check with the archive parser. See
+  `sunder_format_detection` for truncated, invalid, and unsupported headers.
 - [ ] Test TES3, Oblivion, FO3, and FNV archive variants independently, including
   folder/file tables, default compression, per-file compression, embedded names,
   alignment, and version-specific flags.

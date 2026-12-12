@@ -4,6 +4,7 @@
  */
 
 #pragma once
+#include <array>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -30,27 +31,28 @@ inline const char* bsa_format_string(BsaFormat f) {
     }
 }
 
-/** Read BSA version field only — no directory parse. */
+/** The later archive family currently decoded by Sunder. */
+inline constexpr bool is_supported_tes4_bsa_version(uint32_t version) {
+    return version == 103u || version == 104u;
+}
+
+/** Read the signature and version field without parsing the directory. */
 inline BsaProbeInfo probe_bsa(const std::string& path) {
     BsaProbeInfo info;
     info.path = path;
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return info;
-    char magic[5] = {};
-    f.read(magic, 4);
-    if (std::string(magic, 4) != "BSA\0" && std::string(magic, 3) != "BSA") {
-        // TES3 may not use "BSA\0" the same way — still read version at known offset
+    std::ifstream stream(path, std::ios::binary);
+    std::array<uint8_t, 4> bytes{};
+    if (!stream.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) return info;
+
+    if (bytes == std::array<uint8_t, 4>{0, 1, 0, 0}) {
+        info.version = 0x100;
+        info.format = BsaFormat::TES3;
+    } else if (bytes == std::array<uint8_t, 4>{'B', 'S', 'A', 0} &&
+               stream.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) {
+        info.version = uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
+            (uint32_t(bytes[2]) << 16) | (uint32_t(bytes[3]) << 24);
+        if (is_supported_tes4_bsa_version(info.version)) info.format = BsaFormat::TES4;
     }
-    // TES4+: magic "BSA\0", then version uint32
-    // TES3: different header; version often at offset 4 as 0x100
-    uint32_t ver = 0;
-    f.read(reinterpret_cast<char*>(&ver), 4);
-    info.version = ver;
-    if (ver == 0x00000100) info.format = BsaFormat::TES3;
-    else if (ver == 103 || ver == 104 || ver == 0x67 || ver == 0x68) info.format = BsaFormat::TES4;
-    else if (ver == 0x67 || ver == 0x68) info.format = BsaFormat::TES4;
-    // Some files store 103 decimal
-    if (ver == 103 || ver == 104) info.format = BsaFormat::TES4;
     return info;
 }
 
