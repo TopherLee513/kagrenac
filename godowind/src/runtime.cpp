@@ -1658,6 +1658,14 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             }
         }
     };
+    for (const auto& record : m_world.statics) {
+        auto& target = inspections[lower_copy(record.editor_id)];
+        target = {};
+        if (!record.script_id.empty()) {
+            target.kind = "static";
+            target.script = record.script_id;
+        }
+    }
     record_inspections(m_world.weapons, "item");
     record_inspections(m_world.armors, "item");
     record_inspections(m_world.clothings, "item");
@@ -1720,7 +1728,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         mi->set_meta("tes3_nam9", static_cast<int64_t>(ref.nam9));
         mi->set_meta("tes3_owner", std_to_gd(ref.owner));
         mi->set_meta("tes3_owner_rank", ref.owner_rank);
-        mi->set_meta("tes3_script_id", std_to_gd(ref.script_id));
+
         mi->set_meta("tes3_sound_id", std_to_gd(ref.sound_id));
         mi->set_meta("tes3_destination_cell", std_to_gd(ref.destination_cell));
         mi->set_meta("tes3_destination_position", wraithguard::tes3_point_to_godot(ref.destination_position));
@@ -1781,6 +1789,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 inspection = inspections.find(object_key.substr(0, suffix));
         }
         const Inspection* info = inspection == inspections.end() ? nullptr : &inspection->second;
+        const std::string effective_script = !ref.script_id.empty()
+            ? ref.script_id : info ? info->script : std::string{};
+        mi->set_meta("tes3_script_id", std_to_gd(effective_script));
         const bool actor = info && (info->kind == "actor" || info->kind == "creature");
         if (actor) {
             mi->set_meta("kagrenac_actor_kind", std_to_gd(info->kind));
@@ -1880,8 +1891,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const bool teleports = resolved_reference.has_transition;
         const bool door = info && info->kind == "door";
         const bool activator = info && info->kind == "activator";
-        const bool selectable = !marker && (teleports || door || activator
-            || (info && (mesh.is_valid() || actor_body_loaded || info->kind == "item")));
+        const bool selectable = !marker && (teleports || door || activator || !effective_script.empty()
+            || (info && !info->kind.empty() && (mesh.is_valid() || actor_body_loaded || info->kind == "item")));
         const bool solid = !marker && (teleports || door ||
             (mesh.is_valid() && (environment_collision_ids.contains(object_key)
                 || mi->has_meta("kagrenac_collision") || (actor && mesh->get_surface_count() > 0)))
@@ -1993,11 +2004,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if (label.empty() && (door || teleports)) label = ref.destination_cell.empty()
                 ? "Door" : ref.destination_cell;
             target["name"] = std_to_gd(label);
-            if (label.empty() && info && info->kind == "item")
+            if (label.empty() && (!effective_script.empty() || (info && info->kind == "item")))
                 target["name"] = std_to_gd(ref.object_id);
             target["kind"] = door || teleports ? "door" : info ? info->kind.c_str() : "";
             target["id"] = std_to_gd(ref.object_id);
-            target["script"] = std_to_gd(!ref.script_id.empty() ? ref.script_id : info ? info->script : "");
+            target["script"] = std_to_gd(effective_script);
+            if (!effective_script.empty())
+                target["script_origin"] = ref.script_id.empty() ? "Base object" : "Reference";
             if (info && info->has_item_stats) {
                 target["weight"] = info->weight;
                 target["value"] = info->value;

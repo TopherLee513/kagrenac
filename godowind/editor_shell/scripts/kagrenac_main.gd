@@ -22,6 +22,7 @@ const WeatherRules = preload("res://scripts/weather_rules.gd")
 const VisualEffects = preload("res://scripts/visual_effects.gd")
 const SkyController = preload("res://scripts/sky_controller.gd")
 const NifSchemaLoader = preload("res://scripts/nif_schema_loader.gd")
+const FIRE_SHADER: Shader = preload("res://shaders/fire.gdshader")
 const WATER_SHADER: Shader = preload("res://shaders/water_low_cost.gdshader")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
 const TES3_PRISON_START_POSITION := Vector3(0.87155, 0.34291, 1.92885)
@@ -745,7 +746,31 @@ func _apply_visual_options(settings: Dictionary) -> void:
 	_enhanced_shaders_enabled = bool(settings.get("enhanced_shaders", false))
 	if _sky_controller != null:
 		_sky_controller.set_enabled(_enhanced_shaders_enabled)
+	weather_effects.call("set_enhanced_rain", _enhanced_shaders_enabled)
 	_apply_terrain_shaders()
+	_apply_fire_effects($World/Cells)
+	_apply_fire_effects(terrain)
+
+
+func _apply_fire_effects(root: Node3D) -> void:
+	for light in root.find_children("*", "OmniLight3D", true, false):
+		if not bool(light.get_meta("tes3_light_fire", false)):
+			continue
+		var flame := light.get_node_or_null("KagrenacFlame") as MeshInstance3D
+		if flame == null and _enhanced_shaders_enabled:
+			flame = MeshInstance3D.new()
+			flame.name = "KagrenacFlame"
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.36, 0.62)
+			flame.mesh = quad
+			var material := ShaderMaterial.new()
+			material.shader = FIRE_SHADER
+			flame.material_override = material
+			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flame.position = Vector3(0.0, 0.19, 0.0)
+			light.add_child(flame)
+		if flame != null:
+			flame.visible = _enhanced_shaders_enabled
 
 
 func _play_credits() -> void:
@@ -994,6 +1019,7 @@ func _activate_door(body: Node3D) -> void:
 
 
 func _attach_cell_data(cell: Node3D):
+	_apply_fire_effects(cell)
 	for door in cell.find_children("*", "StaticBody3D", true, false):
 		var detail: Dictionary = door.get_meta("kagrenac_inspection", {})
 		if detail.get("kind") == "door":
@@ -1137,6 +1163,7 @@ func _apply_terrain_ground_cover() -> void:
 		if material == null:
 			continue
 		material.set_shader_parameter("snow_strength", snow_amount)
+		material.set_shader_parameter("enhanced_ground_cover", _enhanced_shaders_enabled)
 
 
 func _advance_world_clock(delta: float) -> void:

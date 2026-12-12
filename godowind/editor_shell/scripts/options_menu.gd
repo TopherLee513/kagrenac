@@ -138,7 +138,7 @@ func _ready() -> void:
 	_enhanced_shaders_toggle = CheckButton.new()
 	_enhanced_shaders_toggle.name = "EnhancedShadersToggle"
 	_enhanced_shaders_toggle.text = "Enhanced environment shaders"
-	_enhanced_shaders_toggle.tooltip_text = "Enables Godowind's enhanced water and procedural sky materials. Adds a small GPU cost."
+	_enhanced_shaders_toggle.tooltip_text = "Enables animated fire, water ripples, grass detail, rain streaks, and procedural sky."
 	_enhanced_shaders_toggle.toggled.connect(_preview_shader_settings)
 	box.add_child(_enhanced_shaders_toggle)
 	var terrain_heading := Label.new()

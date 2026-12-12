@@ -53,6 +53,12 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Shared Vivec pipeline
 - [ ] Verify Godot output
 
+## Environment effects
+
+- [x] Provide an optional enhanced environment setting for fire, water,
+  grass detail, rain, and sky shaders.
+- [ ] Verify visuals and performance on desktop and Android renderers.
+
 ## Android runtime
 
 - [x] Default Android to the Compatibility renderer in the project configuration

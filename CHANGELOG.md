@@ -8,6 +8,14 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Tokenize MWScript statements with source columns and report malformed
+  assignments, empty elseif conditions, and mismatched script names.
+- Preserve TES3 actor script attachments and expose effective object scripts
+  and their source in the Godowind inspection panel.
+- Decode Oblivion SCRI attachments on more typed object and actor records.
+- Extend the optional environment shaders with animated fire, water ripples,
+  terrain grass detail, and tapered rain streaks.
+
 - Preserve TES3 LAND height trailer bytes in typed JSON round-trips.
 - Validate BSA signatures and versions before reporting supported formats.
 - Resolve TES3 cell content against the requested world when it is passed an

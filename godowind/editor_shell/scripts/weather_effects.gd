@@ -9,6 +9,15 @@ const PARTICLE_SHADER: Shader = preload("res://shaders/weather_particles.gdshade
 var weather_id: int = 0
 var _anchor: Node3D
 var _particles: GPUParticles3D
+var _enhanced_rain := false
+
+
+func set_enhanced_rain(enabled: bool) -> void:
+	_enhanced_rain = enabled
+	if is_instance_valid(_particles):
+		var mesh := _particles.draw_pass_1 as QuadMesh
+		var material := mesh.material as ShaderMaterial
+		material.set_shader_parameter("enhanced_rain", enabled)
 
 
 func set_weather(next_weather: int, outdoors: bool, anchor: Node3D) -> void:
@@ -78,6 +87,7 @@ func _make_particles(kind: int) -> GPUParticles3D:
 	var mesh := QuadMesh.new()
 	var material := ShaderMaterial.new()
 	material.shader = PARTICLE_SHADER
+	material.set_shader_parameter("enhanced_rain", _enhanced_rain)
 	if kind in [4, 5]:
 		process.initial_velocity_min = 18.0
 		process.initial_velocity_max = 25.0

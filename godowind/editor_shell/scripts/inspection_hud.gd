@@ -3,6 +3,7 @@ extends CanvasLayer
 var _panel: PanelContainer
 var _title: Label
 var _stats: Label
+var _script: Label
 var _action: Label
 
 
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_panel.add_child(rows)
 	_title = _add_row(rows, Color(1.0, 0.94, 0.78), 19)
 	_stats = _add_row(rows, Color(0.88, 0.84, 0.77), 14)
+	_script = _add_row(rows, Color(0.88, 0.84, 0.77), 14)
 	_action = _add_row(rows, Color(0.82, 0.74, 0.60), 14)
 	hide()
 
@@ -55,6 +57,10 @@ func show_target(walking: bool, target: Dictionary, action: String = "") -> void
 		var weight := "%.2f" % float(target["weight"])
 		weight = weight.rstrip("0").rstrip(".")
 		_stats.text = "Weight  %s     Value  %d" % [weight, roundi(float(target["value"]))]
+	var script_id := str(target.get("script", ""))
+	_script.visible = not script_id.is_empty()
+	if _script.visible:
+		_script.text = "%s script  %s" % [target.get("script_origin", "Attached"), script_id]
 	_action.visible = not action.is_empty()
 	_action.text = action
 
