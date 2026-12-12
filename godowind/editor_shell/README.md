@@ -2,7 +2,7 @@
 
 This tree is what `godot-desktop` stages into `./_godot`.
 
-The Linux, Android, and Web export presets live in `export_presets.cfg`. CMake's `godot-export-linux`, `godot-export-android`, and `godot-export-web` build presets call the matching Godot editor after staging the platform extension. See [`_docs/BUILD.md`](../../_docs/BUILD.md) for editor path, SDK, export template, signing, and Web hosting requirements.
+The Linux, Android, and Web export presets live in `export_presets.cfg`. CMake's `godowind-export-linux`, `godowind-export-android`, and `godowind-export-web` presets configure and build the full packages after staging each platform extension; they reuse the normal `godot-*` build directories. See [`_docs/BUILD.md`](../../_docs/BUILD.md) for editor path, SDK, export template, signing, and Web hosting requirements.
 
 Renderer selection is fixed by the Godot export preset and cannot be changed from the running app. The Options panel omits renderer controls and applies supported visual settings immediately; saved values persist across launches.
 

@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add `godowind-export-linux`, `godowind-export-android`, and
+  `godowind-export-web` configure/build presets for complete package exports;
+  each reuses its platform extension build directory.
 - Replace the launcher’s game-folder picker with direct `Morrowind.esm` or
   `Oblivion.esm` selection, validate TES3/TES4 headers, and derive the Data Files
   path from the verified master. Apply the same validation during startup discovery.

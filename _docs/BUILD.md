@@ -121,6 +121,9 @@ Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings
 | `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_app/godot-desktop/Godowind.x86_64`. |
 | `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind.apk`. |
 | `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_app/godot-web/index.html` and companion files. |
+| `godowind-export-linux` | Configure and build the full Linux export, reusing `_build/linux-x86_64/godot-desktop`. |
+| `godowind-export-android` | Configure and build the full debug APK export, reusing `_build/android-arm64/godot-android`. |
+| `godowind-export-web` | Configure and build the full Web export, reusing `_build/wasm/godot-web`. |
 | `library-desktop` | Standalone TES3 and TES4 Keening plus Sunder and Wraithguard core. |
 | `library-tes3`, `library-tes4` | Portable TES3-only or TES4-only libraries with matching test suites. |
 | `library-wasm` | Standalone TES3 Wraithguard core and dependencies for Emscripten. |
@@ -229,24 +232,24 @@ A desktop `godowind` build also copies the editor shell and `libgodowind.so` int
 
 ### Exporting Godot packages with CMake
 
-The `godot-export-*` build presets invoke the Godot editor after the matching extension is built and staged. Linux and Web use `--export-release`; Android uses `--export-debug` for a locally installable test APK. CMake searches `PATH` and `~/bin`; set `KAGRENAC_GODOT_EXECUTABLE` to an explicit executable during configure when needed. Export targets check that their platform library exists before Godot runs. Android additionally requires the staged `libffmpeg.so` used for BIK conversion. Godot must be able to write its editor settings and cache, and its user settings must point to the Android SDK/JDK and debug signing key for Android exports.
+The `godowind-export-*` presets have matching configure and build presets. Configure with `cmake --preset godowind-export-linux` (or `godowind-export-android` / `godowind-export-web`), then run `cmake --build --preset` with the same preset name. They reuse the matching `godot-*` build directory, so configuring an export does not create a second extension/dependency build tree. Legacy `godot-export-*` build preset names remain available. Linux and Web use `--export-release`; Android uses `--export-debug` for a locally installable test APK. CMake searches `PATH` and `~/bin`; set `KAGRENAC_GODOT_EXECUTABLE` to an explicit executable during configure when needed. Export targets check that their platform library exists before Godot runs. Android additionally requires the staged `libffmpeg.so` used for BIK conversion. Godot must be able to write its editor settings and cache, and its user settings must point to the Android SDK/JDK and debug signing key for Android exports.
 
 ```sh
 # Linux desktop binary
-cmake --preset godot-desktop \
+cmake --preset godowind-export-linux \
   -DKAGRENAC_GODOT_EXECUTABLE="$HOME/bin/Godot_v4.3-stable_linux.x86_64"
-cmake --build --preset godot-export-linux
+cmake --build --preset godowind-export-linux
 
 # Android APK (requires Android SDK/NDK, export templates, and signing setup)
-ANDROID_NDK_ROOT=/path/to/ndk cmake --preset godot-android \
+ANDROID_NDK_ROOT=/path/to/ndk cmake --preset godowind-export-android \
   -DKAGRENAC_GODOT_EXECUTABLE="$HOME/bin/Godot_v4.3-stable_linux.x86_64"
-cmake --build --preset godot-export-android
+cmake --build --preset godowind-export-android
 
 # Web files (requires activated emsdk, compatible Godot Web export templates,
 # and a browser deployment configured for cross-origin isolation)
-cmake --preset godot-web \
+cmake --preset godowind-export-web \
   -DKAGRENAC_GODOT_EXECUTABLE="$HOME/bin/Godot_v4.3-stable_linux.x86_64"
-cmake --build --preset godot-export-web
+cmake --build --preset godowind-export-web
 ```
 
 Each Godot build preset builds an extension for one platform. The staging step copies the current build and restores available companion platforms into `_godot/addons/godowind/bin/`. Use `cmake --install` to populate the install prefix. For a fresh project, build the matching preset first on a fresh checkout. Godot exports are written under `_app/godot-<platform>/`. The Android export uses Godot's debug export mode and configured debug keystore, suitable for local installation/testing. A release for distribution must be exported with the release keystore and credentials protected outside the repository. An Android export is not complete until the APK is created and verified; compiling the extension alone does not validate signing or packaging. The Web export enables extension and thread support; serve threaded output over HTTPS or localhost with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Building `library-wasm` alone does not provide a Godot Web runtime.

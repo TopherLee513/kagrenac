@@ -11,9 +11,8 @@ CMake configure presets use `_build/<platform>/<preset>`, libraries install to
 `_prefix/<platform>`, and exported projects go under `_app/<export-platform>`.
 
 ```sh
-cmake --preset godot-desktop
-cmake --build --preset godot-desktop --parallel 4
-cmake --build --preset godot-export-linux --parallel 2
+cmake --preset godowind-export-linux
+cmake --build --preset godowind-export-linux --parallel 4
 ```
 
 `godot-termux` configures and stages the Android arm64 extension from a

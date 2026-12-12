@@ -338,6 +338,24 @@
       "binaryDir": "${sourceDir}/_build/wasm/godot-wasm",
       "inherits": "godot-web",
       "displayName": "Godowind GDExtension (Emscripten)"
+    },
+    {
+      "name": "godowind-export-linux",
+      "displayName": "Build and export Godowind for Linux",
+      "description": "Build the desktop extension, stage the project, and export the Linux executable and PCK.",
+      "inherits": "godot-desktop"
+    },
+    {
+      "name": "godowind-export-android",
+      "displayName": "Build and export Godowind Android APK",
+      "description": "Build the Android arm64 extension, stage FFmpeg and the project, then export a debug APK.",
+      "inherits": "godot-android"
+    },
+    {
+      "name": "godowind-export-web",
+      "displayName": "Build and export Godowind for Web",
+      "description": "Build the Web side module, stage the project, and export the Web package.",
+      "inherits": "godot-web"
     }
   ],
   "buildPresets": [
@@ -400,21 +418,42 @@
     {
       "name": "godot-export-linux",
       "displayName": "Export Godowind desktop binary",
-      "configurePreset": "godot-desktop",
+      "configurePreset": "godowind-export-linux",
       "targets": ["godot_export_linux"],
       "jobs": 2
     },
     {
       "name": "godot-export-android",
       "displayName": "Export Godowind Android APK",
-      "configurePreset": "godot-android",
+      "configurePreset": "godowind-export-android",
       "targets": ["godot_export_android"],
       "jobs": 2
     },
     {
       "name": "godot-export-web",
       "displayName": "Export Godowind Web package",
-      "configurePreset": "godot-web",
+      "configurePreset": "godowind-export-web",
+      "targets": ["godot_export_web"],
+      "jobs": 2
+    },
+    {
+      "name": "godowind-export-linux",
+      "displayName": "Build and export Godowind for Linux",
+      "configurePreset": "godowind-export-linux",
+      "targets": ["godot_export_linux"],
+      "jobs": 2
+    },
+    {
+      "name": "godowind-export-android",
+      "displayName": "Build and export Godowind Android APK",
+      "configurePreset": "godowind-export-android",
+      "targets": ["godot_export_android"],
+      "jobs": 2
+    },
+    {
+      "name": "godowind-export-web",
+      "displayName": "Build and export Godowind for Web",
+      "configurePreset": "godowind-export-web",
       "targets": ["godot_export_web"],
       "jobs": 2
     },
