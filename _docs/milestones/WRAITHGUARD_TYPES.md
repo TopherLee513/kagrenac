@@ -1,7 +1,6 @@
 # Wraithguard portable value types
 
-The `feature/wraithguard-types` branch starts a shared value vocabulary for
-content prepared by Wraithguard. Its public header,
+Wraithguard uses a shared value vocabulary for prepared content. Its public header,
 `<wraithguard/core/types.hpp>`, contains plain C++ values and typed collection
 aliases. It has no Godot headers, engine SDK dependency, or target-engine ABI.
 

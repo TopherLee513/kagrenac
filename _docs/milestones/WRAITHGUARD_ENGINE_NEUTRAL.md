@@ -4,16 +4,16 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Build
 
-- [ ] Standalone core without Godot
-- [ ] Independent Keening and Sunder
-- [ ] Optional Godot adapter
+- [x] Standalone core without Godot
+- [x] Independent Keening and Sunder
+- [x] Optional Godot adapter
 - [ ] Portable Vivec
 - [ ] Install and downstream consumer tests
 
 ## Content
 
-- [ ] Reuse portable Sunder types
-- [ ] Keening record and override integration
+- [x] Reuse portable Sunder types
+- [x] Keening record and override integration
 - [ ] Asset dependency resolution and provenance
 - [ ] Coordinate conventions
 - [ ] Terrain, lighting, collision and audio descriptions
@@ -26,10 +26,10 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Preserve world loading and collision
 - [ ] Isolate exporters
 - [ ] Naming conventions and Doxygen
-- [ ] Document modularization boundaries
+- [x] Document modularization boundaries
 
 ## Verification log
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
-| | | |
+| `00fafac` + local changes | Portable TES3 and TES4 builds and CTest runs recorded in [Platform Support](PLATFORM_SUPPORT.md). | Wraithguard core builds with Godot disabled. |

@@ -67,7 +67,10 @@ public:
      * True after rebuild(). Cell and record lookups then borrow pointers from
      * that world and stay valid until its vectors are modified or rebuilt.
      */
-    bool indexes_records() const noexcept { return m_records_indexed; }
+    bool indexes_records() const noexcept { return m_indexed_world != nullptr; }
+    bool indexes_world(const keening::tes3::WorldData& world) const noexcept {
+        return m_indexed_world == &world;
+    }
     const keening::tes3::CellRecord* find_cell(std::string_view id) const;
     const keening::tes3::LightRecord* find_light(std::string_view id) const;
     const keening::tes3::SoundRecord* find_sound(std::string_view id) const;
@@ -87,7 +90,7 @@ private:
     std::unordered_map<std::string, const keening::tes3::SoundRecord*> m_sounds;
     std::unordered_map<std::string, const keening::tes3::CreatureRecord*> m_creatures;
     std::unordered_map<std::string, const keening::tes3::ActivatorRecord*> m_activators;
-    bool m_records_indexed = false;
+    const keening::tes3::WorldData* m_indexed_world = nullptr;
 };
 
 /** Borrowed results remain valid while the corresponding world vectors stay unchanged. */
@@ -98,7 +101,10 @@ const keening::tes3::LightRecord* find_light(const keening::tes3::WorldData& wor
 const keening::tes3::SoundRecord* find_sound(const keening::tes3::WorldData& world,
                                             std::string_view id);
 
-/** Resolve record-to-model/light/sound associations without creating engine objects. */
+/** Resolve record-to-model/light/sound associations without creating engine objects.
+ * The world and cell must outlive the returned view. Rebuild an index after
+ * modifying its world; a supplied index for another world is ignored.
+ */
 CellContent resolve_cell_content(const keening::tes3::WorldData& world,
                                  const ModelIndex& model_index,
                                  const keening::tes3::CellRecord& cell);

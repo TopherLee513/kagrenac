@@ -34,9 +34,11 @@ consumer applications.
 - [ ] Make Wraithguard the only shared record-to-asset association and
   conversion-preparation path. Godowind, the Godot adapter, Vivec, and Workshop
   must call it rather than implementing their own competing resolver.
-- [ ] Keep ownership explicit. Current cell/catalog results borrow pointers into
-  Keening `WorldData`; document invalidation rules and add snapshot/stable-ID
-  options for consumers that retain content across reloads.
+- [x] Document the borrowed TES3 cell-view lifetime and prevent lookups from
+  returning records borrowed from another world when given a foreign index.
+  See `wraithguard_content`.
+- [ ] Add snapshot or stable-ID options for consumers that retain content
+  across reloads.
 - [ ] Define resolver lifetime and thread-safety. `PreparedModel` currently
   documents that resolver state must remain mounted while preparation runs;
   decide whether future async requests need owned handles or cancellation-safe

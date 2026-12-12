@@ -207,6 +207,14 @@ int main(int argc, char** argv) {
         || resolved_cell.references.front().light != &light_record
         || resolved_cell.references.front().sound != &sound_record
         || !resolved_cell.references.front().has_transition) return 22;
+    auto other_world = world;
+    other_world.statics.back().model_path = "Other.nif";
+    const auto other_cell = wraithguard::tes3::resolve_cell_content(
+        other_world, index, other_world.cells.front());
+    if (other_cell.references.size() != 1 ||
+        other_cell.references.front().model_path != "Other.nif" ||
+        other_cell.references.front().light != &other_world.lights.front() ||
+        other_cell.references.front().sound != &other_world.sounds.front()) return 27;
     auto transform = wraithguard::tes3::placement(reference);
     if (transform.scale != 1 || transform.translation.x != -1 || transform.rotation.z != 1) return 8;
     reference.has_scale = true;

@@ -8,6 +8,11 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Preserve TES3 LAND height trailer bytes in typed JSON round-trips.
+- Validate BSA signatures and versions before reporting supported formats.
+- Resolve TES3 cell content against the requested world when it is passed an
+  index built for another world.
+
 - Cache Linux and Android FFmpeg and compatible Godot C++ archives by target
   platform, and install linkable products into the corresponding app prefix.
 

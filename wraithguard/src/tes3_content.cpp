@@ -60,7 +60,7 @@ static const Record* lookup_record(const std::unordered_map<std::string, const R
 }
 
 void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
-    m_records_indexed = false;
+    m_indexed_world = nullptr;
     m_models.clear();
     m_actor_body_parts.clear();
     m_cells_by_grid.clear();
@@ -115,11 +115,11 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
     index_records(world.sounds, m_sounds);
     index_records(world.creatures, m_creatures);
     index_records(world.activators, m_activators);
-    m_records_indexed = true;
+    m_indexed_world = &world;
 }
 
 const keening::tes3::CellRecord* ModelIndex::find_cell(std::string_view id) const {
-    if (!m_records_indexed) return nullptr;
+    if (!indexes_records()) return nullptr;
     if (const auto it = m_cells_by_grid.find(std::string(id)); it != m_cells_by_grid.end())
         return it->second;
     const auto it = m_cells_by_name.find(fold_id(id));
@@ -127,19 +127,19 @@ const keening::tes3::CellRecord* ModelIndex::find_cell(std::string_view id) cons
 }
 
 const keening::tes3::LightRecord* ModelIndex::find_light(std::string_view id) const {
-    return m_records_indexed ? lookup_record(m_lights, id) : nullptr;
+    return indexes_records() ? lookup_record(m_lights, id) : nullptr;
 }
 
 const keening::tes3::SoundRecord* ModelIndex::find_sound(std::string_view id) const {
-    return m_records_indexed ? lookup_record(m_sounds, id) : nullptr;
+    return indexes_records() ? lookup_record(m_sounds, id) : nullptr;
 }
 
 const keening::tes3::CreatureRecord* ModelIndex::find_creature(std::string_view id) const {
-    return m_records_indexed ? lookup_record(m_creatures, id) : nullptr;
+    return indexes_records() ? lookup_record(m_creatures, id) : nullptr;
 }
 
 const keening::tes3::ActivatorRecord* ModelIndex::find_activator(std::string_view id) const {
-    return m_records_indexed ? lookup_record(m_activators, id) : nullptr;
+    return indexes_records() ? lookup_record(m_activators, id) : nullptr;
 }
 
 std::string ModelIndex::model_path(std::string_view object_id) const {
@@ -212,6 +212,11 @@ const keening::tes3::SoundRecord* find_sound(const keening::tes3::WorldData& wor
 CellContent resolve_cell_content(const keening::tes3::WorldData& world,
                                 const ModelIndex& model_index,
                                 const keening::tes3::CellRecord& cell) {
+    if (model_index.indexes_records() && !model_index.indexes_world(world)) {
+        ModelIndex matching_index;
+        matching_index.rebuild(world);
+        return resolve_cell_content(world, matching_index, cell);
+    }
     CellContent result;
     result.cell = &cell;
     result.references.reserve(cell.references.size());
