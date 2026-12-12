@@ -60,3 +60,8 @@ and [changelog](CHANGELOG.md).
 
 No Bethesda game data is included. Review third-party licenses and provenance
 before distributing builds; see [_docs/PROVENANCE.md](_docs/PROVENANCE.md).
+
+## Screenshots
+
+![Godowind world view](_docs/Screenshot_1.png)
+![Godowind launcher view](_docs/Screenshot_2.png)
