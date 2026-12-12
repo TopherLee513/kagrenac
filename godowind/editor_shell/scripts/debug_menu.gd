@@ -77,7 +77,7 @@ func _build_plugins_page() -> void:
 	_plugin_output.editable = false
 	_plugin_output.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_plugin_output.custom_minimum_size.y = 260
-	_plugin_output.placeholder_text = "Choose a game folder, then parse plugin headers."
+	_plugin_output.placeholder_text = "Select the game's master .esm, then parse plugin headers."
 	page.add_child(_plugin_output)
 
 
@@ -236,7 +236,7 @@ func _refresh_video_files() -> void:
 		if not runtime_path.is_empty():
 			data_files = runtime_path
 	if data_files.is_empty():
-		_video_status.text = "Choose a game folder to scan for videos."
+		_video_status.text = "Select a game master .esm before scanning for videos."
 		return
 	var directories := [data_files.path_join("Video"), data_files.path_join("video")]
 	var parent := data_files.get_base_dir()
@@ -303,7 +303,7 @@ func _parse_plugin_headers() -> void:
 	if _plugin_output == null:
 		return
 	if not is_instance_valid(_runtime) or not _runtime.has_method("inspect_plugin_headers"):
-		_plugin_output.text = "Plugin header parsing needs the Godowind runtime and a selected game folder."
+		_plugin_output.text = "Plugin header parsing needs the Godowind runtime and a selected game install."
 		return
 	var plugins: PackedStringArray = _runtime.call("scan_plugins")
 	var headers: Array = _runtime.call("inspect_plugin_headers")

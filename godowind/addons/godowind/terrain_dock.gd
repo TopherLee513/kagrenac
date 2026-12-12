@@ -221,7 +221,7 @@ func _build_ui() -> void:
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_file_dialog.title = "Select game folder or Data Files"
+	_file_dialog.title = "Select Data Files folder"
 	_file_dialog.dir_selected.connect(_on_dir_selected)
 	add_child(_file_dialog)
 	_output_dialog = FileDialog.new()
@@ -303,7 +303,7 @@ func _scan_plugins() -> void:
 	_plugin_list.clear()
 	var path := _path_edit.text.strip_edges()
 	if path.begins_with("${") or path.is_empty():
-		_status.text = "Choose the game folder or its Data Files folder."
+		_status.text = "Choose the Data Files folder for terrain tools."
 		return
 	if not ClassDB.class_exists("GodowindRuntime"):
 		_status.text = "Godowind GDExtension is not loaded. Build godot-desktop and reopen this project."

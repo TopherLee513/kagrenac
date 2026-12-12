@@ -13,6 +13,10 @@ func _ready() -> void:
 	_close_button.pressed.connect(close_requested.emit)
 
 
+func focus_close_button() -> void:
+	_close_button.grab_focus()
+
+
 func set_map_data(exterior_cells: PackedStringArray, player_position: Vector3) -> void:
 	var grids: Array[Vector2i] = []
 	for cell_id in exterior_cells:

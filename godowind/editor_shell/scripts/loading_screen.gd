@@ -3,7 +3,7 @@ extends CanvasLayer
 const FALLBACK = preload("res://splash.png")
 const HINTS := [
 	"Place the crosshair over an item to see its name, weight, and value.",
-	"Select a game folder or its Data Files directory in the launcher.",
+	"Select Morrowind.esm or Oblivion.esm in the launcher to locate Data Files.",
 	"The Options panel sets how many exterior cells stream around the player."
 ]
 

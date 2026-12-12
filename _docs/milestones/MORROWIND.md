@@ -118,7 +118,8 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [ ] Two-inventory transfer screen
 - [x] TES3 exterior minimap with loaded cells and player heading
 - [ ] Local map
-- [x] TES3 exterior world map
+- [x] TES3 exterior world map with Escape/M dismissal and a Return to Game
+  control; mobile touch overlap was fixed, but device verification is pending.
 - [ ] Journal and dialogue UI
 
 ## Gameplay

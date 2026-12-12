@@ -17,10 +17,11 @@ editor shell.
 | [Godowind](godowind/README.md) | Godot GDExtension, editor integration, and Morrowind runtime |
 | [Vivec](vivec/README.md) | CLI/TUI and optional desktop GUI orchestration |
 
-See the [architecture](_docs/ARCHITECTURE.md), [documentation index](_docs/README.md),
-and [active milestones](_docs/milestones/ROADMAP.md) for boundaries and next
-steps. The milestone files distinguish code present from features actually
-verified.
+Start with the [documentation index](_docs/README.md). It links to the
+[architecture](_docs/ARCHITECTURE.md), [build guide](_docs/BUILD.md),
+[release plan](_docs/RELEASING.md), current [roadmap](_docs/milestones/ROADMAP.md),
+and component checklists. Milestones distinguish code present from behavior
+verified on a real game install or device.
 
 ## Content modes
 
@@ -40,16 +41,17 @@ install libraries under `_prefix/<platform>`. Godot packages go under
 `_app/godot-desktop`, `_app/godot-android`, or `_app/godot-web`.
 
 ```sh
-./scripts/build.sh --preset godot-desktop
-ctest --preset godot-desktop
-cmake --build --preset godot-export-linux
+cmake --preset godowind-export-linux
+cmake --build --preset godowind-export-linux --parallel 2
 ```
 
 Android requires `ANDROID_NDK_ROOT`, the Android SDK/export templates, and the
 bundled FFmpeg tree documented in [_docs/BUILD.md](_docs/BUILD.md). Web requires
 an activated EMSDK and matching Godot Web templates. Use `cmake --list-presets`
 to see available platform configurations. A target being defined is not proof
-that its toolchain, package, or hardware runtime has passed.
+that its toolchain, package, or hardware runtime has passed. See
+[_docs/RELEASING.md](_docs/RELEASING.md) for the candidate → `dev` Debug →
+`main` Release promotion gates.
 
 ## Development policy
 

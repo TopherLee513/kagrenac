@@ -54,6 +54,8 @@ and the linked game and library checklists.
   position and heading.
 - Add a pausing TES3 world-map overlay showing exterior cell coverage, with
   keyboard and touch controls.
+- Add a prominent **Return to Game** map control and remove overlapping touch
+  controls while the world map is open.
 
 - Add a `godot-termux` preset that builds the Android arm64 Godowind extension
   with the Android NDK, keeps Godot 4.3 `godot-cpp`, and stages the editor

@@ -1,8 +1,9 @@
 # Documentation index
 
-Use this page to find the current source of truth. Historical branch notes and
-release evidence belong in the changelog; active requirements belong in the
-roadmap and component checklists.
+Use this page to find the current source of truth. The root README is the short
+project overview; this index points to the maintained guides, audits, and
+milestone evidence. Keep current requirements in the roadmap and component
+checklists; record user-facing changes in the changelog.
 
 ## Start here
 
@@ -12,6 +13,8 @@ roadmap and component checklists.
   UI extraction, Workshop, and build layout.
 - [Build guide](BUILD.md) — presets, dependencies, install paths, exports, and
   platform verification.
+- [Debug and Release plan](RELEASING.md) — candidate testing, branch promotion,
+  package artifacts, and current automation boundaries.
 - [Capability matrix](CAPABILITY_MATRIX.md) — implemented behavior and limits.
 - [Changelog](../CHANGELOG.md) — accepted milestones and unreleased changes.
 
@@ -26,7 +29,16 @@ roadmap and component checklists.
 - [Format naming](FORMAT_NAMING.md) — Kagrenac-specific file extensions.
 - [Save formats](SAVE_FORMATS.md) — save inspection and future state layering.
 
-## Component milestones
+## Component status and audits
+
+The root `*_AUDIT.md` files hold detailed open checklists. The milestone files
+record narrower acceptance gates and evidence. Keep their claims synchronized;
+do not mark a capability complete from code presence alone.
+
+- [Keening audit](../KEENING_AUDIT.md)
+- [Sunder audit](../SUNDER_AUDIT.md)
+- [Wraithguard audit](../WRAITHGUARD_AUDIT.md)
+- [Historical v0.1.4 follow-up](../URGENT.md)
 
 - [Keening](milestones/KEENING.md) — plugin parsing, semantics, serialization,
   saves, and MWScript.
@@ -53,14 +65,7 @@ roadmap and component checklists.
 - [Feature branch gate](milestones/FEATURE_BRANCH_GATE.md) — verification before
   merge.
 
-## Component audit checklists
-
-- [Keening audit](../KEENING_AUDIT.md)
-- [Sunder audit](../SUNDER_AUDIT.md)
-- [Wraithguard audit](../WRAITHGUARD_AUDIT.md)
-- [Urgent terrain and character follow-up](../URGENT.md)
-
-## Build and integration references
+## Implementation references
 
 - [GDExtension API](GDEXTENSION_API.md)
 - [Godowind streaming](GODOWIND_STREAMING.md)
@@ -71,6 +76,7 @@ roadmap and component checklists.
 - [Doxygen](DOXYGEN.md)
 
 `PROJECT_GOALS.md` and `vivec/PROJECT_GOALS.md` redirect to the canonical
-roadmap. The reusable audit prompt is a maintenance aid, not a status document.
-Third-party vendored documentation remains with its upstream package under
-`third_party/`.
+roadmap. [`URGENT.md`](../URGENT.md) is a historical v0.1.4 follow-up, not the
+current gate. The reusable audit prompt is a maintenance aid, not a status
+document. Third-party vendored documentation remains with its upstream package
+under `third_party/`.

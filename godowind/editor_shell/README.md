@@ -6,7 +6,7 @@ The Linux, Android, and Web export presets live in `export_presets.cfg`. CMake's
 
 Renderer selection is fixed by the Godot export preset and cannot be changed from the running app. The Options panel omits renderer controls and applies supported visual settings immediately; saved values persist across launches.
 
-Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon and press F5 to start in `scenes/launcher.tscn`. Choose a Morrowind folder and select **Start Game**; the TES3 runtime scene is `scenes/tes3_world.tscn`.
+Open `_godot` in Godot 4.3 or later, or copy `addons/godowind`, `scenes/`, `scripts/`, `themes/`, `fonts/`, and `splash.png` into an existing Godowind project. Enable the addon and press F5 to start in `scenes/launcher.tscn`. Select `Morrowind.esm` in the Game tab, then select **Start Game**; the TES3 runtime scene is `scenes/tes3_world.tscn`.
 
 The launcher switches to a single-panel layout on compact viewports. Select **Plugin Details** to inspect the selected file, then use **Back** to return to the launcher.
 
@@ -14,7 +14,7 @@ The in-game HUD is authored in `scenes/hud.tscn`; `HUDWidgets` is the extension 
 
 The minimap is a north-up grid of loaded TES3 exterior cells with the player's position and heading. Terrain imagery, interior maps, and quest markers are not included yet.
 
-Press **M** or tap **Map** outdoors to open the world-map overlay; it pauses gameplay and plots exterior cells present in the selected load order. This is a coarse cell atlas, not a textured map, and it does not provide fast travel.
+Press **M** or tap **Map** outdoors to open the world-map overlay; it pauses gameplay and plots exterior cells present in the selected load order. Tap **Return to Game**, press **Escape**, or press **M** again to close it. This is a coarse cell atlas, not a textured map, and it does not provide fast travel.
 
 In the Game tab, select `Morrowind.esm` or `Oblivion.esm` directly. Godowind checks the TES3/TES4 master header and derives the Data Files directory from the selected file; startup discovery applies the same check. On Android, the app needs shared storage access because the runtime reads sibling plugins, archives, and assets through filesystem paths. If Android does not open the access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and select the master file from shared storage. SAF `content://` grants are not supported by this path-based runtime yet.
 

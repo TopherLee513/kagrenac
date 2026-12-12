@@ -146,29 +146,34 @@ cmake --install _build/linux-x86_64/godot-desktop
 cmake --preset cli-termux
 cmake --build --preset cli-termux
 
-ANDROID_NDK_ROOT=/path/to/ndk cmake --preset godot-android
-cmake --build --preset godot-export-android
+ANDROID_NDK_ROOT=/path/to/ndk cmake --preset godowind-export-android
+cmake --build --preset godowind-export-android
 ```
 
 CTest suites can also be selected by format family with `ctest --test-dir _build/portable -L core`, `-L tes3`, `-L tes4`, `-L fo3`, or `-L fnv`. The TES4 parser is shared across Oblivion and Fallout 3/New Vegas containers; FO3/FNV selections currently verify the explicit family context and its archive-version policy, not independent game-specific record semantics. TES4 plugin headers alone do not distinguish those three games, so callers must provide the game context when the installation or filename cannot identify it.
 
-## GitHub Actions branch builds
+## GitHub Actions builds and packages
 
-`.github/workflows/build.yml` runs on pushes to `dev` and `main` and on pull
-requests targeting either branch. A push to `dev` builds Debug; a push to
-`main` builds Release. Successful Linux x86_64 runs upload a tarball named
-with the build type and commit SHA for 30 days. `workflow_dispatch` remains
-available for a manual run on a selected branch.
+The current workflow triggers and promotion order are documented in
+[`RELEASING.md`](RELEASING.md). In brief, `dev` builds Debug binaries and
+Godowind packages; `main` builds Release artifacts. Branch outputs are
+downloadable Actions artifacts; a version tag creates a GitHub Release. Do not
+assume a candidate branch is included in the workflow triggers; check the
+current workflow files before relying on CI.
 
-`scripts/build.sh --preset <name>` is a shortcut for configuring and building
-that preset with logging. Configure presets define the build directory
-`_build/<platform>/<preset>` and install prefix `_prefix/<platform>/`. Godot export presets place runnable packages under `_app/godot-desktop/`, `_app/godot-android/`, and `_app/godot-web/`. Set `INSTALL_PREFIX=/custom/path` to override the install directory. Use `JOBS=2` on older machines. For a smaller configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or `-DSUNDER_BUILD_VIDEO=OFF` as needed.
+`scripts/build.sh --preset <name>` is an optional shortcut for configuring and
+building a preset. CMake configure/build presets are the primary interface.
+Build trees live under `_build/<platform>/<preset>`, install prefixes under
+`_prefix/<platform>/`, and Godot exports under `_app/godot-<platform>/`. Set
+`INSTALL_PREFIX=/custom/path` to override an install directory. For a smaller
+configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or
+`-DSUNDER_BUILD_VIDEO=OFF` as needed.
 
-### GitHub Godowind packages and releases
+### Android Release signing
 
-`.github/workflows/packages.yml` exports the staged Godowind project for Linux x86_64, Android arm64, and WebAssembly. Pushes to `dev` and `dev-v*` candidate branches export debug Linux and Android packages; the Linux PCK and extension are included (the `.x86_64` executable needs them). Platform outputs are downloadable GitHub Actions artifacts retained for 30 days. A pushed `v*` semantic-version tag builds Linux, Android, and Web release packages and publishes all three as GitHub Release assets only when the tagged commit is already reachable from `dev`. Tagged Android release builds require the Android release keystore secrets listed below.
-
-Main and tag APK exports require the three Actions repository secrets below. Configure them under **Settings → Secrets and variables → Actions** before relying on those builds:
+Android Release exports require the three Actions repository secrets below.
+Configure them under **Settings → Secrets and variables → Actions** before
+relying on a Release package build:
 
 | Secret | Value |
 |---|---|
@@ -186,12 +191,8 @@ base64 -w 0 kagrenac-release.jks
 
 Copy the base64 output into `ANDROID_RELEASE_KEYSTORE_B64`, then add the alias and password as the other two Actions secrets. On macOS, use `base64 < kagrenac-release.jks | tr -d '\n'` instead of `base64 -w 0`. The new signing identity differs from the forgotten key, so Android generally will not install these builds as updates over an app signed with the old key; uninstall that app first or use a different application ID.
 
-After the candidate has passed review and is accepted for a release, create an annotated semantic-version tag from the release commit on `main` to publish a GitHub Release. Do not tag an unverified candidate as a stable version:
-
-```sh
-git tag -a v0.1.0 -m "Kagrenac v0.1.0"
-git push origin v0.1.0
-```
+For branch promotion, tag ancestry, and publishing rules, follow
+[`RELEASING.md`](RELEASING.md). Do not tag an unverified candidate.
 
 Tags are intentionally not created by branch builds. A tag push starts both platform builds, verifies the APK signature, checks that the tag points to `main`, then creates the GitHub Release and attaches the generated package assets.
 
@@ -300,12 +301,22 @@ Build both native presets once to supply both architectures. Subsequent desktop 
 
 Use matching Godot export templates and enable **Extensions Support** and **Thread Support** in the Web preset. Serve the export on localhost or HTTPS with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Game data must be available in the browser virtual filesystem.
 
+## Android game-data selection and permissions
+
+On Android, select `Morrowind.esm` or `Oblivion.esm` directly in the launcher.
+Godowind validates the TES3/TES4 file header and uses that file's parent as the
+Data Files path. Shared storage access is still required because the runtime
+reads sibling plugins, archives, and assets through filesystem paths; SAF
+`content://` URIs are not supported by the current runtime. If Android does not
+open the access prompt, enable **Settings → Apps → Godowind → Special app
+access → All files access**, return to the app, and select the master file from
+shared storage. The export declares `MANAGE_EXTERNAL_STORAGE` and
+`READ_EXTERNAL_STORAGE`; this broad access is intended for sideload/debug builds.
+A Play-distributed build should use a scoped directory-grant importer instead.
+
 ## API documentation
 
 With Doxygen installed, run `cmake --build _build --target docs`; HTML is written to `_build/docs/html/`.
-
-On Android, the launcher uses Godot's in-app filesystem directory picker and requires shared filesystem access because Keening/Sunder currently consume absolute paths (the runtime does not yet import Storage Access Framework `content://` URIs). Tap **Browse** and grant Godowind's all-files access if Android asks, then return to the app and tap **Browse** again to select either the game folder or its `Data Files` folder. Godowind resolves a selected game folder to its nested `Data Files` directory and reports whether that directory is accessible and contains plugin files. If Android does not show an access prompt, enable **Settings → Apps → Godowind → Special app access → All files access**, return to the app, and browse again. The Android export preset declares `MANAGE_EXTERNAL_STORAGE` and `READ_EXTERNAL_STORAGE`; this broad access is intended for sideload/debug builds. A Play-distributed build should use a scoped directory-grant importer instead.
-
 
 ### Incremental builds and packaging
 

@@ -1532,7 +1532,10 @@ func _toggle_world_map() -> void:
 		status_label.text = "World map data is unavailable in this runtime build."
 		return
 	_world_map.set_map_data(runtime.list_exterior_cells(), player.global_position)
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_active(false)
 	_world_map.show()
+	_world_map.focus_close_button()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -1543,6 +1546,8 @@ func _close_world_map() -> void:
 	_world_map.hide()
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_active(_on_foot and not _free_camera_enabled)
 
 
 func _unhandled_input(event: InputEvent) -> void:

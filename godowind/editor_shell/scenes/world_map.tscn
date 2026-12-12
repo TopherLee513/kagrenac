@@ -59,8 +59,10 @@ theme_type_variation = &"SupportingText"
 
 [node name="CloseMap" type="Button" parent="Panel/Content/Header"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(156, 56)
 layout_mode = 2
-text = "Close"
+text = "Return to Game"
+tooltip_text = "Close the world map (Escape or M)"
 
 [node name="MapCanvas" type="Control" parent="Panel/Content"]
 unique_name_in_owner = true

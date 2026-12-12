@@ -7,41 +7,37 @@ its implementation and named verification evidence are recorded.
 
 ## Current state
 
-- Current integration line: `dev-v0.1.4-beta`; do not merge development work to
-  `main`. Feature work stays on temporary branches until its build and tests pass.
-- `dev` is the debug integration branch. `main` is reserved for reviewed release
-  candidates. A version tag and release package require an accepted release commit.
-- The source modules remain at the repository root. Platform-first build trees
-  are being established under `_build/<platform>/<preset>`; installs use
-  `_prefix/<platform>` and Godot packages use `_app/<export-platform>`.
+- Current working candidate: `dev-v0.1.4-beta3`. The user will build and play
+  this candidate before requesting promotion; do not merge it preemptively.
+- After acceptance, merge the candidate into `dev` for Debug CI artifacts. Once
+  those binaries and libraries are checked, merge the accepted `dev` tip into
+  `main` for Release artifacts. Follow [`RELEASING.md`](../RELEASING.md) and
+  resolve its documented tag-gate mismatch before publishing a version release.
+- The source modules remain at the repository root. Builds use
+  `_build/<platform>/<preset>`, installs use `_prefix/<platform>`, Godot
+  packages use `_app/<godot-platform>`, and cached dependencies use `_deps/`.
 - Morrowind/TES3 is the only game runtime with meaningful current coverage.
   TES4-family parsing groundwork is not a claim of complete Oblivion, FO3, or FNV
   support.
 
 ## Next concrete steps
 
-1. **Build and export gate** — complete Linux, Android arm64, and Emscripten
-   configure/build/install paths; run desktop CTest; export the Godot project
-   with matching platform libraries. Record actual commands, failures, and
-   artifact locations in [`BUILD.md`](../BUILD.md). Do not label a platform
-   verified when only its libraries or its export target built.
-2. **Debug/Release separation** — add separate build and install configurations
-   per platform. Debug builds compile tests; Release builds omit test targets.
-   Ensure each Godot export stages only the matching GDExtension and dependency
-   libraries. Verify no Debug-to-Release fallback.
-3. **Repository organization** — move C++ subprojects under `kagrenac/`, keep
-   Godowind as the Godot project/export shell, isolate `kagrenac-gd`, and keep
-   Wraithguard's Godot adapter separate. Move outputs only to `_build`,
-   `_prefix`, and `_app`; keep fetched/build dependencies in each build tree.
-4. **Portable data path** — complete typed TES3 semantics and load-order
-   resolution in Keening, asset/source resolution in Sunder, and record-to-asset
-   interpretation in Wraithguard core before adding runtime-only fixes.
-5. **Godowind validation** — use the shared Wraithguard path for streamed and
-   baked cell content; verify static/NPC placement, collision, markers, light,
-   audio, cell transitions, and Android behavior against an installed game.
-6. **Vivec consolidation** — make CLI and TUI operations call the shared
-   Keening/Sunder/Wraithguard conversion pipeline. Preserve supported portable
-   commands when Godot is disabled; add adapters only for enabled targets.
+1. **Candidate verification** — build the Linux Godowind export and Android
+   debug APK from beta3; run the C++ checks and test launcher, world loading,
+   controls, map dismissal, audio, and Android storage selection with game data.
+   Record commands and outcomes in [`BUILD.md`](../BUILD.md) and the relevant
+   component milestones. Compile success alone does not pass this gate.
+2. **Debug integration** — after the user accepts the candidate, merge it into
+   `dev`. Inspect Debug binary/library and Godowind package artifacts, validate
+   the APK signature and contents, and install/run the packages.
+3. **Release integration** — after Debug artifacts are accepted, merge `dev` to
+   `main` and verify Release artifacts. Publish a GitHub Release only after the
+   tag workflow's main-branch ancestry policy is aligned and verified.
+4. **Continue component audits** — address the outstanding Keening, Sunder, and
+   Wraithguard audit items in that order, retaining game-neutral boundaries and
+   logging synthetic, real-install, and device evidence separately.
+5. **Continue v0.1.5 modularization** — use the target layout and module split
+   below only after the current candidate promotion is complete.
 
 ## Target repository layout for v0.1.5
 

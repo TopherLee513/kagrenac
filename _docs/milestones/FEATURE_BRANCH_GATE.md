@@ -1,38 +1,42 @@
-# FEATURE BRANCH GATE
+# Candidate promotion gate
 
-All items are initially unchecked. Mark complete only with implementation and verification evidence.
+This checklist governs promotion from a tested candidate branch to the debug
+integration branch and then to the release branch. It is not a substitute for
+the platform-specific requirements in [`../BUILD.md`](../BUILD.md) or the
+promotion details in [`../RELEASING.md`](../RELEASING.md).
 
-## Before implementation
+## Candidate branch → `dev`
 
-- [ ] Read AGENTS.md
-- [ ] Verify branch and accepted base
-- [ ] Record starting commit
-- [ ] Preserve user changes
-- [ ] Confirm the user's Git approval once for the requested operation set; reuse that authorization without repeat prompts
-- [ ] Never merge feature work into `main`
-- [ ] Keep child features sequential: branch from the latest accepted milestone tip, verify, merge into the milestone, and push it before starting a conflicting child
-- [ ] Promote a complete milestone to `dev` only when requested; tag the agreed version after the promotion
-- [ ] Inspect baseline builds and tests
+- [ ] Candidate source and base commits are recorded.
+- [ ] Linux Debug binaries/libraries build; required CTest suites pass.
+- [ ] Godowind Linux package launches with the matching extension.
+- [ ] Android Debug APK exports, passes signature/content checks, installs, and
+  launches on a target device.
+- [ ] Game-data selection, plugin scanning, world startup, touch controls,
+  world-map dismissal, audio, and known failure paths are checked with actual
+  game data where available.
+- [ ] Issues that could not be checked are listed explicitly.
+- [ ] Changelog and relevant component milestones match the implementation and
+  evidence.
+- [ ] User accepts the candidate for merge to `dev`.
+- [ ] Debug workflow artifacts are downloaded, inspected, and tested after the
+  merge.
 
-## Before push
+## `dev` → `main`
 
-- [ ] Implement assigned scope
-- [ ] Document public interfaces
-- [ ] Add regression tests
-- [ ] Run portable and Godot builds
-- [ ] Correct regressions
-- [ ] Document blockers and unverified features
-- [ ] Update milestone and status
-- [ ] Review diff
-- [ ] Run git diff --check
-- [ ] Exclude proprietary assets, credentials and build outputs
-- [ ] Create logical commits
-- [ ] Push the feature branch and updated milestone only when covered by the user's authorization
-- [ ] Record commit hashes and push result
-- [ ] Report the branch result; continue to the next isolated child when hands-off work is authorized
+- [ ] The accepted `dev` commit and Debug artifact run are recorded.
+- [ ] Release build, libraries, Godowind Linux package, and Android APK are
+  generated from `main`.
+- [ ] APK signing identity, signature, packaged native libraries, and upgrade
+  behavior are checked.
+- [ ] Release runtime checks and remaining limitations are recorded.
+- [ ] Version/tag policy and the release workflow's branch-ancestry check are
+  verified before publishing a GitHub Release.
 
-## Verification log
+## Promotion record
 
-| Commit | Build/test evidence | Status or blocker |
-|---|---|---|
-| | | |
+| Stage | Commit | Workflow/artifacts | Verification and remaining issues |
+|---|---|---|---|
+| Candidate | | | |
+| `dev` Debug | | | |
+| `main` Release | | | |

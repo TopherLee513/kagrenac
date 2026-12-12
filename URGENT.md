@@ -1,4 +1,9 @@
-# Urgent follow-up from the v0.1.4 audit
+# Historical v0.1.4 terrain and character follow-up
+
+This is a point-in-time audit note, not the current task list. Its code and
+branch references describe the v0.1.4 review. Current work and promotion gates
+live in [`_docs/milestones/ROADMAP.md`](_docs/milestones/ROADMAP.md),
+[`KEENING_AUDIT.md`](KEENING_AUDIT.md), and the linked component milestones.
 
 This is a focused audit of the Keening terrain fix and the rebased TES3
 character profile change. The code and history were inspected, but CMake builds,
@@ -17,15 +22,13 @@ shape, cell alignment, collision, and continuity at neighboring cell edges.
 The new fixture is synthetic and does not establish behavior on the installed
 Morrowind masters or the Godot mesh path.
 
-## Priority 1 — Preserve VHGT trailer bytes through serialization
+## Historical finding — VHGT trailer serialization
 
-`LandRecord` now retains three VHGT trailer bytes, but the TES3 LAND JSON
-conversion in `keening/src/tes3/record_serializer.cpp` and the `KLND` binary
-writer omit them. A parse/serialize round trip therefore loses these bytes.
-Decide whether the typed serializers promise lossless LAND preservation; if so,
-add trailer fields to JSON and a versioned binary representation, with round-trip
-tests. The original ESM record serializer should continue preserving unknown
-subrecords byte-for-byte.
+The original review found the typed JSON and `KLND` binary serializers omitted
+the three VHGT trailer bytes. JSON preservation has since been implemented and
+is tracked in `KEENING_AUDIT.md`; backwards-compatible preservation in the
+internal binary cache remains an open item. The original ESM serializer should
+continue preserving unknown subrecords byte-for-byte.
 
 ## Priority 1 — Broaden LAND regression coverage
 
@@ -43,12 +46,11 @@ attribute or specialization effects, resolve birthsign ability records, or
 calculate starting health, magicka, and fatigue. Keep those items explicitly
 incomplete until their TES3 rules are implemented and covered by fixtures.
 
-## Branch and verification state
+## Historical branch and verification record
 
-- The parser optimization and terrain fix are included in `dev-v0.1.4`; the
-  TES3 character profile is included in the beta candidate.
-- The Debug build and all 21 CTest cases passed on beta commit `509c189`.
-  The latest beta commit `5b58d48` adds optional desktop FFmpeg embedding; its
-  GitHub build and package workflows are running separately.
+- The parser optimization and terrain fix were recorded in `dev-v0.1.4`; the
+  TES3 character profile was recorded in the then-current beta candidate.
+- A Debug build and 21 CTest cases passed on historical beta commit `509c189`.
+  Later candidate changes require their own verification.
 - No in-game test with the installed Morrowind masters or Godot terrain renderer
   was performed for this audit. The remaining checks above are still open.
