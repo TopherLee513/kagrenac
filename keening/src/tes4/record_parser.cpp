@@ -887,7 +887,20 @@ bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
     world = WorldData{};
     ParseContext ctx{world, *this};
     const auto& registry = tes4_record_registry();
-    bool ok = registry.dispatch_all(reader.get_records(), ctx);
+    const auto is_placed_reference = [](const ESMRecord& record) {
+        return record.type == "REFR" || record.type == "ACHR" || record.type == "ACRE";
+    };
+    bool ok = true;
+    for (const auto& record : reader.get_records()) {
+        if (!is_placed_reference(record)) ok = registry.dispatch(record, ctx) && ok;
+    }
+
+    // The disk order may put a child group ahead of its CELL record.
+    // Build the complete parent index before resolving placed references.
+    build_indexes(world);
+    for (const auto& record : reader.get_records()) {
+        if (is_placed_reference(record)) ok = registry.dispatch(record, ctx) && ok;
+    }
 
     // Keep explicit coverage information for real-world Oblivion plugins.
     // Unknown record types are intentionally not treated as parse failures: the
@@ -897,8 +910,6 @@ bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
         if (type != "GRUP" && !registry.has(type))
             world.unhandled_type_counts[type] = count;
     }
-
-    build_indexes(world);
 
     world.total_records = reader.get_records().size();
     world.version = static_cast<uint32_t>(reader.get_hedr().version);

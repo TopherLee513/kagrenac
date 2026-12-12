@@ -102,8 +102,8 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 6; ++i) u32(ref_data, static_cast<uint32_t>(i + 1) * 0x3f000000u);
     sub(reference_payload, "DATA", ref_data);
     auto reference = record("REFR", 0x01000003, reference_payload);
-    cell.insert(cell.end(), reference.begin(), reference.end());
-    auto cell_children = grup(printable_cell_form_id, 6, cell);
+    reference.insert(reference.end(), cell.begin(), cell.end());
+    auto cell_children = grup(printable_cell_form_id, 6, reference);
     auto world_children = grup(0x00000042, 1, cell_children);
     auto world_group = grup(fourcc("WRLD"), 0, world_children);
     file.insert(file.end(),world_group.begin(),world_group.end());
@@ -151,7 +151,7 @@ int main(int argc, char** argv) {
     assert(world.statics[0].model_path == "Meshes\\Test\\Test.nif");
     assert(world.cells.size() == 1);
     assert(world.cells[0].form_id == printable_cell_form_id);
-    assert(world.cells[0].references.size() == 1);
+    if (world.cells[0].references.size() != 1) return 15;
     assert(world.cells[0].references[0].ref_form_id == 0x01000003);
     assert(world.cells[0].references[0].base_form_id == 0x00000123);
     assert(world.unhandled_type_counts.at("KEYM") == 1);

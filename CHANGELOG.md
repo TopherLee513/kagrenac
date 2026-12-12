@@ -13,6 +13,8 @@ and the linked game and library checklists.
 - Preserve TES3 actor script attachments and expose effective object scripts
   and their source in the Godowind inspection panel.
 - Decode Oblivion SCRI attachments on more typed object and actor records.
+- Resolve Oblivion placed references after indexing their parent cells, even
+  when a child group precedes its CELL record.
 - Extend the optional environment shaders with animated fire, water ripples,
   terrain grass detail, and tapered rain streaks.
 
