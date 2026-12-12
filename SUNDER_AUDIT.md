@@ -91,7 +91,7 @@ NIF, KF, image, audio, or video compatibility for any whole game release.
   optional OGV/MP4 conversion only when the target requires it.
 - [ ] Gate MP4 by explicit encoder configuration, patent/licensing review, and
   platform support; verify Android and desktop outputs independently.
-- [ ] Keep optional media backends isolated by platform and library target. Do
+- [x] Keep optional media backends isolated by platform and library target. Do
   not leak desktop/Android FFmpeg libraries into unrelated targets.
 
 ## Priority 1 — TES4, FO3, and FNV asset expansions

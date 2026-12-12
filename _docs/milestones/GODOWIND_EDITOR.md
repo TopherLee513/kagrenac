@@ -5,11 +5,13 @@ All items are initially unchecked. Mark complete only with implementation and ve
 ## Dock
 
 - [x] Resizable scrollable tabbed dock (Godot's dock sizing plus a scrollable Game & Load Order tab)
-- [ ] Game installation and workspace settings
+- [x] Runtime launcher restores or discovers the Data Files path at startup
+- [ ] Complete dock workspace settings
 - [x] Game/Load Order tab or separate tabs
 - [ ] Master dependency validation
 - [ ] Enable, disable and reorder plugins
-- [ ] Persistent settings
+- [x] Persist launcher game and install path in the user configuration
+- [ ] Complete persistent dock workspace settings
 - [ ] Progress, cancellation and diagnostics
 - [ ] Review `kagrenac_main.gd` responsibilities and split loading, workspace, and background tasks into focused scripts where ownership is clear
 - [ ] Keep orchestration in the main scene script and verify startup, cancellation, and error reporting after the split
@@ -53,8 +55,8 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Android runtime
 
-- [x] Default Android export to Godot's Mobile renderer, with Compatibility available for devices that need OpenGL ES
-- [x] Add pause-menu renderer selection and explain restart/re-export requirements
+- [x] Default Android to the Compatibility renderer in the project configuration
+- [ ] Verify device renderer options and document restart or re-export requirements
 - [x] Add a small Android interior ambient and directional light floor for cells that render nearly black
 - [x] Add virtual movement stick, drag-to-look, Jump, Use, and Pause controls on touch devices
 - [ ] Verify interior lighting, controller input, and touch hit areas on the target Android device

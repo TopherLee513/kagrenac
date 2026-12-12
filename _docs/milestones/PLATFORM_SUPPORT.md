@@ -4,14 +4,14 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Desktop and mobile
 
-- [ ] Linux
+- [x] Linux x86_64 desktop build and CTest baseline
 - [ ] Windows
 - [ ] Native Termux default target
 - [ ] NDK ARM32
-- [ ] NDK ARM64
-- [ ] Remove unversioned Android target flags
-- [ ] Godot 4.3 compatibility
-- [ ] Persistent _deps cache
+- [x] NDK ARM64 build and debug APK packaging (device verification remains open)
+- [x] Clear unversioned target flags in the native Termux preset
+- [x] Godot 4.3 desktop editor and launcher smoke tests
+- [x] Persistent platform dependency cache and shared sources (desktop reuse verified)
 
 ## Console
 

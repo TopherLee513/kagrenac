@@ -21,6 +21,8 @@ format compatibility.
 These foundations do **not** mean all TES3 records are fully typed, nor that
 Oblivion, FO3, or FNV plugins are fully semantically supported or writable.
 
+- [x] Decode the TES3 LAND VHGT offset, signed grid, and three trailer bytes in the typed reader. See `tes3_field_semantics_test`.
+
 ## Priority 0 — TES3 correctness, fidelity, and compatibility
 
 - [ ] Inventory every TES3 record and subrecord against independently authored

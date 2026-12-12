@@ -31,7 +31,7 @@ Evidence: `wraithguard_content`, `wraithguard_actor`, `wraithguard_save_support`
 - [ ] Emit self-contained per-cell scenes whose resources and CELL metadata can reconstruct the scene without reparsing unrelated plugin state.
 - [ ] Verify baked, streamed, and hybrid outputs for semantic and visual parity; record when source files remain runtime requirements.
 - [ ] Add incremental deterministic baking and cache invalidation by source hash, plugin order, and converter version.
-- [ ] Keep project staging/export and GDExtension ABI concerns in build/deployment targets rather than core scene policy.
+- [x] Keep project staging/export and GDExtension ABI concerns in build/deployment targets rather than core scene policy.
 
 ## Runtime and cache contract
 

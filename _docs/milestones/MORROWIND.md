@@ -116,9 +116,9 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [ ] Inventory and equipment
 - [ ] Diseases, buffs and debuffs
 - [ ] Two-inventory transfer screen
-- [ ] Minimap
+- [x] TES3 exterior minimap with loaded cells and player heading
 - [ ] Local map
-- [ ] World map
+- [x] TES3 exterior world map
 - [ ] Journal and dialogue UI
 
 ## Gameplay
