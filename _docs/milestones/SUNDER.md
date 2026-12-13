@@ -11,6 +11,7 @@ Sunder owns archive and loose-file access, source provenance, binary asset decod
 - [x] Parse supported KF animation data and provide conversion/export paths.
 - [x] Decode supported DDS and TGA inputs and convert supported images to PNG.
 - [x] Convert BIK video to OGV when the configured FFmpeg backend is available.
+- [x] Detect BIKf/BIKb/BIKi signatures and identify NIF files by their NetImmerse header for asset routing (`sunder_format_detection`). This does not establish full decode/conversion coverage for every variant.
 - [x] Export supplied TES3 terrain data; Keening remains owner of LAND/LTEX semantics.
 - [x] Exercise BSA/audio, NIF schema, and KF converter paths with synthetic tests.
 

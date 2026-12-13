@@ -12,6 +12,11 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 ## Formats
 
+### Shared asset/container preflight (verified; not full game support)
+
+- [x] Identify TES4 BSA headers and version 103 in a synthetic Oblivion-style archive (`sunder_bsa_audio`).
+- [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
+
 - [ ] TES4 headers and GRUP
 - [ ] FormID and master resolution
 - [ ] Compressed records

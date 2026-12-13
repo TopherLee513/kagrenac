@@ -4,6 +4,11 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Foundation
 
+### Shared asset/container preflight (verified; not full game support)
+
+- [x] Recognize TES4 BSA header version 104 and reject unsupported version 105 (`sunder_format_detection`); this is header detection, not full archive compatibility.
+- [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
+
 - [ ] Reuse compatible FO3 infrastructure
 - [ ] New Vegas record and flag differences
 - [ ] Asset format differences

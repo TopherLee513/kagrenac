@@ -118,8 +118,7 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 - [ ] Two-inventory transfer screen
 - [x] TES3 exterior minimap with loaded cells and player heading
 - [ ] Local map
-- [x] TES3 exterior world map with Escape/M dismissal and a Return to Game
-  control; mobile touch overlap was fixed, but device verification is pending.
+- [x] TES3 exterior world map as an independent screen, populated from parsed CELL map colors/grid and door destinations; includes touch minimap access, Close control, explored-cell fog, and optional paper-map scan. Android device verification and real-install map coverage remain pending.
 - [ ] Journal and dialogue UI
 
 ## Gameplay
@@ -161,6 +160,7 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 |---|---|---|
 | `5190c9f` | Godot 4.3 headless `addons/godowind/tests/door_activator_smoke.gd`; `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12) | Door state is restored when the same cell is loaded again. This is in-memory runtime persistence only; save/load serialization and visual verification against a real Morrowind install remain open. |
 | `122db57`, `188ac24` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `cmake --build --preset cli-desktop --parallel 2`; `ctest --preset cli-desktop` (11/11) | Added Wraithguard NPC record conversion, independent instance state, and latest-wins RACE/CLAS/FACT/BSGN/SKIL lookup. Godowind NPC spawning, player birthsign/gender, calculated stats, encumbrance, and models remain open. |
+| `ui/optimization-pass` (`37c45be`) | Godot headless UI smoke checks covered the separate map screen, ESM-backed map data/door POIs, close action, touch minimap access, and mutually exclusive Inventory/Player screens; `git diff --check` passed. | UI reads TES3 plugin data through Godowind's native query and uses Godot/Sunder-backed resources already available to the runtime. Real-game map coverage, paper-map asset supply, and Android device usability remain to verify; Inventory and Player pages are UI scaffolding pending their data systems. |
 | `286ea44` (`dev`) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Output layout and pipeline assertions pass. Godot CLI was unavailable for this checkpoint, so editor/door smoke checks were not rerun; Godot resource import and real-game parity remain open. |
 | `6fca08a`, `6695006` | `cmake --build --preset godot-desktop --target godowind --parallel 4`; `ctest --preset godot-desktop` (14/14); Godot 4.3 script checks and two-frame headless project startup | Added cached sound-record playback, footsteps, local animated-door sounds, pause/menu controls and safe quit. Headless checks do not establish audible output, controller hardware behavior, or save/load support. |
 | `feature/tes3-world-streaming` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (14/14); Godot 4.3 headless editor dock/media smoke; `git diff --check` | Exterior prefetch now avoids already decoded NIF meshes/LAND textures and supplies uncached terrain texture bytes to the loader. Full asynchronous scene construction, boundary scheduling, memory profiling and Android device performance remain open. |

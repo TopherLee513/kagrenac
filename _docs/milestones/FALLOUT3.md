@@ -4,6 +4,11 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 ## Foundation
 
+### Shared asset/container preflight (verified; not full game support)
+
+- [x] Identify TES4 BSA headers and version 103 in a synthetic Fallout 3-compatible archive (`sunder_bsa_audio`).
+- [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
+
 - [ ] Record groups and FormIDs
 - [ ] Master dependencies and overrides
 - [ ] BSA and NIF variants
