@@ -35,6 +35,8 @@
 **/Data Files/
 *.esm
 *.esp
+*.km
+*.kp
 *.bsa
 *.nif
 *.dds

@@ -24,7 +24,7 @@ vivec set-export ./export
 ## Export
 
 ```bash
-vivec plugin-json              # all types → export/tes3/data_files/Morrowind.esm/json/*.json
+vivec plugin-json              # supported record groups → export/tes3/data_files/Morrowind.esm/json/
 vivec plugin-json CELL         # only CELL.json
 vivec plugin-json Tribunal.esm LAND
 
@@ -32,11 +32,22 @@ vivec plugin-godot             # one .tres stub per record group
 vivec plugin-godot CELL
 ```
 
-JSON is lossless at the subrecord layer (string or hex prefix).  
+Dense LAND heightfield data is omitted from JSON exports; semantic world
+exports store it in compact per-cell binary files. Small record lists remain
+available as JSON. JSON is lossless at the subrecord layer (string or hex prefix).
 `.tres` files are metadata stubs linking to sibling JSON until Wraithguard upgrades them.
 
 ## Coverage
 
-`plugin-json` iterates **every** `ESMRecord` from `ESMReader::get_records()` —
-no type filter unless you pass TYPE. That is the full-Morrowind dump path for
-Keening’s lossless layer.
+Raw mode iterates `ESMRecord` values from `ESMReader::get_records()` unless a
+type filter is provided. LAND grids are excluded from raw JSON because their
+JSON representation is large and redundant with binary world exports.
+
+## Kagrenac Master binary
+
+`export-bin --merged [plugin]` parses the selected TES3 plugin and its declared
+master chain in load order, then writes the layered Keening world container
+(`KAGR`) as `Kagrenac.km`. Set `--output <file>` to choose another destination.
+The container retains source layers and raw records alongside merged semantic
+indexes. It is a Kagrenac compiled format, not a Bethesda ESM replacement yet.
+Regular `export-bin [plugin]` continues to export one source plugin.

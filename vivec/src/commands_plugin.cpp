@@ -7,7 +7,7 @@
  * default under set-export / export_path.
  *
  * High-level exports:
- *   - plugin-json  → one JSON file per record type (CELL.json, LAND.json, …)
+ *   - plugin-json  → typed JSON lists; spatial LAND data stays in compact binary files
  *   - plugin-godot → Godot .tres sketches (one file per record group)
  *
  * @note Exports start from lossless ESMRecord streams so no record type is
@@ -361,6 +361,9 @@ int cmd_plugin_json(const CommandArgs& args) {
         size_t total = 0;
         for (const auto& rec : reader.get_records()) {
             if (!type_filter.empty() && upper_copy(rec.type) != type_filter) continue;
+            // LAND contains dense height/normal/color grids. Keep it in the
+            // semantic binary export instead of producing enormous JSON arrays.
+            if (rec.type == "LAND") continue;
             by_type[rec.type].push_back(record_to_json(rec));
             ++total;
         }

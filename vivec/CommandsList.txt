@@ -30,7 +30,7 @@ find <plugin> <pattern>                      Search records
 clean <plugin> [--output <path>]             Clean plugin (e.g. evil GMST)
 patch <plugin1> <plugin2> [--output]         Create patch plugin
 convert <plugin>                             Plugin conversion helper
-export-bin [plugin]                          Complete ESM/ESP → <plugin>.km/.kp
+export-bin [plugin] [--merged]              Plugin → .km/.kp; merged load order → Kagrenac.km
 validate <plugin>                            Validate plugin structure
 manifest <plugin>                            Write plugin manifest
 

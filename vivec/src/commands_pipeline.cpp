@@ -32,14 +32,68 @@ namespace fs = std::filesystem;
 namespace vivec {
 
 int cmd_export_bin(const CommandArgs& args) {
-    /** Export the complete plugin record stream to .km (master) or .kp (plugin). */
+    /** Export one plugin (.km/.kp), or a layered load-order world as Kagrenac.km. */
     auto& settings = get_settings();
     settings.load();
     std::string err;
     fs::path plugin = args.size() > 0 ? resolve_plugin(args[0]) : default_plugin();
     if (plugin.empty()) {
-        std::cerr << (err.empty() ? "No plugin. Usage: export-bin [plugin] [--output file]" : err) << "\n";
+        std::cerr << (err.empty() ? "No plugin. Usage: export-bin [plugin] [--merged] [--output file]" : err) << "\n";
         return 1;
+    }
+
+    if (args.has_flag("--merged")) {
+        const std::vector<std::string> load_order = resolve_plugin_load_order(plugin);
+        if (load_order.empty()) {
+            std::cerr << "Could not resolve a TES3 load order from " << plugin << "\n";
+            return 1;
+        }
+        std::vector<std::string> paths;
+        paths.reserve(load_order.size());
+        const fs::path root = plugin.parent_path();
+        auto canonical_name = [](std::string value) {
+            value = fs::path(value).filename().string();
+            for (char& c : value)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return value;
+        };
+        for (const auto& name : load_order) {
+            fs::path path = fs::path(name);
+            if (path.is_relative()) path = root / path;
+            if (!fs::is_regular_file(path)) {
+                std::error_code ec;
+                const std::string wanted = canonical_name(name);
+                for (const auto& entry : fs::directory_iterator(root, ec)) {
+                    if (!entry.is_regular_file(ec)) continue;
+                    if (canonical_name(entry.path().filename().string()) == wanted) {
+                        path = entry.path();
+                        break;
+                    }
+                }
+                if (!fs::is_regular_file(path)) {
+                    std::cerr << "Load-order plugin is missing: " << name << "\n";
+                    return 1;
+                }
+            }
+            paths.push_back(path.string());
+        }
+
+        keening::tes3::WorldData world;
+        keening::tes3::RecordParser parser;
+        if (!parser.parse_load_order(paths, world, &err)) {
+            std::cerr << "Failed to parse load order: " << err << "\n";
+            return 1;
+        }
+        fs::path out = args.get_value("--output", "");
+        if (out.empty()) out = fs::path(get_data_files_root(detect_game_id(plugin))) / "Kagrenac.km";
+        keening::tes3::WorldSerializer serializer;
+        if (!serializer.serialize_binary(world, out.string())) {
+            std::cerr << "Failed to write merged Kagrenac Master: " << out << "\n";
+            return 1;
+        }
+        std::cout << "Wrote merged Kagrenac Master (" << world.plugin_layers.size()
+                  << " source layers): " << out << "\n";
+        return 0;
     }
 
     const std::string game = detect_game_id(plugin);
