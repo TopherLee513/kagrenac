@@ -507,8 +507,8 @@ int open_plugin_header(const fs::path& plugin) {
 std::string get_data_files_root(const std::string& game_id) {
     auto& settings = get_settings();
     settings.load();
-    std::string base = settings.export_path.empty() ? "./export" : settings.export_path;
-    return (fs::path(base) / game_id / "data_files").string();
+    std::string base = settings.export_path.empty() ? "./data_files" : settings.export_path;
+    return (fs::path(base) / game_id).string();
 }
 
 std::string get_plugin_root(const std::string& game_id, const std::string& plugin_filename) {
@@ -625,7 +625,7 @@ std::string detect_game_id(const fs::path& plugin_path) {
 std::string get_export_path(const std::string& subdir) {
     auto& settings = get_settings();
     settings.load();
-    std::string base = settings.export_path.empty() ? "./export" : settings.export_path;
+    std::string base = settings.export_path.empty() ? "./data_files" : settings.export_path;
     if (!subdir.empty())
         return (fs::path(base) / subdir).string();
     return base;
@@ -800,7 +800,7 @@ int cmd_show_settings() {
     std::cout << "=== Vivec Settings ===\n";
     std::cout << "data_files_path:  " << (settings.data_files_path.empty() ? "(not set)" : settings.data_files_path) << "\n";
     std::cout << "working_plugin:   " << (settings.working_plugin.empty() ? "(not set)" : settings.working_plugin) << "\n";
-    std::cout << "export_path:      " << (settings.export_path.empty() ? "(not set)" : settings.export_path) << "\n";
+    std::cout << "output_data_files: " << (settings.export_path.empty() ? "./data_files (default)" : settings.export_path) << "\n";
     std::cout << "game_id:          " << settings.game_id << "\n";
     std::cout << "initialized:      " << (settings.initialized ? "yes" : "no") << "\n";
     std::cout << "\n--- Features ---\n";

@@ -90,8 +90,8 @@ public:
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
 
-    /** Bake the loaded TES3 load order to a Keening world container in user://data_files. */
-    godot::String bake_keening_world_cache();
+    /** Bake TES3 load-order data to a Keening container. Empty output_path uses runtime user:// storage. */
+    godot::String bake_keening_world_cache(const godot::String& output_path = {});
 
     /**
      * Morrowind terrain load. Parses LAND and LTEX only, slots LTEX by INTV so

@@ -16,10 +16,10 @@ Vivec is the project CLI/TUI and the front end for Keening, Sunder, and the opti
 vivec use "/path/to/Morrowind/Data Files"
 vivec status
 vivec use Morrowind.esm
-vivec set-export ./export
+vivec set-data-files-output ./data_files
 ```
 
-`Morrowind.esm` becomes the working plugin by default. Settings are stored in `vivec_settings.json` in the current working directory. The active plugin determines the default BSA for commands that accept an archive; the plugin's masters and matching loose files are resolved by the asset commands.
+`Morrowind.esm` becomes the working plugin by default. Settings are stored in `vivec_settings.json` in the current working directory. `set-data-files-output` selects the output `data_files` folder. Exports are written under `<output>/<game_id>/`, then grouped by plugin, BSA archive, or loose Data Files-relative paths. `set-export` remains an alias. The active plugin determines the default BSA for commands that accept an archive; the plugin's masters and matching loose files are resolved by the asset commands.
 
 ## Asset commands
 

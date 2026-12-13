@@ -12,7 +12,7 @@ Command                                      Purpose
 use <Data Files path>                        Set data_files_path, list plugins
 use <N|name>                                 Select working plugin (after path set)
 workspace-init [path]                        Initialize workspace (alias: init)
-set-export <path>                            Set export root
+set-data-files-output <path>                 Set output data_files folder (alias: set-export)
 status                                       Show workspace settings
 load-order                                   Show plugin load order
 masters [plugin]                             List plugin masters

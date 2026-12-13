@@ -8,9 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Store runtime-generated BIK conversions under a per-game `user://data_files`
-  cache, add an explicit Keening load-order `.km` cache bake, and save streamed
-  terrain as reloadable Godot resources under the same cache tree.
+- Keep runtime-only Godot bakes in per-game `user://data_files`, while EditorPlugin
+  media, terrain, and Keening load-order bakes go into `res://data_files/<game_id>`. Add a CLI/TUI
+  setting and desktop GUI folder picker for the output `data_files` root, with
+  command-line exports separated beneath that root by game id.
 - Request Android shared-storage permissions before showing the launcher, explain
   the All files access setting when required, and use filesystem access for every
   game, archive, paper-map, and terrain folder picker.

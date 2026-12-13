@@ -127,7 +127,7 @@ func _build_ui() -> void:
 	terrain_content.add_theme_constant_override("separation", 8)
 	terrain_scroll.add_child(terrain_content)
 	var terrain_hint := Label.new()
-	terrain_hint.text = "Preview streams LAND tiles from the selected load order. Baking saves reusable ArrayMesh resources and a PackedScene under user://data_files/<game_id>/Kagrenac.km/terrain/."
+	terrain_hint.text = "Preview streams LAND tiles from the selected load order. Editor baking saves reusable ArrayMesh resources and a PackedScene under res://data_files/<game_id>/Kagrenac.km/terrain/."
 	terrain_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	terrain_content.add_child(terrain_hint)
 
@@ -154,8 +154,8 @@ func _build_ui() -> void:
 	terrain_content.add_child(show_terrain)
 	_output_path = LineEdit.new()
 	_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_output_path.placeholder_text = "user://data_files/tes3/Kagrenac.km/terrain"
-	_output_path.text = TerrainBaker.terrain_cache_dir(_game_id)
+	_output_path.placeholder_text = "res://data_files/tes3/Kagrenac.km/terrain"
+	_output_path.text = TerrainBaker.terrain_bake_dir(_game_id)
 	_output_path.editable = false
 	var output_row := HBoxContainer.new()
 	output_row.add_child(_output_path)
@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	media_content.add_theme_constant_override("separation", 6)
 	media_scroll.add_child(media_content)
 	var media_hint := Label.new()
-	media_hint.text = "Cache converted assets under user://data_files/<game>. Loose folders keep their Data Files paths. BSA entries are grouped by archive name; original archives are copied under archives/."
+	media_hint.text = "Bake converted assets into res://data_files/<game>. Loose folders keep their Data Files paths. BSA entries are grouped by archive name; original archives are copied under archives/."
 	media_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	media_content.add_child(media_hint)
 	_convert_dds = CheckBox.new()
@@ -203,12 +203,12 @@ func _build_ui() -> void:
 		media_content.add_child(option)
 	_media_output_path = LineEdit.new()
 	_media_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_media_output_path.placeholder_text = "user://data_files/tes3"
+	_media_output_path.placeholder_text = "res://data_files/tes3"
 	_media_output_path.text = MediaCopier.game_data_root(_game_id)
 	_media_output_path.editable = false
 	var media_output_row := HBoxContainer.new()
 	media_output_row.add_child(_media_output_path)
-	media_content.add_child(_labeled("App-private game data cache", media_output_row))
+	media_content.add_child(_labeled("Editor project data_files output", media_output_row))
 	var copy_button := Button.new()
 	copy_button.text = "Copy selected loose assets"
 	copy_button.pressed.connect(_copy_loose_media)
@@ -267,7 +267,7 @@ func _on_game_selected(index: int) -> void:
 	_settings["game_id"] = _game_id
 	_settings["media_output"] = MediaCopier.game_data_root(_game_id)
 	_media_output_path.text = MediaCopier.game_data_root(_game_id)
-	_output_path.text = TerrainBaker.terrain_cache_dir(_game_id)
+	_output_path.text = TerrainBaker.terrain_bake_dir(_game_id)
 	_path_edit.text = Loader.install_path_for(_settings)
 	_scan_plugins()
 	_scan_archives()
@@ -311,11 +311,12 @@ func _bake_keening_cache() -> void:
 		_status.text = str(runtime.call("get_last_error"))
 		runtime.free()
 		return
-	var output := str(runtime.call("bake_keening_world_cache"))
+	var output_path := "res://data_files/%s/Kagrenac.km/Kagrenac.km" % _game_id
+	var output := str(runtime.call("bake_keening_world_cache", ProjectSettings.globalize_path(output_path)))
 	if output.is_empty():
 		_status.text = str(runtime.call("get_last_error"))
 	else:
-		_status.text = "Saved load-order cache: %s" % output
+		_status.text = "Saved load-order cache: %s" % output_path
 	runtime.free()
 
 
@@ -416,7 +417,7 @@ func _bake_terrain() -> void:
 	if _game_id != "tes3":
 		_status.text = "Terrain baking currently supports Morrowind LAND records only."
 		return
-	var destination := TerrainBaker.terrain_cache_dir(_game_id)
+	var destination := TerrainBaker.terrain_bake_dir(_game_id)
 	if destination.is_empty():
 		_status.text = "Choose one of the supported game profiles before baking terrain."
 		return

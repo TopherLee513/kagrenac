@@ -4,7 +4,7 @@
  *
  * Workspace-aware: when `vivec use <plugin>` has set working_plugin, commands
  * that take an optional plugin argument default to that plugin. Export paths
- * default under set-export / export_path.
+ * default under the selected data_files output folder.
  *
  * High-level exports:
  *   - plugin-json  → typed JSON lists; spatial LAND data stays in compact binary files
@@ -88,15 +88,15 @@ fs::path plugin_from_args(const CommandArgs& args, size_t index, std::string* er
 fs::path plugin_export_dir(const fs::path& plugin_path) {
     auto& settings = get_settings();
     settings.load();
-    // SimpleSettings uses export_path (set via: vivec set-export <path>)
+    // export_path is the selected output data_files directory.
     const std::string game = settings.game_id.empty() ? "tes3" : settings.game_id;
     // Prefer layout helpers when available
     std::string root = get_plugin_root(game, plugin_path.filename().string());
     if (!root.empty())
         return fs::path(root);
-    fs::path base = settings.export_path.empty() ? fs::path("./export")
+    fs::path base = settings.export_path.empty() ? fs::path("./data_files")
                                                  : fs::path(settings.export_path);
-    return base / game / "data_files" / plugin_path.filename().string();
+    return base / game / plugin_path.filename().string();
 }
 
 

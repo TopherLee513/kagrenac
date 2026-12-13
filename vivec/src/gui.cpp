@@ -24,6 +24,7 @@ std::string log_text = "Kagrenac / Vivec desktop GUI\nSelect a workspace or comm
 std::string fields[4];
 int active_field = -1;
 bool browse_requested = false;
+bool output_browse_requested = false;
 
 struct PendingCommand {
     CommandFunction command = nullptr;
@@ -88,11 +89,10 @@ void draw_loading(const std::string& label) {
     EndDrawing();
 }
 
-std::string pick_directory() {
-    const char* commands[] = {
-        "zenity --file-selection --directory --title='Data Files' 2>/dev/null",
-        "kdialog --getexistingdirectory \"$HOME\" --title 'Data Files' 2>/dev/null",
-    };
+std::string pick_directory(const char* title) {
+    const std::string zenity_command = std::string("zenity --file-selection --directory --title='") + title + "' 2>/dev/null";
+    const std::string kdialog_command = std::string("kdialog --getexistingdirectory \"$HOME\" --title '") + title + "' 2>/dev/null";
+    const char* commands[] = {zenity_command.c_str(), kdialog_command.c_str()};
     for (const char* command : commands) {
         FILE* pipe = popen(command, "r");
         if (!pipe) continue;
@@ -103,7 +103,7 @@ std::string pick_directory() {
         while (!picked.empty() && (picked.back() == '\n' || picked.back() == '\r')) picked.pop_back();
         if (status == 0 && !picked.empty()) return picked;
     }
-    log_text += "\nNo folder picker available. Install zenity or kdialog, or type the Data Files path.\n";
+    log_text += "\nNo folder picker available. Install zenity or kdialog, or type the folder path.\n";
     return {};
 }
 
@@ -150,7 +150,7 @@ void refresh_workspace() {
     settings.load();
     fields[0] = settings.data_files_path;
     fields[1] = settings.working_plugin;
-    fields[2] = settings.export_path;
+    fields[2] = settings.export_path.empty() ? "./data_files" : settings.export_path;
     fields[3] = settings.godot_project_path;
 }
 
@@ -167,7 +167,7 @@ void update_input() {
         switch (active_field) {
             case 0: queue_command(cmd_workspace_use, {fields[0]}, "Opening Data Files", true); break;
             case 1: queue_command(cmd_workspace_use, {fields[1]}, "Setting the working plugin", true); break;
-            case 2: queue_command(cmd_set_export, {fields[2]}, "Setting the export folder", true); break;
+            case 2: queue_command(cmd_set_export, {fields[2]}, "Setting the output data_files folder", true); break;
             case 3: queue_command(cmd_godot_project_init, {fields[3]}, "Preparing the Godot project", true); break;
         }
         active_field = -1;
@@ -176,11 +176,11 @@ void update_input() {
 }
 
 void draw_workspace() {
-    const char* labels[] = {"Data Files", "Working plugin", "Export folder", "Godot project (default ./_godot)"};
+    const char* labels[] = {"Source Data Files", "Working plugin", "Output data_files folder", "Godot project (default ./_godot)"};
     const int y_positions[] = {130, 240, 350, 460};
     for (int i = 0; i < 4; ++i) {
         DrawText(labels[i], 250, y_positions[i] - 26, 17, Color{190, 198, 208, 255});
-        const float box_width = i == 0 ? 300.0f : 420.0f;
+        const float box_width = (i == 0 || i == 2) ? 300.0f : 420.0f;
         Rectangle box{250.0f, static_cast<float>(y_positions[i]), box_width, 44.0f};
         DrawRectangleRec(box, active_field == i ? Color{48, 56, 66, 255} : Color{30, 35, 41, 255});
         DrawRectangleLinesEx(box, 1.0f, active_field == i ? SKYBLUE : Color{74, 84, 96, 255});
@@ -189,8 +189,10 @@ void draw_workspace() {
         if (active_field == i) DrawText("Enter: save   Esc: cancel", 480, y_positions[i] + 50, 13, SKYBLUE);
         if (active_field < 0 && CheckCollisionPointRec(GetMousePosition(), box) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
             active_field = i;
-        if (i == 0 && button(Rectangle{560.0f, static_cast<float>(y_positions[i]), 110.0f, 44.0f}, "Browse"))
-            browse_requested = true;
+        if ((i == 0 || i == 2) && button(Rectangle{560.0f, static_cast<float>(y_positions[i]), 110.0f, 44.0f}, "Browse")) {
+            if (i == 0) browse_requested = true;
+            else output_browse_requested = true;
+        }
     }
     DrawText("Edit a field, then press Enter. Workspace settings are shared with vivec and the TUI.",
              250, 570, 15, Color{170, 179, 190, 255});
@@ -238,10 +240,19 @@ int main() {
         if (browse_requested) {
             browse_requested = false;
             draw_loading("Choose the Data Files folder");
-            const std::string picked = pick_directory();
+            const std::string picked = pick_directory("Source Data Files");
             if (!picked.empty()) {
                 fields[0] = picked;
                 queue_command(cmd_workspace_use, {picked}, "Opening Data Files", true);
+            }
+        }
+        if (output_browse_requested) {
+            output_browse_requested = false;
+            draw_loading("Choose the output data_files folder");
+            const std::string picked = pick_directory("Output data_files folder");
+            if (!picked.empty()) {
+                fields[2] = picked;
+                queue_command(cmd_set_export, {picked}, "Setting the output data_files folder", true);
             }
         }
         update_input();

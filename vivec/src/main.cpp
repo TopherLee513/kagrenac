@@ -24,6 +24,7 @@ static CommandMap build_command_map() {
         {"status",                  vivec::cmd_workspace_status},
         {"use",                     vivec::cmd_workspace_use},
         {"set_export",              vivec::cmd_set_export},
+        {"set_data_files_output",   vivec::cmd_set_export},
 
         // identity
         {"info",                    vivec::cmd_info},
@@ -125,7 +126,8 @@ Workspace:
   use <Data Files path>         Set Data Files directory
   use <N|name>                  Select working plugin (after Data Files is set)
   workspace-init [path]         Initialize workspace (alias: init)
-  set-export <path>             Set export root
+  set-data-files-output <path>  Select the output data_files folder
+  set-export <path>             Alias for set-data-files-output
   status                        Show workspace
   tui                           Launch the interactive terminal UI
 
@@ -160,6 +162,7 @@ BSA extract / list (uses data_files_path + working_plugin BSA by default):
 Wraithguard (optional, ENABLE_GODOT):
   build-all [plugin]            Build Morrowind by default; --goty adds Tribunal + Bloodmoon
     --godot-project <path>       Write a self-contained Godot project here
+    --export <data_files-path>   Select the command-line data_files output root
     --godot                       Build a baked Godot project
     --stream / --hybrid           Build a streamed or hybrid Godot project
     --engine-data                  Build engine-neutral converted data (no Godot shell)
@@ -169,7 +172,7 @@ Wraithguard (optional, ENABLE_GODOT):
 
 Examples:
   vivec use "/path/Data Files"
-  vivec set-export ./export
+  vivec set-data-files-output ./data_files
   vivec use Morrowind.esm
   vivec extract-meshes --convert
   vivec convert-nif-batch

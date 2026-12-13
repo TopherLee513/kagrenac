@@ -19,8 +19,8 @@ namespace fs = std::filesystem;
 /**
  * Canonical export tree:
  *
- *   PROJECT_ROOT/
- *   └── data_files/GAME_ID/                     e.g. tes3
+ *   DATA_FILES_ROOT/
+ *   └── GAME_ID/                                e.g. tes3
  *       ├── music/, video/, splash/              # loose Data Files tree
  *       ├── archives/ARCHIVE_NAME.bsa            # original archive bytes
  *       ├── ARCHIVE_NAME.bsa/                     # expanded archive entries
@@ -48,7 +48,9 @@ struct ExportLayout {
             // Keep source-game assets under one exportable project namespace.
             return (fs::path(game_root(ctx)) / "data_files" / ctx.identity.game_id).string();
         }
-        return (fs::path(game_root(ctx)) / "data_files").string();
+        // CLI/TUI EngineData exports use export_root as the selected data_files
+        // directory, then separate each game's content below its game id.
+        return (fs::path(ctx.export_root) / ctx.identity.game_id).string();
     }
 
     static std::string plugin_root(const ConversionContext& ctx) {

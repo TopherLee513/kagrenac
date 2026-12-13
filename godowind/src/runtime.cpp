@@ -435,7 +435,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
-    ClassDB::bind_method(D_METHOD("bake_keening_world_cache"), &GodowindRuntime::bake_keening_world_cache);
+    ClassDB::bind_method(D_METHOD("bake_keening_world_cache", "output_path"),
+                         &GodowindRuntime::bake_keening_world_cache, DEFVAL(String()));
     ClassDB::bind_method(D_METHOD("load_terrain_data", "selected_plugins"), &GodowindRuntime::load_terrain_data,
                          DEFVAL(godot::PackedStringArray()));
     ClassDB::bind_method(D_METHOD("open_bsa", "bsa_filename"), &GodowindRuntime::open_bsa, DEFVAL(String()));
@@ -901,7 +902,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     return m_world_loaded;
 }
 
-godot::String GodowindRuntime::bake_keening_world_cache() {
+godot::String GodowindRuntime::bake_keening_world_cache(const godot::String& output_path) {
     m_last_error.clear();
     if (m_game_id != "tes3") {
         m_last_error = "Keening world-cache baking is currently supported for TES3 only.";
@@ -912,9 +913,18 @@ godot::String GodowindRuntime::bake_keening_world_cache() {
         return {};
     }
 
-    const godot::String user_dir = godot::OS::get_singleton()->get_user_data_dir();
-    const fs::path cache_dir = fs::path(gd_to_std(user_dir)) / "data_files" / m_game_id / "Kagrenac.km";
-    const fs::path output = cache_dir / "Kagrenac.km";
+    fs::path output;
+    if (output_path.is_empty()) {
+        const godot::String user_dir = godot::OS::get_singleton()->get_user_data_dir();
+        output = fs::path(gd_to_std(user_dir)) / "data_files" / m_game_id / "Kagrenac.km" / "Kagrenac.km";
+    } else {
+        output = fs::path(gd_to_std(output_path));
+        if (!output.is_absolute()) {
+            m_last_error = "Explicit Keening cache output must be an absolute file path.";
+            return {};
+        }
+    }
+    const fs::path cache_dir = output.parent_path();
     std::error_code ec;
     fs::create_directories(cache_dir, ec);
     if (ec) {
@@ -927,7 +937,9 @@ godot::String GodowindRuntime::bake_keening_world_cache() {
         m_last_error = "Keening could not serialize the loaded load order to " + output.string();
         return {};
     }
-    return godot::String("user://data_files/") + std_to_gd(m_game_id) + "/Kagrenac.km/Kagrenac.km";
+    return output_path.is_empty()
+        ? godot::String("user://data_files/") + std_to_gd(m_game_id) + "/Kagrenac.km/Kagrenac.km"
+        : std_to_gd(output.string());
 }
 
 bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected_plugins) {

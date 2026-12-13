@@ -5,11 +5,13 @@
 ```bash
 vivec use "/path/to/Morrowind/Data Files"   # set data files
 vivec use Morrowind.esm                    # set working_plugin
-vivec set-export ./export
+vivec set-data-files-output ./data_files
 ```
 
 `info`, `dump`, `validate`, `convert`, `plugin-json`, and `plugin-godot` default to
-**working_plugin** when the plugin argument is omitted.
+**working_plugin** when the plugin argument is omitted. The selected output folder
+is the `data_files` root; exports are separated as `<output>/<game_id>/<plugin>`
+or `<output>/<game_id>/<bsa_name>`, with loose files grouped beneath the game id.
 
 ## Load order
 
@@ -24,7 +26,7 @@ vivec set-export ./export
 ## Export
 
 ```bash
-vivec plugin-json              # supported record groups → export/tes3/data_files/Morrowind.esm/json/
+vivec plugin-json              # supported groups → data_files/tes3/Morrowind.esm/json/
 vivec plugin-json CELL         # only CELL.json
 vivec plugin-json Tribunal.esm LAND
 

@@ -59,11 +59,11 @@ void workspace_menu() {
         std::cout << "=== Workspace ===\n\n"
                   << "Data Files : " << (s.data_files_path.empty() ? "(not set)" : s.data_files_path) << "\n"
                   << "Plugin     : " << (s.working_plugin.empty() ? "(not set)" : s.working_plugin) << "\n"
-                  << "Export     : " << (s.export_path.empty() ? "(not set)" : s.export_path) << "\n"
+                  << "Output     : " << (s.export_path.empty() ? "./data_files (default)" : s.export_path) << "\n"
                   << "Godot      : " << (s.godot_project_path.empty() ? "(not set)" : s.godot_project_path) << "\n\n"
                   << "  1. Set Data Files directory\n"
                   << "  2. Select working plugin\n"
-                  << "  3. Set export path\n"
+                  << "  3. Set output data_files folder\n"
                   << "  4. Set Godot Project folder\n"
                   << "  5. Workspace status\n"
                   << "  0. Back\n> ";
@@ -71,7 +71,7 @@ void workspace_menu() {
         if (c == "0") return;
         if (c == "1") { std::cout << "Data Files path: "; std::string p; std::getline(std::cin,p); if(!p.empty()) invoke(cmd_workspace_use,{p}); pause(); }
         else if (c == "2") choose_plugin();
-        else if (c == "3") { std::cout << "Export path: "; std::string p; std::getline(std::cin,p); if(!p.empty()) invoke(cmd_set_export,{p}); pause(); }
+        else if (c == "3") { std::cout << "Output data_files folder: "; std::string p; std::getline(std::cin,p); if(!p.empty()) invoke(cmd_set_export,{p}); pause(); }
         else if (c == "4") { std::cout << "Godot Project path: "; std::string p; std::getline(std::cin,p); if(!p.empty()) invoke(cmd_godot_project_init,{p}); pause(); }
         else if (c == "5") { invoke(cmd_workspace_status); pause(); }
     }
@@ -214,7 +214,7 @@ int run_tui() {
                   << "╚══════════════════════════════════════════════╝\n\n"
                   << "Data Files : " << (settings.data_files_path.empty() ? "(not set)" : settings.data_files_path) << "\n"
                   << "Plugin     : " << (settings.working_plugin.empty() ? "(not set)" : settings.working_plugin) << "\n"
-                  << "Export     : " << (settings.export_path.empty() ? "(not set)" : settings.export_path) << "\n"
+                  << "Output     : " << (settings.export_path.empty() ? "./data_files (default)" : settings.export_path) << "\n"
                   << "Wraithguard: " << (VIVEC_HAS_WRAITHGUARD ? "installed" : "not installed") << "\n\n"
                   << "  1. Workspace settings\n"
                   << "  2. Keening / Plugin Data\n"

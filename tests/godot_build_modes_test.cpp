@@ -1,5 +1,6 @@
 #include <wraithguard/pipeline.hpp>
 #include <wraithguard/tes3_transform.hpp>
+#include <wraithguard/export_layout.hpp>
 #include <sunder/world_scale.hpp>
 
 #include <cassert>
@@ -56,6 +57,16 @@ int main() {
     fs::remove_all(root);
     fs::create_directories(root / "Data Files");
     make_tes3(root / "Data Files" / "Smoke.esm");
+
+    wraithguard::ConversionContext engine_data;
+    engine_data.build_mode = wraithguard::BuildMode::EngineData;
+    engine_data.export_root = (root / "chosen-data-files").string();
+    engine_data.identity.game_id = "tes3";
+    engine_data.identity.plugin_name = "Smoke.esm";
+    assert(wraithguard::ExportLayout::data_files_root(engine_data) ==
+        (root / "chosen-data-files" / "tes3").string());
+    assert(wraithguard::ExportLayout::plugin_root(engine_data) ==
+        (root / "chosen-data-files" / "tes3" / "Smoke.esm").string());
 
     // Streamed mode must not parse or create any converted data products.
     {

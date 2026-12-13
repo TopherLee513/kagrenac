@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
  */
 struct WorkspaceConfig {
     std::string data_files_root;     // path to Morrowind Data Files
-    std::string export_root;         // Kagrenac export root
+    std::string export_root;         // selected output data_files root
     std::string active_plugin;       // currently selected plugin name
     std::string godot_project_root;  // optional Godot project path
     std::vector<std::string> recent_plugins;

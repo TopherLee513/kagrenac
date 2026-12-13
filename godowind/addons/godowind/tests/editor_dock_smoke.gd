@@ -95,9 +95,9 @@ func _run() -> void:
 	mesh_instance.mesh = mesh
 	tile.add_child(mesh_instance)
 	terrain.add_child(tile)
-	var cache_root := TerrainBaker.terrain_cache_dir("tes3")
-	if cache_root != "user://data_files/tes3/Kagrenac.km/terrain":
-		_fail("terrain cache did not use the canonical per-game load-order path")
+	var cache_root := TerrainBaker.terrain_bake_dir("tes3")
+	if cache_root != "res://data_files/tes3/Kagrenac.km/terrain":
+		_fail("editor terrain bake did not use the canonical per-game project path")
 		return
 	var output := "%s/terrain_smoke_%d" % [cache_root, Time.get_ticks_usec()]
 	var bake: Dictionary = TerrainBaker.bake_array_meshes(terrain, output)
@@ -120,8 +120,8 @@ func _run() -> void:
 	if bool(TerrainBaker.bake_array_meshes(terrain, output).get("ok", false)):
 		_fail("terrain baker overwrote an existing output folder")
 		return
-	if bool(TerrainBaker.bake_array_meshes(terrain, "res://generated/terrain_smoke_invalid").get("ok", false)):
-		_fail("terrain baker accepted output outside user://data_files")
+	if bool(TerrainBaker.bake_array_meshes(terrain, "user://data_files/tes3/terrain_smoke_invalid").get("ok", false)):
+		_fail("editor terrain baker accepted output outside res://data_files")
 		return
 	var cache_fixture := Node3D.new()
 	cache_fixture.name = "SmokeCell"
@@ -132,7 +132,7 @@ func _run() -> void:
 	root.add_child(cache_fixture)
 	var cache_scene_path := RuntimeBaker.cache_scene_path("tes3", "Morrowind.esm", "SmokeCell_%d" % Time.get_ticks_usec())
 	if not cache_scene_path.begins_with("user://data_files/tes3/Morrowind.esm/scenes/"):
-		_fail("runtime scene cache did not preserve the plugin-specific data path")
+		_fail("runtime scene bake did not preserve the plugin-specific user-data path")
 		return
 	var scene_bake: Dictionary = RuntimeBaker.save_scene(cache_fixture, "tes3", "Morrowind.esm", cache_scene_path.get_file().get_basename())
 	if not bool(scene_bake.get("ok", false)):
@@ -161,7 +161,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output + "/-3_7.res"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output + "/terrain_region.tscn"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://generated"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
 	var suffix := str(Time.get_ticks_usec())
 	var source := "user://kagrenac_media_smoke_%s" % suffix
 	var source_file := source.path_join("Music").path_join("Special").path_join("theme.ogg")
@@ -170,9 +170,10 @@ func _run() -> void:
 	source_stream.store_buffer(PackedByteArray([0, 1, 2, 255]))
 	source_stream.close()
 	var media_output := MediaCopier.game_data_root("tes3")
-	if not MediaCopier.game_data_root("oblivion").ends_with("/tes4") \
+	if media_output != "res://data_files/tes3" \
+		or not MediaCopier.game_data_root("oblivion").ends_with("/tes4") \
 		or bool(MediaCopier.copy_categories(ProjectSettings.globalize_path(source), "res://generated/media", PackedStringArray(["Music"])).get("ok", false)):
-		_fail("media copier did not enforce the game-specific canonical data root")
+		_fail("EditorPlugin media baker did not enforce its res:// game-specific output root")
 		return
 	var copied: Dictionary = MediaCopier.copy_categories(
 		ProjectSettings.globalize_path(source), media_output, PackedStringArray(["Music"]))
@@ -278,7 +279,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video.get_base_dir()))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_source.path_join(archive_name)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_source))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://data_files/tes3"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://data_files/tes3"))
 	baked = null
 	terrain.free()
 	dock.free()

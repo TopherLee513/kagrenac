@@ -39,7 +39,7 @@ int cmd_workspace_init(const CommandArgs& args) {
     
     std::cout << "Workspace initialized:\n";
     std::cout << "  Data Files: " << settings.data_files_path << "\n";
-    std::cout << "  Export Path: " << settings.export_path << "\n";
+    std::cout << "  Output data_files: " << (settings.export_path.empty() ? "./data_files (default)" : settings.export_path) << "\n";
     return 0;
 }
 
@@ -50,7 +50,7 @@ int cmd_workspace_status(const CommandArgs&) {
     std::cout << "=== Vivec Status ===\n";
     std::cout << "Data Files:  " << (settings.data_files_path.empty() ? "(not set)" : settings.data_files_path) << "\n";
     std::cout << "Working Plugin: " << (settings.working_plugin.empty() ? "(not set)" : settings.working_plugin) << "\n";
-    std::cout << "Export Path: " << (settings.export_path.empty() ? "(not set)" : settings.export_path) << "\n";
+    std::cout << "Output data_files: " << (settings.export_path.empty() ? "./data_files (default)" : settings.export_path) << "\n";
     std::cout << "Godot Project: " << (settings.godot_project_path.empty() ? "(not set)" : settings.godot_project_path) << "\n";
     std::cout << "Game ID:     " << settings.game_id << "\n";
     std::cout << "Wraithguard: " << (VIVEC_HAS_WRAITHGUARD ? "yes" : "no") << "\n";
@@ -146,7 +146,7 @@ int cmd_workspace_use(const CommandArgs& args) {
 
 int cmd_set_export(const CommandArgs& args) {
     if (args.size() < 1) {
-        std::cerr << "Usage: set-export <path>\n";
+        std::cerr << "Usage: set-data-files-output <data_files-output-folder> (alias: set-export)\n";
         return 1;
     }
     
@@ -155,7 +155,7 @@ int cmd_set_export(const CommandArgs& args) {
     settings.export_path = args[0];
     settings.save();
     
-    std::cout << "Export path set to: " << settings.export_path << "\n";
+    std::cout << "Output data_files folder set to: " << settings.export_path << "\n";
     return 0;
 }
 
@@ -255,7 +255,7 @@ int cmd_verify(const CommandArgs& args) {
     } else if (!settings.export_path.empty()) {
         root = fs::absolute(settings.export_path);
     } else {
-        root = fs::absolute("./export");
+        root = fs::absolute("./data_files");
     }
     std::cout << "=== Build Verification ===\n";
     std::cout << "Root: " << root << "\n";

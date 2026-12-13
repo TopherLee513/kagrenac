@@ -36,7 +36,7 @@ struct PluginEntry {
 struct SimpleSettings {
     std::string data_files_path;
     std::string working_plugin;
-    std::string export_path;
+    std::string export_path; // selected output data_files folder
     std::string godot_project_path;
     std::string game_id = "tes3";
     bool initialized = false;

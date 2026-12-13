@@ -358,7 +358,7 @@ int cmd_build_all(const CommandArgs& args) {
         std::cout << "Build mode: " << wraithguard::build_mode_name(mode) << "\n";
     });
     if (ctx.export_root.empty() && ctx.godot_project_root.empty()) {
-        std::cerr << "Output root not set. Run: vivec set-export <path> or set --godot-project <path>.\n";
+        std::cerr << "Output data_files folder not set. Run: vivec set-data-files-output <path> or set --godot-project <path>.\n";
         return 1;
     }
 
@@ -420,7 +420,7 @@ int cmd_export_tres(const CommandArgs& args) {
         return 1;
     }
     if (ctx.export_root.empty() && ctx.godot_project_root.empty()) {
-        std::cerr << "Output root not set. Run: vivec set-export <path> or set --godot-project <path>.\n";
+        std::cerr << "Output data_files folder not set. Run: vivec set-data-files-output <path> or set --godot-project <path>.\n";
         return 1;
     }
 
@@ -442,7 +442,7 @@ int cmd_export_json(const CommandArgs& args) {
         return 1;
     }
     if (ctx.export_root.empty() && ctx.godot_project_root.empty()) {
-        std::cerr << "Output root not set. Run: vivec set-export <path> or set --godot-project <path>.\n";
+        std::cerr << "Output data_files folder not set. Run: vivec set-data-files-output <path> or set --godot-project <path>.\n";
         return 1;
     }
 
@@ -464,7 +464,7 @@ int cmd_export_scene(const CommandArgs& args) {
         return 1;
     }
     if (ctx.export_root.empty() && ctx.godot_project_root.empty()) {
-        std::cerr << "Output root not set. Run: vivec set-export <path> or set --godot-project <path>.\n";
+        std::cerr << "Output data_files folder not set. Run: vivec set-data-files-output <path> or set --godot-project <path>.\n";
         return 1;
     }
 
@@ -486,7 +486,7 @@ int cmd_export_terrain(const CommandArgs& args) {
         return 1;
     }
     if (ctx.export_root.empty() && ctx.godot_project_root.empty()) {
-        std::cerr << "Output root not set. Run: vivec set-export <path> or set --godot-project <path>.\n";
+        std::cerr << "Output data_files folder not set. Run: vivec set-data-files-output <path> or set --godot-project <path>.\n";
         return 1;
     }
 
@@ -507,7 +507,7 @@ int cmd_export_world(const CommandArgs& args) {
         return 1;
     }
     if (ctx.export_root.empty() && ctx.godot_project_root.empty()) {
-        std::cerr << "Output root not set. Run: vivec set-export <path> or set --godot-project <path>.\n";
+        std::cerr << "Output data_files folder not set. Run: vivec set-data-files-output <path> or set --godot-project <path>.\n";
         return 1;
     }
 

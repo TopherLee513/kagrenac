@@ -5,34 +5,39 @@ Version: **0.2.2** — mesh bake stable; cell scenes are a vertical slice.
 ## Tree
 
 ```text
-<export_root>/
+<selected_data_files_output>/
   tes3/                              # game_id
-    data_files/
-      Morrowind.bsa/                 # per-BSA folder (archive file name)
-        textures/                    # converted PNG (lowercase names)
-        meshes/                      # converted glTF (+ optional *_col.gltf)
-        video/                       # converted OGV (singular "video")
-        icons/ bookart/              # converted images when using get-images
-        raw/                         # optional extracts — delete after convert
-          meshes/ textures/ ...
-      Morrowind.json                 # optional plugin JSON (Keening)
-    scenes/                          # Wraithguard CELL output
-      <CellEditorId>/
-        cell.tscn                    # Godot 4 text scene (hierarchy + mesh hints)
+    Morrowind.esm/                   # plugin-derived data and scenes
+      scenes/ ...
+      terrain/ ...
+      resources/ ...
+    Morrowind.bsa/                   # per-BSA converted assets
+      textures/ meshes/ video/ ...
+    archives/
+      Morrowind.bsa                  # optional copy of original archive
+    music/ sound/ video/ ...         # loose Data Files assets, relative to Data Files
+  tes4/                              # other games have independent roots
+    ...
 ```
 
 ## Rules
 
-1. **Converted outputs are canonical** for Godot projects (`textures/`, `meshes/`, `video/`).
-2. **`raw/` is disposable.** After a successful convert batch:
+1. CLI/TUI `set-data-files-output` or the Vivec GUI output-folder picker selects
+   the folder above. `--export` can override it for one command. Engine-neutral
+   and command-line exports are placed under `<selected_output>/<game_id>/`.
+2. Godot project/editor bakes stay in the project at `res://data_files/<game_id>/`.
+   Runtime-only Godot bakes use app-private `user://data_files/<game_id>/`.
+3. Plugin-derived output is grouped by plugin name; BSA-derived output by archive
+   filename; loose assets retain their relative Data Files paths.
+4. **`raw/` is disposable.** After a successful convert batch:
    ```bash
    vivec clean-raw --all
    ```
-3. **Sidecar JSON** next to meshes: `*.effects.json` schema id `kagrenac.nif_sidecar.v1`
+5. **Sidecar JSON** next to meshes: `*.effects.json` schema id `kagrenac.nif_sidecar.v1`
    (lights, cameras, non-mesh FX). Do not rename without bumping the schema id.
-4. **Collision:** optional sibling `*_col.gltf` when separate collision export is on.
-5. **`.kf` files are not meshes.** Skipped by `convert-meshes`; future `convert-kf`.
-6. **Sunder never requires Godot.** Wraithguard is optional (`ENABLE_GODOT`).
+6. **Collision:** optional sibling `*_col.gltf` when separate collision export is on.
+7. **`.kf` files are not meshes.** Skipped by `convert-meshes`; future `convert-kf`.
+8. **Sunder never requires Godot.** Wraithguard is optional (`ENABLE_GODOT`).
 
 ## Commands (happy path)
 
@@ -40,7 +45,7 @@ Version: **0.2.2** — mesh bake stable; cell scenes are a vertical slice.
 # 1) Workspace
 vivec workspace-init
 vivec set-data-files "/path/to/Morrowind/Data Files"
-vivec set-export ./export
+vivec set-data-files-output ./data_files
 
 # 2) Assets (Sunder via Vivec)
 vivec get-textures
@@ -50,7 +55,7 @@ vivec clean-raw --all
 
 # 3) Godot slice (ENABLE_GODOT build)
 vivec export-scene        # or export-cells
-# → <export>/tes3/scenes/<Cell>/cell.tscn
+# → <data_files-output>/tes3/Morrowind.esm/scenes/<Cell>/cell.tscn
 ```
 
 Open `cell.tscn` in Godot 4. Nodes are placed; assign/import glTF using

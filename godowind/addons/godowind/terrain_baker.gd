@@ -1,8 +1,8 @@
 extends RefCounted
 
-## Saves streamed TES3 LAND ArrayMesh resources as reusable user data assets.
+## Saves streamed TES3 LAND ArrayMesh resources as reusable editor project assets.
 
-static func load_order_cache_root(game_id: String) -> String:
+static func load_order_bake_root(game_id: String) -> String:
 	var normalized_game := game_id.strip_edges().to_lower()
 	if normalized_game in ["morrowind"]:
 		normalized_game = "tes3"
@@ -14,18 +14,18 @@ static func load_order_cache_root(game_id: String) -> String:
 		normalized_game = "fnv"
 	if normalized_game not in ["tes3", "tes4", "fo3", "fnv"]:
 		return ""
-	return "user://data_files/%s/Kagrenac.km" % normalized_game
+	return "res://data_files/%s/Kagrenac.km" % normalized_game
 
 
-static func terrain_cache_dir(game_id: String) -> String:
-	var root := load_order_cache_root(game_id)
+static func terrain_bake_dir(game_id: String) -> String:
+	var root := load_order_bake_root(game_id)
 	return "%s/terrain" % root if not root.is_empty() else ""
 
 
 static func bake_array_meshes(terrain: Node3D, destination: String) -> Dictionary:
 	var output := destination.simplify_path()
-	if not output.begins_with("user://data_files/") or output.contains("/../"):
-		return {"ok": false, "error": "Terrain output must be inside user://data_files/."}
+	if not output.begins_with("res://data_files/") or output.contains("/../"):
+		return {"ok": false, "error": "Editor terrain output must be inside res://data_files/."}
 	var output_base := output.trim_suffix("/") if output != "res://" else "res://"
 	var separator := "" if output_base.ends_with("/") else "/"
 	var scene_path := "%s%sterrain_region.tscn" % [output_base, separator]

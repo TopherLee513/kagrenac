@@ -51,7 +51,9 @@ int cmd_index_assets(const CommandArgs& args) {
         return 1;
     }
     fs::path out = args.get_value("--output", settings.export_path);
-    if (out.empty()) out = fs::path(".");
+    if (out.empty()) out = fs::path("./data_files");
+    out /= settings.game_id.empty() ? "tes3" : settings.game_id;
+    out /= plugin.filename();
     out /= "json";
     fs::create_directories(out);
     out /= (plugin.filename().string() + ".assets.json");
