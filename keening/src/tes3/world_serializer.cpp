@@ -15,9 +15,9 @@
 #include <sstream>
 #include <filesystem>
 #include <algorithm>
-#include <bit>
 #include <cstring>
 #include <limits>
+#include <type_traits>
 
 namespace fs = std::filesystem;
 namespace keening::tes3 {
@@ -31,13 +31,23 @@ constexpr char kPgrdMagic[] = "KPGR";
 constexpr uint32_t kContainerVersion = 3;
 constexpr uint32_t kSpatialVersion = 1;
 
+template <typename To, typename From>
+To bit_copy(const From& value) {
+    static_assert(sizeof(To) == sizeof(From), "bit_copy requires equal-sized types");
+    static_assert(std::is_trivially_copyable_v<To> && std::is_trivially_copyable_v<From>,
+                  "bit_copy requires trivially copyable types");
+    To result{};
+    std::memcpy(&result, &value, sizeof(result));
+    return result;
+}
+
 void write_u64(std::ofstream& f, uint64_t v) {
     for (unsigned i = 0; i < 8; ++i) f.put(static_cast<char>(v >> (i * 8)));
 }
 void write_u32(std::ofstream& f, uint32_t v) {
     for (unsigned i = 0; i < 4; ++i) f.put(static_cast<char>(v >> (i * 8)));
 }
-void write_i32(std::ofstream& f, int32_t v) { write_u32(f, std::bit_cast<uint32_t>(v)); }
+void write_i32(std::ofstream& f, int32_t v) { write_u32(f, bit_copy<uint32_t>(v)); }
 void write_u16(std::ofstream& f, uint16_t v) {
     f.put(static_cast<char>(v));
     f.put(static_cast<char>(v >> 8));
@@ -46,7 +56,7 @@ void write_u8(std::ofstream& f, uint8_t v) { f.write(reinterpret_cast<const char
 void write_f32(std::ofstream& f, float v) {
     static_assert(sizeof(float) == sizeof(uint32_t) && std::numeric_limits<float>::is_iec559,
                   "Kagrenac binaries require IEEE-754 binary32 floats");
-    write_u32(f, std::bit_cast<uint32_t>(v));
+    write_u32(f, bit_copy<uint32_t>(v));
 }
 
 bool read_u64(std::ifstream& f, uint64_t& v) {
@@ -70,7 +80,7 @@ bool read_u32(std::ifstream& f, uint32_t& v) {
 bool read_i32(std::ifstream& f, int32_t& v) {
     uint32_t raw = 0;
     if (!read_u32(f, raw)) return false;
-    v = std::bit_cast<int32_t>(raw);
+    v = bit_copy<int32_t>(raw);
     return true;
 }
 bool read_u16(std::ifstream& f, uint16_t& v) {
@@ -84,7 +94,7 @@ bool read_u8(std::ifstream& f, uint8_t& v) { return static_cast<bool>(f.read(rei
 bool read_f32(std::ifstream& f, float& v) {
     uint32_t raw = 0;
     if (!read_u32(f, raw)) return false;
-    v = std::bit_cast<float>(raw);
+    v = bit_copy<float>(raw);
     return true;
 }
 
