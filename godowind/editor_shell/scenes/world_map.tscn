@@ -4,28 +4,31 @@
 [ext_resource type="Script" path="res://scripts/world_map_canvas.gd" id="2_canvas"]
 [ext_resource type="Theme" path="res://themes/launcher_theme.tres" id="3_theme"]
 
-[node name="WorldMap" type="Control"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 0
-visible = false
+[node name="WorldMap" type="CanvasLayer"]
+layer = 30
 script = ExtResource("1_script")
 
-[node name="Backdrop" type="ColorRect" parent="."]
+[node name="MapRoot" type="Control" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.015, 0.02, 0.025, 0.88)
 mouse_filter = 0
 
-[node name="Panel" type="PanelContainer" parent="."]
+[node name="Backdrop" type="ColorRect" parent="MapRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.015, 0.02, 0.025, 0.96)
+mouse_filter = 0
+
+[node name="Panel" type="PanelContainer" parent="MapRoot"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -38,33 +41,39 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("3_theme")
 
-[node name="Content" type="VBoxContainer" parent="Panel"]
+[node name="Content" type="VBoxContainer" parent="MapRoot/Panel"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Header" type="HBoxContainer" parent="Panel/Content"]
+[node name="Header" type="HBoxContainer" parent="MapRoot/Panel/Content"]
 layout_mode = 2
 
-[node name="Title" type="Label" parent="Panel/Content/Header"]
+[node name="Title" type="Label" parent="MapRoot/Panel/Content/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "WORLD MAP"
 theme_type_variation = &"PanelHeading"
 
-[node name="MapSummary" type="Label" parent="Panel/Content/Header"]
+[node name="MapSummary" type="Label" parent="MapRoot/Panel/Content/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Exterior cell atlas"
 theme_type_variation = &"SupportingText"
 
-[node name="CloseMap" type="Button" parent="Panel/Content/Header"]
+[node name="ViewPaperMap" type="Button" parent="MapRoot/Panel/Content/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(156, 56)
+custom_minimum_size = Vector2(122, 56)
 layout_mode = 2
-text = "Return to Game"
+text = "Paper Map"
+
+[node name="CloseMap" type="Button" parent="MapRoot/Panel/Content/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 56)
+layout_mode = 2
+text = "Close Map"
 tooltip_text = "Close the world map (Escape or M)"
 
-[node name="MapCanvas" type="Control" parent="Panel/Content"]
+[node name="MapCanvas" type="Control" parent="MapRoot/Panel/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(280, 240)
 layout_mode = 2
@@ -74,8 +83,33 @@ clip_contents = true
 mouse_filter = 2
 script = ExtResource("2_canvas")
 
-[node name="Legend" type="Label" parent="Panel/Content"]
+[node name="Legend" type="Label" parent="MapRoot/Panel/Content"]
 layout_mode = 2
-text = "North is up. Each square is an exterior cell; map textures, interior maps, and fast travel are not available."
+text = "North is up. Gold squares are explored. Towns and doors are marked when known."
 autowrap_mode = 3
 theme_type_variation = &"SupportingText"
+
+[node name="PaperMapTexture" type="TextureRect" parent="MapRoot"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = 18.0
+offset_right = -18.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PaperMapDialog" type="FileDialog" parent="."]
+unique_name_in_owner = true
+file_mode = 0
+access = 2
+use_native_dialog = false
+filters = PackedStringArray("*.png ; PNG image", "*.jpg,*.jpeg ; JPEG image", "*.webp ; WebP image")
+title = "Open a scan of the Morrowind GOTY paper map"

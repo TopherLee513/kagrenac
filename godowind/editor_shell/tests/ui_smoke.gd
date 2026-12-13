@@ -1,0 +1,63 @@
+extends SceneTree
+
+const HudScene = preload("res://scenes/hud.tscn")
+const WorldMapScene = preload("res://scenes/world_map.tscn")
+const GameplayScreens = preload("res://scripts/gameplay_screens.gd")
+const MiniMap = preload("res://scripts/minimap.gd")
+const LoadingScreen = preload("res://scripts/loading_screen.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var hud: GodowindHUD = HudScene.instantiate()
+	root.add_child(hud)
+	await process_frame
+	hud.apply_touch_layout()
+	assert(hud.weather_icon != null and hud.day_night_icon != null, "HUD weather and phase icons must exist")
+	assert(hud.location_card.size.x > 0.0 and hud.world_status_card.size.x > 0.0, "Touch HUD cards must have a layout")
+
+	var world_map: GodowindWorldMap = WorldMapScene.instantiate()
+	root.add_child(world_map)
+	await process_frame
+	world_map.set_world_map_data([{
+		"grid_x": 0,
+		"grid_y": 0,
+		"has_map_color": true,
+		"map_color": 0x00608040,
+		"pois": [{"name": "Balmora, South Wall", "position": Vector3.ZERO}],
+	}], Vector3.ZERO)
+	assert(world_map._close_button.visible, "The map must expose its close control")
+	assert(world_map._canvas._cell_entries.size() == 1, "The map should accept ESM cell and POI data")
+	assert(world_map.get_node_or_null("MapRoot/LocationCard") == null, "The map layer must not contain HUD cards")
+	var close_requested := [false]
+	world_map.close_requested.connect(func() -> void: close_requested[0] = true)
+	world_map._close_button.pressed.emit()
+	assert(close_requested[0], "The map close control must emit its close request")
+
+	var screens: CanvasLayer = GameplayScreens.new()
+	root.add_child(screens)
+	await process_frame
+	screens.open("Inventory", {})
+	assert(screens.visible and screens._tabs.current_tab == 0, "Inventory must open as the active gameplay screen")
+	screens.open("Player", {"location": "Balmora", "time": "08:00", "date": "16 Hearthfire", "weather": "Clear"})
+	assert(screens._tabs.current_tab == 1, "Player must replace Inventory in the shared screen layer")
+
+	var minimap = MiniMap.new()
+	root.add_child(minimap)
+	await process_frame
+	var pressed := [false]
+	minimap.map_requested.connect(func() -> void: pressed[0] = true)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	minimap._gui_input(click)
+	assert(pressed[0], "The minimap must activate the Map screen")
+
+	var loading = LoadingScreen.new()
+	root.add_child(loading)
+	await process_frame
+	assert(loading.get_child_count() > 0, "The responsive loading screen must build its layout")
+	quit(0)

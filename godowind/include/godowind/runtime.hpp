@@ -139,6 +139,7 @@ public:
     godot::PackedStringArray list_interior_cells() const;
     /** Exterior keys "x_y". */
     godot::PackedStringArray list_exterior_cells() const;
+    godot::Array get_exterior_map_data() const;
 
     /**
      * Stream one CELL into a Node3D tree (child of this node unless parent given).

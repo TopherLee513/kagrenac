@@ -5,6 +5,8 @@ signal resume_requested
 signal new_game_requested
 signal save_game_requested
 signal load_game_requested
+signal inventory_requested
+signal player_requested
 signal main_menu_requested
 signal launcher_requested
 signal options_requested
@@ -58,6 +60,8 @@ func _ready() -> void:
 	_add_button("New Game", new_game_requested.emit)
 	_add_button("Save Game", save_game_requested.emit)
 	_add_button("Load Game", load_game_requested.emit)
+	_add_button("Inventory", inventory_requested.emit)
+	_add_button("Player", player_requested.emit)
 	_add_separator()
 	_add_button("Main Menu", main_menu_requested.emit)
 	_add_button("Launcher", launcher_requested.emit)

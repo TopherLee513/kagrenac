@@ -65,6 +65,11 @@ func _ready() -> void:
 	game_choice.set_item_metadata(1, "tes4")
 	game_choice.select(0)
 	_setup_debug_menu()
+	if OS.get_name() == "Android":
+		for control in find_children("*", "Button", true, false):
+			var button := control as Button
+			button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 56.0)
+			button.add_theme_font_size_override("font_size", 19)
 	_plugin_info_button.pressed.connect(_show_plugin_info)
 	_close_plugin_info_button.pressed.connect(_hide_plugin_info)
 	get_viewport().size_changed.connect(_apply_responsive_layout)
@@ -89,6 +94,7 @@ func _ready() -> void:
 	_save_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_save_dialog.use_native_dialog = false
+	_configure_picker(_save_dialog)
 	_save_dialog.dir_selected.connect(_on_save_directory_selected)
 	add_child(_save_dialog)
 	_show_plugin(null)
@@ -104,7 +110,7 @@ func _apply_responsive_layout() -> void:
 	if _compact_layout:
 		_browser_tabs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_browser_tabs.offset_left = 18.0
-		_browser_tabs.offset_top = 18.0
+		_browser_tabs.offset_top = 52.0
 		_browser_tabs.offset_right = -18.0
 		_browser_tabs.offset_bottom = -18.0
 		_plugin_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -119,17 +125,18 @@ func _apply_responsive_layout() -> void:
 	_browser_tabs.anchor_top = 0.5
 	_browser_tabs.anchor_bottom = 0.5
 	_browser_tabs.offset_left = 42.0
-	_browser_tabs.offset_top = -316.0
+	var vertical_half := minf(316.0, maxf(0.0, (viewport_size.y - 52.0) * 0.5))
+	_browser_tabs.offset_top = -vertical_half
 	_browser_tabs.offset_right = 466.0
-	_browser_tabs.offset_bottom = 316.0
+	_browser_tabs.offset_bottom = vertical_half
 	_plugin_info.anchor_left = 1.0
 	_plugin_info.anchor_right = 1.0
 	_plugin_info.anchor_top = 0.5
 	_plugin_info.anchor_bottom = 0.5
 	_plugin_info.offset_left = -466.0
-	_plugin_info.offset_top = -316.0
+	_plugin_info.offset_top = -vertical_half
 	_plugin_info.offset_right = -42.0
-	_plugin_info.offset_bottom = 316.0
+	_plugin_info.offset_bottom = vertical_half
 	_plugin_info.show()
 
 
@@ -145,6 +152,12 @@ func _hide_plugin_info() -> void:
 		_plugin_info.hide()
 
 
+func _configure_picker(dialog: FileDialog) -> void:
+	dialog.add_theme_font_size_override("font_size", 20)
+	dialog.get_ok_button().custom_minimum_size.y = 54
+	dialog.get_cancel_button().custom_minimum_size.y = 54
+
+
 func _setup_debug_menu() -> void:
 	_debug_menu = DebugMenu.new()
 	_debug_menu.name = "Debug"
@@ -153,9 +166,9 @@ func _setup_debug_menu() -> void:
 	_debug_menu.stop_video_requested.connect(_stop_debug_video)
 	_debug_menu.storage_access_requested.connect(func() -> void: storage_access_requested.emit())
 	_browser_tabs.add_child(_debug_menu)
-	_browser_tabs.set_tab_title(0, "Game & Load Order")
-	_browser_tabs.set_tab_title(1, "Save Files")
-	_browser_tabs.set_tab_title(2, "Debug")
+	_browser_tabs.set_tab_title(0, "Game")
+	_browser_tabs.set_tab_title(1, "Saves")
+	_browser_tabs.set_tab_title(2, "Tools")
 
 
 func _create_world() -> void:
@@ -438,7 +451,8 @@ func _open_save_dialog() -> void:
 	else:
 		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
 		_save_dialog.current_dir = documents if DirAccess.dir_exists_absolute(documents) else ProjectSettings.globalize_path("res://")
-	_save_dialog.popup_centered_ratio(0.72)
+	_save_dialog.size = Vector2i(get_viewport_rect().size * 0.96)
+	_save_dialog.popup_centered_ratio(0.96)
 
 
 func _android_storage_start_directory() -> String:

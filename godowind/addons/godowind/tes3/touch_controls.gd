@@ -10,19 +10,22 @@ signal jump_pressed
 signal jump_released
 signal use_pressed
 signal pause_pressed
-signal world_map_requested
+signal inventory_requested
+signal player_requested
 signal debug_pressed
 signal unlock_pressed
 signal free_camera_exit_requested
 signal free_camera_vertical_changed(value: float)
 
 var _root: Control
+var _map_control: Control
 var _stick_base: Panel
 var _stick_knob: Panel
 var _jump_button: Button
 var _use_button: Button
 var _pause_button: Button
-var _map_button: Button
+var _inventory_button: Button
+var _player_button: Button
 var _debug_button: Button
 var _unlock_button: Button
 var _free_camera_exit_button: Button
@@ -34,7 +37,6 @@ var _stick_origin := Vector2.ZERO
 var _device_has_touch := false
 var _free_camera_mode := false
 var _debug_mode := false
-var _world_map_enabled := false
 
 
 func _ready() -> void:
@@ -68,6 +70,10 @@ func set_gameplay_active(active: bool) -> void:
 		free_camera_vertical_changed.emit(0.0)
 
 
+func set_map_control(control: Control) -> void:
+	_map_control = control
+
+
 func _build_stick() -> void:
 	_stick_base = Panel.new()
 	_stick_base.name = "MoveStickBase"
@@ -86,14 +92,15 @@ func _build_stick() -> void:
 
 
 func _build_buttons() -> void:
-	_pause_button = _button("Pause", Vector2(-120, 18), Vector2(-20, 78), Control.PRESET_TOP_RIGHT)
+	_pause_button = _button("Pause", Vector2(-358, 140), Vector2(-276, 198), Control.PRESET_TOP_RIGHT)
 	_pause_button.pressed.connect(pause_pressed.emit)
-	_debug_button = _button("Debug", Vector2(-120, 88), Vector2(-20, 148), Control.PRESET_TOP_RIGHT)
+	_debug_button = _button("Debug", Vector2(-272, 140), Vector2(-190, 198), Control.PRESET_TOP_RIGHT)
 	_debug_button.tooltip_text = "Toggle runtime diagnostics"
 	_debug_button.pressed.connect(debug_pressed.emit)
-	_map_button = _button("Map", Vector2(-120, 158), Vector2(-20, 218), Control.PRESET_TOP_RIGHT)
-	_map_button.visible = false
-	_map_button.pressed.connect(world_map_requested.emit)
+	_inventory_button = _button("Inventory", Vector2(-186, 140), Vector2(-86, 198), Control.PRESET_TOP_RIGHT)
+	_inventory_button.pressed.connect(inventory_requested.emit)
+	_player_button = _button("Player", Vector2(-82, 140), Vector2(-12, 198), Control.PRESET_TOP_RIGHT)
+	_player_button.pressed.connect(player_requested.emit)
 	_unlock_button = _button("Unlock", Vector2(30, 170), Vector2(130, 230), Control.PRESET_TOP_LEFT)
 	_unlock_button.visible = false
 	_unlock_button.pressed.connect(unlock_pressed.emit)
@@ -120,7 +127,7 @@ func _button(caption: String, top_left: Vector2, bottom_right: Vector2, preset: 
 	button.name = caption.replace(" ", "")
 	button.text = caption
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(88, 58)
+	button.custom_minimum_size = Vector2(72, 58)
 	button.set_anchors_preset(preset)
 	button.offset_left = top_left.x
 	button.offset_top = top_left.y
@@ -144,7 +151,8 @@ func set_free_camera_mode(enabled: bool) -> void:
 	_free_camera_exit_button.visible = enabled
 	_ascend_button.visible = enabled
 	_descend_button.visible = enabled
-	_map_button.visible = _world_map_enabled and not enabled
+	_inventory_button.visible = not enabled
+	_player_button.visible = not enabled
 	_use_button.visible = not enabled
 	_jump_button.visible = not enabled
 	_unlock_button.visible = _debug_mode and not enabled
@@ -159,17 +167,14 @@ func set_debug_mode(enabled: bool) -> void:
 	_unlock_button.visible = enabled and not _free_camera_mode
 
 
-func set_world_map_enabled(enabled: bool) -> void:
-	_world_map_enabled = enabled
-	_map_button.visible = enabled and not _free_camera_mode
-
-
 func _input(event: InputEvent) -> void:
 	if not _root.visible:
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
+			if _map_control != null and _map_control.visible and _map_control.get_global_rect().has_point(touch.position):
+				return
 			if _is_over_button(touch.position):
 				return
 			if touch.position.x < get_viewport().get_visible_rect().size.x * 0.5 and _stick_touch < 0:
@@ -205,7 +210,7 @@ func _input(event: InputEvent) -> void:
 
 func _is_over_button(point: Vector2) -> bool:
 	for button in [_pause_button, _debug_button, _use_button, _jump_button,
-		_map_button, _unlock_button, _free_camera_exit_button, _ascend_button, _descend_button]:
+		_inventory_button, _player_button, _unlock_button, _free_camera_exit_button, _ascend_button, _descend_button]:
 		if button.visible and button.get_global_rect().has_point(point):
 			return true
 	return false

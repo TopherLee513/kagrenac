@@ -453,6 +453,7 @@ void GodowindRuntime::_bind_methods() {
 
     ClassDB::bind_method(D_METHOD("list_interior_cells"), &GodowindRuntime::list_interior_cells);
     ClassDB::bind_method(D_METHOD("list_exterior_cells"), &GodowindRuntime::list_exterior_cells);
+    ClassDB::bind_method(D_METHOD("get_exterior_map_data"), &GodowindRuntime::get_exterior_map_data);
     ClassDB::bind_method(D_METHOD("load_cell", "cell_id"), &GodowindRuntime::load_cell);
     ClassDB::bind_method(D_METHOD("load_cell_into", "cell_id", "parent"), &GodowindRuntime::load_cell_into);
     ClassDB::bind_method(D_METHOD("start_cell_asset_prefetch", "cell_id", "include_transition_destinations"),
@@ -1272,6 +1273,31 @@ godot::PackedStringArray GodowindRuntime::list_exterior_cells() const {
     for (const auto& c : m_world.cells) {
         if (c.is_exterior())
             out.push_back(std_to_gd(c.grid_key()));
+    }
+    return out;
+}
+
+godot::Array GodowindRuntime::get_exterior_map_data() const {
+    godot::Array out;
+    for (const auto& cell : m_world.cells) {
+        if (!cell.is_exterior()) continue;
+        godot::Dictionary item;
+        item["grid_x"] = cell.grid_x;
+        item["grid_y"] = cell.grid_y;
+        item["name"] = std_to_gd(cell.editor_id);
+        item["map_color"] = static_cast<int64_t>(cell.map_color);
+        item["has_map_color"] = cell.has_map_color;
+        godot::Array pois;
+        for (const auto& ref : cell.references) {
+            if (!ref.has_destination && !ref.has_destination_grid) continue;
+            godot::Dictionary poi;
+            poi["position"] = wraithguard::tes3_point_to_godot(ref.position);
+            poi["name"] = std_to_gd(ref.destination_cell.empty() ? ref.object_id : ref.destination_cell);
+            poi["kind"] = "door";
+            pois.push_back(poi);
+        }
+        item["pois"] = pois;
+        out.push_back(item);
     }
     return out;
 }

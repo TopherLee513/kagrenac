@@ -8,6 +8,19 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Load HUD icons from the imported atlas, map TES3 day phases to their proper
+  icons, and keep the clock and weather cards legible on touch layouts.
+- Move the world map into its own full-screen layer, source cell colors and
+  door destinations from parsed ESM data, reveal visited cells with local fog
+  state, and let the minimap open the map on touch devices.
+- Add an optional paper-map scan viewer that accepts a local image, enlarge
+  Android file-picker controls, keep launcher tabs inside the safe viewport,
+  and hide the Fullscreen setting on Android.
+- Add mutually exclusive Inventory and Player screens to the pause and touch
+  interfaces, and correct responsive loading-screen orientation handling.
+- Add a Godot UI smoke test for touch layout, map data and closing controls,
+  gameplay-screen tabs, and minimap activation.
+
 - Add `godowind-export-linux`, `godowind-export-android`, and
   `godowind-export-web` configure/build presets for complete package exports;
   each reuses its platform extension build directory.

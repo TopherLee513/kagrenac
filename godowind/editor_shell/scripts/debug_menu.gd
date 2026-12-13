@@ -199,6 +199,9 @@ func _make_dialog(dialog_title: String, filters: PackedStringArray) -> FileDialo
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.use_native_dialog = false
 	dialog.filters = filters
+	dialog.add_theme_font_size_override("font_size", 20)
+	dialog.get_ok_button().custom_minimum_size.y = 54
+	dialog.get_cancel_button().custom_minimum_size.y = 54
 	add_child(dialog)
 	return dialog
 
@@ -212,17 +215,22 @@ func _has_file_access() -> bool:
 
 func _browse_video() -> void:
 	if _has_file_access():
-		_video_dialog.popup_centered_ratio(0.82)
+		_open_maximized_picker(_video_dialog)
 
 
 func _browse_bsa() -> void:
 	if _has_file_access():
-		_bsa_dialog.popup_centered_ratio(0.82)
+		_open_maximized_picker(_bsa_dialog)
 
 
 func _browse_dds() -> void:
 	if _has_file_access():
-		_dds_dialog.popup_centered_ratio(0.82)
+		_open_maximized_picker(_dds_dialog)
+
+
+func _open_maximized_picker(dialog: FileDialog) -> void:
+	dialog.size = Vector2i(get_viewport_rect().size * 0.96)
+	dialog.popup_centered_ratio(0.96)
 
 
 func _refresh_video_files() -> void:

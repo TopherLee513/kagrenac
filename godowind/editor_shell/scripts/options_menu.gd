@@ -79,6 +79,7 @@ func _ready() -> void:
 	box.add_child(resolution_row)
 	_fullscreen_toggle = CheckButton.new()
 	_fullscreen_toggle.text = "Fullscreen"
+	_fullscreen_toggle.visible = OS.get_name() in ["Linux", "Windows", "Web"]
 	box.add_child(_fullscreen_toggle)
 	var render_row := HBoxContainer.new()
 	var render_label := Label.new()
@@ -192,7 +193,7 @@ func open(settings: Dictionary) -> void:
 		if _resolution_choice.get_item_metadata(index) == current_resolution:
 			_resolution_choice.select(index)
 			break
-	_fullscreen_toggle.button_pressed = bool(settings.get("fullscreen", false))
+	_fullscreen_toggle.button_pressed = _fullscreen_toggle.visible and bool(settings.get("fullscreen", false))
 	_render_distance_slider.value = float(settings.get("render_distance", 8000.0))
 	_cell_radius.value = clampi(int(settings.get("radius", 1)), 0, 8)
 	_saturation_slider.value = float(settings.get("screen_saturation", 1.0))
@@ -217,7 +218,7 @@ func _collect_settings() -> Dictionary:
 		"audio_volume": _volume_slider.value,
 		"display_width": resolution.x,
 		"display_height": resolution.y,
-		"fullscreen": _fullscreen_toggle.button_pressed,
+		"fullscreen": _fullscreen_toggle.visible and _fullscreen_toggle.button_pressed,
 		"render_distance": _render_distance_slider.value,
 		"screen_saturation": _saturation_slider.value,
 		"screen_brightness": _brightness_slider.value,

@@ -14,4 +14,26 @@ class_name GodowindHUD
 @onready var debug_label: Label = %DebugHud
 @onready var widget_layer: Control = %HUDWidgets
 @onready var minimap: GodowindMiniMap = %Minimap
-@onready var world_map: GodowindWorldMap = %WorldMap
+
+
+func apply_touch_layout() -> void:
+	for card in [location_card, world_status_card]:
+		card.anchor_left = 0.0
+		card.anchor_right = 1.0
+		card.offset_left = 12.0
+		card.offset_right = -12.0
+	location_card.anchor_top = 0.0
+	location_card.anchor_bottom = 0.0
+	location_card.offset_top = 10.0
+	location_card.offset_bottom = 64.0
+	world_status_card.anchor_top = 0.0
+	world_status_card.anchor_bottom = 0.0
+	world_status_card.offset_top = 70.0
+	world_status_card.offset_bottom = 130.0
+	location_label.add_theme_font_size_override("font_size", 14)
+	day_night_icon.custom_minimum_size = Vector2(25, 25)
+	weather_icon.custom_minimum_size = Vector2(25, 25)
+	clock_label.add_theme_font_size_override("font_size", 16)
+	date_label.add_theme_font_size_override("font_size", 8)
+	phase_label.add_theme_font_size_override("font_size", 8)
+	weather_label.add_theme_font_size_override("font_size", 9)

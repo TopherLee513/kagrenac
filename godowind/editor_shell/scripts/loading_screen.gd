@@ -23,7 +23,7 @@ func _ready() -> void:
 	background.color = Color(0.035, 0.04, 0.043)
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var row := HBoxContainer.new()
+	var row := BoxContainer.new()
 	background.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.add_theme_constant_override("separation", 0)

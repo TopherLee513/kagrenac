@@ -6,6 +6,9 @@ signal actor_interacted(object_id: String, actor_kind: String)
 const LoadingScreen = preload("res://scripts/loading_screen.gd")
 const InspectionHud = preload("res://scripts/inspection_hud.gd")
 const HudScene = preload("res://scenes/hud.tscn")
+const WorldMapScene = preload("res://scenes/world_map.tscn")
+const GameplayScreens = preload("res://scripts/gameplay_screens.gd")
+const HUD_ICON_ATLAS: Texture2D = preload("res://icons/hud_icons.png")
 const Launcher = preload("res://scripts/launcher.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
 const OptionsMenu = preload("res://scripts/options_menu.gd")
@@ -105,9 +108,11 @@ var _cell_hud_panel: PanelContainer
 var _clock_hud_panel: PanelContainer
 var _hud_root: GodowindHUD
 var _world_map: GodowindWorldMap
+var _gameplay_screens: CanvasLayer
+var _gameplay_screen_from_pause := false
 var _minimap: GodowindMiniMap
 var _minimap_clock := 0.0
-var _hud_icon_atlas: Texture2D
+var _hud_icon_atlas: Texture2D = HUD_ICON_ATLAS
 var _last_hud_weather := -99
 var _last_hud_phase := -1
 var _debug_unlocked := {}
@@ -163,6 +168,9 @@ func _ready() -> void:
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.use_native_dialog = false
+	file_dialog.add_theme_font_size_override("font_size", 20)
+	file_dialog.get_ok_button().custom_minimum_size.y = 56
+	file_dialog.get_cancel_button().custom_minimum_size.y = 56
 	file_dialog.filters = PackedStringArray(["*.esm ; Game master plugin"])
 	file_dialog.file_selected.connect(_install_plugin_selected)
 	menu.save_path_changed.connect(_on_save_path_changed)
@@ -333,7 +341,8 @@ func _browse_install() -> void:
 			file_dialog.current_dir = ProjectSettings.globalize_path("res://")
 	file_dialog.title = "Select %s.esm" % ("Oblivion" if game_id == "tes4" else "Morrowind")
 	file_dialog.filters = PackedStringArray(["*.esm ; %s master plugin" % ("Oblivion" if game_id == "tes4" else "Morrowind")])
-	file_dialog.popup_centered_ratio(0.85)
+	file_dialog.size = Vector2i(get_viewport().get_visible_rect().size * 0.96)
+	file_dialog.popup_centered_ratio(0.96)
 
 
 func _android_storage_start_directory() -> String:
@@ -1011,8 +1020,6 @@ func _active_terrain_cell(grid_x: int = -999999, grid_y: int = -999999) -> Node3
 func _set_interior_mood(cell: Node3D) -> void:
 	var env: Environment = $World/Environment.environment
 	_in_interior = cell == null or bool(cell.get_meta("kagrenac_interior", true))
-	if _touch_controls != null:
-		_touch_controls.set_world_map_enabled(not _in_interior)
 	var cell_data = cell.get_meta("tes3_cell_data") if cell != null and cell.has_meta("tes3_cell_data") else null
 	var sun: DirectionalLight3D = $World/Sun
 	_exterior_lighting = not _in_interior or (cell_data != null and cell_data.behave_like_exterior)
@@ -1165,7 +1172,8 @@ func _update_clock_hud() -> void:
 		phase_name = "NIGHT"
 	if phase != _last_hud_phase:
 		_last_hud_phase = phase
-		_phase_icon.texture = _hud_icon_texture(10 + phase)
+		var phase_icons := [12, 11, 10, 13]
+		_phase_icon.texture = _hud_icon_texture(phase_icons[phase])
 		_phase_label.text = phase_name
 
 
@@ -1321,6 +1329,8 @@ func _build_pause_menu() -> void:
 	_pause_menu.new_game_requested.connect(_pause_new_game)
 	_pause_menu.save_game_requested.connect(_pause_save_game)
 	_pause_menu.load_game_requested.connect(_pause_load_game)
+	_pause_menu.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
+	_pause_menu.player_requested.connect(func(): _open_gameplay_screen("Player"))
 	_pause_menu.main_menu_requested.connect(_pause_main_menu)
 	_pause_menu.launcher_requested.connect(_pause_launcher)
 	_pause_menu.options_requested.connect(_open_options)
@@ -1339,7 +1349,8 @@ func _build_touch_controls() -> void:
 	_touch_controls.jump_released.connect(func() -> void: player.set_touch_jump(false))
 	_touch_controls.use_pressed.connect(_try_use)
 	_touch_controls.pause_pressed.connect(_open_pause_menu)
-	_touch_controls.world_map_requested.connect(_toggle_world_map)
+	_touch_controls.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
+	_touch_controls.player_requested.connect(func(): _open_gameplay_screen("Player"))
 	_touch_controls.debug_pressed.connect(_toggle_debug_mode)
 	_touch_controls.unlock_pressed.connect(_debug_unlock_target)
 	_touch_controls.free_camera_exit_requested.connect(func() -> void: _set_free_camera(false))
@@ -1347,13 +1358,9 @@ func _build_touch_controls() -> void:
 	add_child(_touch_controls)
 	_touch_controls.set_free_camera_mode(_free_camera_enabled)
 	_touch_controls.set_debug_mode(debug_mode)
-	_touch_controls.set_world_map_enabled(not _in_interior)
 
 
 func _build_hud() -> void:
-	var icon_image := Image.new()
-	if icon_image.load("res://icons/hud_icons.png") == OK:
-		_hud_icon_atlas = ImageTexture.create_from_image(icon_image)
 	_hud_root = HudScene.instantiate() as GodowindHUD
 	if _hud_root == null:
 		push_error("Could not instantiate the HUD scene.")
@@ -1361,8 +1368,17 @@ func _build_hud() -> void:
 	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_hud_root)
 	_minimap = _hud_root.minimap
-	_world_map = _hud_root.world_map
+	_minimap.map_requested.connect(_toggle_world_map)
+	if _touch_controls != null:
+		_touch_controls.set_map_control(_minimap)
+	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
+		_hud_root.apply_touch_layout()
+	_world_map = WorldMapScene.instantiate() as GodowindWorldMap
+	_world_map.layer = 30
+	_world_map.hide()
+	add_child(_world_map)
 	_world_map.close_requested.connect(_close_world_map)
+	_build_gameplay_screens()
 	hud = _hud_root.location_label
 	hud.visible = false
 	hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1485,7 +1501,9 @@ func _sync_look_from_camera() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _is_pause_event(event):
-		if _world_map != null and _world_map.visible:
+		if _gameplay_screens != null and _gameplay_screens.visible:
+			_close_gameplay_screen()
+		elif _world_map != null and _world_map.visible:
 			_close_world_map()
 		elif _options_layer != null and _options_layer.visible:
 			_close_options()
@@ -1531,7 +1549,12 @@ func _toggle_world_map() -> void:
 	if runtime == null or not runtime.has_method("list_exterior_cells"):
 		status_label.text = "World map data is unavailable in this runtime build."
 		return
-	_world_map.set_map_data(runtime.list_exterior_cells(), player.global_position)
+	if runtime.has_method("get_exterior_map_data"):
+		_world_map.set_world_map_data(runtime.get_exterior_map_data(), player.global_position)
+	else:
+		_world_map.set_map_data(runtime.list_exterior_cells(), player.global_position)
+	_world_map.set_paper_map_path(str(_settings.get("paper_map_path", "")))
+	_hud_root.hide()
 	if _touch_controls != null:
 		_touch_controls.set_gameplay_active(false)
 	_world_map.show()
@@ -1544,10 +1567,71 @@ func _close_world_map() -> void:
 	if _world_map == null or not _world_map.visible:
 		return
 	_world_map.hide()
+	_hud_root.visible = _hud_enabled
+	var paper_map_path := _world_map.paper_map_path()
+	if not paper_map_path.is_empty():
+		_settings["paper_map_path"] = paper_map_path
+		Loader.save_settings(_settings)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if _touch_controls != null:
 		_touch_controls.set_gameplay_active(_on_foot and not _free_camera_enabled)
+
+
+func _build_gameplay_screens() -> void:
+	_gameplay_screens = GameplayScreens.new()
+	_gameplay_screens.name = "GameplayScreens"
+	_gameplay_screens.closed.connect(_close_gameplay_screen)
+	add_child(_gameplay_screens)
+
+
+func _open_gameplay_screen(page: String) -> void:
+	if _gameplay_screens == null or not _on_foot or _playing_video or _free_camera_enabled:
+		return
+	if _world_map != null and _world_map.visible:
+		return
+	_gameplay_screen_from_pause = get_tree().paused and _pause_menu != null and _pause_menu.visible
+	if get_tree().paused and not _gameplay_screen_from_pause:
+		return
+	if _gameplay_screen_from_pause:
+		_pause_menu.hide()
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_active(false)
+	if player != null:
+		player.active = false
+	_hud_root.hide()
+	_gameplay_screens.open(page, {
+		"location": hud.text,
+		"time": _world_clock.time_text(),
+		"date": _world_clock.date_text(),
+		"weather": str(weather_effects.call("weather_name")),
+	})
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_gameplay_screen() -> void:
+	if _gameplay_screens == null or not _gameplay_screens.visible:
+		return
+	_gameplay_screens.hide()
+	if _gameplay_screen_from_pause:
+		_gameplay_screen_from_pause = false
+		_hud_root.hide()
+		_pause_menu.open(_pause_debug_text())
+		_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	get_tree().paused = false
+	_hud_root.visible = _hud_enabled
+	if _on_foot and player != null:
+		player.active = true
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_active(_on_foot and not _free_camera_enabled)
+	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1669,6 +1753,8 @@ func _process(delta: float) -> void:
 
 
 func _update_minimap(delta: float) -> void:
+	if _world_map != null and _on_foot and not _in_interior:
+		_world_map.record_explored(player.global_position)
 	if _minimap == null:
 		return
 	var should_show := hud.visible and _on_foot and not _in_interior and not _playing_video
@@ -1680,7 +1766,36 @@ func _update_minimap(delta: float) -> void:
 	if _minimap_clock > 0.0:
 		return
 	_minimap_clock = 0.2
-	_minimap.update_map(player.global_position, player.global_rotation.y, _loaded_exterior_grids())
+	_minimap.update_map(player.global_position, player.global_rotation.y,
+		_loaded_exterior_grids(), _loaded_door_pois())
+
+
+func _loaded_door_pois() -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for cell in _loaded_cell_nodes():
+		var data = cell.get_meta("tes3_cell_data", null)
+		if data == null:
+			continue
+		for reference in data.placed_objects:
+			if bool(reference.get("has_destination", false)):
+				points.append(cell.global_position + reference.get("position", Vector3.ZERO))
+	return points
+
+
+func _loaded_cell_nodes() -> Array[Node3D]:
+	var cells: Array[Node3D] = []
+	for tile in terrain.get_children():
+		if tile is not Node3D:
+			continue
+		if tile.has_meta("tes3_cell_data"):
+			cells.append(tile)
+	for tile in terrain.get_children():
+		if tile is not Node3D:
+			continue
+		for child in tile.get_children():
+			if child is Node3D and child.has_meta("tes3_cell_data"):
+				cells.append(child)
+	return cells
 
 
 func _loaded_exterior_grids() -> Array[Vector2i]:
