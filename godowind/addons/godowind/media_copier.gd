@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Copies selected loose folders or archive entries into the canonical project data_files tree.
+## Caches selected loose folders or archive entries in the app-private data_files tree.
 
 
 static func game_data_root(game_id: String) -> String:
@@ -9,9 +9,13 @@ static func game_data_root(game_id: String) -> String:
 		game = "tes3"
 	elif game == "oblivion":
 		game = "tes4"
+	elif game in ["fallout3", "fallout 3"]:
+		game = "fo3"
+	elif game in ["falloutnv", "fallout nv", "newvegas", "new vegas", "fallout new vegas"]:
+		game = "fnv"
 	if game not in ["tes3", "tes4", "fo3", "fnv"]:
 		return ""
-	return "res://data_files/" + game
+	return "user://data_files/" + game
 
 
 static func copy_categories(
@@ -24,7 +28,7 @@ static func copy_categories(
 	if data_files.strip_edges().is_empty():
 		return {"ok": false, "error": "Set the loose Data Files directory first."}
 	var summary := {"copied": 0, "skipped": 0, "errors": PackedStringArray()}
-	var output_base := output.trim_suffix("/") if output != "res://" else "res://"
+	var output_base := output.trim_suffix("/") if output != "user://" else "user://"
 	var separator := "" if output_base.ends_with("/") else "/"
 	for category in categories:
 		var folder := category.strip_edges()
@@ -59,7 +63,7 @@ static func copy_archive(
 	for category in categories:
 		selected[category.to_lower()] = true
 	var summary := {"copied": 0, "skipped": 0, "errors": PackedStringArray()}
-	var output_base := output.trim_suffix("/") if output != "res://" else "res://"
+	var output_base := output.trim_suffix("/") if output != "user://" else "user://"
 	var separator := "" if output_base.ends_with("/") else "/"
 	var archive_root := "%s%s%s" % [output_base, separator, archive_name]
 	if not archive_source_path.is_empty():
@@ -188,7 +192,7 @@ static func _copy_folder(
 		return
 	var mkdir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(destination))
 	if mkdir_error != OK:
-		summary["errors"].append("Could not create project folder %s (error %d)." % [destination, mkdir_error])
+		summary["errors"].append("Could not create cached output folder %s (error %d)." % [destination, mkdir_error])
 		return
 	for filename in source_dir.get_files():
 		var source_file := source.path_join(filename)

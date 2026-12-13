@@ -19,7 +19,6 @@ var _grid_y: LineEdit
 var _radius: SpinBox
 var _status: Label
 var _file_dialog: FileDialog
-var _output_dialog: FileDialog
 var _output_path: LineEdit
 var _media_output_path: LineEdit
 var _archive_choice: OptionButton
@@ -110,6 +109,10 @@ func _build_ui() -> void:
 	_plugin_list.select_mode = ItemList.SELECT_MULTI
 	_plugin_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_plugin_list)
+	var bake_load_order := Button.new()
+	bake_load_order.text = "Bake selected load order to Kagrenac.km"
+	bake_load_order.pressed.connect(_bake_keening_cache)
+	content.add_child(bake_load_order)
 
 	var terrain_tab := VBoxContainer.new()
 	terrain_tab.name = "Terrain"
@@ -124,7 +127,7 @@ func _build_ui() -> void:
 	terrain_content.add_theme_constant_override("separation", 8)
 	terrain_scroll.add_child(terrain_content)
 	var terrain_hint := Label.new()
-	terrain_hint.text = "Select an exterior grid center and radius. Preview adds streamed tiles to the open scene; baking saves each LAND ArrayMesh under the selected res:// folder."
+	terrain_hint.text = "Preview streams LAND tiles from the selected load order. Baking saves reusable ArrayMesh resources and a PackedScene under user://data_files/<game_id>/Kagrenac.km/terrain/."
 	terrain_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	terrain_content.add_child(terrain_hint)
 
@@ -151,15 +154,12 @@ func _build_ui() -> void:
 	terrain_content.add_child(show_terrain)
 	_output_path = LineEdit.new()
 	_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_output_path.placeholder_text = "res://generated/terrain"
-	_output_path.text = str(_settings.get("terrain_output", "res://generated/terrain"))
-	var choose_output := Button.new()
-	choose_output.text = "Browse"
-	choose_output.pressed.connect(func() -> void: _output_dialog.popup_centered_ratio(0.7))
+	_output_path.placeholder_text = "user://data_files/tes3/Kagrenac.km/terrain"
+	_output_path.text = TerrainBaker.terrain_cache_dir(_game_id)
+	_output_path.editable = false
 	var output_row := HBoxContainer.new()
 	output_row.add_child(_output_path)
-	output_row.add_child(choose_output)
-	terrain_content.add_child(_labeled("Bake destination", output_row))
+	terrain_content.add_child(_labeled("Load-order cache destination", output_row))
 	var bake_button := Button.new()
 	bake_button.text = "Bake LAND ArrayMeshes"
 	bake_button.pressed.connect(_bake_terrain)
@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	media_content.add_theme_constant_override("separation", 6)
 	media_scroll.add_child(media_content)
 	var media_hint := Label.new()
-	media_hint.text = "Bake assets under res://data_files/<game>. Loose folders retain their Data Files paths. BSA entries are grouped by archive name; original archives are copied under archives/."
+	media_hint.text = "Cache converted assets under user://data_files/<game>. Loose folders keep their Data Files paths. BSA entries are grouped by archive name; original archives are copied under archives/."
 	media_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	media_content.add_child(media_hint)
 	_convert_dds = CheckBox.new()
@@ -203,12 +203,12 @@ func _build_ui() -> void:
 		media_content.add_child(option)
 	_media_output_path = LineEdit.new()
 	_media_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_media_output_path.placeholder_text = "res://data_files/tes3"
+	_media_output_path.placeholder_text = "user://data_files/tes3"
 	_media_output_path.text = MediaCopier.game_data_root(_game_id)
 	_media_output_path.editable = false
 	var media_output_row := HBoxContainer.new()
 	media_output_row.add_child(_media_output_path)
-	media_content.add_child(_labeled("Canonical game data root", media_output_row))
+	media_content.add_child(_labeled("App-private game data cache", media_output_row))
 	var copy_button := Button.new()
 	copy_button.text = "Copy selected loose assets"
 	copy_button.pressed.connect(_copy_loose_media)
@@ -225,13 +225,6 @@ func _build_ui() -> void:
 	_file_dialog.title = "Select Data Files folder"
 	_file_dialog.dir_selected.connect(_on_dir_selected)
 	add_child(_file_dialog)
-	_output_dialog = FileDialog.new()
-	_output_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-	_output_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_output_dialog.use_native_dialog = false
-	_output_dialog.title = "Select a project folder for baked terrain"
-	_output_dialog.dir_selected.connect(_on_output_dir_selected)
-	add_child(_output_dialog)
 
 
 func _labeled(text: String, control: Control) -> Control:
@@ -261,7 +254,6 @@ func _capture_path() -> void:
 	_settings["grid_x"] = int(_grid_x.text)
 	_settings["grid_y"] = int(_grid_y.text)
 	_settings["radius"] = int(_radius.value)
-	_settings["terrain_output"] = _output_path.text.strip_edges()
 	_settings["media_output"] = _media_output_path.text.strip_edges()
 	var selected := PackedStringArray()
 	for index in _plugin_list.get_selected_items():
@@ -275,6 +267,7 @@ func _on_game_selected(index: int) -> void:
 	_settings["game_id"] = _game_id
 	_settings["media_output"] = MediaCopier.game_data_root(_game_id)
 	_media_output_path.text = MediaCopier.game_data_root(_game_id)
+	_output_path.text = TerrainBaker.terrain_cache_dir(_game_id)
 	_path_edit.text = Loader.install_path_for(_settings)
 	_scan_plugins()
 	_scan_archives()
@@ -295,10 +288,35 @@ func _on_dir_selected(path: String) -> void:
 	_scan_archives()
 
 
-func _on_output_dir_selected(path: String) -> void:
-	_output_path.text = path
+func _bake_keening_cache() -> void:
 	_capture_path()
 	Loader.save_settings(_settings)
+	if _game_id != "tes3":
+		_status.text = "Keening world-cache baking currently supports Morrowind (tes3)."
+		return
+	if not ClassDB.class_exists("GodowindRuntime"):
+		_status.text = "Godowind GDExtension is not loaded. Build godot-desktop and reopen this project."
+		return
+	var data_path := Loader.install_path_for(_settings)
+	if data_path.is_empty() or data_path.begins_with("${"):
+		_status.text = "Set the Morrowind Data Files path before baking the load order."
+		return
+	var runtime: Node = ClassDB.instantiate("GodowindRuntime")
+	runtime.set("game_id", _game_id)
+	runtime.call("set_data_files", data_path)
+	var plugins: PackedStringArray = _settings.get("plugins", PackedStringArray())
+	_status.text = "Parsing the selected load order with Keening..."
+	await get_tree().process_frame
+	if not bool(runtime.call("load_game", plugins)):
+		_status.text = str(runtime.call("get_last_error"))
+		runtime.free()
+		return
+	var output := str(runtime.call("bake_keening_world_cache"))
+	if output.is_empty():
+		_status.text = str(runtime.call("get_last_error"))
+	else:
+		_status.text = "Saved load-order cache: %s" % output
+	runtime.free()
 
 
 func _scan_plugins() -> void:
@@ -398,9 +416,9 @@ func _bake_terrain() -> void:
 	if _game_id != "tes3":
 		_status.text = "Terrain baking currently supports Morrowind LAND records only."
 		return
-	var destination := _output_path.text.strip_edges().simplify_path()
-	if not destination.begins_with("res://") or destination.contains("/../"):
-		_status.text = "Choose a destination inside this project, such as res://generated/terrain."
+	var destination := TerrainBaker.terrain_cache_dir(_game_id)
+	if destination.is_empty():
+		_status.text = "Choose one of the supported game profiles before baking terrain."
 		return
 	if not ClassDB.class_exists("GodowindRuntime"):
 		_status.text = "Godowind GDExtension is not loaded. Build godot-desktop and reopen this project."

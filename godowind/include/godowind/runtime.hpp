@@ -90,6 +90,9 @@ public:
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
 
+    /** Bake the loaded TES3 load order to a Keening world container in user://data_files. */
+    godot::String bake_keening_world_cache();
+
     /**
      * Morrowind terrain load. Parses LAND and LTEX only, slots LTEX by INTV so
      * Bloodmoon can override or extend Morrowind, and mounts the matching BSAs.

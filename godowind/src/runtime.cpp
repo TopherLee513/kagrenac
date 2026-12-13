@@ -56,6 +56,7 @@
 #include <keening/esm_reader.hpp>
 #include <keening/plugin.hpp>
 #include <keening/tes3/record_parser.hpp>
+#include <keening/tes3/world_serializer.hpp>
 #include <keening/tes3/morrowind_ini.hpp>
 #include <sunder/bik_converter.hpp>
 #include <sunder/stream.hpp>
@@ -434,6 +435,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
+    ClassDB::bind_method(D_METHOD("bake_keening_world_cache"), &GodowindRuntime::bake_keening_world_cache);
     ClassDB::bind_method(D_METHOD("load_terrain_data", "selected_plugins"), &GodowindRuntime::load_terrain_data,
                          DEFVAL(godot::PackedStringArray()));
     ClassDB::bind_method(D_METHOD("open_bsa", "bsa_filename"), &GodowindRuntime::open_bsa, DEFVAL(String()));
@@ -897,6 +899,35 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         " statics=", static_cast<int64_t>(m_world.statics.size()),
         " bsas=", static_cast<int64_t>(m_bsas.size()));
     return m_world_loaded;
+}
+
+godot::String GodowindRuntime::bake_keening_world_cache() {
+    m_last_error.clear();
+    if (m_game_id != "tes3") {
+        m_last_error = "Keening world-cache baking is currently supported for TES3 only.";
+        return {};
+    }
+    if (!m_world_loaded || m_world.raw_records.empty()) {
+        m_last_error = "Load a TES3 plugin load order before baking its Keening cache.";
+        return {};
+    }
+
+    const godot::String user_dir = godot::OS::get_singleton()->get_user_data_dir();
+    const fs::path cache_dir = fs::path(gd_to_std(user_dir)) / "data_files" / m_game_id / "Kagrenac.km";
+    const fs::path output = cache_dir / "Kagrenac.km";
+    std::error_code ec;
+    fs::create_directories(cache_dir, ec);
+    if (ec) {
+        m_last_error = "Could not create Keening cache directory: " + cache_dir.string() + ": " + ec.message();
+        return {};
+    }
+
+    keening::tes3::WorldSerializer serializer;
+    if (!serializer.serialize_binary(m_world, output.string())) {
+        m_last_error = "Keening could not serialize the loaded load order to " + output.string();
+        return {};
+    }
+    return godot::String("user://data_files/") + std_to_gd(m_game_id) + "/Kagrenac.km/Kagrenac.km";
 }
 
 bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected_plugins) {
@@ -2779,10 +2810,21 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
         m_last_error = "Video not found: " + input.string();
         return {};
     }
+    static const std::set<std::string> supported_games = {"tes3", "tes4", "fo3", "fnv"};
+    if (!supported_games.contains(m_game_id)) {
+        m_last_error = "Unknown game id '" + m_game_id + "'; cannot place converted video cache.";
+        return {};
+    }
     const godot::String user_dir = godot::OS::get_singleton()->get_user_data_dir();
-    const fs::path cache = fs::path(gd_to_std(user_dir)) / "video";
+    const fs::path cache = fs::path(gd_to_std(user_dir)) / "data_files" / m_game_id / "Video";
     fs::create_directories(cache, ec);
+    if (ec) {
+        m_last_error = "Could not create converted video cache: " + cache.string() + ": " + ec.message();
+        return {};
+    }
     const fs::path output = cache / (input.stem().string() + ".ogv");
+    const godot::String resource_path = godot::String("user://data_files/") + std_to_gd(m_game_id) +
+        "/Video/" + std_to_gd(output.filename().string());
     const auto is_ogg_file = [](const fs::path& path) {
         std::ifstream stream(path, std::ios::binary);
         char signature[4]{};
@@ -2793,7 +2835,7 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
     if (fs::is_regular_file(output, ec) && is_ogg_file(output)) {
         const auto in_time = fs::last_write_time(input, ec);
         const auto out_time = fs::last_write_time(output, ec);
-        if (!ec && out_time >= in_time) return std_to_gd(output.string());
+        if (!ec && out_time >= in_time) return resource_path;
     }
     sunder::BikConverter converter;
     if (!converter.is_available()) {
@@ -2806,7 +2848,7 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
             input.filename().string() + "; the Android FFmpeg build needs libtheora and libvorbis encoders";
         return {};
     }
-    return std_to_gd(output.string());
+    return resource_path;
 }
 
 } // namespace godowind

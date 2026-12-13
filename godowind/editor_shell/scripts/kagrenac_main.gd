@@ -15,6 +15,7 @@ const OptionsMenu = preload("res://scripts/options_menu.gd")
 const PauseMenu = preload("res://scripts/pause_menu.gd")
 const SPLASH_TEXTURE = preload("res://splash.png")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
+const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
 const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
@@ -1334,6 +1335,7 @@ func _build_pause_menu() -> void:
 	_pause_menu.debug_markers_requested.connect(_toggle_debug_mode)
 	_pause_menu.free_camera_requested.connect(_pause_toggle_free_camera)
 	_pause_menu.hud_toggle_requested.connect(_pause_toggle_hud)
+	_pause_menu.bake_cell_requested.connect(_bake_current_cell_scene)
 	_pause_menu.quit_requested.connect(quit_game)
 	add_child(_pause_menu)
 
@@ -1970,6 +1972,21 @@ func _pause_toggle_hud() -> void:
 		_update_clock_hud()
 	_update_cell_hud()
 	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
+
+
+func _bake_current_cell_scene() -> void:
+	if not _on_foot or _gameplay_screens != null and _gameplay_screens.visible:
+		_pause_menu.show_message("Enter the world and close gameplay screens before baking a cell.")
+		return
+	var cell := _current_cell_node()
+	if cell == null:
+		_pause_menu.show_message("No loaded cell is available to bake.")
+		return
+	var cell_name := str(cell.get_meta("kagrenac_cell", cell.name))
+	if not _in_interior:
+		cell_name += "_%d_%d" % [int(cell.get_meta("kagrenac_grid_x", 0)), int(cell.get_meta("kagrenac_grid_y", 0))]
+	var result: Dictionary = RuntimeBaker.save_scene(cell, game_id, "Kagrenac.km", cell_name)
+	_pause_menu.show_message(str(result.get("path", "")) if bool(result.get("ok", false)) else str(result.get("error", "Cell bake failed.")))
 
 
 func _pause_main_menu() -> void:

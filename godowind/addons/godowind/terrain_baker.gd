@@ -1,12 +1,31 @@
 extends RefCounted
 
-## Saves streamed TES3 LAND ArrayMesh resources as reusable project assets.
+## Saves streamed TES3 LAND ArrayMesh resources as reusable user data assets.
+
+static func load_order_cache_root(game_id: String) -> String:
+	var normalized_game := game_id.strip_edges().to_lower()
+	if normalized_game in ["morrowind"]:
+		normalized_game = "tes3"
+	elif normalized_game in ["oblivion"]:
+		normalized_game = "tes4"
+	elif normalized_game in ["fallout3", "fallout 3"]:
+		normalized_game = "fo3"
+	elif normalized_game in ["falloutnv", "fallout nv", "newvegas", "new vegas", "fallout new vegas"]:
+		normalized_game = "fnv"
+	if normalized_game not in ["tes3", "tes4", "fo3", "fnv"]:
+		return ""
+	return "user://data_files/%s/Kagrenac.km" % normalized_game
+
+
+static func terrain_cache_dir(game_id: String) -> String:
+	var root := load_order_cache_root(game_id)
+	return "%s/terrain" % root if not root.is_empty() else ""
 
 
 static func bake_array_meshes(terrain: Node3D, destination: String) -> Dictionary:
 	var output := destination.simplify_path()
-	if not output.begins_with("res://") or output.contains("/../"):
-		return {"ok": false, "error": "Terrain output must be inside the project (res://)."}
+	if not output.begins_with("user://data_files/") or output.contains("/../"):
+		return {"ok": false, "error": "Terrain output must be inside user://data_files/."}
 	var output_base := output.trim_suffix("/") if output != "res://" else "res://"
 	var separator := "" if output_base.ends_with("/") else "/"
 	var scene_path := "%s%sterrain_region.tscn" % [output_base, separator]
@@ -27,8 +46,7 @@ static func bake_array_meshes(terrain: Node3D, destination: String) -> Dictionar
 		candidates.append({"mesh": mesh_node.mesh, "path": mesh_path, "x": grid_x, "y": grid_y})
 	if candidates.is_empty():
 		return {"ok": false, "error": "The selected region did not produce any LAND ArrayMesh resources.", "skipped": skipped}
-	var absolute := ProjectSettings.globalize_path(output)
-	var mkdir_error := DirAccess.make_dir_recursive_absolute(absolute)
+	var mkdir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
 	if mkdir_error != OK:
 		return {"ok": false, "error": "Could not create terrain output folder (error %d)." % mkdir_error}
 	var saved := 0

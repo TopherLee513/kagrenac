@@ -13,6 +13,7 @@ signal options_requested
 signal debug_markers_requested
 signal free_camera_requested
 signal hud_toggle_requested
+signal bake_cell_requested
 signal quit_requested
 
 var _panel: PanelContainer
@@ -76,6 +77,7 @@ func _ready() -> void:
 	_add_button_to(_debug_options, "Debug Markers: Off", debug_markers_requested.emit)
 	_add_button_to(_debug_options, "FreeCam: Off", free_camera_requested.emit)
 	_add_button_to(_debug_options, "HUD: On", hud_toggle_requested.emit)
+	_add_button_to(_debug_options, "Bake Current Cell", bake_cell_requested.emit)
 	_add_button_to(_debug_options, "Debug Info", _toggle_debug)
 	_add_button_to(_debug_options, "Back to Pause Menu", _show_main_menu)
 	_message = Label.new()

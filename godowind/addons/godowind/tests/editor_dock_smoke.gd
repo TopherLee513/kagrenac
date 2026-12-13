@@ -3,6 +3,7 @@ extends SceneTree
 const TerrainDock = preload("res://addons/godowind/terrain_dock.gd")
 const TerrainBaker = preload("res://addons/godowind/terrain_baker.gd")
 const MediaCopier = preload("res://addons/godowind/media_copier.gd")
+const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
 
 
 class ArchiveFixture extends RefCounted:
@@ -94,7 +95,11 @@ func _run() -> void:
 	mesh_instance.mesh = mesh
 	tile.add_child(mesh_instance)
 	terrain.add_child(tile)
-	var output := "res://generated/terrain_smoke_%d" % Time.get_ticks_usec()
+	var cache_root := TerrainBaker.terrain_cache_dir("tes3")
+	if cache_root != "user://data_files/tes3/Kagrenac.km/terrain":
+		_fail("terrain cache did not use the canonical per-game load-order path")
+		return
+	var output := "%s/terrain_smoke_%d" % [cache_root, Time.get_ticks_usec()]
 	var bake: Dictionary = TerrainBaker.bake_array_meshes(terrain, output)
 	if not bool(bake.get("ok", false)) or int(bake.get("saved", 0)) != 1:
 		_fail("terrain baker did not save the ArrayMesh fixture: %s" % str(bake.get("error", "unknown error")))
@@ -115,13 +120,48 @@ func _run() -> void:
 	if bool(TerrainBaker.bake_array_meshes(terrain, output).get("ok", false)):
 		_fail("terrain baker overwrote an existing output folder")
 		return
-	if bool(TerrainBaker.bake_array_meshes(terrain, "user://not_project_output").get("ok", false)):
-		_fail("terrain baker accepted output outside the project")
+	if bool(TerrainBaker.bake_array_meshes(terrain, "res://generated/terrain_smoke_invalid").get("ok", false)):
+		_fail("terrain baker accepted output outside user://data_files")
 		return
+	var cache_fixture := Node3D.new()
+	cache_fixture.name = "SmokeCell"
+	var cache_mesh := MeshInstance3D.new()
+	cache_mesh.name = "GeneratedMesh"
+	cache_mesh.mesh = mesh
+	cache_fixture.add_child(cache_mesh)
+	root.add_child(cache_fixture)
+	var cache_scene_path := RuntimeBaker.cache_scene_path("tes3", "Morrowind.esm", "SmokeCell_%d" % Time.get_ticks_usec())
+	if not cache_scene_path.begins_with("user://data_files/tes3/Morrowind.esm/scenes/"):
+		_fail("runtime scene cache did not preserve the plugin-specific data path")
+		return
+	var scene_bake: Dictionary = RuntimeBaker.save_scene(cache_fixture, "tes3", "Morrowind.esm", cache_scene_path.get_file().get_basename())
+	if not bool(scene_bake.get("ok", false)):
+		_fail("runtime cell did not save as a loadable Godot scene: %s" % str(scene_bake.get("error", "unknown error")))
+		return
+	var cached_scene := ResourceLoader.load(cache_scene_path) as PackedScene
+	if cached_scene == null:
+		_fail("baked runtime scene did not reload with its generated mesh")
+		return
+	var cached_instance := cached_scene.instantiate()
+	var cached_mesh := cached_instance.get_node_or_null("GeneratedMesh") as MeshInstance3D
+	if cached_mesh == null or cached_mesh.mesh == null:
+		_fail("baked runtime scene did not reload with its generated mesh")
+		cached_instance.free()
+		return
+	cached_instance.free()
+	var refused_overwrite: Dictionary = RuntimeBaker.save_scene(cache_fixture, "tes3", "Morrowind.esm", cache_scene_path.get_file().get_basename())
+	if bool(refused_overwrite.get("ok", false)):
+		_fail("runtime scene baker overwrote an existing resource")
+		return
+	cached_scene = null
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_scene_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_scene_path.get_base_dir()))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_scene_path.get_base_dir().get_base_dir()))
+	cache_fixture.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output + "/-3_7.res"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output + "/terrain_region.tscn"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(output))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://generated"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://generated"))
 	var suffix := str(Time.get_ticks_usec())
 	var source := "user://kagrenac_media_smoke_%s" % suffix
 	var source_file := source.path_join("Music").path_join("Special").path_join("theme.ogg")
@@ -238,7 +278,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(loose_video.get_base_dir()))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_source.path_join(archive_name)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive_source))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://data_files/tes3"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://data_files/tes3"))
 	baked = null
 	terrain.free()
 	dock.free()
