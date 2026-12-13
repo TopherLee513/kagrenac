@@ -221,12 +221,14 @@ func _build_ui() -> void:
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.use_native_dialog = false
 	_file_dialog.title = "Select Data Files folder"
 	_file_dialog.dir_selected.connect(_on_dir_selected)
 	add_child(_file_dialog)
 	_output_dialog = FileDialog.new()
 	_output_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-	_output_dialog.access = FileDialog.ACCESS_RESOURCES
+	_output_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_output_dialog.use_native_dialog = false
 	_output_dialog.title = "Select a project folder for baked terrain"
 	_output_dialog.dir_selected.connect(_on_output_dir_selected)
 	add_child(_output_dialog)

@@ -18,6 +18,14 @@ func _run() -> void:
 	hud.apply_touch_layout()
 	assert(hud.weather_icon != null and hud.day_night_icon != null, "HUD weather and phase icons must exist")
 	assert(hud.location_card.size.x > 0.0 and hud.world_status_card.size.x > 0.0, "Touch HUD cards must have a layout")
+	assert(hud.world_status_card.position.y < 20.0, "Time and weather should stay at the top-left")
+	var viewport_size := get_root().get_viewport().get_visible_rect().size
+	assert(hud.minimap.position.y < 20.0 and hud.minimap.position.x > viewport_size.x * 0.5, "Touch minimap should sit at the top-right")
+	assert(not hud.location_card.visible, "Location should be hidden outside transitions")
+	hud.show_location_notice("Balmora · West Gash", 0.1)
+	assert(hud.location_card.visible, "A cell/region transition should show a brief location notice")
+	hud._process(0.2)
+	assert(not hud.location_card.visible, "Location notice should hide after its short timeout")
 
 	var world_map: GodowindWorldMap = WorldMapScene.instantiate()
 	root.add_child(world_map)

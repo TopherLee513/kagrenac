@@ -14,13 +14,6 @@ var _door_pois := PackedVector3Array()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
-		anchor_left = 0.5
-		anchor_right = 0.5
-		offset_left = -80.0
-		offset_right = 80.0
-		offset_top = -174.0
-		offset_bottom = -14.0
 
 
 func update_map(player_position: Vector3, player_heading: float, cell_grids: Array[Vector2i], door_pois: PackedVector3Array = PackedVector3Array()) -> void:

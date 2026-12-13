@@ -296,7 +296,7 @@ func _restore_install_path(configured_path: String = "") -> void:
 func _request_android_storage_access() -> void:
 	if Loader.has_shared_storage_access():
 		return
-	status_label.text = "Allow Godowind file access in Android Settings, then return to the launcher."
+	status_label.text = "Godowind needs Android All files access to browse game files and BSA archives. Enable it in Settings → Apps → Godowind → Special app access → All files access, then return here."
 	OS.request_permissions()
 
 
@@ -764,8 +764,7 @@ func _new_game() -> void:
 	menu_player.stop()
 	runtime.stop_background_music()
 	title_layer.visible = false
-	hud.text = "Preparing the intro..."
-	hud.visible = true
+	_show_hud_message("Preparing the intro...", 4.0)
 	if runtime.has_method("start_cell_asset_prefetch"):
 		if not runtime.start_cell_asset_prefetch("Imperial Prison Ship", false):
 			push_warning("Prison ship background prefetch could not start: " + runtime.get_last_error())
@@ -774,7 +773,7 @@ func _new_game() -> void:
 	for source in sources:
 		if OS.has_feature("android"):
 			break
-		hud.text = "Preparing %s" % source.get_file()
+		_show_hud_message("Preparing %s" % source.get_file(), 4.0)
 		await get_tree().process_frame
 		var ogv := str(runtime.convert_bik_to_ogv(source))
 		if ogv.is_empty():
@@ -788,7 +787,7 @@ func _new_game() -> void:
 
 func _load_prison() -> void:
 	title_layer.visible = false
-	hud.visible = false
+	_hide_hud_message()
 	await loading.present(runtime, "Loading Seyda Neen — Prison Ship")
 	while runtime.has_method("is_cell_asset_prefetch_running") and runtime.is_cell_asset_prefetch_running():
 		var prefetch_status: Dictionary = runtime.get_cell_asset_prefetch_status()
@@ -806,7 +805,7 @@ func _load_prison() -> void:
 	var cell: Node3D = runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
 	if cell == null:
 		loading.hide()
-		hud.visible = false
+		_hide_hud_message()
 		title_layer.visible = true
 		status_label.text = runtime.get_last_error()
 		menu.visible = true
@@ -826,8 +825,7 @@ func _enter_door(body: Object) -> void:
 	var gy := int(body.get_meta("kagrenac_dest_grid_y"))
 	var destination_yaw := float(body.get_meta("kagrenac_dest_yaw", _yaw))
 	if interior and cell_name.is_empty():
-		hud.visible = true
-		hud.text = "That door has no destination."
+		_show_hud_message("That door has no destination.", 4.0)
 		if is_instance_valid(body):
 			body.set_meta("kagrenac_door_busy", false)
 		return
@@ -837,7 +835,7 @@ func _enter_door(body: Object) -> void:
 		return
 	_on_foot = false
 	player.active = false
-	hud.visible = false
+	_hide_hud_message()
 	_inspection_hud.hide()
 	await loading.present(runtime, "Loading %s" % (cell_name if interior else "exterior cell %d, %d" % [gx, gy]))
 	if interior:
@@ -870,8 +868,7 @@ func _enter_door(body: Object) -> void:
 func _restore_walk_after_door_error(message: String) -> void:
 	_on_foot = true
 	player.active = true
-	hud.visible = true
-	hud.text = message
+	_show_hud_message(message, 4.0)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -1150,8 +1147,7 @@ func _advance_world_clock(delta: float) -> void:
 func _update_clock_hud() -> void:
 	if not is_instance_valid(_clock_hud):
 		return
-	_cell_hud_panel.visible = hud.visible
-	_clock_hud_panel.visible = hud.visible
+	_clock_hud_panel.visible = _hud_enabled and (_on_foot or _flying) and not _playing_video
 	_clock_hud.text = _world_clock.time_text()
 	_date_hud.text = _world_clock.date_text()
 	var weather_id := int(weather_effects.get("weather_id"))
@@ -1194,7 +1190,8 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	player.global_position = pos + Vector3(0, 0.25, 0)
 	player.rotation = Vector3(0, yaw, 0)
 	_yaw = player.rotation.y
-	hud.visible = _hud_enabled
+	if not _hud_enabled:
+		_hide_hud_message()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if _touch_controls != null:
 		_touch_controls.set_gameplay_active(true)
@@ -1427,21 +1424,50 @@ func _update_cell_hud() -> void:
 		return
 	var cell := _current_cell_node() if _on_foot or not terrain.get_children().is_empty() else null
 	debug_hud.visible = _hud_enabled and debug_mode and cell != null and not title_layer.visible and not _playing_video
-	if _on_foot:
+	if not _hud_enabled or not _on_foot:
+		_hide_hud_message()
+		if not _on_foot:
+			_hud_cell_key = ""
+	else:
 		var cell_key := "Resolving cell…"
+		var region_name := ""
 		if cell != null:
 			cell_key = str(cell.get_meta("kagrenac_cell", cell.name))
 			if not _in_interior:
 				cell_key += " (%d, %d)" % [
 					int(cell.get_meta("kagrenac_grid_x", 0)), int(cell.get_meta("kagrenac_grid_y", 0))]
-		if cell_key != _hud_cell_key:
-			_hud_cell_key = cell_key
-			hud.text = cell_key
+			var cell_data = cell.get_meta("tes3_cell_data", null)
+			if cell_data != null:
+				region_name = str(cell_data.region_name).strip_edges()
+		var location_identity := cell_key + "|" + region_name
+		if location_identity != _hud_cell_key:
+			_hud_cell_key = location_identity
+			var location_text := cell_key
+			if not region_name.is_empty():
+				location_text += " · " + region_name
+			if cell != null:
+				_show_hud_message(location_text, 4.0)
 	if debug_hud.visible:
 		_debug_hud_clock -= get_process_delta_time()
 		if _debug_hud_clock <= 0.0:
 			_debug_hud_clock = 0.5
 			debug_hud.text = _build_debug_hud(cell)
+
+
+func _show_hud_message(message: String, duration: float = 4.0) -> void:
+	if not _hud_enabled or not is_instance_valid(hud):
+		return
+	hud.text = message
+	hud.visible = true
+	if is_instance_valid(_hud_root):
+		_hud_root.show_location_notice(message, duration)
+
+
+func _hide_hud_message() -> void:
+	if is_instance_valid(hud):
+		hud.visible = false
+	if is_instance_valid(_hud_root):
+		_hud_root.hide_location_notice()
 
 
 func _build_debug_hud(cell: Node3D) -> String:
@@ -1757,7 +1783,7 @@ func _update_minimap(delta: float) -> void:
 		_world_map.record_explored(player.global_position)
 	if _minimap == null:
 		return
-	var should_show := hud.visible and _on_foot and not _in_interior and not _playing_video
+	var should_show := _hud_enabled and _on_foot and not _in_interior and not _playing_video
 	_minimap.visible = should_show
 	if not should_show:
 		_minimap_clock = 0.0
@@ -1939,9 +1965,9 @@ func _set_free_camera(enabled: bool) -> void:
 func _pause_toggle_hud() -> void:
 	_hud_enabled = not _hud_enabled
 	if _on_foot:
-		hud.visible = _hud_enabled
-		_cell_hud_panel.visible = _hud_enabled
-		_clock_hud_panel.visible = _hud_enabled
+		if not _hud_enabled:
+			_hide_hud_message()
+		_update_clock_hud()
 	_update_cell_hud()
 	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
 
@@ -1971,7 +1997,7 @@ func _pause_launcher() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	title_layer.visible = false
 	menu.visible = true
-	hud.visible = false
+	_hide_hud_message()
 	status_label.text = "Returned to the game launcher."
 
 

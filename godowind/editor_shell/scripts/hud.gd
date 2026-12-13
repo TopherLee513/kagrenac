@@ -14,22 +14,54 @@ class_name GodowindHUD
 @onready var debug_label: Label = %DebugHud
 @onready var widget_layer: Control = %HUDWidgets
 @onready var minimap: GodowindMiniMap = %Minimap
+var _location_notice_remaining := 0.0
+
+
+func _process(delta: float) -> void:
+	if _location_notice_remaining <= 0.0:
+		return
+	_location_notice_remaining = maxf(0.0, _location_notice_remaining - delta)
+	if _location_notice_remaining == 0.0:
+		location_card.hide()
+
+
+func show_location_notice(text: String, duration: float = 4.0) -> void:
+	location_label.text = text
+	_location_notice_remaining = maxf(0.0, duration)
+	location_card.visible = _location_notice_remaining > 0.0
+
+
+func hide_location_notice() -> void:
+	_location_notice_remaining = 0.0
+	location_card.hide()
 
 
 func apply_touch_layout() -> void:
-	for card in [location_card, world_status_card]:
-		card.anchor_left = 0.0
-		card.anchor_right = 1.0
-		card.offset_left = 12.0
-		card.offset_right = -12.0
-	location_card.anchor_top = 0.0
-	location_card.anchor_bottom = 0.0
-	location_card.offset_top = 10.0
-	location_card.offset_bottom = 64.0
+	world_status_card.anchor_left = 0.0
+	world_status_card.anchor_right = 0.72
 	world_status_card.anchor_top = 0.0
 	world_status_card.anchor_bottom = 0.0
-	world_status_card.offset_top = 70.0
-	world_status_card.offset_bottom = 130.0
+	world_status_card.offset_left = 10.0
+	world_status_card.offset_top = 10.0
+	world_status_card.offset_right = -8.0
+	world_status_card.offset_bottom = 70.0
+	location_card.anchor_left = 0.0
+	location_card.anchor_right = 0.82
+	location_card.anchor_top = 0.0
+	location_card.anchor_bottom = 0.0
+	location_card.offset_left = 10.0
+	location_card.offset_top = 78.0
+	location_card.offset_right = -8.0
+	location_card.offset_bottom = 136.0
+	minimap.anchor_left = 1.0
+	minimap.anchor_right = 1.0
+	minimap.anchor_top = 0.0
+	minimap.anchor_bottom = 0.0
+	minimap.custom_minimum_size = Vector2(132, 132)
+	minimap.offset_left = -144.0
+	minimap.offset_top = 10.0
+	minimap.offset_right = -12.0
+	minimap.offset_bottom = 142.0
 	location_label.add_theme_font_size_override("font_size", 14)
 	day_night_icon.custom_minimum_size = Vector2(25, 25)
 	weather_icon.custom_minimum_size = Vector2(25, 25)

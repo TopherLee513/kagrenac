@@ -59,6 +59,15 @@ var _compact_layout := false
 
 
 func _ready() -> void:
+	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
+		# Ask for declared Android storage permissions before building the
+		# launcher tabs and creating the world/runtime bridge.
+		hide()
+		if not OS.request_permissions():
+			await get_tree().on_request_permissions_result
+		show()
+		if not Loader.has_shared_storage_access():
+			status_label.text = "Godowind needs Android All files access to browse game files and BSA archives. Enable it in Settings → Apps → Godowind → Special app access → All files access, then return here."
 	game_choice.add_item("Morrowind")
 	game_choice.set_item_metadata(0, "tes3")
 	game_choice.add_item("Oblivion")
@@ -153,6 +162,8 @@ func _hide_plugin_info() -> void:
 
 
 func _configure_picker(dialog: FileDialog) -> void:
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.use_native_dialog = false
 	dialog.add_theme_font_size_override("font_size", 20)
 	dialog.get_ok_button().custom_minimum_size.y = 54
 	dialog.get_cancel_button().custom_minimum_size.y = 54

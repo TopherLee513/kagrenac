@@ -8,6 +8,11 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Request Android shared-storage permissions before showing the launcher, explain
+  the All files access setting when required, and use filesystem access for every
+  game, archive, paper-map, and terrain folder picker.
+- Place time and weather at the HUD's top-left and the minimap at its top-right;
+  show the current cell and region briefly after a location transition.
 - Encode Kagrenac world containers with fixed little-endian numeric fields for
   stable cross-target baking, and include the Godowind component version in
   generated Android APK filenames.
