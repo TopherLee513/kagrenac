@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Encode Kagrenac world containers with fixed little-endian numeric fields for
+  stable cross-target baking, and include the Godowind component version in
+  generated Android APK filenames.
 - Load HUD icons from the imported atlas, map TES3 day phases to their proper
   icons, and keep the clock and weather cards legible on touch layouts.
 - Move the world map into its own full-screen layer, source cell colors and

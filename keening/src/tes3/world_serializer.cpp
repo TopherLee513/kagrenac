@@ -4,8 +4,8 @@
  */
 
 // keening/src/tes3/world_serializer.cpp
-// TES3 semantic/world serialization. The binary format stores native raw
-// records instead of compressed JSON so every source record survives export.
+// TES3 semantic/world serialization. The binary format stores original raw
+// record payloads instead of compressed JSON so every source record survives export.
 #include "keening/tes3/world_serializer.hpp"
 #include "keening/tes3/record_parser.hpp"
 #include "keening/tes3/record_registry.hpp"
@@ -15,6 +15,7 @@
 #include <sstream>
 #include <filesystem>
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <limits>
 
@@ -30,19 +31,62 @@ constexpr char kPgrdMagic[] = "KPGR";
 constexpr uint32_t kContainerVersion = 3;
 constexpr uint32_t kSpatialVersion = 1;
 
-void write_u64(std::ofstream& f, uint64_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); }
-void write_u32(std::ofstream& f, uint32_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); }
-void write_i32(std::ofstream& f, int32_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); }
-void write_u16(std::ofstream& f, uint16_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); }
+void write_u64(std::ofstream& f, uint64_t v) {
+    for (unsigned i = 0; i < 8; ++i) f.put(static_cast<char>(v >> (i * 8)));
+}
+void write_u32(std::ofstream& f, uint32_t v) {
+    for (unsigned i = 0; i < 4; ++i) f.put(static_cast<char>(v >> (i * 8)));
+}
+void write_i32(std::ofstream& f, int32_t v) { write_u32(f, std::bit_cast<uint32_t>(v)); }
+void write_u16(std::ofstream& f, uint16_t v) {
+    f.put(static_cast<char>(v));
+    f.put(static_cast<char>(v >> 8));
+}
 void write_u8(std::ofstream& f, uint8_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); }
-void write_f32(std::ofstream& f, float v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); }
+void write_f32(std::ofstream& f, float v) {
+    static_assert(sizeof(float) == sizeof(uint32_t) && std::numeric_limits<float>::is_iec559,
+                  "Kagrenac binaries require IEEE-754 binary32 floats");
+    write_u32(f, std::bit_cast<uint32_t>(v));
+}
 
-bool read_u64(std::ifstream& f, uint64_t& v) { return static_cast<bool>(f.read(reinterpret_cast<char*>(&v), sizeof(v))); }
-bool read_u32(std::ifstream& f, uint32_t& v) { return static_cast<bool>(f.read(reinterpret_cast<char*>(&v), sizeof(v))); }
-bool read_i32(std::ifstream& f, int32_t& v) { return static_cast<bool>(f.read(reinterpret_cast<char*>(&v), sizeof(v))); }
-bool read_u16(std::ifstream& f, uint16_t& v) { return static_cast<bool>(f.read(reinterpret_cast<char*>(&v), sizeof(v))); }
+bool read_u64(std::ifstream& f, uint64_t& v) {
+    v = 0;
+    for (unsigned i = 0; i < 8; ++i) {
+        const int byte = f.get();
+        if (byte == std::char_traits<char>::eof()) return false;
+        v |= static_cast<uint64_t>(static_cast<uint8_t>(byte)) << (i * 8);
+    }
+    return true;
+}
+bool read_u32(std::ifstream& f, uint32_t& v) {
+    v = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const int byte = f.get();
+        if (byte == std::char_traits<char>::eof()) return false;
+        v |= static_cast<uint32_t>(static_cast<uint8_t>(byte)) << (i * 8);
+    }
+    return true;
+}
+bool read_i32(std::ifstream& f, int32_t& v) {
+    uint32_t raw = 0;
+    if (!read_u32(f, raw)) return false;
+    v = std::bit_cast<int32_t>(raw);
+    return true;
+}
+bool read_u16(std::ifstream& f, uint16_t& v) {
+    const int lo = f.get(), hi = f.get();
+    if (lo == std::char_traits<char>::eof() || hi == std::char_traits<char>::eof()) return false;
+    v = static_cast<uint16_t>(static_cast<uint8_t>(lo))
+      | static_cast<uint16_t>(static_cast<uint16_t>(static_cast<uint8_t>(hi)) << 8);
+    return true;
+}
 bool read_u8(std::ifstream& f, uint8_t& v) { return static_cast<bool>(f.read(reinterpret_cast<char*>(&v), sizeof(v))); }
-bool read_f32(std::ifstream& f, float& v) { return static_cast<bool>(f.read(reinterpret_cast<char*>(&v), sizeof(v))); }
+bool read_f32(std::ifstream& f, float& v) {
+    uint32_t raw = 0;
+    if (!read_u32(f, raw)) return false;
+    v = std::bit_cast<float>(raw);
+    return true;
+}
 
 void write_string_raw(std::ofstream& f, const std::string& s) {
     write_u32(f, static_cast<uint32_t>(s.size()));
@@ -233,8 +277,8 @@ bool WorldSerializer::serialize_binary(const WorldData& world,const std::string&
     ensure_parent(path); std::ofstream f(path,std::ios::binary); if(!f)return false;
     std::map<std::string,uint32_t> groups; for(const auto& r:world.raw_records)++groups[r.type];
     f.write(kMagic,4); write_u32(f,kContainerVersion); write_u32(f,static_cast<uint32_t>(world.raw_records.size()));
-    // The TES3 header is also encoded in native record form, so every header
-    // byte survives. No JSON or semantic duplication is stored in this file.
+    // The TES3 header uses compact record framing, so every source header byte
+    // survives. No JSON or semantic duplication is stored in this file.
     f.write("TES3",4); uint32_t hp=0; for(const auto& s:world.raw_header_record.subrecords) hp += 8u + static_cast<uint32_t>(s.data.size());
     write_u32(f,hp); write_u32(f,world.raw_header_record.auxiliary); write_u32(f,world.raw_header_record.flags);
     for(const auto& s:world.raw_header_record.subrecords){f.write(s.type.data(),4);write_u32(f,static_cast<uint32_t>(s.data.size()));if(!s.data.empty())f.write(reinterpret_cast<const char*>(s.data.data()),static_cast<std::streamsize>(s.data.size()));}

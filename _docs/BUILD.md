@@ -119,7 +119,7 @@ Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
 | `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
 | `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_app/godot-desktop/Godowind.x86_64`. |
-| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind.apk`. |
+| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.1.0.apk` (Godowind component version). |
 | `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_app/godot-web/index.html` and companion files. |
 | `godowind-export-linux` | Configure and build the full Linux export, reusing `_build/linux-x86_64/godot-desktop`. |
 | `godowind-export-android` | Configure and build the full debug APK export, reusing `_build/android-arm64/godot-android`. |
@@ -279,8 +279,8 @@ builds must update an existing installation.
 Verify the final APK with Android SDK Build Tools before transferring it:
 
 ```sh
-apksigner verify --verbose --print-certs Godowind.apk
-unzip -Z1 Godowind.apk | grep '^lib/arm64-v8a/'
+apksigner verify --verbose --print-certs Godowind-0.1.0.apk
+unzip -Z1 Godowind-0.1.0.apk | grep '^lib/arm64-v8a/'
 ```
 
 The standard arm64 export includes both `libgodowind.android.arm64.so` and `libffmpeg.so`. The bundled FFmpeg targets API 28 or later.

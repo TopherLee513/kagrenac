@@ -2,6 +2,7 @@
 #include <keening/tes3/record_registry.hpp>
 #include <keening/tes3/world_serializer.hpp>
 #include <cassert>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -59,6 +60,16 @@ int main() {
     WorldSerializer serializer;
     const auto bin = dir / "records.bin";
     assert(serializer.serialize_binary(source, bin.string()));
+
+    // Container integers are fixed little-endian so bake tools on other
+    // architectures can consume the same artifact bytes.
+    {
+        std::ifstream format(bin, std::ios::binary);
+        uint8_t header[8]{};
+        assert(format.read(reinterpret_cast<char*>(header), sizeof(header)));
+        assert(std::string(reinterpret_cast<const char*>(header), 4) == "KAGR");
+        assert(header[4] == 3 && header[5] == 0 && header[6] == 0 && header[7] == 0);
+    }
 
     WorldData from_bin;
     assert(serializer.deserialize_binary(bin.string(), from_bin));

@@ -297,7 +297,7 @@ endfunction()
 set(_godot_config_export_mode "$<IF:$<CONFIG:Debug>,debug,release>")
 kagrenac_add_godot_export(godot_export_linux Linux godot-desktop/Godowind.x86_64 "${_godot_config_export_mode}"
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.so")
-kagrenac_add_godot_export(godot_export_android Android godot-android/Godowind.apk debug
+kagrenac_add_godot_export(godot_export_android Android godot-android/Godowind-${PROJECT_VERSION}.apk debug
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.android.arm64.so"
     "${_godot_project_dir}/addons/godowind/bin/libffmpeg.so")
 kagrenac_add_godot_export(godot_export_web "Godowind Web" godot-web/index.html "${_godot_config_export_mode}"
