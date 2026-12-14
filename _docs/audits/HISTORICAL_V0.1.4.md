@@ -2,8 +2,8 @@
 
 This is a point-in-time audit note, not the current task list. Its code and
 branch references describe the v0.1.4 review. Current work and promotion gates
-live in [`_docs/milestones/ROADMAP.md`](_docs/milestones/ROADMAP.md),
-[`KEENING_AUDIT.md`](KEENING_AUDIT.md), and the linked component milestones.
+live in [`../milestones/ROADMAP.md`](../milestones/ROADMAP.md),
+[`KEENING.md`](KEENING.md), and the linked component milestones.
 
 This is a focused audit of the Keening terrain fix and the rebased TES3
 character profile change. The code and history were inspected, but CMake builds,
@@ -26,7 +26,7 @@ Morrowind masters or the Godot mesh path.
 
 The original review found the typed JSON and `KLND` binary serializers omitted
 the three VHGT trailer bytes. JSON preservation has since been implemented and
-is tracked in `KEENING_AUDIT.md`; backwards-compatible preservation in the
+is tracked in [`KEENING.md`](KEENING.md); backwards-compatible preservation in the
 internal binary cache remains an open item. The original ESM serializer should
 continue preserving unknown subrecords byte-for-byte.
 

@@ -2,6 +2,12 @@
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
+Keep FO3 record meaning in Keening, asset decoding in Sunder, portable world
+reconstruction in Wraithguard, and target realization in adapters. Godowind's
+GDExtension should not become a Fallout-specific reconstruction layer. Follow
+the planned [`dev-v0.1.5` boundary](DEV_V0.1.5.md) while verifying FO3
+independently from Oblivion and FNV.
+
 ## Foundation
 
 ### Shared asset/container preflight (verified; not full game support)

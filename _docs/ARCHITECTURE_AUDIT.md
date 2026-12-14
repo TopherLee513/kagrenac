@@ -4,6 +4,14 @@
 
 This audit follows the source files from game install and plugin selection through runtime or bake output. It documents current ownership and known overlap, then lays out the order to close gaps without creating a second parser or asset pipeline in each frontend.
 
+The intended ownership for `dev-v0.1.5` is defined by
+[`ARCHITECTURE.md`](ARCHITECTURE.md) and
+[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md). The current
+`godowind/src/runtime.cpp` responsibilities below describe the implementation
+today, not the desired endpoint: reusable reconstruction should move to
+Wraithguard core, Godot realization to the Wraithguard-Godot adapter, and the
+GDExtension should remain a thin bridge.
+
 For the verified output/dependency matrix and release gates, see
 [`CAPABILITY_MATRIX.md`](CAPABILITY_MATRIX.md). Per-library completion checklists
 are maintained in `milestones/KEENING.md`, `milestones/SUNDER.md`, and
@@ -44,9 +52,9 @@ The primary risk is two frontends making independent copies of the same policy. 
 |---|---|---|
 | Keening | Plugin/save containers, TES record decoding, typed records, load-order and override semantics | Godot, rendering, archive decompression, asset conversion |
 | Sunder | BSA/loose-file streams, asset path/provenance, NIF/KF/image/audio/video parsing and conversion | Plugin record semantics, CELL/reference meaning, Godot scene policy |
-| Wraithguard core | Effective game-content views, record-to-asset association, portable actor/cell data, canonical transforms | File-format parsing already owned by Keening/Sunder, editor widgets, Godot node lifecycle |
-| Wraithguard Godot adapter | Portable-to-Godot resource/scene conversion, bake serialization and project output layout | Live gameplay, menu orchestration, a parallel asset resolver |
-| Godowind GDExtension/runtime | Godot-facing bridge, high-throughput runtime reads/decodes, Godot resource/node realization, native diagnostics | Editor UI layout, input mapping, feature policy that can be expressed portably |
+| Wraithguard core (target) | Effective game-content views, record-to-asset association, world reconstruction, portable actor/cell data, stream/bake preparation, canonical transforms, dependencies and diagnostics | File-format parsing already owned by Keening/Sunder, editor widgets, Godot node lifecycle or `godot-cpp` dependency |
+| Wraithguard-Godot adapter (target) | Portable-to-Godot realization, resource/scene conversion, Godot coordinate/resource policy, bake serialization | Reinterpreting plugin records, duplicating asset resolution, live UI/input policy |
+| Godowind GDExtension (target) | Godot-facing API, validation/marshalling, adapter invocation, resource loading/return, object lifetime, structured error/signal bridge | World reconstruction, game-specific resolution policy, duplicate format or archive readers |
 | Godowind GDScript | Launcher/dock/menu, movement/input routing, pause flow, clock/weather orchestration, cell scheduling and presentation | Binary parsing, BSA decompression, NIF byte decoding, duplicate record indexes |
 | Vivec | CLI/TUI and batch-job orchestration; optional desktop frontend | Independent copies of parser/converter implementations |
 | Planned Kagrenac's Workshop (`Kagrenac-GUI`) | Wraithguard-backed record/asset visualization and inspection; shared workflow services from `vivec-core`; optional Godot adapter for Godot baking/export | Private ESM/ESP parsers, BSA readers, NIF/DDS decoders, or duplicate asset-resolution and conversion policy |
@@ -55,7 +63,7 @@ The primary risk is two frontends making independent copies of the same policy. 
 
 ### Current code concentration
 
-- `godowind/src/runtime.cpp` owns plugin load orchestration, archive mounting, model resolution, decoding, runtime node creation, cache lifecycle, and inspection dictionaries. Its responsibilities are coherent at the Godot boundary but the file is large enough to slow iteration and encourage duplicate helpers. Split by stable responsibilities only after behavior is covered: runtime load-order/session service, cell realization, audio/media playback, terrain realization, and diagnostic/inspection projection. Keep `GodowindRuntime` as the facade.
+- `godowind/src/runtime.cpp` currently owns plugin load orchestration, archive mounting, model resolution, decoding, runtime node creation, cache lifecycle, and inspection dictionaries. The v0.1.5 goal is not merely to split this file: move reusable interpretation/reconstruction into Wraithguard, Godot resource realization into the adapter, and leave the extension facade responsible for bridge behavior. Keep Godowind-specific scheduling and presentation policies in Godowind. Migrate by operation with parity coverage; retain only code that actually requires the Godot boundary.
 - `kagrenac_main.gd` coordinates launcher, title flow, videos, options, gameplay, cell streaming, weather and UI. Movement is already in `TES3Player`; loading presentation, inspection HUD, clock rules, weather rules, door transitions, and launcher have separate scripts. Keep it as a thin composition root and extract pause/options flow and world-cell scheduling if those units grow. Do not push UI state into C++ just to reduce line count.
 - Runtime and baked paths both resolve model/asset references. Wraithguard should own the portable association and precedence rules; each consumer may adapt returned paths/streams, but should not independently reinterpret record fields.
 - Runtime BSA mounting and `sunder::AssetResolver` need shared fixtures for case-insensitive lookup, loose-file precedence, plugin/master BSA order, ambiguity and failure reporting. A single policy document and parity tests should prevent the CLI and runtime from diverging.
@@ -84,15 +92,30 @@ Console presets currently target portable libraries. Wii U, PS3, and Xbox-family
 
 ## Prioritized implementation plan
 
-1. **Land tested predecessors:** finish and merge `godowind-world-exploration` into `dev`, then build a gameplay milestone from that updated tip. Complete one isolated child branch at a time; merge tested feature children into the milestone, then promote the milestone to `dev` after its full gate. The current milestone now contains runtime interaction, audio hooks, and pause/debug menu work. Follow the [branch and version policy](milestones/ROADMAP.md#branch-and-version-policy); do not merge into `main`.
-2. **Stabilize interaction/runtime:** test doors, locked doors, misc inspection, footsteps, door sounds, world time and pause/resume against a real install. Add synthetic tests for sound-record resolution, cache invalidation, and local-vs-transition door behavior. Record audible/visual checks separately from headless checks.
-3. **Cell scheduler and cache:** establish telemetry and memory budgets, then implement cancellation/coalescing and portable decode caches. Keep cell scheduling in a dedicated GDScript service and native workers limited to thread-safe file/decode tasks.
-4. **Modularize orchestration:** extract a cell streamer, pause/menu controller, and runtime diagnostics view from `kagrenac_main.gd`; split the native runtime behind facade-owned services only where APIs are independently testable.
-5. **Godot export pipeline:** finish desktop staging and export first; then Android APK with required SDK/signing inputs; then validate a non-threaded Web package, followed by an explicit threaded build if Godot's export/runtime requires it. Validate the project after clean checkout so generated `.godot` cache is not a hidden dependency.
-6. **Complete Morrowind data/runtime:** follow [MORROWIND.md](milestones/MORROWIND.md) from record fidelity and real-install assets through NPC/player/inventory, maps, gameplay, save deltas, and release gates.
-7. **Oblivion, then Fallout 3/New Vegas:** follow their separate checklists; prove format-family abstractions with fixtures before sharing record assumptions. Reuse BSA/asset infrastructure only where format behavior matches.
-8. **Kagrenac's Workshop (`Kagrenac-GUI`):** build a desktop viewer over Wraithguard's effective plugin and resolved asset content, and reuse `vivec-core` inspection/conversion workflows. Add optional Wraithguard Godot adapter integration for baking and Godot package export. Then add plugin conflict/record-edit operations with preview and round-trip fixtures. Add Android and Oblivion/FO3/FNV only after their UI/platform and game-library gates pass.
-9. **Consoles:** only after core APIs and a desktop test frontend are stable, bring up one SDK/platform at a time. Prove compile, link, package, and hardware execution separately; use SDL2/Raylib candidates only after native portlibs are verified.
+1. **Accept the source baseline.** Record the tested branch, CMake targets,
+   runtime behavior, and desktop/Android verification before changing ownership.
+2. **Define portable Wraithguard contracts.** Specify request/result ownership,
+   content identity, provenance, diagnostics, and thread behavior before moving
+   reconstruction operations.
+3. **Migrate reconstruction one operation at a time.** Move record/asset
+   resolution and world/cell/actor preparation into Wraithguard core; compare
+   current and migrated results with portable regression fixtures.
+4. **Move target realization into the Godot adapter.** Keep Godot resources,
+   scene creation, Godot coordinate policy, and serialization in the adapter.
+5. **Thin the extension.** Retain ABI marshalling, adapter invocation, Godot
+   object lifetime, resource loading/return, and error reporting. Remove a
+   duplicate only after its shared replacement is verified.
+6. **Keep Godowind focused on its product role.** Preserve UI, input,
+   presentation, and Godowind-specific scheduling while it consumes shared
+   prepared content.
+7. **Run parity gates.** Exercise portable core without Godot, the adapter and
+   extension with Godot, and Godowind desktop/Android separately. Follow
+   [`DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md) for the canonical plan.
+
+Oblivion and Fallout game support and console targets remain separate game and
+platform gates. Repository/build organization and the optional Workshop remain
+follow-on goals in `dev-v0.1.5`, after portable APIs and the adapter boundary
+are stable.
 
 ## Licensing and reference-use audit
 

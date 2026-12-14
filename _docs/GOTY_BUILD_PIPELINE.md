@@ -1,5 +1,10 @@
 # GOTY build pipeline
 
+Load-order merging remains Keening/Wraithguard data work; Godot resource and
+scene output belongs to the Wraithguard-Godot adapter. The planned
+[`dev-v0.1.5` boundary](milestones/DEV_V0.1.5.md) keeps that preparation shared
+with Godowind streaming and leaves the GDExtension as a minimal loader/bridge.
+
 ## Goal
 
 Keep the default Morrowind build small and predictable, while allowing an explicit

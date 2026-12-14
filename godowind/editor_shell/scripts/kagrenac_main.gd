@@ -18,6 +18,7 @@ const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
 const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
+const CharacterCreation = preload("res://addons/godowind/tes3/character_creation.gd")
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
 const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
 const DoorActivator = preload("res://addons/godowind/tes3/door_activator.gd")
@@ -74,6 +75,7 @@ var _menu_video_queue: PackedStringArray = PackedStringArray()
 var _menu_video_at := 0
 var _menu_loop_video_at := -1
 var player
+var _character_creation
 var video_layer: CanvasLayer
 var video_player: VideoStreamPlayer
 var video_art: TextureRect
@@ -89,6 +91,7 @@ var _hud_cell_key := ""
 var _video_done := Callable()
 var loading := LoadingScreen.new()
 var _in_interior := true
+var _interior_cell := ""
 var _exterior_lighting := false
 var _streamed_grid := Vector2i(2147483647, 2147483647)
 var _streaming_grid := false
@@ -127,6 +130,9 @@ var _visual_effects: CanvasLayer
 var _sky_controller: Node
 var _water_material: ShaderMaterial
 var _enhanced_shaders_enabled := false
+var _terrain_effects_enabled := false
+var _opened_inventory: Array = []
+var _opened_inventory_owner := ""
 var _pause_menu: PauseMenu
 var _nif_schema_loader: NifSchemaLoader
 var _touch_controls: TouchControls
@@ -176,6 +182,7 @@ func _ready() -> void:
 	file_dialog.file_selected.connect(_install_plugin_selected)
 	menu.save_path_changed.connect(_on_save_path_changed)
 	menu.save_selected.connect(_on_save_selected)
+	menu.save_load_requested.connect(_load_save_file)
 	if OS.get_name() == "Android":
 		_android_storage_granted = Loader.has_shared_storage_access()
 		get_window().focus_entered.connect(_refresh_android_storage_access)
@@ -218,9 +225,14 @@ func _ready() -> void:
 	_sky_controller = SkyController.new()
 	_sky_controller.name = "SkyController"
 	add_child(_sky_controller)
-	_sky_controller.attach($World/Environment, game_id)
+	_sky_controller.attach($World/Environment, game_id, runtime)
 	_build_touch_controls()
 	_build_hud()
+	# The launcher is the active root UI when this controller is created from
+	# it. Keep gameplay-only overlays out of that screen.
+	if menu.visible:
+		_hud_root.hide()
+		_touch_controls.hide()
 	add_child(loading)
 	loading.process_mode = Node.PROCESS_MODE_PAUSABLE
 	center_x = int(_settings.get("grid_x", center_x))
@@ -266,6 +278,76 @@ func _on_save_path_changed(_path: String) -> void:
 
 func _on_save_selected(_path: String) -> void:
 	_capture()
+
+
+func _load_save_file(path: String) -> void:
+	if not is_instance_valid(runtime) or game_id != "tes3":
+		menu.status_label.text = "Loading vanilla Morrowind saves requires the TES3 runtime."
+		return
+	_capture()
+	var save: Dictionary = runtime.call("inspect_save", path)
+	if not bool(save.get("readable", false)) or not bool(save.get("has_player_transform", false)):
+		menu.status_label.text = str(save.get("error", "Save file has no readable player location."))
+		return
+	if not _nif_schema_loader.is_ready():
+		menu.status_label.text = "Preparing the NIF asset schema..."
+		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
+		if not bool(schema_result.get("ok", false)):
+			menu.status_label.text = str(schema_result.get("message", "NIF schema is unavailable."))
+			return
+	menu.status_label.text = "Loading saved world and player..."
+	await loading.present(runtime, "Loading %s" % str(save.get("current_cell", "saved location")))
+	runtime.set_game_id("tes3")
+	runtime.set_data_files(install_path_edit.text.strip_edges())
+	if not runtime.load_game(_selected_plugins()):
+		loading.hide()
+		menu.status_label.text = runtime.get_last_error()
+		return
+	runtime.unload_cells()
+	runtime.unload_terrain()
+	var cell: Node3D
+	if bool(save.get("is_interior", false)):
+		cell = runtime.load_cell_into(str(save.get("current_cell", "")), $World/Cells)
+		if cell == null:
+			loading.hide()
+			menu.status_label.text = runtime.get_last_error()
+			return
+		_interior_cell = str(save.get("current_cell", ""))
+		_in_interior = true
+		_attach_cell_data(cell)
+		_set_interior_mood(cell)
+	else:
+		var gx := int(save.get("grid_x", center_x))
+		var gy := int(save.get("grid_y", center_y))
+		if runtime.load_terrain_region(gx, gy, clampi(radius, 0, 8), terrain) <= 0:
+			loading.hide()
+			menu.status_label.text = runtime.get_last_error()
+			return
+		_in_interior = false
+		_streamed_grid = Vector2i(gx, gy)
+		_sync_terrain_cell_data()
+		cell = _active_terrain_cell(gx, gy)
+		_apply_terrain_shaders()
+		_set_interior_mood(cell)
+		_in_interior = false
+	var saved_position: Vector3 = save.get("position", Vector3.ZERO)
+	var saved_rotation: Vector3 = save.get("rotation", Vector3.ZERO)
+	var godot_position := Vector3(saved_position.x, saved_position.z, -saved_position.y) / 69.99
+	var godot_yaw := -saved_rotation.z
+	game_hour = clampf(float(save.get("game_hour", game_hour)), 0.0, 23.999)
+	game_day = clampi(int(save.get("day", game_day)), 1, 30)
+	game_month = clampi(int(save.get("month", game_month)), 1, 12)
+	game_year = maxi(int(save.get("year", game_year)), 1)
+	_world_clock.hour = game_hour
+	_world_clock.day = game_day
+	_world_clock.month = game_month
+	_world_clock.year = game_year
+	player.apply_save_state(save)
+	loading.hide()
+	if _sky_controller != null:
+		_sky_controller.load_game_sky_assets()
+	_begin_walk(godot_position, godot_yaw)
+	menu.status_label.text = "Loaded %s at %s." % [str(save.get("character_name", "Player")), str(save.get("current_cell", "saved location"))]
 
 
 func _on_game_selected(index: int) -> void:
@@ -389,10 +471,12 @@ func _refresh_plugins() -> void:
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
+		menu.set_build_context(game_id, "", PackedStringArray())
 		status_label.text = "Select %s.esm to locate the game's Data Files." % ("Oblivion" if game_id == "tes4" else "Morrowind") if Loader.has_shared_storage_access() else "Grant Android All files access, then select the game's .esm master file."
 		return
 	if not is_instance_valid(runtime):
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
+		menu.set_build_context(game_id, path, PackedStringArray())
 		status_label.text = "Game folder selected. Plugin scanning needs the Godowind runtime extension; reload after installing it."
 		return
 	runtime.set_game_id(game_id)
@@ -401,6 +485,7 @@ func _refresh_plugins() -> void:
 	var resolved_path := str(runtime.get_data_files())
 	if not DirAccess.dir_exists_absolute(resolved_path):
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
+		menu.set_build_context(game_id, resolved_path, PackedStringArray())
 		status_label.text = "Cannot access folder: %s. Check the path and Android file permission." % resolved_path
 		return
 	morrowind_ini = MorrowindIniResource.from_snapshot(runtime.read_morrowind_ini())
@@ -427,6 +512,7 @@ func _refresh_plugins() -> void:
 		if not ordered.has(plugin):
 			ordered.append(plugin)
 	menu.populate_plugins(ordered, enabled, plugin_headers)
+	menu.set_build_context(game_id, resolved_path, enabled)
 	if plugins.is_empty():
 		status_label.text = "Folder is accessible, but no .esm, .esp, or .omwaddon files were found in %s." % resolved_path
 	elif game_id == "tes3":
@@ -493,6 +579,8 @@ func _load_title_menu() -> void:
 		status_label.text = runtime.get_last_error()
 		menu.visible = true
 		return
+	if _sky_controller != null:
+		_sky_controller.load_game_sky_assets()
 	var art: Image = runtime.load_menu_background()
 	if art != null and not art.is_empty():
 		menu_art.texture = ImageTexture.create_from_image(art)
@@ -616,6 +704,8 @@ func _skip_video() -> void:
 
 func _show_title_menu() -> void:
 	menu.visible = false
+	_hud_root.hide()
+	_touch_controls.hide()
 	video_layer.visible = false
 	title_layer.visible = true
 	_on_foot = false
@@ -708,8 +798,10 @@ func _apply_visual_options(settings: Dictionary) -> void:
 	if _visual_effects != null:
 		_visual_effects.apply_settings(settings)
 	_enhanced_shaders_enabled = bool(settings.get("enhanced_shaders", false))
+	_terrain_effects_enabled = bool(settings.get("terrain_effects", false))
 	if _sky_controller != null:
-		_sky_controller.set_enabled(_enhanced_shaders_enabled)
+		_sky_controller.set_enabled(_enhanced_shaders_enabled or bool(settings.get("enhanced_clouds", true)))
+		_sky_controller.set_clouds_enabled(bool(settings.get("enhanced_clouds", true)))
 	weather_effects.call("set_enhanced_rain", _enhanced_shaders_enabled)
 	_apply_terrain_shaders()
 	_apply_fire_effects($World/Cells)
@@ -725,13 +817,14 @@ func _apply_fire_effects(root: Node3D) -> void:
 			flame = MeshInstance3D.new()
 			flame.name = "KagrenacFlame"
 			var quad := QuadMesh.new()
-			quad.size = Vector2(0.36, 0.62)
+			quad.size = Vector2(0.10, 0.22)
 			flame.mesh = quad
 			var material := ShaderMaterial.new()
 			material.shader = FIRE_SHADER
 			flame.material_override = material
 			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			flame.position = Vector3(0.0, 0.19, 0.0)
+			# TES3 light references sit near the wick; keep the billow above it.
+			flame.position = Vector3(0.0, 0.22, 0.0)
 			light.add_child(flame)
 		if flame != null:
 			flame.visible = _enhanced_shaders_enabled
@@ -762,6 +855,17 @@ func _finish_credits() -> void:
 
 
 func _new_game() -> void:
+	if runtime.has_method("get_character_creation_catalog"):
+		var catalog: Dictionary = runtime.call("get_character_creation_catalog")
+		var races: Array[Dictionary] = []
+		var classes: Array[Dictionary] = []
+		var birthsigns: Array[Dictionary] = []
+		for entry in catalog.get("races", []): races.append(entry)
+		for entry in catalog.get("classes", []): classes.append(entry)
+		for entry in catalog.get("birthsigns", []): birthsigns.append(entry)
+		_character_creation = CharacterCreation.new()
+		_character_creation.set_catalog(races, classes, birthsigns)
+		player.apply_character_profile(_character_creation.confirm())
 	menu_player.stop()
 	runtime.stop_background_music()
 	title_layer.visible = false
@@ -917,7 +1021,9 @@ func _current_exterior_grid() -> Vector2i:
 func _look_target() -> CollisionObject3D:
 	var origin := camera.global_position
 	var target := origin - camera.global_transform.basis.z * 2.4
-	var query := PhysicsRayQueryParameters3D.create(origin, target, 3)
+	# Aim only at explicit inspection targets. Static scenery can otherwise
+	# occlude tiny misc-item target volumes behind furniture collision.
+	var query := PhysicsRayQueryParameters3D.create(origin, target, 2)
 	query.exclude = [player.get_rid()]
 	query.collide_with_areas = true
 	query.hit_back_faces = true
@@ -936,13 +1042,15 @@ func _physics_process(_delta: float) -> void:
 		action = "Locked  ·  U Unlock" if debug_mode else "Locked"
 	elif detail.get("kind") == "door":
 		action = "E  Close" if target.get_meta("kagrenac_open", false) else "E  Open"
+	elif detail.get("kind") == "container" or (detail.get("kind") == "activator" and bool(detail.get("has_inventory", false))):
+		action = "E  Open"
 	elif detail.get("kind") == "activator":
 		action = "E  Activate"
 	elif detail.get("kind") == "actor":
 		action = "E  Talk"
 	elif detail.get("kind") == "creature":
 		action = "E  Inspect"
-	_inspection_hud.show_target(walking, detail, action)
+	_inspection_hud.show_target(walking, detail, action, debug_mode, runtime)
 
 
 func _try_use() -> void:
@@ -956,6 +1064,10 @@ func _try_use() -> void:
 		return
 	if detail.get("kind") == "door":
 		_activate_door(target)
+	elif detail.get("kind") in ["container", "activator"] and bool(detail.get("has_inventory", false)):
+		_opened_inventory = detail.get("inventory", [])
+		_opened_inventory_owner = str(detail.get("name", "Container"))
+		_open_gameplay_screen("Inventory")
 	elif detail.get("kind") == "activator":
 		activator_used.emit(str(detail["id"]), str(detail["script"]))
 	elif detail.get("kind") in ["actor", "creature"]:
@@ -1122,7 +1234,8 @@ func _apply_terrain_ground_cover() -> void:
 		if material == null:
 			continue
 		material.set_shader_parameter("snow_strength", snow_amount)
-		material.set_shader_parameter("enhanced_ground_cover", _enhanced_shaders_enabled)
+		material.set_shader_parameter("enhanced_ground_cover", _terrain_effects_enabled)
+		material.set_shader_parameter("dust_strength", 1.0 if _terrain_effects_enabled else 0.0)
 
 
 func _advance_world_clock(delta: float) -> void:
@@ -1181,6 +1294,8 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	player.sneaking = false
 	player.active = true
 	menu.visible = false
+	_hud_root.visible = _hud_enabled
+	_touch_controls.show()
 	title_layer.visible = false
 	camera.reparent(player)
 	camera.position = Vector3(0, 1.45, 0)
@@ -1209,6 +1324,22 @@ func _on_touch_look(delta: Vector2) -> void:
 	else:
 		player.rotation = Vector3(0, _yaw, 0)
 		camera.rotation = Vector3(_pitch, 0, 0)
+
+
+func _update_controller_look(delta: float) -> void:
+	if not _on_foot or _playing_video or (_options_layer != null and _options_layer.visible):
+		return
+	var joypads := Input.get_connected_joypads()
+	if joypads.is_empty():
+		return
+	var joypad := joypads[0]
+	var look := Vector2(Input.get_joy_axis(joypad, JOY_AXIS_RIGHT_X),
+		Input.get_joy_axis(joypad, JOY_AXIS_RIGHT_Y))
+	var magnitude := look.length()
+	if magnitude <= 0.18:
+		return
+	look = look.normalized() * minf(1.0, (magnitude - 0.18) / 0.82)
+	_on_touch_look(look * delta * 3.0)
 
 
 func _on_touch_movement(value: Vector2) -> void:
@@ -1329,6 +1460,7 @@ func _build_pause_menu() -> void:
 	_pause_menu.load_game_requested.connect(_pause_load_game)
 	_pause_menu.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
 	_pause_menu.player_requested.connect(func(): _open_gameplay_screen("Player"))
+	_pause_menu.spells_requested.connect(func(): _open_gameplay_screen("Spells"))
 	_pause_menu.main_menu_requested.connect(_pause_main_menu)
 	_pause_menu.launcher_requested.connect(_pause_launcher)
 	_pause_menu.options_requested.connect(_open_options)
@@ -1347,9 +1479,6 @@ func _build_touch_controls() -> void:
 	_touch_controls.jump_pressed.connect(func() -> void: player.set_touch_jump(true))
 	_touch_controls.jump_released.connect(func() -> void: player.set_touch_jump(false))
 	_touch_controls.use_pressed.connect(_try_use)
-	_touch_controls.pause_pressed.connect(_open_pause_menu)
-	_touch_controls.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
-	_touch_controls.player_requested.connect(func(): _open_gameplay_screen("Player"))
 	_touch_controls.debug_pressed.connect(_toggle_debug_mode)
 	_touch_controls.unlock_pressed.connect(_debug_unlock_target)
 	_touch_controls.free_camera_exit_requested.connect(func() -> void: _set_free_camera(false))
@@ -1364,6 +1493,10 @@ func _build_hud() -> void:
 	if _hud_root == null:
 		push_error("Could not instantiate the HUD scene.")
 		return
+	_hud_root.pause_requested.connect(_open_pause_menu)
+	_hud_root.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
+	_hud_root.player_requested.connect(func(): _open_gameplay_screen("Player"))
+	_hud_root.spells_requested.connect(func(): _open_gameplay_screen("Spells"))
 	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_hud_root)
 	_minimap = _hud_root.minimap
@@ -1553,6 +1686,10 @@ func _input(event: InputEvent) -> void:
 
 func _toggle_debug_mode() -> void:
 	debug_mode = not debug_mode
+	# Godot's engine collision overlay is independent of CollisionShape3D.visible.
+	# Keep it in sync with the game's Debug View so editor collision proxies do
+	# not appear during normal play.
+	get_tree().debug_collisions_hint = debug_mode
 	if _touch_controls != null:
 		_touch_controls.set_debug_mode(debug_mode)
 	if runtime != null:
@@ -1628,12 +1765,25 @@ func _open_gameplay_screen(page: String) -> void:
 	if player != null:
 		player.active = false
 	_hud_root.hide()
-	_gameplay_screens.open(page, {
+	var profile := {
 		"location": hud.text,
 		"time": _world_clock.time_text(),
 		"date": _world_clock.date_text(),
 		"weather": str(weather_effects.call("weather_name")),
-	})
+		"level": player.level if player != null else 1,
+		"health": player.health if player != null else 0.0,
+		"magicka": player.magicka if player != null else 0.0,
+		"fatigue": player.fatigue if player != null else 0.0,
+		"attributes": player.attributes if player != null else {},
+		"skills": player.skills if player != null else {},
+		"inventory": _opened_inventory,
+		"inventory_owner": _opened_inventory_owner,
+		"debug_view": debug_mode,
+	}
+	_gameplay_screens.open(page, profile, runtime)
+	if page == "Inventory":
+		_opened_inventory = []
+		_opened_inventory_owner = ""
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -1665,8 +1815,35 @@ func _close_gameplay_screen() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _options_layer != null and _options_layer.visible:
 		return
+	if event is InputEventJoypadButton:
+		var joy_button := event as InputEventJoypadButton
+		if joy_button.button_index == JOY_BUTTON_B:
+			if joy_button.pressed and _on_foot and not _free_camera_enabled:
+				player.set_touch_jump(true)
+			elif not joy_button.pressed and player != null:
+				player.set_touch_jump(false)
+			get_viewport().set_input_as_handled()
+			return
+		if joy_button.pressed and _on_foot and not get_tree().paused:
+			match joy_button.button_index:
+				JOY_BUTTON_A:
+					if not _free_camera_enabled: _try_use()
+				JOY_BUTTON_Y:
+					_open_gameplay_screen("Inventory")
+				JOY_BUTTON_X:
+					_open_gameplay_screen("Player")
+				JOY_BUTTON_BACK:
+					_toggle_world_map()
+				JOY_BUTTON_RIGHT_STICK:
+					_toggle_debug_mode()
+				_:
+					return
+			get_viewport().set_input_as_handled()
+			return
 	if _world_map != null and _world_map.visible:
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		if (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M) \
+				or (event is InputEventJoypadButton and event.pressed \
+				and event.button_index == JOY_BUTTON_BACK):
 			_close_world_map()
 			get_viewport().set_input_as_handled()
 		return
@@ -1744,6 +1921,7 @@ func _process(delta: float) -> void:
 	_update_minimap(delta)
 	if get_tree().paused:
 		return
+	_update_controller_look(delta)
 	_update_light_effects(delta)
 	_update_cell_hud()
 	if not _in_interior and _on_foot:
@@ -1785,7 +1963,7 @@ func _update_minimap(delta: float) -> void:
 		_world_map.record_explored(player.global_position)
 	if _minimap == null:
 		return
-	var should_show := _hud_enabled and _on_foot and not _in_interior and not _playing_video
+	var should_show := _hud_enabled and _on_foot and not _playing_video
 	_minimap.visible = should_show
 	if not should_show:
 		_minimap_clock = 0.0
@@ -1794,8 +1972,24 @@ func _update_minimap(delta: float) -> void:
 	if _minimap_clock > 0.0:
 		return
 	_minimap_clock = 0.2
-	_minimap.update_map(player.global_position, player.global_rotation.y,
-		_loaded_exterior_grids(), _loaded_door_pois())
+	if _in_interior:
+		_minimap.update_interior(player.global_position, player.global_rotation.y,
+			get_viewport().world_3d, _interior_north_direction())
+	else:
+		_minimap.update_map(player.global_position, player.global_rotation.y,
+			_loaded_exterior_grids(), _loaded_door_pois())
+
+
+func _interior_north_direction() -> Vector3:
+	for cell in _loaded_cell_nodes():
+		for node in cell.find_children("*", "Node3D", true, false):
+			if str(node.get_meta("kagrenac_marker_purpose", "")) != "north":
+				continue
+			var direction := -node.global_transform.basis.z
+			direction.y = 0.0
+			if direction.length_squared() > 0.001:
+				return direction.normalized()
+	return Vector3(0.0, 0.0, -1.0)
 
 
 func _loaded_door_pois() -> PackedVector3Array:
@@ -1812,6 +2006,9 @@ func _loaded_door_pois() -> PackedVector3Array:
 
 func _loaded_cell_nodes() -> Array[Node3D]:
 	var cells: Array[Node3D] = []
+	for cell in $World/Cells.get_children():
+		if cell is Node3D and cell.has_meta("tes3_cell_data"):
+			cells.append(cell)
 	for tile in terrain.get_children():
 		if tile is not Node3D:
 			continue
@@ -2012,10 +2209,8 @@ func _pause_launcher() -> void:
 	if player != null:
 		player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	title_layer.visible = false
-	menu.visible = true
 	_hide_hud_message()
-	status_label.text = "Returned to the game launcher."
+	get_tree().change_scene_to_file("res://scenes/launcher.tscn")
 
 
 func _pause_debug_text() -> String:

@@ -1,5 +1,18 @@
 # GODOWIND EDITOR
 
+The EditorPlugin is a Godot-facing consumer. Plugin/asset interpretation and
+portable bake preparation should be shared through Keening, Sunder, and
+Wraithguard; Godot resource creation and project serialization belong to the
+Wraithguard-Godot adapter. Keep editor controls and Godowind UI here. See the
+planned [`dev-v0.1.5` boundary](DEV_V0.1.5.md).
+
+During the repository reorganization, keep this Editor Dock an editor-only
+module, separate from Gameplay Runtime and Gameworld Management. It should
+request shared bake/export operations and present progress/results; it should
+not own a second world builder or become a runtime dependency. Track the
+three-way Godowind split in the
+[`dev-v0.1.5` milestone](DEV_V0.1.5.md#godowind-module-split-during-repository-reorganization).
+
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
 ## Dock

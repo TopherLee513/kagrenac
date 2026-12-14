@@ -1,11 +1,16 @@
 # Wraithguard audit and TODO
 
-Wraithguard should be Kagrenac's shared gateway from effective game data and
-resolved assets to portable runtime/bake content. Keening owns ESM/ESP parsing
-and game-record semantics. Sunder owns asset/archive reading and decoding.
-Wraithguard combines them, retains provenance/diagnostics, and exposes the same
-content-preparation logic to Godot, Vivec, and future tools such as Kagrenac's
-Workshop. Engine objects and file-format parsers stay outside the core.
+Wraithguard is planned as Kagrenac's shared world/game-content reconstruction
+layer. Keening owns ESM/ESP parsing and game-record semantics; Sunder owns
+asset/archive access and decoding; Wraithguard combines them into portable,
+provenanced content for runtime, bake, and non-Godot consumers. Wraithguard is
+Godot-aware but not Godot-reliant: its core has no Godot headers, libraries, or
+engine-process requirement. The optional Wraithguard-Godot adapter owns Godot
+resource/scene realization. The GDExtension is planned as a minimal bridge and
+loader; Godowind owns UI, input, and Godot runtime presentation. See the
+[`dev-v0.1.5` plan](../milestones/DEV_V0.1.5.md) and
+[architecture](../ARCHITECTURE.md). This audit tracks incomplete work; the
+target responsibilities are not all implemented yet.
 
 ## Current baseline
 
@@ -31,9 +36,10 @@ consumer applications.
 - [ ] Keep TES3, TES4/Oblivion, FO3, and FNV interpretation in game-specific
   Wraithguard modules behind shared interfaces. Do not infer semantics from
   shared fourCC record names or `TES4` file magic.
-- [ ] Make Wraithguard the only shared record-to-asset association and
-  conversion-preparation path. Godowind, the Godot adapter, Vivec, and Workshop
-  must call it rather than implementing their own competing resolver.
+- [ ] Make Wraithguard the shared record-to-asset association and
+  reconstruction/preparation path. Godowind, the Godot adapter, Vivec, and any
+  future Workshop must call it rather than implementing competing resolution
+  or world-building policy.
 - [x] Document the borrowed TES3 cell-view lifetime and prevent lookups from
   returning records borrowed from another world when given a foreign index.
   See `wraithguard_content`.
@@ -105,8 +111,9 @@ consumer applications.
 ## Priority 1 — Consumers and shared conversion workflows
 
 - [ ] Route the Godot adapter and Godowind through the Wraithguard core contract.
-  Godowind should instantiate nodes and manage lifecycle, not interpret plugin
-  records, resolve assets, or duplicate portable conversions.
+  The adapter should realize resources; the GDExtension should bridge and load
+  them; Godowind should manage Godot presentation/lifecycle, not interpret
+  plugin records, resolve assets, or duplicate portable reconstruction.
 - [ ] Route Vivec CLI/TUI workflows through shared Wraithguard preparation and
   exporter interfaces where the requested operation needs joined game content.
   Keening-only inspection and Sunder-only conversion should remain independently

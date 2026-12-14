@@ -1,6 +1,12 @@
 # Verified capability and dependency matrix
 
-This matrix reflects repository code and the latest recorded verification evidence on the current development line. “Implemented” means a code path exists; only named test/device evidence is verified. It does not claim complete support for a file family. Keep milestone ordering and next gates in [`milestones/ROADMAP.md`](milestones/ROADMAP.md).
+This matrix summarizes code and recorded verification evidence; it is not a
+claim that each path has passed real-install/device checks. “Implemented” means
+a code path exists; only named evidence is verified. The ownership table
+describes the current implementation where it says current. The target
+architecture is planned for `dev-v0.1.5` in
+[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md). Keep milestone order
+in [`milestones/ROADMAP.md`](milestones/ROADMAP.md).
 
 ## Library boundaries
 
@@ -10,7 +16,7 @@ This matrix reflects repository code and the latest recorded verification eviden
 | Sunder | BSA/loose asset bytes and provenance, bounded NIF/KF/image/video parsing/conversion | Supported BSA read/index/extract; asset resolver; TES3 and selected later NIF paths; selected KF; DDS/TGA to PNG; BIK to OGV when FFmpeg is configured; glTF writer and supplied-data terrain export | Plugin record meaning/load order, CELL/object joins, Godot resources, gameplay |
 | Wraithguard core | Join parsed records to resolved assets; portable content/actor/save abstractions | TES3 CELL/content and model associations; actor definitions/state/catalog; save overlay primitives | Reparse ESM/BSA/NIF; Godot node lifecycle or editor UI |
 | Wraithguard Godot adapter | Portable-to-Godot resources/scenes and bake orchestration | Supported `.tscn` per-cell scenes and `.tres` resources, mesh/texture/project output; pipeline modes | Live player/world scheduling, editor widget behavior, duplicate parsing/resolution |
-| Godowind GDExtension | Godot-facing high-throughput runtime bridge, runtime asset/scene realization | Plugin/runtime loading, asset access, cell/terrain realization, doors/lights/audio/diagnostics and native Godot API | Independent format parser/converter implementations; UI layout or input policy where GDScript is sufficient |
+| Godowind GDExtension (current) | Godot-facing runtime and native API | Plugin/runtime loading, asset access, cell/terrain realization, doors/lights/audio/diagnostics | UI layout/input; several current reconstruction responsibilities are planned to move into Wraithguard and its adapter |
 | Godowind GDScript | Launcher, input, menus, world clock/weather orchestration, interaction and presentation | Separate player, pause/options, launcher, clock, weather, loading, inspection, and touch scripts; `kagrenac_main.gd` remains a composition/runtime coordinator | Binary format parsing, BSA decompression, NIF decoding |
 | Vivec | CLI/TUI command and batch orchestration | CLI and optional desktop GUI build targets use shared libraries | Independent copies of parser or converter behavior |
 | Planned Kagrenac-GUI | Cross-game browse/edit/preview/export workflows | Not implemented as the planned Wraithguard-backed content editor | A second parser, resolver, or asset decoder |
@@ -48,15 +54,20 @@ SDL2, Raylib, SDL_image, SDL_mixer, and ImGui are not current Kagrenac core depe
 
 ## Integration risks and refactor order
 
-1. **Resolver policy overlap:** Sunder has a reusable resolver while the native Godowind runtime also mounts archives and resolves paths. Keep one documented path/provenance precedence policy, then make runtime call shared Sunder/Wraithguard policy; add parity tests before deleting runtime code.
-2. **Two realization outputs:** Wraithguard adapter bakes resources while Godowind native runtime builds live resources. Share portable conversion inputs and resource helpers where stable, but retain separate baked serialization and live lifecycle policies.
-3. **Runtime source concentration:** split `godowind/src/runtime.cpp` behind its facade into load-order/session, asset bridge, cell/terrain realization, audio, and diagnostics only as those boundaries become independently testable.
-4. **GDScript composition:** keep `kagrenac_main.gd` as an entry/composition coordinator; create a `world.gd` service for cell state/scheduling and connect explicit clock/weather/streamer services. Put each menu/panel in `.tscn` scenes with scripts and shared `.tres` themes where this makes UI state independently testable.
-5. **Thread/cache boundary:** workers perform bounded IO and portable decode. Godot resources/nodes are created on the main thread in a budgeted queue. Add request cancellation, identity, telemetry, and bounded memory before increasing prefetch radius.
-6. **Naming migration:** Godowind is the current GDExtension/game runtime name. A `Kagrenac-GD` umbrella target may describe shared Godot integrations better, but keep compatibility descriptors/classes and migration aliases until the public ABI and add-on folder strategy are settled.
-7. **World rendering gaps:** exterior LOD, distant terrain mesh density, low-quality sky/water materials, Android driver validation, and water culling below the lowest terrain vertex are not current completed capabilities. Build the LOD selection from Keening terrain grid identity and use Sunder/Wraithguard conversion inputs; keep shader/material and draw visibility policy in Godowind.
-8. **Script ownership:** Keening parses and writes MWScript source/SCPT data. Wraithguard owns portable interpreter state/opcode semantics. Godowind provides the runtime host and UI. A GDScript translator is optional and must preserve unsupported constructs as explicit errors.
-9. **Licensing:** `third_party/nif.xml` and generated `nif_structs.hpp` have unresolved NifTools GPL provenance. Resolve before release distribution. Do not copy OpenMW, NifSkope, or NifTools code/schema/generated content; existing repository audit cannot prove every historical line's independent origin.
+The planned Godowind decomposition runs alongside the repository reorganization:
+Gameplay Runtime owns live gameplay behavior, Gameworld Management owns
+Godot-side session/cell lifecycle orchestration, and the Godowind Editor Dock
+owns editor-only inspection/bake UI. These are planned modules, not yet a claim
+about the current target/source layout; detailed gates are in
+[`DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md).
+
+1. **Portable reconstruction:** Wraithguard core should become the sole reusable owner of effective record/asset association, world reconstruction, dependencies, and stream/bake preparation. Preserve Keening and Sunder as the format authorities.
+2. **Godot realization:** the optional Wraithguard-Godot adapter should own Godot resources, scenes, coordinates, and Godot serialization. Keep Godot object lifetime/thread constraints explicit.
+3. **Minimal bridge:** the GDExtension should validate/marshal calls, invoke Wraithguard/adapter services, load or return Godot values, and report diagnostics. Move current runtime reconstruction only when portable replacements and parity evidence are ready.
+4. **Godowind as consumer:** preserve Godowind UI, input, high-level scheduling, and presentation. It should not grow a competing parser, asset resolver, or world reconstruction path.
+5. **Shared stream/bake interpretation:** the source policy may differ between streamed and baked operation, but effective game interpretation and dependency resolution must be shared and auditable.
+6. **Cache/threading:** establish ownership, stable identity, cancellation, telemetry, and memory bounds before increasing prefetch. Keep portable I/O/decode separate from Godot resource creation.
+7. **Other open audits:** game-specific support, rendering gaps, scripting execution policy, and licensing remain tracked in their component/game documents and do not block writing this architecture plan.
 
 ## Candidate release gates
 

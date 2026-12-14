@@ -1,6 +1,10 @@
 extends CanvasLayer
 class_name TES3TouchControls
 
+const TOUCH_DEBUG_ICON = preload("res://icons/touch_debug.svg")
+const TOUCH_USE_ICON = preload("res://icons/touch_use.svg")
+const TOUCH_JUMP_ICON = preload("res://icons/touch_jump.svg")
+
 const MOVE_STICK_SIZE := Vector2(150.0, 150.0)
 const MOVE_STICK_MARGIN := 30.0
 
@@ -9,9 +13,6 @@ signal look_changed(delta: Vector2)
 signal jump_pressed
 signal jump_released
 signal use_pressed
-signal pause_pressed
-signal inventory_requested
-signal player_requested
 signal debug_pressed
 signal unlock_pressed
 signal free_camera_exit_requested
@@ -23,9 +24,6 @@ var _stick_base: Panel
 var _stick_knob: Panel
 var _jump_button: Button
 var _use_button: Button
-var _pause_button: Button
-var _inventory_button: Button
-var _player_button: Button
 var _debug_button: Button
 var _unlock_button: Button
 var _free_camera_exit_button: Button
@@ -52,6 +50,14 @@ func _ready() -> void:
 	_build_stick()
 	_build_buttons()
 	_device_has_touch = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+	if _device_has_touch:
+		_debug_button.icon = TOUCH_DEBUG_ICON
+		_use_button.icon = TOUCH_USE_ICON
+		_jump_button.icon = TOUCH_JUMP_ICON
+		for button in [_debug_button, _use_button, _jump_button]:
+			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			button.add_theme_font_size_override("font_size", 14)
 	_root.visible = false
 
 
@@ -80,27 +86,21 @@ func _build_stick() -> void:
 	_stick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_set_stick_home()
 	_stick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stick_base.add_theme_stylebox_override("panel", _button_style(Color(0.12, 0.095, 0.065, 0.46), Color(0.65, 0.53, 0.32, 0.8)))
+	_stick_base.add_theme_stylebox_override("panel", _button_style(Color("#211b16d8"), Color("#a78d59"), 48))
 	_root.add_child(_stick_base)
 	_stick_knob = Panel.new()
 	_stick_knob.name = "MoveStickKnob"
 	_stick_knob.position = Vector2(36, 36)
 	_stick_knob.size = Vector2(78, 78)
 	_stick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stick_knob.add_theme_stylebox_override("panel", _button_style(Color(0.43, 0.34, 0.2, 0.74), Color(0.83, 0.7, 0.45, 0.9)))
+	_stick_knob.add_theme_stylebox_override("panel", _button_style(Color("#655333e8"), Color("#e2ca8c"), 42))
 	_stick_base.add_child(_stick_knob)
 
 
 func _build_buttons() -> void:
-	_pause_button = _button("Pause", Vector2(-358, 140), Vector2(-276, 198), Control.PRESET_TOP_RIGHT)
-	_pause_button.pressed.connect(pause_pressed.emit)
-	_debug_button = _button("Debug", Vector2(-272, 140), Vector2(-190, 198), Control.PRESET_TOP_RIGHT)
+	_debug_button = _button("Debug", Vector2(-88, 140), Vector2(-12, 198), Control.PRESET_TOP_RIGHT)
 	_debug_button.tooltip_text = "Toggle runtime diagnostics"
 	_debug_button.pressed.connect(debug_pressed.emit)
-	_inventory_button = _button("Inventory", Vector2(-186, 140), Vector2(-86, 198), Control.PRESET_TOP_RIGHT)
-	_inventory_button.pressed.connect(inventory_requested.emit)
-	_player_button = _button("Player", Vector2(-82, 140), Vector2(-12, 198), Control.PRESET_TOP_RIGHT)
-	_player_button.pressed.connect(player_requested.emit)
 	_unlock_button = _button("Unlock", Vector2(30, 170), Vector2(130, 230), Control.PRESET_TOP_LEFT)
 	_unlock_button.visible = false
 	_unlock_button.pressed.connect(unlock_pressed.emit)
@@ -137,9 +137,9 @@ func _button(caption: String, top_left: Vector2, bottom_right: Vector2, preset: 
 	button.add_theme_color_override("font_color", Color("#e7d6ad"))
 	button.add_theme_color_override("font_hover_color", Color("#fff0c9"))
 	button.add_theme_color_override("font_pressed_color", Color("#d1ba82"))
-	button.add_theme_stylebox_override("normal", _button_style(Color("#30271d"), Color("#988052")))
-	button.add_theme_stylebox_override("hover", _button_style(Color("#463823"), Color("#c1a66b")))
-	button.add_theme_stylebox_override("pressed", _button_style(Color("#5a482d"), Color("#d0b677")))
+	button.add_theme_stylebox_override("normal", _button_style(Color("#211b16dc"), Color("#a78d59"), 18))
+	button.add_theme_stylebox_override("hover", _button_style(Color("#463823e8"), Color("#d1b777"), 18))
+	button.add_theme_stylebox_override("pressed", _button_style(Color("#5a482dee"), Color("#f0d48e"), 18))
 	_root.add_child(button)
 	return button
 
@@ -151,8 +151,6 @@ func set_free_camera_mode(enabled: bool) -> void:
 	_free_camera_exit_button.visible = enabled
 	_ascend_button.visible = enabled
 	_descend_button.visible = enabled
-	_inventory_button.visible = not enabled
-	_player_button.visible = not enabled
 	_use_button.visible = not enabled
 	_jump_button.visible = not enabled
 	_unlock_button.visible = _debug_mode and not enabled
@@ -209,8 +207,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _is_over_button(point: Vector2) -> bool:
-	for button in [_pause_button, _debug_button, _use_button, _jump_button,
-		_inventory_button, _player_button, _unlock_button, _free_camera_exit_button, _ascend_button, _descend_button]:
+	for button in [_debug_button, _use_button, _jump_button, _unlock_button,
+		_free_camera_exit_button, _ascend_button, _descend_button]:
 		if button.visible and button.get_global_rect().has_point(point):
 			return true
 	return false
@@ -246,12 +244,12 @@ func _apply_morrowind_theme() -> void:
 	_root.theme = theme
 
 
-func _button_style(background: Color, border: Color) -> StyleBoxFlat:
+func _button_style(background: Color, border: Color, radius: int = 5) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = background
 	style.border_color = border
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(5)
+	style.set_corner_radius_all(radius)
 	style.content_margin_left = 8
 	style.content_margin_right = 8
 	style.content_margin_top = 5

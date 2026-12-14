@@ -1,82 +1,91 @@
 # Documentation index
 
-Use this page to find the current source of truth. The root README is the short
-project overview; this index points to the maintained guides, audits, and
-milestone evidence. Keep current requirements in the roadmap and component
-checklists; record user-facing changes in the changelog.
+This index identifies the maintained source of truth for project direction,
+architecture, component status, workflows, and evidence. Keep each requirement
+in one canonical planning document; link to it from related guides instead of
+maintaining duplicate checklists. Mark work complete only with implementation
+and verification evidence.
 
-## Start here
+## Project overview and direction
 
-- [Architecture](ARCHITECTURE.md) — component ownership and dependency direction.
-- [Milestone roadmap](milestones/ROADMAP.md) — next concrete work and sequencing.
-- [v0.1.5 refactor plan](milestones/DEV_V0.1.5.md) — project modularization,
-  UI extraction, Workshop, and build layout.
-- [Build guide](BUILD.md) — presets, dependencies, install paths, exports, and
-  platform verification.
-- [Debug and Release plan](RELEASING.md) — candidate testing, branch promotion,
-  package artifacts, and current automation boundaries.
-- [Capability matrix](CAPABILITY_MATRIX.md) — implemented behavior and limits.
-- [Changelog](../CHANGELOG.md) — accepted milestones and unreleased changes.
+- [Root README](../README.md) — short project and build overview.
+- [Architecture](ARCHITECTURE.md) — component responsibilities and intended
+  Keening/Sunder → Wraithguard → Godot handoff.
+- [Roadmap](milestones/ROADMAP.md) — milestone order and project acceptance
+  criteria.
+- [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md) — planned Wraithguard
+  reconstruction, adapter, minimal GDExtension, three-part Godowind split, and
+  repository/build reorganization.
+- [Capability matrix](CAPABILITY_MATRIX.md) — implemented behavior, evidence,
+  and limits.
+- [Changelog](../CHANGELOG.md) — user-visible changes by release state.
 
-## Data pipeline
+## Build and release
 
-- [Architecture audit](ARCHITECTURE_AUDIT.md) — current code path, overlaps, and
-  technical risks.
-- [Asset pipeline](ASSET_PIPELINE.md) — stream, bake, and hybrid contracts.
-- [Export layout](EXPORT_LAYOUT.md) — generated project files and ownership.
-- [Provenance](PROVENANCE.md) — dependency origins and unresolved distribution
-  questions.
-- [Format naming](FORMAT_NAMING.md) — Kagrenac-specific file extensions.
-- [Save formats](SAVE_FORMATS.md) — save inspection and future state layering.
+- [Build guide](BUILD.md) — presets, dependencies, installs, exports, and
+  platform-specific setup.
+- [Release process](RELEASING.md) — candidate, Debug, and Release artifacts.
+- [Candidate promotion gate](milestones/FEATURE_BRANCH_GATE.md) — required
+  verification before branch promotion.
+- [Platform support](milestones/PLATFORM_SUPPORT.md) — toolchain, package, and
+  hardware evidence by target.
+- [Dependency inventory](DEPENDENCIES.md) and
+  [provenance/licensing](PROVENANCE.md).
 
-## Component status and audits
+## Data and runtime pipeline
 
-The root `*_AUDIT.md` files hold detailed open checklists. The milestone files
-record narrower acceptance gates and evidence. Keep their claims synchronized;
-do not mark a capability complete from code presence alone.
+- [Asset pipeline](ASSET_PIPELINE.md) — streaming, baking, hybrid, resolver,
+  and output behavior.
+- [Godowind streaming](GODOWIND_STREAMING.md) — current streamed project flow.
+- [World generation and modular builds](WORLD_GENERATION_AND_MODULAR_BUILDS.md)
+  — world-data path and build modularity.
+- [GDExtension API](GDEXTENSION_API.md) — current script-facing native bridge
+  and planned minimal boundary.
+- [Export layout](EXPORT_LAYOUT.md), [save formats](SAVE_FORMATS.md), and
+  [format naming](FORMAT_NAMING.md).
+- [Architecture audit](ARCHITECTURE_AUDIT.md) — observed source ownership,
+  overlap, and migration findings; the target design remains in
+  [Architecture](ARCHITECTURE.md).
 
-- [Keening audit](../KEENING_AUDIT.md)
-- [Sunder audit](../SUNDER_AUDIT.md)
-- [Wraithguard audit](../WRAITHGUARD_AUDIT.md)
-- [Historical v0.1.4 follow-up](../URGENT.md)
+## Component plans and audits
 
-- [Keening](milestones/KEENING.md) — plugin parsing, semantics, serialization,
-  saves, and MWScript.
-- [Sunder](milestones/SUNDER.md) — archives, asset decoding, conversion, and
-  provenance.
-- [Wraithguard](milestones/WRAITHGUARD.md) — portable content, dependencies,
-  caches, and Godot adapter.
-- [Wraithguard types](milestones/WRAITHGUARD_TYPES.md) — engine-neutral value
-  types and conversion boundaries.
-- [Morrowind runtime](milestones/MORROWIND.md) — world, actors, UI, saves, and
-  gameplay milestones.
-- [TES3 NPCs](milestones/TES3_NPC_RENDERING_ANIMATION.md) — NPC mesh, rig, and
-  animation acceptance path.
-- [Godowind EditorPlugin](milestones/GODOWIND_EDITOR.md) — dock, terrain bake,
-  and media workflows.
-- [Settings initialization](milestones/SETTINGS_INIT.md) — read-only INI data
-  and user settings.
-- [Workshop](milestones/CONSTRUCTION_SET.md) — future Construction Set-style
-  editor.
-- [Oblivion](milestones/OBLIVION.md), [Fallout 3](milestones/FALLOUT3.md), and
-  [Fallout: New Vegas](milestones/FALLOUTNV.md) — game-specific gates.
-- [Platform support](milestones/PLATFORM_SUPPORT.md) — desktop, mobile, Web, and
-  console toolchain evidence.
-- [Feature branch gate](milestones/FEATURE_BRANCH_GATE.md) — verification before
-  merge.
+Canonical component status lives in the component milestone below. Root audits
+provide the deeper open-item inventory; keep their architectural direction in
+sync with the `dev-v0.1.5` plan.
 
-## Implementation references
+| Component | Milestone | Detailed audit |
+|---|---|---|
+| Keening | [Keening milestone](milestones/KEENING.md) | [Keening audit](audits/KEENING.md) |
+| Sunder | [Sunder milestone](milestones/SUNDER.md) | [Sunder audit](audits/SUNDER.md) |
+| Wraithguard core and Godot adapter | [Wraithguard milestone](milestones/WRAITHGUARD.md) | [Wraithguard audit](audits/WRAITHGUARD.md) |
+| Godowind/Morrowind | [Morrowind runtime](milestones/MORROWIND.md), [EditorPlugin](milestones/GODOWIND_EDITOR.md), [NPC rendering](milestones/TES3_NPC_RENDERING_ANIMATION.md) | [Architecture audit](ARCHITECTURE_AUDIT.md) |
 
-- [GDExtension API](GDEXTENSION_API.md)
-- [Godowind streaming](GODOWIND_STREAMING.md)
-- [Vivec plugin commands](PLUGIN_COMMANDS.md)
-- [Vivec TUI](TUI.md)
+## Game and product plans
+
+- [Oblivion](milestones/OBLIVION.md), [Fallout 3](milestones/FALLOUT3.md),
+  and [Fallout: New Vegas](milestones/FALLOUTNV.md) — separate game-specific
+  support gates.
+- [Construction Set successor](milestones/CONSTRUCTION_SET.md) — separate
+  future editor scope.
+- [Settings initialization](milestones/SETTINGS_INIT.md) — installation data,
+  game defaults/state, and user settings.
+- [TES3 field semantics](milestones/TES3_FIELD_SEMANTICS.md) and
+  [Wraithguard portable types](milestones/WRAITHGUARD_TYPES.md) — technical
+  references, not additional project roadmaps.
+- [Object-loading regression audit](milestones/OBJECT_LOADING_REGRESSION_AUDIT.md)
+  and [historical v0.1.4 follow-up](audits/HISTORICAL_V0.1.4.md) — point-in-time investigations,
+  not current checklists.
+
+## Maintainer references
+
 - [Keening reader/writer](KEENING_READER_WRITER.md)
 - [NIF/KF pipeline](NIF_PIPELINE.md)
+- [Vivec plugin commands](PLUGIN_COMMANDS.md) and [TUI](TUI.md)
 - [Doxygen](DOXYGEN.md)
+- [Reusable pipeline audit prompt](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md)
 
-`PROJECT_GOALS.md` and `vivec/PROJECT_GOALS.md` redirect to the canonical
-roadmap. [`URGENT.md`](../URGENT.md) is a historical v0.1.4 follow-up, not the
-current gate. The reusable audit prompt is a maintenance aid, not a status
-document. Third-party vendored documentation remains with its upstream package
-under `third_party/`.
+`vivec/PROJECT_GOALS.md` redirects to the roadmap. The duplicate root
+`PROJECT_GOALS.md` was removed; the root `README.md` links directly to this
+index. `WRAITHGUARD_ENGINE_NEUTRAL.md` redirects to the canonical Wraithguard
+milestone to preserve existing links. Third-party package documentation stays
+with the vendored package under `third_party/`.

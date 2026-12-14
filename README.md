@@ -13,12 +13,16 @@ editor shell.
 |---|---|
 | [Keening](keening/README.md) | ESM/ESP records, plugin metadata, load order, overrides, save inspection, and serialization |
 | [Sunder](sunder/README.md) | BSA/loose assets, NIF/KF and media decoding/conversion, provenance |
-| [Wraithguard](wraithguard/README.md) | Engine-neutral game-content interpretation and optional Godot resource adapter |
-| [Godowind](godowind/README.md) | Godot GDExtension, editor integration, and Morrowind runtime |
+| [Wraithguard](wraithguard/README.md) | Portable game/world reconstruction from Keening and Sunder, plus an optional Godot realization adapter |
+| [Godowind](godowind/README.md) | Godot project/runtime and UI, backed by a planned minimal GDExtension bridge |
 | [Vivec](vivec/README.md) | CLI/TUI and optional desktop GUI orchestration |
 
-Start with the [documentation index](_docs/README.md). It links to the
-[architecture](_docs/ARCHITECTURE.md), [build guide](_docs/BUILD.md),
+Start with the [documentation index](_docs/README.md). The planned
+`dev-v0.1.5` architecture makes Wraithguard the reusable reconstruction layer,
+the Wraithguard-Godot adapter the Godot realization boundary, and the
+GDExtension a minimal bridge. This is a plan, not a completed refactor. See
+the [architecture](_docs/ARCHITECTURE.md) and [v0.1.5 plan](_docs/milestones/DEV_V0.1.5.md).
+The index also links to the [build guide](_docs/BUILD.md),
 [release plan](_docs/RELEASING.md), current [roadmap](_docs/milestones/ROADMAP.md),
 and component checklists. Milestones distinguish code present from behavior
 verified on a real game install or device.

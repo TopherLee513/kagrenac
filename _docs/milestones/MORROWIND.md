@@ -2,6 +2,15 @@
 
 Unchecked items remain incomplete. Checked items have implementation evidence; limits and required real-install checks are stated inline or in the verification log.
 
+When this Morrowind work needs shared world/data reconstruction, follow the
+planned `dev-v0.1.5` ownership: Keening parses records, Sunder resolves and
+decodes assets, Wraithguard core reconstructs portable content, the
+Wraithguard-Godot adapter realizes Godot resources, and the GDExtension bridges
+those results to Godowind. Godowind retains UI, input, and presentation. This
+boundary is planned; current runtime responsibilities are being audited for
+migration. See [architecture](../ARCHITECTURE.md) and
+[`DEV_V0.1.5.md`](DEV_V0.1.5.md).
+
 ## Data and assets
 
 - [x] Read TES3 ESM containers and parse the implemented record set into typed data; synthetic fixtures cover core records and layered CELL/reference overrides

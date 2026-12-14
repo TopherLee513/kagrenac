@@ -238,4 +238,17 @@ ParseResult Parser::parse(const std::string& source) const {
     return result;
 }
 
+ParseResult Parser::parse_fragment(const std::string& source) const {
+    constexpr std::string_view prefix = "begin __mwscript_fragment\n";
+    std::string wrapped(prefix);
+    wrapped += source;
+    if (!source.empty() && source.back() != '\n') wrapped.push_back('\n');
+    wrapped += "end __mwscript_fragment";
+    auto result = parse(wrapped);
+    for (auto& diagnostic : result.diagnostics) {
+        if (diagnostic.line > 1) --diagnostic.line;
+    }
+    return result;
+}
+
 } // namespace keening::tes3::mwscript

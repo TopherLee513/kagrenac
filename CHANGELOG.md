@@ -8,6 +8,35 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Parse vanilla TES3 ESS player level, class, live attributes, cell/grid, and
+  saved transform; add a launcher Load Selected Save action that loads the
+  selected plugin world and places the player at that saved location. Begin a
+  reusable TES3 character creation profile/catalog framework.
+- Use the Morrowind sound dummy mesh for SoundMarker debug visuals, avoid a
+  duplicate door marker, and lower the interior minimap camera with full color
+  and north orientation derived from the cell's NorthMarker.
+- Rework the enhanced sky with correctly oriented equirectangular cloud mapping,
+  layered weather clouds, thunderstorm flashes, and Morrowind nebula textures
+  loaded from the selected Data Files/BSA. Add separate cloud and terrain
+  detail options; reduce and raise the candle flame billboards.
+- Route crosshair targeting through explicit interactable collision layers so
+  furniture collision does not hide selectable misc items. Expose placed
+  container/activator inventory records in the Inventory screen, add Use/Jump touch
+  icons, and refresh the bronze-and-parchment touch control styling.
+- Increment the Godowind Android package output to `Godowind-0.1.1.apk`.
+- Restrict crosshair information to inspectable items, containers, actors,
+  creatures, doors, and activators; make the popup responsive to viewport size
+  and content height. Tune cel shading toward saturated color bands, lifted
+  blue-violet shadows, and softer navy outlines.
+- Classify TES3 editor-marker references by purpose, supply known Construction Set marker model fallbacks, and keep their visuals in Debug View. Resolve item ITEX icons through loose files and mounted BSAs for the crosshair popup.
+- Link DIAL topics to their INFO records and QUST records to journal entries; parse `NNAM` links and expose MWScript parsing for standalone scripts and INFO result fragments.
+- Add touch HUD icons and a bottom-center Inventory/Player/Spells navigation row, a top-left pause icon, gamepad stick and action support, and clearer crosshair item details with debug-only metadata and stolen-item coloring.
+- Replace the placeholder gameplay pages with a columned inventory view and live player-stat lists. Inventory contents, equipped models, and spell collections still need runtime support before those lists and 3D previews can show game data.
+- Add a launcher Build tab to export the selected TES3 load order to a merged
+  `Kagrenac.km`, bake CELL and terrain scenes into runtime data, and clear the
+  `user://data_files` cache with confirmation.
+- Show an interior top-down minimap, keep touch HUD cards compact, hide the HUD
+  when returning to the launcher, and filter Morrowind NIF editor markers.
 - Keep runtime-only Godot bakes in per-game `user://data_files`, while EditorPlugin
   media, terrain, and Keening load-order bakes go into `res://data_files/<game_id>`. Add a CLI/TUI
   setting and desktop GUI folder picker for the output `data_files` root, with

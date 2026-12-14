@@ -1,14 +1,21 @@
 # Asset pipeline contract
 
-Keening owns plugin records; Sunder owns game asset formats; Wraithguard/Godowind adapt those results to Godot. CLI conversion and Godot project generation are optional consumers of the same engine-neutral parsing libraries.
+Keening owns plugin records and game semantics; Sunder owns archive/asset
+access, decoding, and provenance; Wraithguard core owns portable reconstruction.
+The planned v0.1.5 boundary puts Godot realization and Godot serialization in
+the Wraithguard-Godot adapter, with the GDExtension as a minimal bridge and
+Godowind as the UI/input/presentation consumer. The current runtime still has
+some reconstruction work in `godowind/src/runtime.cpp`; see the
+[architecture audit](ARCHITECTURE_AUDIT.md) and
+[`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md).
 
 ## Modes
 
 | Mode | Build time | Runtime |
 |---|---|---|
-| Stream (`--stream`) | Writes the Godot shell and extension; does not parse plugins or convert assets. | Godowind reads selected plugins, masters, BSAs, loose files, cells, and terrain from the install. |
-| Baked (`--godot`) | Parses the selected load order, refreshes asset references, and writes converted project data. Morrowind is the default; `--goty` adds Tribunal/Bloodmoon. | Loads the generated Godot resources. |
-| Hybrid (`--hybrid`) | Bakes requested data. | Uses baked resources first and the runtime resolver for missing content. |
+| Stream (`--stream`) | Writes the Godot shell and extension; does not parse plugins or convert assets. | Current runtime queries selected plugins, masters, BSAs, loose files, cells, and terrain; target path will use shared Wraithguard reconstruction and adapter realization. |
+| Baked (`--godot`) | Parses the selected load order, prepares content through shared libraries, and writes converted project data. Morrowind is the default; `--goty` adds Tribunal/Bloodmoon. | Loads the generated Godot resources. |
+| Hybrid (`--hybrid`) | Prepares and bakes requested data through shared content services. | Uses baked resources first and the runtime adapter path for missing content. |
 
 ## Resolution and outputs
 
@@ -39,13 +46,22 @@ Common engine-neutral outputs include PNG, glTF, and audio/video copies when the
 Data Files / plugins
     ├── Keening: records, load order, CELL/LAND data
     └── Sunder: BSA entries, NIF/KF, textures, audio/video, terrain buffers
-             ├── Vivec: optional command-line conversion/export
-             ├── Wraithguard: optional baked Godot resources/scenes
-             └── Godowind: live streamed Godot nodes
+             └── Wraithguard core: portable world/content reconstruction
+                    ├── Vivec: optional command-line workflow/export
+                    └── Wraithguard-Godot adapter: Godot resources/scenes
+                           └── GDExtension bridge → Godowind project/runtime
 ```
+
+The diagram is the planned shared pipeline. Today, Godowind's runtime still
+performs some loading and reconstruction steps directly; the v0.1.5 plan moves
+those incrementally with parity verification.
 
 For slow PCs, keep Stream mode small and load only selected plugin masters, their BSAs, and requested cells/tiles. Cache indexes outside the Godot project; decode referenced assets on demand. A browser viewer should use the same portable interfaces with chunked file reads rather than pre-converting an entire install.
 
 ## Current limitations
 
-The Emscripten preset is an experimental build of core libraries, not a browser runtime. A cross-engine `WorldQuery`/`AssetSource` API is still needed before web, Unity, or Unreal adapters can reuse the data path. See [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The Emscripten preset is an experimental build of core libraries, not a browser
+runtime. Portable reconstruction is intended to serve Godot-compatible targets
+such as Proteus through adapters, but each target still needs an explicit
+provider/runtime integration and verification. See
+[`ARCHITECTURE.md`](ARCHITECTURE.md).

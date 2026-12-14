@@ -1,5 +1,13 @@
 # Godowind runtime streaming
 
+This describes the current stream behavior. The planned `dev-v0.1.5` path
+moves reusable record/asset/world reconstruction from `GodowindRuntime` into
+Wraithguard core, Godot object/resource realization into the Wraithguard-Godot
+adapter, and leaves the GDExtension as the narrow bridge. Godowind continues
+to own UI, input, presentation, and high-level runtime scheduling. See
+[architecture](ARCHITECTURE.md) and
+[`DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md).
+
 Godowind **stream mode is not an export/conversion mode**. A generated streamed
 Godot project contains only the application shell:
 

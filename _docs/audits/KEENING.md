@@ -16,7 +16,7 @@ format compatibility.
 - [x] TES4-family game identity can be explicitly supplied for Oblivion, FO3,
   and FNV where file magic alone is ambiguous.
 - [x] Synthetic tests cover selected parser and serializer paths. Real TES3 and
-  filtered Oblivion scans are documented in `_docs/milestones/KEENING.md`.
+  filtered Oblivion scans are documented in [`../milestones/KEENING.md`](../milestones/KEENING.md).
 
 These foundations do **not** mean all TES3 records are fully typed, nor that
 Oblivion, FO3, or FNV plugins are fully semantically supported or writable.

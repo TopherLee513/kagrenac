@@ -8,8 +8,8 @@
 | `third_party/rapidxml/` | [RapidXML](https://sourceforge.net/projects/rapidxml/) | Boost Software License 1.0 or MIT, per the bundled notice |
 | `third_party/stb/` | [stb](https://github.com/nothings/stb) | MIT or public-domain dedication, per the headers |
 | `third_party/tinygltf/` | [TinyGLTF](https://github.com/syoyo/tinygltf) | MIT, with incorporated code notices in the bundled files |
-| `third_party/nif.xml` | [NifTools nifxml](https://github.com/niftools/nifxml) | Upstream GPL-3.0. See the [provenance review](_docs/PROVENANCE.md) for the pinned Android copy and generated `sunder/include/sunder/nif_structs.hpp`. |
-| Godowind launcher fonts | [OpenMW font distribution](https://github.com/OpenMW/openmw/tree/master/files/data/fonts), [DejaVu Fonts](https://github.com/dejavu-fonts/dejavu-fonts) | Mystic Cards and Demonic Letters use SIL OFL 1.1. DejaVu uses Bitstream Vera and Arev terms. See the [bundled font notices](godowind/editor_shell/fonts/). |
+| `third_party/nif.xml` | [NifTools nifxml](https://github.com/niftools/nifxml) | Upstream GPL-3.0. See the [provenance review](PROVENANCE.md) for the pinned Android copy and generated `sunder/include/sunder/nif_structs.hpp`. |
+| Godowind launcher fonts | [OpenMW font distribution](https://github.com/OpenMW/openmw/tree/master/files/data/fonts), [DejaVu Fonts](https://github.com/dejavu-fonts/dejavu-fonts) | Mystic Cards and Demonic Letters use SIL OFL 1.1. DejaVu uses Bitstream Vera and Arev terms. See the [bundled font notices](../godowind/editor_shell/fonts/). |
 
 ## Build and runtime dependencies
 
@@ -46,4 +46,4 @@ of Illinois/NCSA), [devkitPro](https://github.com/devkitPro),
 (CC0 for nxdk itself, with separate component terms). The optional Xbox 360
 preset accepts a caller-provided toolchain.
 
-See [BUILD.md](_docs/BUILD.md) for dependency paths and platform setup.
+See [BUILD.md](BUILD.md) for dependency paths and platform setup.

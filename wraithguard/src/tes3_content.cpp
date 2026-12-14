@@ -98,6 +98,26 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
     add(world.npcs);
     add(world.creatures);
 
+    // Construction Set fallbacks for the built-in location markers. A plugin's
+    // own model path always wins; these are only used when a marker record has
+    // no MODL definition in the selected load order.
+    constexpr std::pair<std::string_view, std::string_view> marker_models[] = {
+        {"DoorMarker", "meshes\\marker_arrow.nif"},
+        {"NorthMarker", "meshes\\marker_north.nif"},
+        {"SoundMarker", "meshes\\f\\sound_dummy00.nif"},
+        {"PrisonMarker", "meshes\\marker_prison.nif"},
+        {"DivineMarker", "meshes\\marker_divine.nif"},
+        {"TempleMarker", "meshes\\marker_temple.nif"},
+        {"TravelMarker", "meshes\\marker_travel.nif"},
+    };
+    for (const auto& [id, path] : marker_models) {
+        auto& entry = m_models[fold_id(id)];
+        if (entry.fallback.empty()) {
+            entry.exact_paths[std::string(id)] = std::string(path);
+            entry.fallback = std::string(path);
+        }
+    }
+
     CharacterCatalog characters;
     characters.rebuild(world);
     for (const auto& npc : world.npcs) {
@@ -226,6 +246,8 @@ CellContent resolve_cell_content(const keening::tes3::WorldData& world,
         content.reference = &reference;
         content.object_placement = placement(reference);
         content.model_path = model_index.model_path(reference.object_id);
+        content.marker_purpose = keening::tes3::editor_marker_purpose(reference.object_id);
+        content.editor_marker = content.marker_purpose != keening::tes3::EditorMarkerPurpose::None;
         content.actor_body_parts = model_index.actor_body_parts(reference.object_id);
         const auto* creature = model_index.indexes_records()
             ? model_index.find_creature(reference.object_id)

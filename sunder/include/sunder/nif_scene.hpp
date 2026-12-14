@@ -63,6 +63,7 @@ struct Node {
     float scale = 1.0f;
     uint32_t flags = 0;
     std::vector<int32_t> children;
+    std::vector<int32_t> extra_data;
     std::vector<int32_t> properties;
     std::vector<float> box_bounds; // Center, three axes, half extents
     int32_t collision_object = -1;
@@ -147,6 +148,8 @@ private:
     std::vector<Light> lights_;
     std::vector<Camera> cameras_;
     std::map<uint32_t, std::string> diagnostics_;
+    std::vector<uint32_t> integer_extra_data_;
+    std::vector<int32_t> next_extra_data_;
 
     std::vector<int32_t> geometry_by_block_;
     std::vector<int32_t> material_by_block_;

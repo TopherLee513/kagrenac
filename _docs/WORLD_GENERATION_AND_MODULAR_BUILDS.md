@@ -1,5 +1,13 @@
 # World generation and future modular builds
 
+This page records current world-generation behavior and possible build
+modularity work. The `dev-v0.1.5` target boundary is canonical in
+[`ARCHITECTURE.md`](ARCHITECTURE.md) and
+[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md): Wraithguard core owns
+portable reconstruction, its Godot adapter owns Godot realization, the
+GDExtension is a thin bridge, and Godowind consumes/presents the result. The
+runtime observations below are not evidence that this refactor is complete.
+
 ## Application and content flow
 
 ```mermaid
@@ -9,8 +17,9 @@ flowchart LR
     Sunder[Sunder: archives, meshes, textures, audio]
     Core[Wraithguard Core: resolved engine-neutral content]
     Vivec[Vivec: CLI / TUI conversion and baking orchestration]
-    GodotAdapter[Wraithguard Godot adapter: Godot resources and scenes]
-    Godowind[Godowind: Godot Editor tools and game runtime]
+    GodotAdapter[Wraithguard-Godot adapter: Godot realization and resources]
+    GDExtension[Minimal GDExtension bridge: marshal, invoke, and load]
+    Godowind[Godowind: project, UI, input, and runtime presentation]
     Unity[Future Unity adapter]
     Unreal[Future Unreal adapter]
     Native[Future native / console / WebAssembly adapters]
@@ -21,11 +30,13 @@ flowchart LR
     Sunder --> Core
     Core --> Vivec
     Core --> GodotAdapter
-    GodotAdapter --> Godowind
+    GodotAdapter --> GDExtension
+    GDExtension --> Godowind
     Core -. future adapter .-> Unity
     Core -. future adapter .-> Unreal
     Core -. future adapter .-> Native
-    Vivec -->|stream or bake| GodotAdapter
+    Vivec -->|shared portable interpretation| Core
+    Godowind -->|request/consume| GDExtension
 ```
 
 Vivec and Godowind are clients of the shared content pipeline. Keening owns

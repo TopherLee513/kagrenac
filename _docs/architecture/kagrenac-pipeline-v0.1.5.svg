@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1050" viewBox="0 0 1600 1050" role="img" aria-labelledby="title desc">
   <title id="title">Kagrenac v0.1.5 planned architecture and repository layout</title>
-  <desc id="desc">Planned v0.1.5 architecture moves source modules under kagrenac, builds each target platform in its own build tree, installs libraries into platform prefixes, and exports Godot packages separately. Kagrenac Workshop uses Wraithguard for portable content and vivec-core for shared orchestration, with optional Wraithguard Godot adapter baking.</desc>
+  <desc id="desc">Planned v0.1.5 architecture moves reusable world reconstruction into Godot-independent Wraithguard core, uses an optional Wraithguard Godot adapter for Godot resources, and keeps the GDExtension as a thin bridge. Follow-on work organizes source/build outputs and starts an optional Workshop.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#879bb0"/></marker>
     <marker id="planned-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#c09b5e"/></marker>
@@ -32,7 +32,7 @@
 
   <rect x="604" y="148" width="264" height="116" class="box core"/>
   <text x="628" y="183" class="head">Wraithguard core</text>
-  <text x="628" y="212" class="body">portable resolved game content</text>
+  <text x="628" y="212" class="body">portable world reconstruction</text>
   <text x="628" y="240" class="small">records ↔ assets · scenes · provenance</text>
   <path d="M550 206H596" class="arrow"/>
 
@@ -59,8 +59,8 @@
 
   <rect x="1270" y="310" width="282" height="112" class="box engine"/>
   <text x="1294" y="347" class="head">Godowind export shell</text>
-  <text x="1294" y="375" class="body">Godot project + Kagrenac-GD</text>
-  <text x="1294" y="401" class="small">runtime, editor integration and platform exports</text>
+  <text x="1294" y="375" class="body">Godot project + thin GDExtension</text>
+  <text x="1294" y="401" class="small">UI, orchestration, resource loading, exports</text>
   <path d="M1411 266V302" class="dashed"/>
 
   <rect x="1270" y="462" width="282" height="92" class="box front"/>

@@ -30,6 +30,8 @@ struct CellReferenceContent {
     const keening::tes3::CellReference* reference = nullptr;
     Placement object_placement;
     std::string model_path;
+    keening::tes3::EditorMarkerPurpose marker_purpose = keening::tes3::EditorMarkerPurpose::None;
+    bool editor_marker = false;
     std::vector<ActorBodyPart> actor_body_parts;
     float model_scale = 1.0f;
     const keening::tes3::LightRecord* light = nullptr;

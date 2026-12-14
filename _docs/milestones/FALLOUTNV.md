@@ -2,6 +2,12 @@
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
+Keep FNV record meaning in Keening, asset decoding in Sunder, portable world
+reconstruction in Wraithguard, and target realization in adapters. Godowind's
+GDExtension should not become an FNV-specific reconstruction layer. Follow the
+planned [`dev-v0.1.5` boundary](DEV_V0.1.5.md) while verifying FNV
+independently from Oblivion and FO3.
+
 ## Foundation
 
 ### Shared asset/container preflight (verified; not full game support)

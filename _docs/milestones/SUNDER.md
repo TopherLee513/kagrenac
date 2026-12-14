@@ -2,6 +2,11 @@
 
 Sunder owns archive and loose-file access, source provenance, binary asset decoding, and non-engine conversion. It does not interpret ESM/ESP records, choose gameplay meaning, or create Godot resources. Checkboxes describe implemented/tested capability, not universal compatibility.
 
+For the planned `dev-v0.1.5` handoff, provide decoded/provenanced asset values
+to Wraithguard; keep reusable world reconstruction out of Godowind's extension
+and keep Godot resource creation in the optional adapter. See
+[architecture](../ARCHITECTURE.md).
+
 ## Current verified baseline
 
 - [x] Read/index supported BSA variants, stream and extract entries, and report archive errors.

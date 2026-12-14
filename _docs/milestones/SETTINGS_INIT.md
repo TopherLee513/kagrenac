@@ -5,6 +5,11 @@ development branch. This milestone separates read-only installation data,
 game-provided defaults/state, and Kagrenac user preferences. It does not write
 to the installed `Morrowind.ini`.
 
+Keep parsing in Keening, effective portable settings in Wraithguard, and
+settings controls/persistence UI in Godowind. Any Godot-specific value
+conversion belongs at the adapter/extension boundary described by the planned
+[`dev-v0.1.5` architecture](../ARCHITECTURE.md).
+
 ## Data ownership
 
 | Source | Owner | Lifetime and use |

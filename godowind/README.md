@@ -1,9 +1,17 @@
 # Godowind
 
-Godowind is the Godot project, editor tooling, and runtime shell. The native
-GDExtension bridges Godot to Keening, Sunder, and Wraithguard; game-record
-interpretation and asset decoding remain in those libraries. The optional
-Wraithguard Godot adapter owns portable-to-Godot conversion and baking.
+Godowind is the Godot project, editor tooling, and runtime shell. The planned
+`dev-v0.1.5` boundary has Wraithguard reconstruct portable game content, the
+optional Wraithguard-Godot adapter realize it as Godot resources/scenes, and
+the GDExtension provide a minimal Godot API/loading bridge. Godowind owns UI,
+input, presentation, and high-level orchestration. This is the target
+architecture; `GodowindRuntime` still contains reconstruction work that is
+scheduled to migrate incrementally.
+
+During the `dev-v0.1.5` repository reorganization, Godowind is also planned to
+separate into Gameplay Runtime, Gameworld Management, and the editor-only
+Godowind Editor Dock. These modules will keep distinct ownership while using
+the same Wraithguard reconstruction and adapter services.
 
 ## Build and export
 
@@ -33,7 +41,9 @@ dependencies and packaging details.
 
 - Streaming loads original game data through Keening, Sunder, and Wraithguard.
 - Baking and hybrid project generation use Wraithguard's shared content
-  pipeline; Godot resource creation is target-specific.
+  pipeline; Godot resource creation is target-specific. The runtime and bake
+  paths must converge on the same Wraithguard interpretation as the v0.1.5
+  refactor proceeds.
 - TES3 is the active runtime target. Oblivion selection exists, but TES4 world
   streaming is not implemented. Fallout 3 and New Vegas are not supported games.
 - The runtime has CELL/terrain loading, placed-object realization, collision,

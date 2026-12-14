@@ -4,6 +4,14 @@
 **Suggested branch:** `feature/tes3-npc-rendering-animation`
 **Prerequisite:** Complete `feature/tes3-character-system` and branch from its accepted tip.
 
+This milestone follows the planned `dev-v0.1.5` boundary: actor composition
+and asset dependencies belong in portable Wraithguard core, rig/animation
+decoding in Sunder, Godot skeleton/skin/animation resources in the
+Wraithguard-Godot adapter, and actor node lifecycle/presentation in Godowind.
+The GDExtension only bridges the prepared content. See
+[architecture](../ARCHITECTURE.md); this is a target responsibility split, not
+a claim that all layers are implemented.
+
 ## Goal
 
 Load Morrowind NPC references from streamed cells as recognizable, correctly placed actors and animate their supported body rigs in Godowind. Keening and Sunder provide source-game interpretation and asset decoding; Wraithguard owns portable actor composition; the Godot adapter realizes it; Godowind owns scene-tree spawning and runtime animation playback.

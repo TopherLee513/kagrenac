@@ -8,6 +8,7 @@
 #include "keening/tes3/record_registry.hpp"
 #include "keening/core/esm_writer.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <iostream>
 #include <iterator>
@@ -306,6 +307,35 @@ void RecordParser::build_indexes(WorldData& world) {
     world.containers_by_id.clear();
     world.doors_by_id.clear();
     world.scripts_by_id.clear();
+
+    const auto folded_id = [](std::string value) {
+        std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        return value;
+    };
+    for (auto& dialogue : world.dialogues) dialogue.info_indices.clear();
+    for (auto& quest : world.quests) {
+        quest.journal_indices.clear();
+        quest.journals.clear();
+    }
+    std::unordered_map<std::string, size_t> dialogue_by_id;
+    std::unordered_map<std::string, size_t> quest_by_id;
+    for (size_t i = 0; i < world.dialogues.size(); ++i)
+        dialogue_by_id[folded_id(world.dialogues[i].editor_id)] = i;
+    for (size_t i = 0; i < world.quests.size(); ++i)
+        quest_by_id[folded_id(world.quests[i].editor_id)] = i;
+    for (size_t i = 0; i < world.dialogue_infos.size(); ++i) {
+        const auto found = dialogue_by_id.find(folded_id(world.dialogue_infos[i].topic_id));
+        if (found != dialogue_by_id.end()) world.dialogues[found->second].info_indices.push_back(i);
+    }
+    for (size_t i = 0; i < world.journals.size(); ++i) {
+        const auto found = quest_by_id.find(folded_id(world.journals[i].quest_name));
+        if (found == quest_by_id.end()) continue;
+        auto& quest = world.quests[found->second];
+        quest.journal_indices.push_back(i);
+        quest.journals.push_back(world.journals[i]);
+    }
 
     for (auto& land : world.lands)
         world.lands_by_grid[land.grid_key()] = &land;

@@ -16,6 +16,7 @@ constexpr int kDialTypeJournal = 4;
 bool RecordParser::ingest_dialogue(const ESMRecord& rec, std::vector<DialogueRecord>& out) {
     DialogueRecord d;
     d.editor_id = rec.get_string("NAME");
+    d.topic_id = d.editor_id;
     if (const auto* data = rec.find("DATA")) {
         if (data->data.size() >= 1) {
             // Official plugins use a single uint8; tolerate wider DATA.
@@ -41,6 +42,8 @@ bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<Dialog
     DialogueInfoRecord i;
     i.topic_id = rec.get_string("INAM");
     i.previous_info = rec.get_string("PNAM");
+    if (const auto* next = rec.find("NNAM"); next && next->data.size() >= 4)
+        i.next_info = read_uint32(next, 0);
     i.speaker = rec.get_string("ANAM");
     i.actor = rec.get_string("ONAM");
     i.cell = rec.get_string("CNAM");
@@ -80,6 +83,9 @@ bool RecordParser::ingest_journal(const ESMRecord& rec, std::vector<JournalRecor
     JournalRecord j;
     j.text = rec.get_string("NAME");
     j.quest_name = rec.get_string("INAM");
+    j.previous_info = rec.get_string("PNAM");
+    if (const auto* next = rec.find("NNAM"); next && next->data.size() >= 4)
+        j.next_info = read_uint32(next, 0);
     j.sound = rec.get_string("SNAM");
     j.quest_text = rec.get_string("BNAM");
     if (const auto* data = rec.find("DATA")) {

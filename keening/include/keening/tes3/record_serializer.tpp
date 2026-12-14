@@ -166,4 +166,91 @@ inline json RecordSerializer::to_json<tes3::SoundRecord>(const tes3::SoundRecord
 template<>
 inline json RecordSerializer::to_json<tes3::ScriptRecord>(const tes3::ScriptRecord& r) { return script_to_json(r); }
 
+template<>
+inline json RecordSerializer::to_json<tes3::DialogueRecord>(const tes3::DialogueRecord& r) {
+    return json{{"editor_id", r.editor_id}, {"type", r.type}, {"topic_id", r.topic_id},
+        {"priority", r.priority}, {"info_ids", r.info_ids}, {"info_indices", r.info_indices}};
+}
+template<>
+inline bool RecordSerializer::from_json<tes3::DialogueRecord>(const json& j, tes3::DialogueRecord& r) {
+    try {
+        r.editor_id = j.value("editor_id", ""); r.type = j.value("type", 0);
+        r.topic_id = j.value("topic_id", r.editor_id); r.priority = j.value("priority", 0);
+        r.info_ids = j.value("info_ids", std::vector<tes3::EditorID>{});
+        r.info_indices = j.value("info_indices", std::vector<size_t>{});
+        return true;
+    } catch (...) { return false; }
+}
+
+template<>
+inline json RecordSerializer::to_json<tes3::DialogueInfoRecord>(const tes3::DialogueInfoRecord& r) {
+    return json{{"topic_id", r.topic_id}, {"speaker", r.speaker}, {"previous_info", r.previous_info},
+        {"next_info", r.next_info}, {"result_script", r.result_script}, {"cell", r.cell},
+        {"faction", r.faction}, {"actor", r.actor}, {"topic", r.topic}, {"sound", r.sound},
+        {"response_text", r.response_text}, {"previous_text", r.previous_text}, {"flags", r.flags},
+        {"type", r.type}, {"condition_value", r.condition_value},
+        {"condition_function", r.condition_function}, {"conditions", r.conditions},
+        {"quest_stage_flags", r.quest_stage_flags}, {"quest_result", r.quest_result}};
+}
+template<>
+inline bool RecordSerializer::from_json<tes3::DialogueInfoRecord>(const json& j, tes3::DialogueInfoRecord& r) {
+    try {
+        r.topic_id = j.value("topic_id", ""); r.speaker = j.value("speaker", "");
+        r.previous_info = j.value("previous_info", ""); r.next_info = j.value("next_info", 0u);
+        r.result_script = j.value("result_script", ""); r.cell = j.value("cell", "");
+        r.faction = j.value("faction", ""); r.actor = j.value("actor", "");
+        r.topic = j.value("topic", ""); r.sound = j.value("sound", "");
+        r.response_text = j.value("response_text", ""); r.previous_text = j.value("previous_text", "");
+        r.flags = j.value("flags", 0); r.type = j.value("type", 0);
+        r.condition_value = j.value("condition_value", 0.0f);
+        r.condition_function = j.value("condition_function", 0);
+        r.conditions = j.value("conditions", std::vector<std::string>{});
+        r.quest_stage_flags = j.value("quest_stage_flags", uint8_t{0});
+        r.quest_result = j.value("quest_result", "");
+        return true;
+    } catch (...) { return false; }
+}
+
+template<>
+inline json RecordSerializer::to_json<tes3::JournalRecord>(const tes3::JournalRecord& r) {
+    return json{{"index", r.index}, {"text", r.text}, {"sound", r.sound},
+        {"quest_name", r.quest_name}, {"quest_text", r.quest_text}, {"quest_index", r.quest_index},
+        {"previous_info", r.previous_info}, {"next_info", r.next_info}};
+}
+template<>
+inline bool RecordSerializer::from_json<tes3::JournalRecord>(const json& j, tes3::JournalRecord& r) {
+    try {
+        r.index = j.value("index", 0); r.text = j.value("text", ""); r.sound = j.value("sound", "");
+        r.quest_name = j.value("quest_name", ""); r.quest_text = j.value("quest_text", "");
+        r.quest_index = j.value("quest_index", 0); r.previous_info = j.value("previous_info", "");
+        r.next_info = j.value("next_info", 0u);
+        return true;
+    } catch (...) { return false; }
+}
+
+template<>
+inline json RecordSerializer::to_json<tes3::QuestRecord>(const tes3::QuestRecord& r) {
+    json journals = json::array();
+    for (const auto& entry : r.journals) journals.push_back(to_json(entry));
+    return json{{"editor_id", r.editor_id}, {"display_name", r.display_name}, {"flags", r.flags},
+        {"priority", r.priority}, {"journals", journals}, {"journal_indices", r.journal_indices},
+        {"quest_text", r.quest_text}};
+}
+template<>
+inline bool RecordSerializer::from_json<tes3::QuestRecord>(const json& j, tes3::QuestRecord& r) {
+    try {
+        r.editor_id = j.value("editor_id", ""); r.display_name = j.value("display_name", "");
+        r.flags = j.value("flags", 0); r.priority = j.value("priority", 0);
+        r.quest_text = j.value("quest_text", "");
+        r.journal_indices = j.value("journal_indices", std::vector<size_t>{});
+        r.journals.clear();
+        for (const auto& entry : j.value("journals", json::array())) {
+            tes3::JournalRecord journal;
+            if (!from_json(entry, journal)) return false;
+            r.journals.push_back(std::move(journal));
+        }
+        return true;
+    } catch (...) { return false; }
+}
+
 } // namespace keening

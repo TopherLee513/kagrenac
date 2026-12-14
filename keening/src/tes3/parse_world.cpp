@@ -45,6 +45,7 @@ void RecordParser::parse_full_reference(const ESMRecord& rec, CellReference& ref
         else if (sub.type == "NAM9" && sub.data.size() >= 4) ref.nam9=read_uint32(&sub,0);
         else if (sub.type == "UNAM") ref.blocked=true;
     }
+    ref.marker_purpose = editor_marker_purpose(ref.object_id);
 }
 
 void RecordParser::parse_cell_references(const ESMRecord& rec, CellRecord& cell) {

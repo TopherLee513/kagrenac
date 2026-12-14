@@ -1,11 +1,15 @@
 # Wraithguard
 
-See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the end-to-end division of work and the exterior-cell caching plan.
+See the [architecture](../_docs/ARCHITECTURE.md) for the target ownership
+boundaries, the [v0.1.5 plan](../_docs/milestones/DEV_V0.1.5.md) for planned
+migration work, and the [pipeline audit](../_docs/ARCHITECTURE_AUDIT.md) for
+current implementation findings.
 
-Wraithguard is Kagrenac's portable content layer and optional Godot adapter.
-It joins Keening's parsed records to Sunder's asset resolution and decoding,
-then exposes reusable content operations to Godowind and Vivec. Its core does
-not own plugin parsing, archive implementation, editor UI, or player controls.
+Wraithguard is Kagrenac's portable reconstruction layer with an optional Godot
+adapter. It joins Keening's effective records to Sunder's resolved and decoded
+assets, then prepares reusable world/content output for Godowind, Vivec, and
+future consumers. It is Godot-aware but not Godot-reliant: core must build and
+run without Godot headers, libraries, `godot-cpp`, or an engine process.
 
 Shared math values, transforms, colors, bounds, and deterministic typed
 collections are declared in `include/wraithguard/core/types.hpp`. They are
@@ -26,23 +30,27 @@ included by `wraithguard_core` consumers.
 |---|---|---|
 | Keening | ESM/ESP containers, masters as plugin metadata, typed game records, layered world data | Wraithguard consumes stable `WorldData` and record references |
 | Sunder | BSA and loose-file access, archive provenance, NIF/KF/image/audio/video decoding and conversion | Wraithguard consumes byte streams and decoded portable asset data |
-| Wraithguard core | Record-to-asset association, effective lookup, portable actor/cell descriptions, coordinate and export policy | Vivec and the Godot adapter consume its engine-neutral APIs |
-| Wraithguard Godot adapter | Convert portable content to Godot resources/scenes and bake project output | Godowind runtime/editor or generated Godot projects |
-| Godowind | Runtime scene tree, cell lifecycle, movement, interaction, physics, lighting, menus, editor dock | Uses the adapter and runtime bindings; it does not reparse NIF formats |
+| Wraithguard core | Effective record/asset resolution, portable world reconstruction, dependencies, provenance, diagnostics, and shared stream/bake preparation | Vivec, other portable consumers, and the optional Godot adapter consume its engine-neutral APIs |
+| Wraithguard-Godot adapter | Convert prepared portable content into Godot resources/scenes; own Godot coordinates, realization, and Godot serialization | The GDExtension bridge and Godot project/runtime consume the adapter surface |
+| Godowind GDExtension | Thin Godot ABI bridge: validate/marshal calls, invoke the adapter, load/return resources, manage Godot lifetime, report errors | Godowind scripts call it; portable world reconstruction is planned out of this layer |
+| Godowind project | Runtime/editor scenes, cell lifecycle orchestration, movement, interaction, presentation, menus, and editor dock | Uses shared prepared content; should not duplicate record/asset/world reconstruction |
 | Vivec | CLI/TUI commands, inspection, and batch workflows | Orchestrates the same Keening/Sunder/Wraithguard libraries |
 
 ```text
-ESM/ESP --Keening--> typed WorldData --Wraithguard core--+
-                                                          +--> Vivec
-BSA/files --Sunder--> bytes and decoded assets --Wraithguard Godot--> Godot resources
-                                                                      |
-                                                               Godowind runtime
+ESM/ESP --Keening--> typed WorldData --Wraithguard core--+--> Vivec / portable clients
+                                                          |
+BSA/files --Sunder--> decoded assets --------------------+
+                                                          v
+                                  Wraithguard-Godot adapter -> GDExtension -> Godowind
 ```
 
-Keep engine-neutral game semantics and actor state in Wraithguard core. Keep
-Godot-specific node creation and resource writing in `wraithguard_godot`.
-Godowind owns live scene-tree behavior. Keening and Sunder remain independent
-libraries and must not acquire Godot includes.
+Keep engine-neutral game semantics, actor/world reconstruction, and reusable
+dependencies in Wraithguard core. Keep Godot-specific resource/node creation,
+coordinate conversion, and Godot serialization in `wraithguard_godot`. Keep the
+GDExtension a narrow invocation/loading bridge. Godowind owns UI/input and
+Godot-specific orchestration/presentation. Keening and Sunder remain independent
+libraries and must not acquire Godot includes. The runtime migration is planned
+in `dev-v0.1.5`; these target responsibilities are not all implemented yet.
 
 ## Core interfaces
 

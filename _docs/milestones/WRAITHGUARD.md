@@ -1,66 +1,138 @@
-# Wraithguard feature-complete checklist
+# Wraithguard core and Godot adapter milestone
 
-Wraithguard connects engine-neutral plugin data from Keening to asset streams and decoded values from Sunder. Core owns portable content views, record-to-asset association, gameplay-facing definitions, and export policy. The Godot adapter owns conversion into Godot resources/scenes. Godowind owns live game/runtime behavior.
+Wraithguard is Kagrenac's shared reconstruction layer. It consumes typed,
+effective data from Keening and decoded/provenanced assets from Sunder, then
+prepares portable game content for Godowind, Vivec, and future consumers.
+This checklist is aligned with the planned `dev-v0.1.5` architecture in
+[`DEV_V0.1.5.md`](DEV_V0.1.5.md).
+
+Wraithguard core is **Godot-aware but not Godot-reliant**: core APIs may be
+designed to support a Godot target, but core must not include or link Godot and
+must remain useful without an engine process. `wraithguard_godot` is optional
+and owns Godot resource realization. The GDExtension is a separate thin bridge;
+Godowind owns its Godot project and UI/runtime presentation.
 
 ## Current verified baseline
 
-- [x] Link Keening and Sunder in `wraithguard_core` and expose reusable TES3 content operations.
-- [x] Resolve TES3 CELL references to supported object/NPC/creature records and their asset paths.
-- [x] Preserve asset choices, provenance, and structured model-resolution diagnostics.
-- [x] Define portable NPC actor attributes, skills, class/race/birthsign/faction definitions, and mutable actor state.
+- [x] Link Keening and Sunder in `wraithguard_core` and expose reusable TES3
+  content operations.
+- [x] Resolve supported TES3 CELL references to object/NPC/creature records and
+  asset paths.
+- [x] Preserve selected asset choices, provenance, and structured model
+  resolution diagnostics.
+- [x] Define portable NPC actor attributes, skills, class/race/birthsign/faction
+  definitions, and mutable actor state.
 - [x] Build a character catalog over effective Keening records.
-- [x] Provide save overlay primitives for plugin requirements and runtime deltas.
-- [x] Provide optional Godot adapter and pipeline to write Godot resources and per-cell scenes.
-- [x] Provide pipeline/build-mode smoke coverage and core content/actor/save tests.
+- [x] Provide save overlay primitives for plugin requirements and runtime
+  deltas.
+- [x] Provide an optional Godot adapter and pipeline to write Godot resources
+  and per-cell scenes.
+- [x] Provide pipeline/build-mode smoke coverage and core content/actor/save
+  tests.
 
-Evidence: `wraithguard_content`, `wraithguard_actor`, `wraithguard_save_support`, `wraithguard_pipeline_cli_smoke`, and `godot_build_modes` in the desktop CTest suite. Real-game parity and full asset support are separate gates.
+These foundations do not establish full TES3 reconstruction, all asset
+dependencies, a complete runtime, or parity between streaming and baking.
 
-## Core portable content
+## Planned core work — `dev-v0.1.5`
 
-- [ ] Make record borrowing/lifetime explicit or use stable owning snapshots so indexes cannot silently dangle after Keening data mutation.
-- [ ] Centralize asset/model path normalization and effective record precedence; remove duplicate resolution policy from runtime and bake clients.
-- [ ] Complete portable CELL/exterior/interior snapshots, actor spawn inputs, inventory/container contents, doors, lights, sounds, weather, and reference provenance.
-- [ ] Add stable content identities and versioned cache keys covering game, plugin order, asset source, scale, and converter revision.
-- [ ] Define diagnostics for missing records/assets, unsupported data, conversion fallback, and deleted/conflicting references.
-- [ ] Add cross-game interfaces only where TES3/TES4/FO3/FNV semantics genuinely align; keep game-specific data typed and isolated.
+- [ ] Define owning snapshots or stable IDs/resolvers so prepared content does
+  not silently outlive borrowed Keening records.
+- [ ] Define the portable request/result contract: game/load-order identity,
+  source providers, typed reconstructed content, dependencies, provenance,
+  diagnostics, cancellation, and error behavior.
+- [ ] Centralize effective record, asset/model path, and override resolution
+  used by runtime, bake, and CLI consumers.
+- [ ] Complete portable CELL and exterior/interior snapshots, placements,
+  terrain inputs, actor spawn/composition inputs, containers/inventory,
+  doors/markers, lights, sound intent, and source provenance incrementally.
+- [ ] Distinguish rendered references from editor/debug markers in portable
+  content. Describe marker purpose and visibility; let the Godot adapter choose
+  Godot marker nodes/resources and let Godowind control debug presentation.
+- [ ] Resolve audio record/asset relationships and trigger intent portably;
+  playback nodes, attenuation, and device output remain target behavior.
+- [ ] Add stable content/cache identities covering game, selected plugin order,
+  asset source identity, coordinate/scale policy, and converter revision.
+- [ ] Report missing records/assets, unsupported data, conversion fallback,
+  deleted/conflicting references, and lossy transforms consistently.
+- [ ] Define coordinate and unit conventions per supported game before any
+  normalization. Preserve source-space values and provenance.
+- [ ] Keep cross-game abstractions only where verified semantics align; isolate
+  TES3/TES4/FO3/FNV-specific interpretation.
 
-## Godot adapter and exports
+## Planned Wraithguard-Godot adapter work
 
-- [ ] Convert supported meshes/textures/materials, animation, collision, actors, and world data into `.tscn`/`.scn`, `.tres`/`.res`, and Godot mesh/material resources.
-- [ ] Make packed/binary resource output selectable and verify version compatibility with the target Godot release.
-- [ ] Emit self-contained per-cell scenes whose resources and CELL metadata can reconstruct the scene without reparsing unrelated plugin state.
-- [ ] Verify baked, streamed, and hybrid outputs for semantic and visual parity; record when source files remain runtime requirements.
-- [ ] Add incremental deterministic baking and cache invalidation by source hash, plugin order, and converter version.
-- [x] Keep project staging/export and GDExtension ABI concerns in build/deployment targets rather than core scene policy.
+- [ ] Accept prepared Wraithguard values and create Godot resources/scenes
+  without re-reading or reinterpreting ESM/ESP record meaning.
+- [ ] Own Godot coordinate conversion, meshes/materials/textures, collision,
+  lights/audio nodes, supported actor resources, scene construction, and Godot
+  resource serialization.
+- [ ] Make adapter availability optional for portable builds and explicitly
+  identify operations that require an initialized Godot host.
+- [ ] Support streamed/runtime realization and deterministic bake output from
+  the same portable interpretation.
+- [ ] Select packed/binary output only with a documented Godot version
+  compatibility rule.
+- [ ] Add adapter smoke coverage that instantiates resources from synthetic
+  portable content and loads baked output in the target Godot version.
 
-## Runtime and cache contract
+## GDExtension and Godowind handoff
 
-- [ ] Keep Godot object creation on the main thread; move only thread-safe file IO and portable decode work to workers.
-- [ ] Add bounded, cancellable, coalesced cell requests; prioritize current cell and next travel direction.
-- [ ] Add cold/warm IO, decode, realization, memory, and cache-hit telemetry.
-- [ ] Batch cell resource/node realization within a frame budget and hand off collision without duplicate or missing geometry.
-- [ ] Persist/cache scenes only under versioned content identity and validate save/load invalidation.
-- [ ] Exercise Android and desktop budgets before selecting neighborhood radius; console budgets require separate hardware evidence.
+- [ ] Keep the GDExtension API narrow: validate/marshal requests, invoke core or
+  adapter services, return/load Godot values, manage object lifetimes, and
+  surface structured diagnostics.
+- [ ] Move substantive record-to-world reconstruction and portable cache policy
+  out of `godowind/src/runtime.cpp` as equivalent Wraithguard APIs and parity
+  coverage are introduced.
+- [ ] Keep Godot object construction and scene-tree mutation on the Godot side
+  and honor its thread rules.
+- [ ] Keep Godowind UI, input, scheduling/presentation choices, and gameplay
+  interaction in Godot-owned code; request shared prepared content instead of
+  maintaining a second model/terrain/marker resolver.
+- [ ] Preserve existing script-facing methods and supported gameplay while
+  migrating, or provide a documented compatibility layer.
 
-## Runtime architecture and ownership decisions
+## Runtime, streaming, and bake contract
 
-- [ ] Keep `kagrenac_main.gd` a composition root; place player input in player controller, world state/scheduling in a world service, clock/weather in owned systems, and each menu/panel in scene/script pairs.
-- [ ] Move portable state/rules to Wraithguard core only when they are engine-independent. Keep GDScript input/UI/presentation out of native C++.
-- [ ] Split Godowind native runtime into session/load-order, asset resolver bridge, cell realization, terrain, audio, and diagnostics services behind a stable facade.
-- [ ] Avoid a second BSA resolver, NIF decoder, plugin parser, or model-record association implementation.
-- [ ] Retain `Godowind` as the existing game runtime/product name during compatibility; introduce `Kagrenac-GD` as an umbrella/build target only after deciding ABI, addon path, GDExtension class, and migration aliases. Do not perform a path-only rename that breaks projects or descriptors.
+- [ ] Keep stream, bake, and hybrid modes on the same Wraithguard interpretation
+  and documented asset precedence.
+- [ ] Add bounded, cancellable and coalesced content requests; prioritize the
+  current cell and likely travel direction without blocking the render thread.
+- [ ] Move thread-safe reads/portable decode to workers only where API lifetime
+  and concurrency guarantees are explicit; create Godot objects on the correct
+  thread.
+- [ ] Add read/decode/realize timing, bytes, cache hit/miss, and resident-memory
+  observations before selecting platform budgets.
+- [ ] Batch resource/node realization within a frame budget and preserve
+  collision handoff during cell transitions.
+- [ ] Persist prepared data only under versioned content identity and verify
+  invalidation on plugin/load-order/source changes.
+- [ ] Verify desktop and Android budgets independently; console targets require
+  actual SDK and device evidence.
 
-## Release gate
+## Acceptance gates
 
-- [ ] Core and adapter APIs have explicit ownership, thread, lifetime, and error contracts.
-- [ ] Desktop CTest plus Godot smoke tests pass from a clean checkout.
-- [ ] Real Morrowind data verifies actor/cell/resource output and a representative set of mods.
-- [ ] Baked, streamed, and hybrid outputs match for tested content.
-- [ ] Android export and on-device graphics/input checks pass; unsupported renderer/format fallbacks are clear.
-- [ ] All public adapter output formats and their dependencies are documented.
+- [ ] Keening, Sunder, and Wraithguard core build and run without Godot headers,
+  `godot-cpp`, or a Godot process.
+- [ ] A portable consumer can request and consume reconstructed content.
+- [ ] The Godot adapter realizes the same portable content used by the stream
+  and bake paths.
+- [ ] GDExtension documentation states ABI, ownership, threading, errors, and
+  Godot resource lifetime; implementation contains no avoidable reconstruction
+  policy.
+- [ ] Godowind's current supported world path passes desktop smoke/runtime
+  checks after each migration; Android device results are recorded separately.
+- [ ] Representative real Morrowind data verifies cell, actor, asset, marker,
+  terrain, and sound resolution with unsupported cases recorded.
+- [ ] Streamed/baked/hybrid outputs are compared for tested content and
+  differences are understood.
+- [ ] Public adapter outputs and third-party dependencies/licenses are
+  documented.
 
-## Verification log
+## Verification record
 
 | Candidate / commit | Evidence | Remaining limits |
 |---|---|---|
-| `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | Full baked/streamed parity, bounded asynchronous realization, lifetime-safe catalogs, and Android visual/device checks remain open |
+| `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | Baked/streamed parity, bounded async realization, lifetime-safe catalogs, and Android device checks remain open |
+
+Later verification belongs in this table only with exact commands, result, and
+remaining limits. The versioned plan is not evidence of implementation.

@@ -15,11 +15,18 @@ For the full requirements covering ownership, optimizations, licensing, branches
 | Keening | ESM/ESP byte streams and record/subrecord layouts | Typed plugin data and overrides for Wraithguard and Vivec |
 | Sunder | Loose files and BSA entries | Asset bytes, decoded meshes, textures, audio and conversion results |
 | Wraithguard core | Keening world records and Sunder asset resolution | Cell content, model lookup, and reusable content operations for frontends |
-| Wraithguard Godot adapter | Portable content and conversion results | Godot resources and project baking |
-| Godowind | Ordered content and player actions | Streamed Godot nodes, physics, lighting, menus and interaction |
+| Wraithguard-Godot adapter | Portable reconstructed content | Godot resources/scenes, resource realization and Godot project baking |
+| Godowind GDExtension | Godot-facing API calls | Planned: validate/marshal requests, invoke adapter, load/return resources, and report diagnostics |
+| Godowind project | User actions and prepared content | UI, input, presentation, and high-level runtime orchestration |
 | Vivec | User commands | Inspection and batch conversion using the relevant libraries |
 
 Keep player movement in the existing player controller. The loading screen now owns its layout, image rotation and hints. Scene transitions and streaming still share runtime state in the main controller. Moving archive reads to a worker requires defining ownership of the archive handle, handling cancellation when cells change, and dispatching scene creation back to the Godot main thread.
+
+The table describes the target ownership for `dev-v0.1.5`; current native
+runtime code still performs some plugin/asset/world reconstruction. Migrate
+that work operation-by-operation into Wraithguard and its Godot adapter, with
+parity checks before removing the current path. The extension should not become
+the durable owner of reusable world construction.
 
 The current exterior worker prefetches model and actor-body-part assets for the target region and destination-door neighborhoods. It now skips NIF meshes already decoded into the runtime mesh cache and includes uncached LAND texture bytes so the terrain loader can consume prefetched data instead of reopening archives. This removes repeat reads for neighboring regions. The current call path still awaits prefetch and then constructs terrain meshes, Godot resources, physics and scene nodes synchronously on the main thread; it does not yet guarantee seamless walking. Measure asset bytes, cache-hit ratio, peak memory and frame-time hitches on the same interior/exterior route before deciding whether to add batched scene realization or a bounded persistent neighborhood cache.
 

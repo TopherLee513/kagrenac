@@ -2,6 +2,10 @@
 
 Keening owns engine-neutral plugin/save containers, TES record decoding, load-order application, validation, and plugin serialization. A checked item means that the implementation and named synthetic tests exist; real-world coverage is a separate gate. Keening never reads BSA archives or emits Godot objects.
 
+For the planned `dev-v0.1.5` handoff, keep Keening authoritative for plugin
+record meaning and expose data to Wraithguard without adding asset or engine
+dependencies. See [architecture](../ARCHITECTURE.md).
+
 ## Current verified baseline
 
 - [x] Read TES3 plugin headers, records, subrecords, and preserve raw record data for round-trip writing.

@@ -1,203 +1,289 @@
-# `dev-v0.1.5` project modularization and Workshop foundation
+# `dev-v0.1.5` reconstruction and Godot boundary
+
+**Status: planned.** No architecture item in this document should be checked
+off until implementation and verification evidence exist. This milestone
+reorganizes responsibilities across Wraithguard, its Godot adapter, the
+GDExtension, and Godowind, then continues the requested repository, build, and
+application refactor on those stable boundaries.
 
 ## Goal
 
-Refactor the whole project around clear component, adapter, application, UI,
-and Godot export-shell boundaries. Reduce duplicated work and unnecessary
-build dependencies in Keening, Sunder, Wraithguard, the Godot integration,
-Godowind, and Vivec. Move build trees and dependencies under the selected
-platform build directory, split Godowind's oversized script responsibilities,
-and begin Kagrenac Workshop with a usable Game / Plugin Order window and
-asset-inspection path backed by the existing libraries.
+Make Wraithguard the authoritative reconstruction layer between parsed game
+data/assets and target engines. Keening supplies plugin records and their game
+semantics; Sunder supplies archive access, decoded assets, and provenance.
+Wraithguard resolves and reconstructs the world as reusable portable content.
+The Wraithguard-Godot adapter realizes that content as Godot resources/scenes
+and bridges adapter results to the extension. The GDExtension performs only
+the Godot-facing work needed to expose, marshal, invoke, load, and return those
+results. Godowind owns the Godot project experience and requests/presents
+content rather than independently rebuilding it.
 
-![Planned v0.1.5 architecture, Workshop integration, and platform build layout](../architecture/kagrenac-pipeline-v0.1.5.svg)
+Wraithguard is **Godot-aware but not Godot-reliant**. Optional Godot-facing
+capabilities are allowed, but Wraithguard core must build and perform
+reconstruction without Godot headers, libraries, `godot-cpp`, or an initialized
+engine. The same prepared content should be consumable by Vivec and future
+Godot-compatible targets such as Proteus.
+
+## Target flow and responsibility split
+
+```text
+Keening records ─┐
+                 ├─> Wraithguard core ─> Wraithguard-Godot adapter
+Sunder assets ───┘     reconstructs       realizes Godot resources/scenes
+                       portable content                 │
+                                                       ▼
+                                      GDExtension: thin Godot API/load bridge
+                                                       │
+                                                       ▼
+                                      Godowind: UI, input, orchestration,
+                                      presentation, and gameplay interaction
+```
+
+| Component | `dev-v0.1.5` responsibility |
+|---|---|
+| Keening | Parse and serialize game/plugin/save data; expose typed records, load-order state, and diagnostics. Do not add asset decoding or engine types. |
+| Sunder | Resolve/read game assets and decode supported file formats into portable data; preserve source provenance. Do not interpret CELL/gameplay meaning or create engine objects. |
+| Wraithguard core | Resolve effective records to assets; assemble cells, references, terrain, actors, inventory/equipment descriptions, marker/audio intent, dependencies, and diagnostics; prepare shared stream/bake content. Keep typed and usable without Godot. |
+| Wraithguard-Godot adapter | Convert prepared data into Godot resources/nodes/scenes, apply Godot coordinate/resource policies, serialize Godot output, and provide explicit adapter calls/results suitable for the extension. Keep it optional. |
+| GDExtension | Expose stable Godot classes/methods, validate and marshal arguments, invoke Wraithguard/adapter APIs, load/return Godot resources, manage Godot object lifetimes, and surface structured errors/signals. Keep substantive reconstruction out. |
+| Godowind | Own Godot scenes, menus, editor workflow, input, presentation, high-level gameplay orchestration, and UI state. Request shared prepared content through the adapter/extension. |
+| Vivec/other consumers | Orchestrate shared Wraithguard operations for CLI/TUI/batch or other frontends without recreating the interpretation pipeline. |
 
 ## Planned work
 
-1. **Map the current project before changing boundaries.** Record the actual
-   target graph, source ownership, public APIs, platform dependencies, and
-   existing duplicate or overlapping implementations. Capture baseline build
-   and test results per configured preset. Use the inventory to choose what
-   should be moved, merged, renamed, or retained; avoid changes made only to
-   match a diagram or naming scheme.
-2. **Move C++ sources into stable component roots.** Use
-   `kagrenac/keening`, `kagrenac/sunder`, `kagrenac/wraithguard/core`,
-   `kagrenac/wraithguard/godot`, `kagrenac/kagrenac-gd`, and separate
-   `kagrenac/kagrenac-cli`, `kagrenac/kagrenac-tui`, and `kagrenac/kagrenac-gui`
-   frontends. Keep public headers, implementation files,
-   tests, and per-component CMake files together without creating duplicate
-   parsers or converters.
-3. **Reshape CMake and platform outputs.** Keep source paths rooted at
-   `${CMAKE_SOURCE_DIR}/kagrenac/<component>` and configure each target platform
-   into `${CMAKE_SOURCE_DIR}/_build/<platform>`. CMake's `${CMAKE_BINARY_DIR}`
-   is that selected platform build tree; put component build products under
-   `${CMAKE_BINARY_DIR}/kagrenac/<component>` and dependency downloads/builds
-   under `${CMAKE_BINARY_DIR}/_deps` (with platform-specific binary directories
-   where ABIs differ). Install libraries to
-   `${CMAKE_SOURCE_DIR}/_prefix/<platform>` and put Godot exports under
-   `${CMAKE_SOURCE_DIR}/_app/<platform>`. Update CI, shell scripts, presets,
-   install rules, and export targets consistently. Keep platform-specific
-   dependencies out of unrelated targets and preserve portable library-only
-   configurations.
-4. **Separate the Godot integration.** Move the GDExtension implementation
-   from `godowind/` to `kagrenac/kagrenac-gd`. Keep `wraithguard-godot` as the
-   reusable Godot conversion/baking adapter; let `kagrenac-gd` expose it to
-   Godot. Refactor `godowind/` into the Godot project/export shell: scenes,
-   scripts, project settings, assets, add-ons, and export configuration. Keep
-   Wraithguard core free of Godot headers and SDK dependencies. Preserve useful
-   target, library, and script-name compatibility during the move.
-5. **Rename and consolidate application frontends.** Build the existing CLI,
-   TUI, and optional GUI as
-   `kagrenac-cli`, `kagrenac-tui`, and `kagrenac-gui`, backed by the same
-   Keening, Sunder, Wraithguard, and adapter APIs. Retain `vivec` command and
-   target aliases for a migration period; do not fork conversion behavior.
-6. **Split Godowind UI and orchestration duties.** Keep `kagrenac_main.gd` as
-   the scene composition root and move cohesive responsibilities into focused
-   controllers and scenes. First map existing state and signals; then extract
-   the launcher/game selection and load-order flow, save browser, title/video
-   flow, options/settings, pause/debug menus, HUD, and loading-progress UI into
-   independently testable units. Move world/cell streaming, player control,
-   weather/time, and visual-effects coordination behind dedicated world-side
-   handlers where the current ownership overlaps. Prefer reusable `.tscn` and
-   `.tres` resources for stable UI trees; keep scripts for state transitions
-   and behavior. Preserve script-facing names, keyboard/controller behavior,
-   saved settings, accessibility, and runtime flow. Do this incrementally with
-   smoke coverage at each extraction; do not replace the working runtime with a
-   new UI framework or move portable content interpretation into GDScript.
-   Give touch controls a shared behavior/layout layer with per-game visual
-   themes: establish Morrowind's ash-wood, muted brass, and parchment palette
-   first, then add distinct Oblivion and Fallout themes alongside those games'
-   interfaces. Keep touch targets, safe-area placement, contrast, and input
-   semantics consistent across skins.
-7. **Audit each component for duplication and cost.** For Keening, consolidate
-   common record/container mechanics while keeping game-specific semantics
-   isolated. For Sunder, identify duplicate archive lookup, asset resolution,
-   format detection, and conversion paths and retain one authoritative
-   implementation per operation. For Wraithguard, keep shared interpretation
-   and streaming/baking preparation in the core and Godot resource creation in
-   its adapter. For `kagrenac-gd`, keep only the Godot-facing bridge and native
-   runtime integration. For Godowind, remove script/native overlap only where
-   the shared library already owns that behavior. For Vivec and Workshop, share
-   orchestration and inspection APIs rather than implementing parallel
-   parsers. Review target granularity, include fan-out, compile-time game
-   selection, unnecessary dependencies, repeated scans/conversions, and caches;
-   optimize measured or clearly repeated work without speculative abstractions.
-   Keep stable compatibility targets, aliases, script classes, and settings
-   keys during transitions.
-8. **Start Kagrenac Workshop.** Add an optional `kagrenac-workshop` desktop
-   application using Raylib, SDL2, and ImGui. Its first window should select a
-   game and show plugin/load order using the same header and dependency data as
-   Godowind. Add an archive browser that opens BSA files through Sunder and a
-   3D model viewer that displays Sunder-decoded NIF content through Wraithguard's
-   portable scene data. Keep this GUI optional so the core libraries and
-   headless builds do not acquire GUI dependencies.
-9. **Complete the documentation and Doxygen pass.** Audit all of `_docs/` for
-   stale claims, duplicated guidance, broken links, and conflicting ownership;
-   consolidate it into a concise index with clear component, build, workflow,
-   platform, migration, and milestone guides. Document verified behavior
-   separately from planned or untested support. Add Doxygen-compatible API
-   documentation for public headers across Keening, Sunder, Wraithguard core
-   and Godot adapter, Kagrenac-GD, Godowind native APIs, Vivec core/frontends,
-   and Workshop as those targets are introduced. Cover ownership and lifetime,
-   errors, threading, units and coordinate conversion, and practical examples.
-   Align the Doxygen input and exclusions with the new source tree; make
-   undocumented public interfaces and missing parameter descriptions visible
-   in a reviewed warning log instead of silently suppressing them. Keep the
-   CMake `docs` target reproducible and add CI generation/validation. Provide a
-   navigable API-and-guides landing page and a GitHub Pages workflow that builds
-   and deploys the generated site from `main`; pull requests validate the site
-   without publishing it. Verify links, assets, API indexes, and the deployed
-   Pages URL before considering documentation complete.
-10. **Gate the migration.** Update architecture/build docs, target dependency
-    diagrams, changelog, and contributor commands. Verify clean portable and
-    Godot builds, per-platform dependency isolation, existing library/front-end
-    tests, Godot project staging/export, extracted Godowind UI flows and runtime
-    smoke checks, and the Workshop's startup, load-order, BSA, and model-viewer
-    paths before promoting the branch.
+### 1. Baseline and ownership map
 
-## Proposed source and binary layout
+- [ ] Record the current CMake target graph and which builds require Godot.
+- [ ] Trace `GodowindRuntime` calls from plugin load through asset resolution,
+  cell/terrain reconstruction, resource creation, cache management, and errors.
+- [ ] Identify duplicated asset precedence, record-to-model mapping, terrain
+  construction, marker policy, audio selection, and stream/bake behavior.
+- [ ] Record public API ownership, lifetimes, thread assumptions, output formats,
+  and build/test status before moving code.
+- [ ] Separate reusable content rules from Godot object realization and
+  Godowind-specific runtime presentation. Do not move code based on file size
+  alone.
 
-```text
-kagrenac/
-  keening/  sunder/  wraithguard/core/  wraithguard/godot/
-  kagrenac-gd/  kagrenac-cli/  kagrenac-tui/  kagrenac-gui/  workshop/
-godowind/                         # Godot export shell/project
-tests/                            # portable and platform-scoped tests
-_build/<platform>/                  # CMAKE_BINARY_DIR for that platform
-  kagrenac/<component>/           # component build trees and outputs
-  _deps/                          # fetched dependencies for this platform build
-_prefix/<platform>/                 # installed libraries and binaries
-_app/<platform>/                    # Godot exports
-```
+### 2. Define portable reconstruction contracts
 
-`${CMAKE_SOURCE_DIR}` is the checkout root containing the top-level
-`CMakeLists.txt`; `${CMAKE_BINARY_DIR}` is the out-of-source build directory
-selected by the preset. For example, configuring with
-`cmake -S . -B _build/linux-x86_64` makes the source modules live under
-`kagrenac/` and generated component builds live under
-`_build/linux-x86_64/kagrenac/`. Do not place source files under
-`${CMAKE_BINARY_DIR}` or redefine CMake's built-in directory variables.
-The top-level project pairs each source and binary directory explicitly, for
-example:
+- [ ] Define Wraithguard inputs for game identity, ordered plugin snapshot,
+  source/asset providers, and target-neutral options.
+- [ ] Define owning or lifetime-safe outputs for world/cell content, placement,
+  terrain, actor composition, references/markers, audio intent, dependencies,
+  provenance, unsupported data, and diagnostics.
+- [ ] Specify stable identities and cache keys using game, load order/content
+  identity, source assets, coordinate/scale policy, and converter version.
+- [ ] Specify cancellation, determinism, error reporting, and worker-thread
+  rules for portable reads/resolution/decode. Keep Godot object creation on the
+  Godot side and obey engine thread requirements.
+- [ ] Keep Sunder's decoded scene representation authoritative for decoded NIF
+  geometry; Wraithguard should compose it, not introduce a parallel mesh graph.
+- [ ] Keep game-family-specific semantics typed. Add common fields only where
+  verified meanings align.
 
-```cmake
-add_subdirectory(
-    "${CMAKE_SOURCE_DIR}/kagrenac/keening"
-    "${CMAKE_BINARY_DIR}/kagrenac/keening")
-```
+### 3. Move reconstruction incrementally into Wraithguard core
 
-Use the same pattern for Sunder, Wraithguard, the Godot adapter, the extension,
-and each application target.
+- [ ] Consolidate effective-record and record-to-asset resolution used by
+  streaming and baking.
+- [ ] Prepare portable interior/exterior CELL content with stable references,
+  transforms, source plugin identity, and missing/deleted-reference handling.
+- [ ] Prepare terrain and neighboring-cell relationships from Keening data;
+  keep vertex/resource construction policy target-specific where needed.
+- [ ] Resolve editor markers separately from rendered models and describe their
+  purpose, debug/editor visibility, destination, and associated sound intent.
+- [ ] Resolve sound records and assets into portable source/provenance/trigger
+  descriptions. Leave playback, attenuation, and spatial audio nodes to the
+  target integration.
+- [ ] Build portable actor, body-part, equipment, inventory/container, spell,
+  dialogue/quest, and script attachments as their Keening/Sunder inputs become
+  reliable. Do not claim a subsystem complete merely because its data model
+  exists.
+- [ ] Expose shared deterministic operations for streamed, baked, and hybrid
+  modes; do not let Godowind and Vivec implement separate policy.
+- [ ] Add focused portable regression coverage and Godot-free downstream
+  consumer checks for each moved operation.
 
-## Dependency direction
+### 4. Establish the Wraithguard-Godot adapter handoff
 
-```text
-Keening + Sunder -> Wraithguard core -> Wraithguard Godot adapter
-                                     -> Kagrenac-GD -> Godot
-                                     -> Kagrenac CLI / TUI / GUI
-                                     -> Kagrenac Workshop
-Godowind export shell ------------------------------> Godot + Kagrenac-GD
-```
+- [ ] Define adapter entry points that accept portable Wraithguard content and
+  return Godot resources or structured failures without reinterpreting plugin
+  records.
+- [ ] Own Godot coordinate conversion, resource/node construction, materials,
+  collision resources, audio-player realization, packed scene generation, and
+  Godot serialization in the adapter.
+- [ ] Keep adapter availability optional for core/CLI builds; make any operation
+  that requires an initialized Godot host explicit in its API and docs.
+- [ ] Make adapter output suitable for both editor/runtime use and resource
+  baking; document Godot version and resource compatibility.
+- [ ] Test a portable Wraithguard result through adapter conversion and load it
+  in a minimal Godot project.
 
-The Workshop should use Sunder's BSA/NIF APIs and Wraithguard's portable scene
-representation. Raylib, SDL2, and ImGui belong only to the optional Workshop
-target. The Godot adapter may require an initialized Godot host for some bake
-operations; keep those execution requirements explicit for CLI use.
+### 5. Reduce the GDExtension to a bridge
+
+- [ ] Inventory existing script-facing classes and methods; define compatibility
+  expectations before changing signatures.
+- [ ] Keep parsing/session setup only where needed to bind providers and invoke
+  portable services; move record interpretation and reconstruction into
+  Wraithguard as APIs become available.
+- [ ] Retain argument validation, Godot `Variant` conversion, resource loading,
+  signal/error delivery, Godot object lifetime, and minimal performance-critical
+  transfer code.
+- [ ] Remove duplicate archive resolvers, model mapping, marker guessing,
+  reconstruction policy, and caches only after shared replacements and parity
+  coverage exist.
+- [ ] Avoid a single oversized `runtime.cpp`; split bridge/session/resource
+  loading code by independently owned API responsibilities where useful.
+- [ ] Document calls with thread, ownership, failure, and returned-resource
+  lifetime behavior.
+
+### 6. Keep Godowind a consumer of shared services
+
+- [ ] Keep launcher/editor/game menus, input routing, HUD, camera, presentation,
+  and scene-tree orchestration in Godot-owned code.
+- [ ] Make world and cell scheduling request portable/prepared content through
+  the adapter/extension; keep only Godowind-specific prioritization and
+  lifecycle policy in the Godot runtime.
+- [ ] Keep UI and input out of Wraithguard core. Do not move code into C++ just
+  to reduce GDScript line count.
+- [ ] Preserve current supported world loading, terrain, collision, audio,
+  marker/debug, controller/touch, and save behavior during each migration.
+- [ ] Show structured Wraithguard/Sunder diagnostics in Godowind without
+  converting them into a second interpretation path.
+
+### 7. Build, verify, and document the boundary
+
+- [ ] Build Keening, Sunder, and Wraithguard core without Godot or `godot-cpp`.
+- [ ] Build the optional adapter and GDExtension with the configured Godot ABI.
+- [ ] Run portable tests for moved behavior, adapter conversion checks, Godot
+  project import/startup, and the existing Godowind runtime smoke paths.
+- [ ] Compare before/after streamed and baked outputs for the same load order;
+  investigate differences instead of accepting visual similarity alone.
+- [ ] Verify Android and desktop separately. Console compatibility remains a
+  future claim requiring target SDK, linking, package, and hardware evidence.
+- [ ] Update architecture, GDExtension API, streaming, asset pipeline, component
+  audits, and capability matrix to reflect implementation and actual evidence.
+
+## Follow-on v0.1.5 project refactor
+
+These previously planned v0.1.5 goals remain in scope. Start them after the
+portable contracts and adapter handoff are defined. The Godowind module split
+below proceeds throughout the repository reorganization, one ownership seam at
+a time; it does not wait for every source directory to move.
+
+### Repository and CMake structure
+
+- [ ] Map source ownership and CMake target dependencies before moving files;
+  keep migration aliases for existing consumers.
+- [ ] Organize C++ components under a stable `kagrenac/` source root, with
+  Wraithguard core and its Godot adapter in distinct directories. Keep Godowind
+  as the Godot export project/shell and place the GDExtension bridge separately.
+- [ ] Keep configure/build trees under `_build/<platform>/<preset>`, platform
+  dependency builds isolated by ABI, shared dependency source checkouts cached
+  once, installs under `_prefix/<platform>`, and Godot exports under
+  `_app/<platform>`.
+- [ ] Make CMake presets/targets the complete build interface; retain
+  `build*.sh` only as thin fast-execution/CI wrappers.
+- [ ] Keep desktop, Android, Web, and portable/console library dependencies
+  target-scoped. A portable core build must not configure Godot or optional GUI
+  libraries.
+- [ ] Preserve existing targets, commands, descriptors, script-facing names,
+  and settings keys through compatibility aliases while consumers migrate.
+
+### Shared applications and Godowind organization
+
+- [ ] Consolidate CLI/TUI/GUI orchestration over shared library operations;
+  preserve Vivec commands and target aliases during any Kagrenac naming change.
+- [ ] Keep `kagrenac_main.gd` a composition root. Extract launcher/load order,
+  save browser, title/video, options, pause/debug, HUD, and loading UI into
+  focused Godot-owned scenes/controllers where state boundaries are clear.
+- [ ] Keep player input and visual presentation in Godowind; use adapter and
+  extension services for prepared game content. Preserve keyboard, controller,
+  touch, accessibility, and saved-settings behavior during extraction.
+- [ ] Add GUI frameworks only to an optional Workshop target after a dependency
+  feasibility check; do not add them to portable core targets.
+
+### Godowind module split during repository reorganization
+
+Split the current GDExtension and EditorPlugin responsibilities into these
+three Godot-facing modules while source directories and CMake targets are being
+reorganized. The split is by responsibility first; use separate libraries or
+plugin packages where the current build/ABI graph supports them. A stable
+facade may preserve existing script-facing calls during migration.
+
+- [ ] **Gameplay Runtime:** own live player/gameplay behavior and Godot-side
+  presentation for gameplay systems. Use Wraithguard portable rules and
+  prepared content; keep format parsing, asset decode, and shared world
+  reconstruction out of this module.
+- [ ] **Gameworld Management:** own Godot-side game session and world lifecycle
+  orchestration, including load requests, cell/terrain scheduling, transitions,
+  and handoff of prepared content to runtime realization. Delegate record/asset
+  interpretation to Wraithguard and Godot resource construction to its adapter.
+- [ ] **Godowind Editor Dock:** isolate editor-only tools for workspace/data
+  selection, inspection, load-order workflows, export/bake actions, and cache
+  management. Invoke shared Keening/Sunder/Wraithguard/adapter operations; do
+  not package editor-only dock code into exported gameplay builds.
+- [ ] Keep the GDExtension API surface thin across these modules: stable
+  Godot-facing calls, input/output marshalling, adapter invocation, Godot
+  resource loading/lifetimes, and structured diagnostics.
+- [ ] Map current classes/scripts/signals and their consumers before moving
+  each responsibility. Keep one authoritative owner for world scheduling,
+  gameplay state, editor bake policy, and resource creation.
+- [ ] Move code and CMake/plugin ownership incrementally alongside repository
+  relocation. Avoid a big-bang rewrite; preserve behavior with focused Godot
+  smoke checks at every extracted boundary.
+- [ ] Verify desktop runtime, Android runtime, editor dock workflows, and
+  exported-game contents separately. Confirm editor-only tools are absent from
+  runtime exports and that runtime modules do not require the EditorPlugin.
+
+### Kagrenac Workshop foundation
+
+- [ ] Add an optional desktop Workshop vertical slice using shared Keening,
+  Sunder, Wraithguard, and application-workflow APIs.
+- [ ] Select a game and inspect plugin/load order from the same header and
+  dependency data used by other consumers.
+- [ ] Browse BSA entries through Sunder and preview at least one supported NIF
+  via its portable decoded scene representation.
+- [ ] Display source provenance, unsupported blocks, and missing-data
+  diagnostics. Do not introduce private ESM/ESP, BSA, NIF, or DDS parsers.
+- [ ] Keep plugin editing, merge/split, Construction Set workflows, and
+  platform-specific Workshop ports as later independently gated features.
+
+### Documentation and API reference
+
+- [ ] Keep `_docs/README.md` as the single navigation index and each requirement
+  in one canonical milestone/audit. Redirect or remove duplicate checklists.
+- [ ] Keep architecture, build, export, capability, and component documentation
+  aligned with implemented behavior and evidence; distinguish planned,
+  implemented, and verified states.
+- [ ] Add Doxygen documentation for public APIs as components and adapters
+  stabilize, covering ownership/lifetime, threading, errors, coordinates/units,
+  and examples. Make undocumented declarations visible for review.
+- [ ] Make Doxygen generation reproducible and validate documentation links and
+  assets in CI. Publish a generated API site only through the approved release
+  workflow after its URL and output are verified.
+
+## Explicitly outside this milestone unless separately accepted
+
+- Building a complete Construction Set, complete TES3 gameplay, or complete
+  TES4/Fallout runtimes.
+- Implementing Proteus itself or claiming console support. The boundary should
+  permit future reuse; target-specific work needs its own milestone.
+- Replacing Godot's scene/runtime model or introducing a second portable scene
+  graph alongside Sunder's decoded scene and Wraithguard's content values.
 
 ## Completion gates
 
-- All source pipelines build from the new `kagrenac/<component>` locations; no
-  generated output or fetched dependency is written into source directories.
-- A portable build does not configure or link Godot, Raylib, SDL2, or ImGui.
-- The Godot extension is built from `kagrenac/kagrenac-gd`, and Godowind opens and
-  stages/exports through its project shell.
-- Existing Vivec workflows remain available through the renamed frontends and
-  compatibility aliases.
-- `kagrenac_main.gd` is reduced to composition and cross-system coordination;
-  launcher, save/load selection, title/video, options, pause/debug, HUD, and
-  loading UI have clear owners and retain their tested behavior.
-- Keening, Sunder, Wraithguard, Godot integration, Godowind, and Vivec have
-  documented ownership and dependency boundaries; verified duplicate paths are
-  consolidated without removing distinct supported behavior.
-- Component and target renames have a migration map, and compatibility aliases
-  remain for documented legacy commands, targets, GDScript classes, and settings.
-- `_docs/` has one coherent, current navigation structure; component/build
-  documentation distinguishes verified behavior from planned and untested
-  work, and cross-links resolve.
-- Doxygen documents the public C++ APIs for enabled components, generates from
-  the reorganized source tree, and reports undocumented declarations and
-  parameter gaps for review. CI validates generation and the GitHub Pages site.
-- A GitHub Pages workflow deploys the generated API reference and guides from
-  `main`; pull requests build and validate the same site without deploying it.
-- Claimed optimizations have a measured baseline or a concrete reduction in
-  duplicate parsing, scanning, conversion, compilation, or linked dependencies.
-- Workshop can choose a game, inspect plugin headers/load order, browse a BSA,
-  and show at least one supported NIF-derived portable scene in its viewer.
-- No TES4/Fallout runtime or console compatibility is claimed without actual
-  implementation and toolchain verification.
-
-## Deferred
-
-Full record editing, complete BSA creation/conversion, full NIF feature parity,
-construction-set workflows, game modularization beyond current supported
-presets, and unverified console builds remain separate milestones.
+- Core Wraithguard builds without Godot and provides tested reconstruction
+  results to at least one non-Godot consumer path.
+- The Godot adapter converts the same portable results used by the Godowind
+  runtime and bake path.
+- The GDExtension is a narrow bridge, with substantial world reconstruction
+  policy removed from `godowind/src/runtime.cpp` where a portable service owns
+  it.
+- Godowind remains responsible for Godot UI/input/presentation and works with
+  the moved content path on desktop; Android verification is recorded
+  independently.
+- Streamed, baked, and hybrid behavior remains coherent for tested content,
+  with provenance and unsupported cases visible.
+- Public APIs document ownership, lifetimes, threading, coordinates/units, and
+  errors. Documentation separates planned work from completed evidence.

@@ -61,6 +61,7 @@
 #include <sunder/bik_converter.hpp>
 #include <sunder/stream.hpp>
 #include <sunder/dds_decoder.hpp>
+#include <sunder/tga_decoder.hpp>
 #include <sunder/terrain.hpp>
 #include <sunder/world_scale.hpp>
 #include <sunder/nif_converter.hpp>
@@ -432,6 +433,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("scan_plugins"), &GodowindRuntime::scan_plugins);
     ClassDB::bind_method(D_METHOD("inspect_plugin_headers"), &GodowindRuntime::inspect_plugin_headers);
     ClassDB::bind_method(D_METHOD("inspect_save", "path"), &GodowindRuntime::inspect_save);
+    ClassDB::bind_method(D_METHOD("get_character_creation_catalog"), &GodowindRuntime::get_character_creation_catalog);
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
@@ -445,6 +447,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("list_media_archive_entries"), &GodowindRuntime::list_media_archive_entries);
     ClassDB::bind_method(D_METHOD("read_media_archive_entry", "entry_path"), &GodowindRuntime::read_media_archive_entry);
     ClassDB::bind_method(D_METHOD("decode_dds_bytes", "bytes"), &GodowindRuntime::decode_dds_bytes);
+    ClassDB::bind_method(D_METHOD("load_item_icon", "item_id"), &GodowindRuntime::load_item_icon);
+    ClassDB::bind_method(D_METHOD("load_asset_image", "asset_path"), &GodowindRuntime::load_asset_image);
     ClassDB::bind_method(D_METHOD("convert_video_to_ogv", "input_path", "output_path"), &GodowindRuntime::convert_video_to_ogv);
     ClassDB::bind_method(D_METHOD("set_debug_mode", "enabled"), &GodowindRuntime::set_debug_mode);
     ClassDB::bind_method(D_METHOD("get_debug_mode"), &GodowindRuntime::get_debug_mode);
@@ -653,6 +657,22 @@ godot::Dictionary GodowindRuntime::inspect_save(const godot::String& path) const
     info["time_played_seconds"] = save.time_played_seconds;
     info["current_health"] = save.current_health;
     info["maximum_health"] = save.maximum_health;
+    info["current_fatigue"] = save.current_fatigue;
+    info["maximum_fatigue"] = save.maximum_fatigue;
+    info["current_magicka"] = save.current_magicka;
+    info["maximum_magicka"] = save.maximum_magicka;
+    godot::PackedFloat32Array attributes;
+    for (float value : save.attributes) attributes.push_back(value);
+    info["attributes"] = attributes;
+    godot::PackedFloat32Array maximum_attributes;
+    for (float value : save.maximum_attributes) maximum_attributes.push_back(value);
+    info["maximum_attributes"] = maximum_attributes;
+    info["position"] = godot::Vector3(save.position_x, save.position_y, save.position_z);
+    info["rotation"] = godot::Vector3(save.rotation_x, save.rotation_y, save.rotation_z);
+    info["grid_x"] = save.grid_x;
+    info["grid_y"] = save.grid_y;
+    info["is_interior"] = save.is_interior;
+    info["has_player_transform"] = save.has_player_transform;
     info["description"] = std_to_gd(save.description);
     godot::PackedStringArray dependencies;
     for (const std::string& plugin : save.required_plugins)
@@ -665,6 +685,70 @@ godot::Dictionary GodowindRuntime::inspect_save(const godot::String& path) const
     info["screenshot_jpeg"] = screenshot;
     info["error"] = std_to_gd(error);
     return info;
+}
+
+godot::Dictionary GodowindRuntime::get_character_creation_catalog() const {
+    godot::Dictionary catalog;
+    godot::Array races;
+    for (const auto& race : m_world.races) {
+        if ((race.flags & 0x1u) == 0) continue;
+        godot::Dictionary item;
+        item["id"] = std_to_gd(race.editor_id);
+        item["name"] = std_to_gd(race.display_name.empty() ? race.editor_id : race.display_name);
+        constexpr const char* attribute_names[] = {"Strength", "Intelligence", "Willpower", "Agility",
+            "Speed", "Endurance", "Personality", "Luck"};
+        godot::Dictionary male_attributes;
+        godot::Dictionary female_attributes;
+        for (std::size_t i = 0; i < 8; ++i) {
+            male_attributes[attribute_names[i]] = race.gender_attributes.male[i];
+            female_attributes[attribute_names[i]] = race.gender_attributes.female[i];
+        }
+        item["male_attributes"] = male_attributes;
+        item["female_attributes"] = female_attributes;
+        constexpr const char* skill_names[] = {"Block", "Armorer", "Medium Armor", "Heavy Armor",
+            "Blunt Weapon", "Long Blade", "Axe", "Spear", "Athletics", "Enchant", "Destruction",
+            "Alteration", "Illusion", "Conjuration", "Mysticism", "Restoration", "Alchemy",
+            "Unarmored", "Security", "Sneak", "Acrobatics", "Light Armor", "Short Blade",
+            "Marksman", "Mercantile", "Speechcraft", "Hand-to-hand"};
+        godot::Dictionary skill_bonuses;
+        for (const auto& [skill_id, value] : race.skill_bonuses)
+            if (skill_id < 27) skill_bonuses[skill_names[skill_id]] = value;
+        item["skills"] = skill_bonuses;
+        races.push_back(item);
+    }
+    godot::Array classes;
+    for (const auto& character_class : m_world.classes) {
+        if ((character_class.flags & 0x1u) == 0) continue;
+        godot::Dictionary item;
+        item["id"] = std_to_gd(character_class.editor_id);
+        item["name"] = std_to_gd(character_class.display_name.empty()
+            ? character_class.editor_id : character_class.display_name);
+        godot::PackedInt32Array major_skills;
+        for (uint32_t skill : character_class.major_skill_ids) major_skills.push_back(static_cast<int32_t>(skill));
+        godot::PackedInt32Array minor_skills;
+        for (uint32_t skill : character_class.minor_skill_ids) minor_skills.push_back(static_cast<int32_t>(skill));
+        item["major_skills"] = major_skills;
+        item["minor_skills"] = minor_skills;
+        classes.push_back(item);
+    }
+    godot::Array birthsigns;
+    for (const auto& birthsign : m_world.birthsigns) {
+        godot::Dictionary item;
+        item["id"] = std_to_gd(birthsign.editor_id);
+        item["name"] = std_to_gd(birthsign.display_name.empty()
+            ? birthsign.editor_id : birthsign.display_name);
+        godot::PackedStringArray powers;
+        for (const auto& power : birthsign.powers) powers.push_back(std_to_gd(power));
+        godot::PackedStringArray spells;
+        for (const auto& spell : birthsign.spells) spells.push_back(std_to_gd(spell));
+        item["powers"] = powers;
+        item["spells"] = spells;
+        birthsigns.push_back(item);
+    }
+    catalog["races"] = races;
+    catalog["classes"] = classes;
+    catalog["birthsigns"] = birthsigns;
+    return catalog;
 }
 
 bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
@@ -696,6 +780,7 @@ bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
     m_sound_stream_cache.clear();
     m_footstep_sound_cursor = 0;
     m_land_texture_cache.clear();
+    m_item_icon_cache.clear();
     m_world = keening::tes3::WorldData{};
     m_model_index = {};
     m_world_loaded = false;
@@ -862,6 +947,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_bsas.clear();
     m_bsa_path.clear();
     m_land_texture_cache.clear();
+    m_item_icon_cache.clear();
     m_nif_mesh_cache.clear();
     m_sound_stream_cache.clear();
     m_footstep_sound_cursor = 0;
@@ -963,6 +1049,7 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
     m_bsas.clear();
     m_bsa_path.clear();
     m_land_texture_cache.clear();
+    m_item_icon_cache.clear();
     m_nif_mesh_cache.clear();
     m_sound_stream_cache.clear();
     m_footstep_sound_cursor = 0;
@@ -1101,6 +1188,51 @@ godot::Ref<godot::Image> GodowindRuntime::decode_dds_bytes(const godot::PackedBy
     const godot::Image::Format format = channels == 4
         ? godot::Image::FORMAT_RGBA8 : godot::Image::FORMAT_RGB8;
     return godot::Image::create_from_data(width, height, false, format, data);
+}
+
+godot::Ref<godot::Image> GodowindRuntime::load_item_icon(const godot::String& item_id_value) {
+    const std::string wanted = lower_copy(gd_to_std(item_id_value));
+    std::string icon_path;
+    const auto find_icon = [&](const auto& records) {
+        for (auto it = records.rbegin(); it != records.rend(); ++it) {
+            if (lower_copy(it->editor_id) != wanted) continue;
+            if constexpr (requires { it->icon_path; }) icon_path = it->icon_path;
+            if (!icon_path.empty()) return true;
+        }
+        return false;
+    };
+    if (!find_icon(m_world.weapons) && !find_icon(m_world.armors)
+        && !find_icon(m_world.clothings) && !find_icon(m_world.books)
+        && !find_icon(m_world.alchemies) && !find_icon(m_world.ingredients)
+        && !find_icon(m_world.misc_items) && !find_icon(m_world.keys)
+        && !find_icon(m_world.apparatuses) && !find_icon(m_world.repair_items)
+        && !find_icon(m_world.lockpicks) && !find_icon(m_world.probes)) return {};
+    const std::string cache_key = wraithguard::normalize_asset_path(icon_path);
+    if (const auto cached = m_item_icon_cache.find(cache_key); cached != m_item_icon_cache.end())
+        return cached->second;
+    auto stream = open_asset_stream(icon_path);
+    if (!stream || !stream->good()) return {};
+    const auto bytes = stream->read_all();
+    int width = 0, height = 0, channels = 0;
+    std::vector<uint8_t> pixels;
+    const bool decoded = sunder::is_tga(bytes)
+        ? sunder::decode_tga(bytes, width, height, channels, pixels)
+        : sunder::decode_dds(bytes, width, height, channels, pixels);
+    if (!decoded || width <= 0 || height <= 0 || (channels != 3 && channels != 4)) return {};
+    godot::PackedByteArray packed;
+    packed.resize(static_cast<int64_t>(pixels.size()));
+    std::memcpy(packed.ptrw(), pixels.data(), pixels.size());
+    const auto format = channels == 4 ? godot::Image::FORMAT_RGBA8 : godot::Image::FORMAT_RGB8;
+    auto image = godot::Image::create_from_data(width, height, false, format, packed);
+    if (image.is_valid()) m_item_icon_cache.emplace(cache_key, image);
+    return image;
+}
+
+godot::Ref<godot::Image> GodowindRuntime::load_asset_image(const godot::String& asset_path_value) {
+    const std::string path = gd_to_std(asset_path_value);
+    auto stream = open_asset_stream(path);
+    if (!stream || !stream->good()) return {};
+    return image_texture_from_bytes(stream->read_all(), path);
 }
 
 bool GodowindRuntime::convert_video_to_ogv(
@@ -1700,11 +1832,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         std::string name;
         std::string script;
         std::string kind;
+        std::string icon_path;
         float weight = 0.0f;
         float value = 0.0f;
         bool has_item_stats = false;
         std::string sound_open;
         std::string sound_close;
+        std::vector<std::pair<std::string, int32_t>> inventory;
     };
     std::unordered_map<std::string, Inspection> inspections;
     const auto record_inspections = [&](const auto& records, const char* kind) {
@@ -1716,6 +1850,11 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 if (!record.display_name.empty()) target.name = record.display_name;
             }
             if constexpr (requires { record.script_id; }) target.script = record.script_id;
+            if constexpr (requires { record.icon_path; }) target.icon_path = record.icon_path;
+            if constexpr (requires { record.inventory; }) {
+                for (const auto& [item_id, count] : record.inventory)
+                    target.inventory.emplace_back(item_id, count);
+            }
             if constexpr (requires { record.weight; record.value; }) {
                 target.weight = record.weight;
                 target.value = record.value;
@@ -1789,6 +1928,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         godot::Transform3D xf(basis, origin);
         mi->set_transform(xf);
 
+        const auto marker_purpose = resolved_reference.marker_purpose;
+        const bool marker = resolved_reference.editor_marker;
+
         mi->set_meta("object_id", std_to_gd(ref.object_id));
         mi->set_meta("tes3_refr_index", static_cast<int64_t>(ref.refr_index));
         mi->set_meta("tes3_master_index", ref.master_index);
@@ -1810,6 +1952,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         reference_data["enchantment_charge_float"] = ref.enchantment_charge_float;
         reference_data["soul_id"] = std_to_gd(ref.soul_id);
         reference_data["object_id"] = std_to_gd(ref.object_id);
+        reference_data["is_editor_marker"] = marker;
+        reference_data["marker_purpose"] = static_cast<int64_t>(marker_purpose);
         reference_data["position"] = origin;
         reference_data["rotation"] = xf.basis.get_euler();
         reference_data["scale"] = placement.scale;
@@ -1867,11 +2011,14 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             mi->set_meta("kagrenac_actor_name", std_to_gd(info->name));
             mi->set_meta("kagrenac_model_scale", actor_scale);
         }
-        const auto model_name = fs::path(wraithguard::normalize_asset_path(modl)).stem().string();
-        const bool marker = object_key.starts_with("marker") || object_key.ends_with("marker")
-            || model_name.starts_with("marker");
         if (marker) {
             mi->set_meta("kagrenac_marker", true);
+            static constexpr const char* marker_names[] = {
+                "none", "generic", "door", "x", "coc", "sound", "north",
+                "prison", "divine", "temple", "travel"
+            };
+            mi->set_meta("kagrenac_marker_purpose",
+                marker_names[static_cast<size_t>(marker_purpose)]);
             mi->set_cast_shadows_setting(godot::GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
             mi->set_visible(m_debug_mode);
         }
@@ -1973,6 +2120,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if (faces.is_empty() && mesh.is_valid()) faces = collision_faces_for(mesh);
             if (!faces.is_empty() || door || teleports || (actor && actor_body_loaded)) {
                 auto* body = memnew(godot::StaticBody3D);
+                // Layer 1 remains the physical world for the player. Layer 2 is
+                // reserved for aim targets so scenery cannot steal the UI ray.
+                body->set_collision_layer(3);
+                body->set_collision_mask(0);
                 body->set_name(std_to_gd(n + "_Collision"));
                 body->set_transform(xf);
                 auto* shape_node = memnew(godot::CollisionShape3D);
@@ -2078,8 +2229,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             target["kind"] = door || teleports ? "door" : info ? info->kind.c_str() : "";
             target["id"] = std_to_gd(ref.object_id);
             target["script"] = std_to_gd(effective_script);
-            if (!effective_script.empty())
-                target["script_origin"] = ref.script_id.empty() ? "Base object" : "Reference";
+            target["icon_path"] = info ? std_to_gd(info->icon_path) : godot::String();
+            const std::string owner = !ref.owner.empty() ? ref.owner : ref.owner_faction;
+            target["owner"] = std_to_gd(owner);
+            target["owned_by_other"] = !owner.empty() && lower_copy(owner) != "player";
             if (info && info->has_item_stats) {
                 target["weight"] = info->weight;
                 target["value"] = info->value;
@@ -2088,18 +2241,40 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 target["sound_open"] = std_to_gd(info->sound_open);
                 target["sound_close"] = std_to_gd(info->sound_close);
             }
+            const auto& content_inventory = !ref.inventory.empty() ? ref.inventory
+                : info ? info->inventory : ref.inventory;
+            godot::Array target_inventory;
+            for (const auto& [item_id, count] : content_inventory) {
+                godot::Dictionary item;
+                item["id"] = std_to_gd(item_id);
+                item["count"] = count;
+                if (const auto item_info = inspections.find(lower_copy(item_id)); item_info != inspections.end()) {
+                    item["name"] = std_to_gd(item_info->second.name.empty() ? item_id : item_info->second.name);
+                    if (item_info->second.has_item_stats) {
+                        item["weight"] = item_info->second.weight;
+                        item["value"] = item_info->second.value;
+                    }
+                }
+                target_inventory.push_back(item);
+            }
+            target["inventory"] = target_inventory;
+            const bool inventory_bearing = info && info->kind == "container";
+            target["has_inventory"] = !target_inventory.is_empty() || inventory_bearing;
             target["locked"] = (teleports || door || activator) && ref.lock_level > 0;
+            target["lock_level"] = ref.lock_level;
+            target["source_plugin"] = std_to_gd(ref.source_plugin);
+            target["script_origin"] = ref.script_id.empty() ? "Base object" : "Reference";
             target["lock_id"] = std_to_gd(ref.source_plugin + ":" + std::to_string(ref.refr_index)
                 + ":" + (cell->is_interior ? cell->editor_id : cell->grid_key()));
             hit_target->set_meta("kagrenac_inspection", target);
         }
 
-        if (teleports) {
+        if (teleports && !marker) {
             auto marker_transform = xf;
             marker_transform.origin.y += 0.75f;
             root->add_child(make_debug_marker(n + "_DoorMarker", marker_transform,
                 godot::Color(0.2f, 0.8f, 1.0f), "door", m_debug_mode,
-                load_mesh("meshes/marker_door.nif", ref.object_id)));
+                load_mesh("meshes/marker_arrow.nif", ref.object_id)));
         }
 
         const auto* light_record = resolved_reference.light;
@@ -2113,6 +2288,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             node->set_color(godot::Color(light_record->color.r, light_record->color.g,
                                           light_record->color.b, 1.0f));
             node->set_param(godot::Light3D::PARAM_ENERGY, 1.0f);
+            node->set_shadow(false);
             node->set_negative((light_record->flags & 0x04u) != 0);
             node->set_visible((light_record->flags & 0x20u) == 0);
             node->set_meta("tes3_light_id", std_to_gd(light_record->editor_id));
@@ -2135,7 +2311,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if (!marker || !mi->get_mesh().is_valid()) {
                 root->add_child(make_debug_marker(n + "_SoundMarker", xf,
                     godot::Color(0.4f, 1.0f, 0.45f), "sound", m_debug_mode,
-                    load_mesh("meshes/marker_sound.nif", ref.object_id)));
+                    load_mesh("meshes/f/sound_dummy00.nif", ref.object_id)));
             }
             const std::string& sound_id = sound_record->editor_id;
             auto stream = open_asset_stream(sound_record->sound_path);

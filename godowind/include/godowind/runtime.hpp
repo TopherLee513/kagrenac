@@ -86,6 +86,8 @@ public:
     godot::Array inspect_plugin_headers() const;
     /** Read character, date, playtime, health, dependencies, and thumbnail metadata from a save. */
     godot::Dictionary inspect_save(const godot::String& path) const;
+    /** Return playable TES3 race, class, and birthsign data for CharGen. */
+    godot::Dictionary get_character_creation_catalog() const;
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
@@ -121,6 +123,10 @@ public:
     godot::PackedByteArray read_media_archive_entry(const godot::String& entry_path);
     /** Decode DDS image bytes through Sunder for project PNG conversion. */
     godot::Ref<godot::Image> decode_dds_bytes(const godot::PackedByteArray& bytes);
+    /** Resolve and decode an item's ITEX icon from loose files or mounted BSAs. */
+    godot::Ref<godot::Image> load_item_icon(const godot::String& item_id);
+    /** Resolve and decode a game texture from loose files or mounted BSAs. */
+    godot::Ref<godot::Image> load_asset_image(const godot::String& asset_path);
     /** Convert a video file to OGV through Sunder's configured FFmpeg backend. */
     bool convert_video_to_ogv(const godot::String& input_path, const godot::String& output_path);
 
@@ -244,6 +250,7 @@ private:
     std::vector<godot::Node3D*> m_loaded_roots;
     std::vector<godot::Node3D*> m_terrain_roots;
     std::map<std::string, godot::Ref<godot::Image>> m_land_texture_cache;
+    std::map<std::string, godot::Ref<godot::Image>> m_item_icon_cache;
     std::map<std::string, godot::Ref<godot::ArrayMesh>> m_nif_mesh_cache;
     std::map<std::string, godot::Ref<godot::AudioStream>> m_sound_stream_cache;
     std::size_t m_footstep_sound_cursor = 0;

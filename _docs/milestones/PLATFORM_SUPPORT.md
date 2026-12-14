@@ -37,6 +37,12 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Shared parsers without duplication
 - [x] No Godot dependency in portable library presets
 
+The planned v0.1.5 runtime migration is separate from game/platform target
+modularization: Wraithguard core remains portable, while the optional Godot
+adapter and GDExtension are enabled only for Godot consumers. Do not infer
+hardware support from this architecture; record configure, build, link,
+package, and device evidence per target.
+
 ## Verification log
 
 | Commit | Build/test evidence | Status or blocker |

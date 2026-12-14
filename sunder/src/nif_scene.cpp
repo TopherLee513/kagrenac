@@ -164,6 +164,8 @@ bool Scene::parse(Document& document, std::string& error) {
     document_ = &document;
     const size_t n = document.blocks().size();
     nodes_.assign(n, Node{});
+    integer_extra_data_.assign(n, 0);
+    next_extra_data_.assign(n, -1);
     geometry_by_block_.assign(n, -1);
     material_by_block_.assign(n, -1);
     texture_by_block_.assign(n, -1);
@@ -300,10 +302,15 @@ bool Scene::parse_object_net(Reader& r, Node* node, std::string& error) {
     if (document_->version() < V_10_0_1_0) {
         int32_t extra=-1, controller=-1;
         if (!read_ref(r,extra) || !read_ref(r,controller)) { error=r.error(); return false; }
+        if (node && extra >= 0) node->extra_data.push_back(extra);
     } else {
         uint32_t count=0;
         if (!r.u32(count) || count > MAX_ARRAY) { error="invalid extra data count"; return false; }
-        for (uint32_t i=0;i<count;++i) { int32_t x=-1; if (!read_ref(r,x)) { error=r.error(); return false; } }
+        for (uint32_t i=0;i<count;++i) {
+            int32_t x=-1;
+            if (!read_ref(r,x)) { error=r.error(); return false; }
+            if (node && x >= 0) node->extra_data.push_back(x);
+        }
         int32_t controller=-1;
         if (!read_ref(r,controller)) { error=r.error(); return false; }
     }
@@ -827,6 +834,7 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
         // TES3 NiExtraData: Next + NumBytes, then StringData; pad remainder of NumBytes.
         int32_t next=-1; uint32_t num_bytes=0;
         if(!read_ref(r,next)||!r.u32(num_bytes)){error=r.error();return false;}
+        next_extra_data_[index] = next;
         const size_t payload_start = r.tell();
         if(!r.sized_string(diagnostics_[index])){error=r.error();return false;}
         if(num_bytes > 0){
@@ -863,6 +871,8 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
     if(type=="NiIntegerExtraData"){
         int32_t next=-1; uint32_t v=0;
         if(!read_ref(r,next)||!r.u32(v)){error=r.error();return false;}
+        next_extra_data_[index] = next;
+        integer_extra_data_[index] = v;
         return true;
     }
     if(type=="NiBinaryExtraData"){
@@ -1295,6 +1305,29 @@ bool Scene::to_legacy_info(NIFInfo& info, std::string& error) const {
 
 bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
     out = sunder::scene::Scene{};
+    bool has_morrowind_markers = false;
+    for (const int32_t root : document_->roots()) {
+        if (root < 0 || static_cast<size_t>(root) >= nodes_.size()) continue;
+        std::vector<int32_t> pending = nodes_[static_cast<size_t>(root)].extra_data;
+        std::unordered_set<int32_t> visited_extras;
+        while (!pending.empty()) {
+            const int32_t extra = pending.back();
+            pending.pop_back();
+            if (extra < 0 || static_cast<size_t>(extra) >= document_->blocks().size()
+                || !visited_extras.insert(extra).second) continue;
+            const auto& type = document_->blocks()[static_cast<size_t>(extra)].type;
+            if (type == "NiIntegerExtraData" && static_cast<size_t>(extra) < integer_extra_data_.size()
+                && (integer_extra_data_[static_cast<size_t>(extra)] & 32u) != 0)
+                has_morrowind_markers = true;
+            if (type == "NiStringExtraData") {
+                const auto value = diagnostics_.find(static_cast<uint32_t>(extra));
+                if (value != diagnostics_.end() && value->second == "MRK")
+                    has_morrowind_markers = true;
+            }
+            if (static_cast<size_t>(extra) < next_extra_data_.size())
+                pending.push_back(next_extra_data_[static_cast<size_t>(extra)]);
+        }
+    }
     out.nodes.reserve(nodes_.size());
     out.meshes.reserve(geometries_.size());
     out.materials.reserve(materials_.size());
@@ -1377,7 +1410,8 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
             || name.starts_with("bbox");
         dst.collision = n.collision || bounding_box || name.starts_with("collision")
             || name.starts_with("rootcollision") || name.starts_with("collbox");
-        dst.hidden = (n.flags & 1u) != 0;
+        dst.hidden = (n.flags & 1u) != 0
+            || (has_morrowind_markers && name.starts_with("trieditormarker"));
         if (n.geometry_data >= 0 && static_cast<size_t>(n.geometry_data) < geometry_by_block_.size()) {
             const int32_t gi = geometry_by_block_[static_cast<size_t>(n.geometry_data)];
             if (gi >= 0) {

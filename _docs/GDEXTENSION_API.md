@@ -1,5 +1,12 @@
 # Godot GDExtension API (Godowind)
 
+This document describes the current public bridge and its planned narrowing for
+`dev-v0.1.5`. The GDExtension should expose Godot-facing APIs and delegate
+portable reconstruction to Wraithguard core and Godot resource work to the
+Wraithguard-Godot adapter. It should not become the owner of Morrowind world
+construction. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and
+[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md).
+
 Kagrenac exposes native functionality to Godot 4 via **godot-cpp** and a single
 shared library (`godowind`), not via a full engine module.
 
@@ -67,11 +74,32 @@ GDExtensionBool GDE_EXPORT godowind_init(
 | `EsmPluginResource` | godowind | Plugin document as Resource |
 | `EsmRecordListResource` | godowind | Record list resource |
 | `ExportLayout` | godowind | Export path helpers |
-| `GodowindRuntime` | godowind | Load-order, BSA, cell, and terrain streaming |
-| `AssetBuilder` | wraithguard | NIF / scene JSON → `ArrayMesh` |
+| `GodowindRuntime` | godowind | Current facade for game loading, asset access, cell/terrain realization, and runtime queries. Its portable reconstruction responsibilities are planned to migrate into Wraithguard services. |
+| `AssetBuilder` | wraithguard | Current Godot resource builder for supported NIF/scene data; belongs to the optional Wraithguard-Godot adapter surface. |
 
-Keening and Sunder stay **engine-agnostic**. Wraithguard converts their outputs
-into Godot types; Godowind registers those types for the editor and exported games.
+Keening and Sunder stay **engine-agnostic**. Wraithguard core combines their
+outputs into portable reconstructed content without a Godot dependency. The
+optional Wraithguard-Godot adapter converts that content into Godot resources
+and scenes. The GDExtension validates and marshals Godot calls, invokes the
+adapter, loads/returns resources, manages Godot object lifetimes, and reports
+errors. Godowind registers and consumes the bridge for the editor and exported
+games.
+
+## Target responsibility
+
+Keep the GDExtension implementation to the minimum needed at the Godot ABI
+boundary: argument conversion, stable script-facing APIs, adapter invocation,
+Godot resource loading/return, signals or structured errors, and Godot object
+lifetime. Plugin semantics, asset precedence, CELL/actor/world reconstruction,
+and portable caches belong in Wraithguard core. Godot resource/node construction
+and Godot serialization belong in the Wraithguard-Godot adapter. UI, input,
+high-level presentation, and Godowind-specific scheduling remain in the Godot
+project.
+
+This is the `dev-v0.1.5` target, not a claim that current `GodowindRuntime`
+already follows it. Move operations only after portable replacement APIs and
+parity checks exist; retain compatibility for script-facing methods during the
+migration.
 
 ## Editor vs runtime
 

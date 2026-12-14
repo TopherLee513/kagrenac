@@ -2,6 +2,13 @@
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
+Future Oblivion support must follow the same ownership rule as Morrowind:
+Keening owns TES4 record semantics, Sunder owns asset decoding, Wraithguard
+reconstructs portable world content, and target adapters realize it. Godot and
+GDExtension details are covered by the planned
+[`dev-v0.1.5` architecture](DEV_V0.1.5.md); this game checklist remains an
+independent compatibility gate.
+
 Keening's shared TES4 container groundwork currently preserves the TES4 header,
 decodes `XXXX` extended subrecords, retains record GRUP ancestry, and can use an
 explicit Oblivion game hint. This is not complete Oblivion plugin compatibility:

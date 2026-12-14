@@ -9,7 +9,7 @@ are the source of truth for build/package metadata; increment MAJOR for
 incompatible public API changes, MINOR for compatible features, and PATCH for
 compatible fixes. Keening is `0.3.0`, Sunder `0.2.1`, Wraithguard core
 `0.1.0`, Wraithguard Godot adapter (`wraithguard-gd`) `0.1.0`, and the
-GDExtension component (`kagrenac-gd`) `0.1.0`. Its current target, extension
+GDExtension component (`kagrenac-gd`) `0.1.1`. Its current target, extension
 symbol, and addon path retain their Godowind names for compatibility.
 
 ## Dependencies
@@ -94,7 +94,7 @@ or `cmake --build --preset godot-install-android` after the matching configure.
 They install linkable outputs to `_app/linux-x86_64/` and `_app/android-armv8/`.
 The export presets continue to produce runnable packages.
 
-See [DEPENDENCIES.md](../DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
+See [DEPENDENCIES.md](DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
 
 ### Target-specific dependency selection
 
@@ -119,7 +119,7 @@ Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
 | `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
 | `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_app/godot-desktop/Godowind.x86_64`. |
-| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.1.0.apk` (Godowind component version). |
+| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.1.1.apk` (Godowind component version). |
 | `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_app/godot-web/index.html` and companion files. |
 | `godowind-export-linux` | Configure and build the full Linux export, reusing `_build/linux-x86_64/godot-desktop`. |
 | `godowind-export-android` | Configure and build the full debug APK export, reusing `_build/android-arm64/godot-android`. |
@@ -279,8 +279,8 @@ builds must update an existing installation.
 Verify the final APK with Android SDK Build Tools before transferring it:
 
 ```sh
-apksigner verify --verbose --print-certs Godowind-0.1.0.apk
-unzip -Z1 Godowind-0.1.0.apk | grep '^lib/arm64-v8a/'
+apksigner verify --verbose --print-certs Godowind-0.1.1.apk
+unzip -Z1 Godowind-0.1.1.apk | grep '^lib/arm64-v8a/'
 ```
 
 The standard arm64 export includes both `libgodowind.android.arm64.so` and `libffmpeg.so`. The bundled FFmpeg targets API 28 or later.

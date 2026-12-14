@@ -13,10 +13,12 @@
  */
 
 #include "keening/tes3/types.hpp"
+#include "keening/tes3/mwscript/parser.hpp"
 #include <array>
 #include <cstdint>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -50,6 +52,32 @@ struct LandRecord {
     }
 };
 
+enum class EditorMarkerPurpose : uint8_t {
+    None, Generic, Door, X, Coc, Sound, North, Prison, Divine, Temple, Travel
+};
+
+/** Classify TES3 editor-only marker reference IDs without treating arbitrary
+ * meshes whose filenames contain "marker" as editor markers. */
+inline EditorMarkerPurpose editor_marker_purpose(std::string_view id) {
+    std::string folded;
+    folded.reserve(id.size());
+    for (const unsigned char c : id) {
+        if (c == ' ' || c == '_' || c == '-') continue;
+        folded.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c));
+    }
+    if (folded == "doormarker") return EditorMarkerPurpose::Door;
+    if (folded == "xmarker") return EditorMarkerPurpose::X;
+    if (folded == "cocmarker") return EditorMarkerPurpose::Coc;
+    if (folded == "soundmarker") return EditorMarkerPurpose::Sound;
+    if (folded == "northmarker") return EditorMarkerPurpose::North;
+    if (folded == "prisonmarker") return EditorMarkerPurpose::Prison;
+    if (folded == "divinemarker") return EditorMarkerPurpose::Divine;
+    if (folded == "templemarker") return EditorMarkerPurpose::Temple;
+    if (folded == "travelmarker") return EditorMarkerPurpose::Travel;
+    if (folded == "marker" || folded == "editormarker") return EditorMarkerPurpose::Generic;
+    return EditorMarkerPurpose::None;
+}
+
 struct CellReference {
     uint32_t refr_index = 0;             // FRMR - object index
     uint8_t master_index = 0;            // FRMR - parent/master index byte (TES3)
@@ -61,6 +89,7 @@ struct CellReference {
     float enchantment_charge_float = 0.0f; // XCHG
     EditorID soul_id;                     // XSOL
     EditorID object_id;                  // NAME - object being referenced
+    EditorMarkerPurpose marker_purpose = EditorMarkerPurpose::None; // derived from NAME, not mesh filename
     Vector3 position;                    // DATA - position in cell
     Vector3 rotation;                    // DATA - rotation in cell
     float scale = 1.0f;                 // XSCL - scale
@@ -655,6 +684,7 @@ struct DialogueRecord {
     EditorID topic_id;                  // DATA - topic ID
     int32_t priority = 0;              // DATA - priority
     std::vector<EditorID> info_ids;     // INFO - info record IDs
+    std::vector<std::size_t> info_indices; // resolved INFO records, in source order
 };
 
 struct DialogueInfoRecord {
@@ -677,6 +707,10 @@ struct DialogueInfoRecord {
     std::vector<std::string> conditions; // QSTN - quest conditions
     uint8_t quest_stage_flags = 0;       // QSTF
     std::string quest_result;             // QSTR
+
+    [[nodiscard]] mwscript::ParseResult parse_result_script() const {
+        return mwscript::Parser{}.parse_fragment(result_script);
+    }
 };
 
 struct JournalRecord {
@@ -686,6 +720,8 @@ struct JournalRecord {
     std::string quest_name;             // INAM - quest name
     std::string quest_text;             // QSTN - quest text
     int32_t quest_index = 0;           // QSTI - quest index
+    EditorID previous_info;             // PNAM - previous journal INFO
+    uint32_t next_info = 0;            // NNAM - next journal INFO
 };
 
 struct QuestRecord {
@@ -694,6 +730,7 @@ struct QuestRecord {
     int32_t flags = 0;                 // DATA - quest flags
     int32_t priority = 0;              // DATA - priority
     std::vector<JournalRecord> journals; // INFO - journal entries
+    std::vector<std::size_t> journal_indices; // resolved journal entries, in source order
     std::string quest_text;             // QSTN - quest text
 };
 
@@ -721,6 +758,10 @@ struct ScriptRecord {
     std::string source_code;           // SCTX - source code
     std::vector<ScriptVariable> variables; // SCVR - variables
     std::vector<EditorID> references;   // SCDT - references
+
+    [[nodiscard]] mwscript::ParseResult parse_source() const {
+        return mwscript::Parser{}.parse(source_code);
+    }
 };
 
 // ─── AUDIO ─────────────────────────────────────────────────────────────────

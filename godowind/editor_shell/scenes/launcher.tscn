@@ -228,6 +228,13 @@ size_flags_horizontal = 3
 text = "Select Save"
 theme_type_variation = &"PrimaryButton"
 
+[node name="LoadSave" type="Button" parent="LauncherTabs/SavePanel/SaveContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Load Selected Save"
+theme_type_variation = &"PrimaryButton"
+
 [node name="SaveStatus" type="Label" parent="LauncherTabs/SavePanel/SaveContent"]
 unique_name_in_owner = true
 layout_mode = 2

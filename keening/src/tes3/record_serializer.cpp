@@ -118,6 +118,7 @@ json RecordSerializer::cell_to_json(const tes3::CellRecord& cell) {
     for (const auto& ref : cell.references) {
         json r;
         r["object_id"] = ref.object_id;
+        r["marker_purpose"] = static_cast<int>(ref.marker_purpose);
         r["position"] = {ref.position.x, ref.position.y, ref.position.z};
         r["rotation"] = {ref.rotation.x, ref.rotation.y, ref.rotation.z};
         r["scale"] = ref.scale;
@@ -153,6 +154,7 @@ bool RecordSerializer::cell_from_json(const json& j, tes3::CellRecord& cell) {
             for (const auto& r : j["references"]) {
                 tes3::CellReference ref;
                 ref.object_id = r.value("object_id", "");
+                ref.marker_purpose = tes3::editor_marker_purpose(ref.object_id);
                 if (r.contains("position") && r["position"].is_array()) {
                     ref.position.x = r["position"][0].get<float>();
                     ref.position.y = r["position"][1].get<float>();

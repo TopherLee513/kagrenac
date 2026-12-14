@@ -229,6 +229,7 @@ bool read_ref(std::ifstream& f, CellReference& r) {
     if(!read_string_raw(f,r.owner)||!read_i32(f,r.owner_rank)||!read_string_raw(f,r.global_variable)||!read_string_raw(f,r.script_id)||!read_string_raw(f,r.sound_id)||!read_u32(f,n)||n>(1u<<20)) return false;
     r.inventory.clear(); for(uint32_t i=0;i<n;++i){std::string id;int32_t c;if(!read_string_raw(f,id)||!read_i32(f,c))return false;r.inventory.emplace_back(std::move(id),c);}
     if(!read_string_raw(f,r.destination_cell)||!read_f32(f,r.destination_position.x)||!read_f32(f,r.destination_position.y)||!read_f32(f,r.destination_position.z)||!read_string_raw(f,r.lock_id)||!read_i32(f,r.lock_level)||!read_string_raw(f,r.trap_id)||!read_string_raw(f,r.key_id)||!read_f32(f,r.health)||!read_string_raw(f,r.enchantment_id)||!read_i32(f,r.enchantment_charge)||!read_string_raw(f,r.owner_faction)||!read_f32(f,r.owner_disposition)) return false;
+    r.marker_purpose = editor_marker_purpose(r.object_id);
     return true;
 }
 }

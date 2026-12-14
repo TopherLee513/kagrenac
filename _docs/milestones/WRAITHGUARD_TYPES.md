@@ -56,10 +56,12 @@ expose the portable C++ structs as unmarshalable GDExtension argument types.
 
 - Move world, cell, placement, lighting, terrain, collision, and audio metadata
   into owning portable descriptions incrementally, preserving Keening and
-  Sunder as the format authorities.
+  Sunder as the format authorities. This is part of the planned
+  [`dev-v0.1.5` reconstruction boundary](DEV_V0.1.5.md).
 - Replace borrowed record pointers in adapter-facing prepared content with
   owned snapshots or stable IDs plus a resolver, with explicit lifetime rules.
-- Add adapter conversion helpers for Unity and Unreal only when those adapters
-  exist; keep target-specific behavior out of this header.
+- Add adapter conversion helpers for Proteus or other targets only when those
+  adapters exist; keep target-specific behavior out of this header. Godot
+  compatibility does not make Wraithguard core depend on Godot.
 - Define coordinate and unit policy per game family before normalizing source
   values. Conversion must preserve source data and provenance.

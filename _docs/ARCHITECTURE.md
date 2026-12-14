@@ -1,79 +1,84 @@
-# Architecture
+# Kagrenac architecture
 
-Kagrenac separates plugin interpretation, asset decoding, portable game content,
-and target-engine realization.
+Kagrenac separates game-data interpretation from engine realization. The
+`dev-v0.1.5` plan formalizes this boundary and moves reusable reconstruction
+work out of Godowind's runtime implementation.
+
+## Data-to-engine path
 
 ```mermaid
 flowchart LR
-  Game[Game install] --> K[Keening: plugins and records]
-  Game --> S[Sunder: archives and assets]
-  K --> W[Wraithguard core: resolved portable content]
+  Files[Game files] --> K[Keening: plugin records and game semantics]
+  Files --> S[Sunder: archives and decoded assets]
+  K --> W[Wraithguard core: portable reconstructed content]
   S --> W
-  W --> A[Wraithguard adapters]
-  A --> GD[Godot resources and baking]
-  GD --> GW[Godowind: editor shell and runtime]
-  W --> V[Vivec: CLI and TUI orchestration]
-  V --> A
-  W -. future .-> U[Unity / Unreal / native adapters]
+  W --> A[Wraithguard-Godot adapter: Godot representation and resource output]
+  A --> GDE[GDExtension: minimal native Godot bridge and loading]
+  GDE --> GW[Godowind project]
+  GW --> GR[Gameplay Runtime: player and live game systems]
+  GW --> WM[Gameworld Management: session, cells, streaming]
+  GW -. editor only .-> ED[Godowind Editor Dock: inspect and bake]
+  W --> V[Vivec and other portable consumers]
+  W -. future adapters .-> P[Proteus and other Godot-compatible targets]
 ```
 
-## Component contracts
+The intended direction is `Keening + Sunder → Wraithguard core →
+Wraithguard-Godot adapter → GDExtension → Godowind`. Godowind remains the
+Godot-facing game and editor experience. A future Proteus target may reuse
+Wraithguard's prepared content and Godot-compatible adapter methods without
+requiring Kagrenac's reconstruction policy to live in Godot runtime code.
 
-- **Keening** parses and serializes ESM/ESP and save metadata. It owns plugin
-  headers, records, references, load order, overrides, and game semantics.
-- **Sunder** reads BSA and loose assets, preserves provenance, parses supported
-  NIF/KF/image/video formats, and converts portable asset data.
-- **Wraithguard core** joins effective Keening records to Sunder assets and
-  exposes engine-neutral world, scene, dependency, diagnostic, and runtime
-  content values. Shared math/value types are in `wraithguard/core`.
-- **Wraithguard Godot adapter** owns Godot-specific resource conversion and
-  baking. It depends on core and `godot-cpp`; core has neither dependency.
-- **Godowind** is the Godot GDExtension, editor project, and runtime shell. It
-  schedules runtime behavior and creates Godot nodes through the adapter.
-- **Vivec** orchestrates shared inspection, resolution, conversion, and baking
-  operations through CLI/TUI and the optional desktop GUI.
+## Ownership
 
-```text
-Keening ─┐
-         ├─> Wraithguard core ──> Wraithguard Godot adapter ──> Godowind
-Sunder ──┘             │
-                        ├──> Vivec
-                        └──> future engine/platform adapters
+| Layer | Owns | Must not own |
+|---|---|---|
+| Keening | ESM/ESP containers, record decoding, game-specific record meaning, load order, overrides, serialization | Asset decoding, engine objects, rendering policy |
+| Sunder | BSA and loose-file access, asset provenance, bounded NIF/KF/image/audio/video decoding and portable conversion | Plugin semantics, world/gameplay interpretation, Godot nodes |
+| Wraithguard core | Reconstructing effective game content from Keening and Sunder; cells, references, actors, dependencies, transforms, diagnostics, and stream/bake plans | Godot headers, `godot-cpp`, scene-tree lifecycle, platform UI |
+| Wraithguard-Godot adapter | Godot-aware realization of Wraithguard output: Godot resources/scenes, coordinate conversion, Godot serialization, and adapter-facing load requests | Duplicating game interpretation, plugin parsing, or Sunder decoders |
+| GDExtension | Thin ABI bridge: expose stable calls/types, validate and marshal inputs, invoke the adapter, return resources/results/errors, manage Godot object lifetime | Reconstructing cells/worlds, choosing game semantics, scanning plugins or archives, duplicating caches/resolvers |
+| Godowind Gameplay Runtime | Player/gameplay behavior and live Godot gameplay presentation, using portable Wraithguard rules/content where available | Plugin parsing, asset decoding, or shared world reconstruction |
+| Godowind Gameworld Management | Godot-side game session and world lifecycle orchestration: load requests, cell/terrain scheduling, transitions, and prepared-content handoff | Reimplementing Keening/Sunder/Wraithguard interpretation or the Godot adapter's resource realization |
+| Godowind Editor Dock | Editor-only workspace, inspection, bake/export, and runtime-bake management UI using shared library/adapter APIs | Exported-game gameplay code, private parsers, or duplicate conversion/reconstruction |
+| Godowind project | Scenes, assets, input/UI composition and packaging for the above modules | Binary parsing, archive/NIF decoding, or substantial reusable world reconstruction |
+| Vivec and portable applications | CLI/TUI/GUI workflow, progress, cancellation, output selection, and invocation of shared services | Parallel parser, resolver, or reconstruction implementations |
 
-Keening -/-> Sunder, Wraithguard, or Godot
-Sunder  -/-> Keening, Wraithguard, or Godot
-Wraithguard core -/-> godot-cpp or engine SDKs
-```
+Wraithguard is **Godot-aware but not Godot-reliant**: it may expose an optional
+Godot adapter and describe target capabilities, but its core builds and runs
+without Godot headers, libraries, or an initialized engine. Portable
+reconstruction results must remain consumable by a non-Godot application.
 
-## Content modes
+## Runtime and bake behavior
 
-- **Streaming:** resolve original installation records and assets at runtime.
-- **Baking:** prepare content through Wraithguard and serialize it with a target
-  adapter.
-- **Hybrid:** use baked content first and resolve eligible missing content from
-  the source installation.
+Streamed, baked, and hybrid paths must share Wraithguard's interpretation of
+the selected load order. Wraithguard resolves records and asset dependencies
+and prepares deterministic portable content. The adapter realizes that content
+as Godot objects or serialized resources. The GDExtension provides the narrow
+Godot call boundary and loads or returns those results. Godowind requests work
+and presents it; it should not rebuild the interpretation independently.
 
-Shared interpretation belongs in Wraithguard. Asset decoding belongs in Sunder;
-plugin semantics belong in Keening; engine objects and resource serialization
-belong in adapters. Supported coverage and verification evidence are summarized
-in the [capability matrix](CAPABILITY_MATRIX.md).
+Godot object creation and scene-tree mutation remain on the Godot side of the
+adapter/extension boundary and obey Godot thread rules. File access, record
+resolution, asset decode, dependency tracking, cache identity, and world
+reconstruction should be reusable portable operations wherever their inputs
+and outputs permit it. Engine-specific rendering, physics, audio playback, UI,
+and input remain target behavior.
 
-## Portability and extension points
+During the v0.1.5 repository reorganization, decompose the current extension
+and EditorPlugin responsibilities into three independently owned Godowind
+areas: **Gameplay Runtime**, **Gameworld Management**, and the editor-only
+**Godowind Editor Dock**. Keep portable game rules and reconstruction in
+Wraithguard; these Godowind areas own Godot-facing behavior and orchestration.
+Their code/build separation can be implemented alongside source relocation,
+with exported-game builds excluding editor-only dock code. Preserve existing
+Godot class names and entry points through compatibility facades while the
+modules move.
 
-Wraithguard values use standard C++ data and Sunder's existing portable scene
-representation. They document game-space units and coordinate conversion at
-the target boundary. File access should remain abstractable through stream or
-provider interfaces; platform-specific threading, filesystem behavior, graphics,
-and audio belong behind optional adapters only when supported use cases require
-that boundary.
+## Build and support claims
 
-Keep game and platform selection as separate build axes. First isolate real
-TES3/TES4-family semantics behind selectable targets, then validate platform
-profiles with their own toolchains. Do not create empty game modules or claim
-console/browser compatibility from target definitions alone. The ordered work
-and acceptance gates are in the [roadmap](milestones/ROADMAP.md) and
-[platform checklist](milestones/PLATFORM_SUPPORT.md).
-
-For current CELL, terrain, and runtime status, see
-[world generation](WORLD_GENERATION_AND_MODULAR_BUILDS.md). Detailed overlaps,
-risks, and refactor tasks are in the [architecture audit](ARCHITECTURE_AUDIT.md).
+Keening, Sunder, and Wraithguard core remain independently buildable. Building
+the Wraithguard-Godot adapter or GDExtension is optional. Game-family and
+platform support are separate axes; a shared container or successful target
+definition is not proof of whole-game or console support. See the
+[capability matrix](CAPABILITY_MATRIX.md), [roadmap](milestones/ROADMAP.md),
+and [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md).

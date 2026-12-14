@@ -2,6 +2,11 @@
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
+This is a future authoring application, separate from the runtime/adapter
+refactor in `dev-v0.1.5`. It should consume Keening, Sunder, and Wraithguard
+APIs for data, asset, and reconstruction work rather than adding private format
+readers. Godot output is optional through the Wraithguard-Godot adapter.
+
 ## Native records
 
 - [ ] ESM and ESP creation

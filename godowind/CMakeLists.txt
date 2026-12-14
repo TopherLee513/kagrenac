@@ -2,7 +2,7 @@
 # Single GDExtension shared library embedding Keening + Sunder + Wraithguard.
 # Component identity/version use kagrenac-gd; the Godowind target, addon path,
 # and GDExtension symbol remain stable for existing Godot projects.
-project(kagrenac-gd VERSION 0.1.0 LANGUAGES CXX)
+project(kagrenac-gd VERSION 0.1.1 LANGUAGES CXX)
 
 if(NOT ENABLE_GODOT)
     message(FATAL_ERROR "Godowind requires ENABLE_GODOT=ON")

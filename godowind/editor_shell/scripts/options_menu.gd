@@ -16,6 +16,8 @@ var _brightness_slider: HSlider
 var _brightness_value: Label
 var _cel_shading_toggle: CheckButton
 var _enhanced_shaders_toggle: CheckButton
+var _enhanced_clouds_toggle: CheckButton
+var _terrain_effects_toggle: CheckButton
 var _options_status: Label
 var _cell_radius: SpinBox
 
@@ -139,9 +141,21 @@ func _ready() -> void:
 	_enhanced_shaders_toggle = CheckButton.new()
 	_enhanced_shaders_toggle.name = "EnhancedShadersToggle"
 	_enhanced_shaders_toggle.text = "Enhanced environment shaders"
-	_enhanced_shaders_toggle.tooltip_text = "Enables animated fire, water ripples, grass detail, rain streaks, and procedural sky."
+	_enhanced_shaders_toggle.tooltip_text = "Enables animated fire, water ripples, and enhanced rain streaks."
 	_enhanced_shaders_toggle.toggled.connect(_preview_shader_settings)
 	box.add_child(_enhanced_shaders_toggle)
+	_enhanced_clouds_toggle = CheckButton.new()
+	_enhanced_clouds_toggle.name = "EnhancedCloudsToggle"
+	_enhanced_clouds_toggle.text = "Enhanced clouds and storm lighting"
+	_enhanced_clouds_toggle.tooltip_text = "Adds layered cloud banks and intermittent lightning during thunderstorms."
+	_enhanced_clouds_toggle.toggled.connect(_preview_shader_settings)
+	box.add_child(_enhanced_clouds_toggle)
+	_terrain_effects_toggle = CheckButton.new()
+	_terrain_effects_toggle.name = "TerrainEffectsToggle"
+	_terrain_effects_toggle.text = "Terrain grass and dust detail"
+	_terrain_effects_toggle.tooltip_text = "Adds slope-aware grass motion and material-tinted drifting dust detail."
+	_terrain_effects_toggle.toggled.connect(_preview_shader_settings)
+	box.add_child(_terrain_effects_toggle)
 	var terrain_heading := Label.new()
 	terrain_heading.text = "World loading"
 	terrain_heading.theme_type_variation = &"SectionLabel"
@@ -200,6 +214,8 @@ func open(settings: Dictionary) -> void:
 	_brightness_slider.value = float(settings.get("screen_brightness", 1.0))
 	_cel_shading_toggle.button_pressed = bool(settings.get("cell_shading", false))
 	_enhanced_shaders_toggle.button_pressed = bool(settings.get("enhanced_shaders", false))
+	_enhanced_clouds_toggle.button_pressed = bool(settings.get("enhanced_clouds", true))
+	_terrain_effects_toggle.button_pressed = bool(settings.get("terrain_effects", false))
 	_update_render_distance_label(_render_distance_slider.value)
 	_update_saturation_label(_saturation_slider.value)
 	_update_brightness_label(_brightness_slider.value)
@@ -224,6 +240,8 @@ func _collect_settings() -> Dictionary:
 		"screen_brightness": _brightness_slider.value,
 		"cell_shading": _cel_shading_toggle.button_pressed,
 		"enhanced_shaders": _enhanced_shaders_toggle.button_pressed,
+		"enhanced_clouds": _enhanced_clouds_toggle.button_pressed,
+		"terrain_effects": _terrain_effects_toggle.button_pressed,
 		"radius": int(_cell_radius.value),
 	}
 

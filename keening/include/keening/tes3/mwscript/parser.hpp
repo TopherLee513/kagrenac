@@ -55,6 +55,9 @@ struct ParseResult {
 class Parser {
 public:
     [[nodiscard]] ParseResult parse(const std::string& source) const;
+    /** Parse an INFO result block whose commands are embedded without a
+     * standalone begin/end script wrapper. */
+    [[nodiscard]] ParseResult parse_fragment(const std::string& source) const;
 };
 
 } // namespace keening::tes3::mwscript

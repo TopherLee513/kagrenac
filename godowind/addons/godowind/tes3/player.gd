@@ -40,6 +40,32 @@ var _jump_buffer_seconds := 0.0
 var _coyote_time_seconds := 0.0
 
 
+func apply_save_state(save: Dictionary) -> void:
+	level = maxi(1, int(save.get("level", 1)))
+	health = float(save.get("current_health", health))
+	magicka = float(save.get("current_magicka", magicka))
+	fatigue = float(save.get("current_fatigue", fatigue))
+	var values: PackedFloat32Array = save.get("attributes", PackedFloat32Array())
+	var names := ["Strength", "Intelligence", "Willpower", "Agility", "Speed", "Endurance", "Personality", "Luck"]
+	for index in mini(values.size(), names.size()):
+		attributes[names[index]] = values[index]
+	set_meta("character_name", str(save.get("character_name", "Player")))
+	set_meta("character_class", str(save.get("class_name", "")))
+
+
+func apply_character_profile(profile: Dictionary) -> void:
+	var profile_attributes: Dictionary = profile.get("attributes", {})
+	for name in profile_attributes:
+		attributes[str(name)] = 40 + int(profile_attributes[name])
+	var profile_skills: Dictionary = profile.get("skills", {})
+	for name in profile_skills:
+		skills[str(name)] = 5 + int(profile_skills[name])
+	set_meta("character_race", str(profile.get("race_id", "")))
+	set_meta("character_class", str(profile.get("class_id", "")))
+	set_meta("character_birthsign", str(profile.get("birthsign_id", "")))
+	set_meta("character_female", bool(profile.get("female", false)))
+
+
 func configure(runtime: Node, camera: Camera3D) -> void:
 	game_runtime = runtime
 	view_camera = camera
@@ -66,7 +92,21 @@ func _physics_process(delta: float) -> void:
 	if keyboard_enabled:
 		keyboard_move.x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 		keyboard_move.y = float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
-	var move_input := (keyboard_move + touch_move).limit_length(1.0)
+	var controller_move := Vector2.ZERO
+	var joypads := Input.get_connected_joypads()
+	if not joypads.is_empty():
+		var joypad := joypads[0]
+		controller_move = Vector2(Input.get_joy_axis(joypad, JOY_AXIS_LEFT_X),
+			Input.get_joy_axis(joypad, JOY_AXIS_LEFT_Y))
+		controller_move.x += float(Input.is_joy_button_pressed(joypad, JOY_BUTTON_DPAD_RIGHT)) \
+			- float(Input.is_joy_button_pressed(joypad, JOY_BUTTON_DPAD_LEFT))
+		controller_move.y += float(Input.is_joy_button_pressed(joypad, JOY_BUTTON_DPAD_DOWN)) \
+			- float(Input.is_joy_button_pressed(joypad, JOY_BUTTON_DPAD_UP))
+		if controller_move.length() < 0.18:
+			controller_move = Vector2.ZERO
+		else:
+			controller_move = controller_move.normalized() * minf(1.0, (controller_move.length() - 0.18) / 0.82)
+	var move_input := (keyboard_move + controller_move + touch_move).limit_length(1.0)
 	var wish := right * move_input.x - forward * move_input.y
 
 	var speed := base_walk_speed

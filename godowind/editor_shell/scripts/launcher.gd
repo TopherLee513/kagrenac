@@ -2,12 +2,14 @@ extends Control
 
 signal save_path_changed(path: String)
 signal save_selected(path: String)
+signal save_load_requested(path: String)
 signal storage_access_requested
 
 const MASTER_ICON := preload("res://icons/master.svg")
 const PLUGIN_ICON := preload("res://icons/plugin.svg")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const DebugMenu = preload("res://scripts/debug_menu.gd")
+const BuildMenu = preload("res://scripts/launcher_build_menu.gd")
 
 @onready var status_label: Label = %Status
 @onready var install_path_edit: LineEdit = %InstallPath
@@ -55,6 +57,7 @@ var _runtime: Node
 var _save_dialog: FileDialog
 var _selected_save_path := ""
 var _debug_menu: KagrenacDebugMenu
+var _build_menu: KagrenacLauncherBuildMenu
 var _compact_layout := false
 
 
@@ -74,6 +77,7 @@ func _ready() -> void:
 	game_choice.set_item_metadata(1, "tes4")
 	game_choice.select(0)
 	_setup_debug_menu()
+	_setup_build_menu()
 	if OS.get_name() == "Android":
 		for control in find_children("*", "Button", true, false):
 			var button := control as Button
@@ -97,6 +101,7 @@ func _ready() -> void:
 	%ChooseSaveFolder.pressed.connect(_open_save_dialog)
 	%RescanSaves.pressed.connect(_scan_saves)
 	%SelectSave.pressed.connect(_confirm_save_selection)
+	%LoadSave.pressed.connect(_load_selected_save)
 	_debug_video_player.finished.connect(_on_debug_video_finished)
 	_save_dialog = FileDialog.new()
 	_save_dialog.title = "Choose Save Files folder"
@@ -182,6 +187,19 @@ func _setup_debug_menu() -> void:
 	_browser_tabs.set_tab_title(2, "Tools")
 
 
+func _setup_build_menu() -> void:
+	_build_menu = BuildMenu.new()
+	_build_menu.name = "Build"
+	_build_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_browser_tabs.add_child(_build_menu)
+	_browser_tabs.set_tab_title(3, "Build")
+
+
+func set_build_context(game_id: String, data_files: String, plugins: PackedStringArray) -> void:
+	if _build_menu != null:
+		_build_menu.set_build_context(game_id, data_files, plugins)
+
+
 func _create_world() -> void:
 	var world_scene := load("res://scenes/tes3_world.tscn") as PackedScene
 	if world_scene == null:
@@ -203,12 +221,18 @@ func _create_world() -> void:
 		return
 	world.name = "TES3World"
 	world.call("set_launcher_menu", self)
-	get_tree().root.add_child(world)
+	var scene_root := get_tree().current_scene
+	if scene_root != null:
+		scene_root.add_child(world)
+	else:
+		get_tree().root.add_child(world)
 
 
 func set_runtime(value: Node) -> void:
 	_runtime = value
 	_scan_saves()
+	if _build_menu != null:
+		_build_menu.set_runtime(value)
 	if _debug_menu != null:
 		_debug_menu.set_runtime(value)
 
@@ -337,6 +361,16 @@ func _confirm_save_selection(_item: TreeItem = null, _column: int = 0, _id: int 
 	save_selected.emit(_selected_save_path)
 
 
+func _load_selected_save() -> void:
+	var item := _save_list.get_selected()
+	if item == null:
+		_save_status.text = "Select a save file first."
+		return
+	_selected_save_path = str(item.get_metadata(0))
+	save_selected.emit(_selected_save_path)
+	save_load_requested.emit(_selected_save_path)
+
+
 func _on_save_path_submitted(_text: String) -> void:
 	save_path_changed.emit(_save_path_edit.text.strip_edges())
 	_scan_saves()
@@ -411,6 +445,8 @@ func _inspect_toggled() -> void:
 	if item != null:
 		item.select(1)
 		_show_plugin(item)
+		if _build_menu != null:
+			_build_menu.set_selected_plugins(selected_plugins())
 
 
 func _show_plugin(item: TreeItem) -> void:

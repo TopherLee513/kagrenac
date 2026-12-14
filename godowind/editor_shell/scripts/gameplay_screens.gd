@@ -3,9 +3,31 @@ class_name GodowindGameplayScreens
 
 signal closed
 
-var _tabs: TabContainer
-var _inventory_message: Label
-var _player_message: Label
+const SCREEN_DEFS := [
+	{"name": "Inventory", "icon": preload("res://icons/touch_inventory.svg")},
+	{"name": "Player", "icon": preload("res://icons/touch_player.svg")},
+	{"name": "Spells", "icon": preload("res://icons/touch_spells.svg")},
+]
+const ITEM_FALLBACK_ICON = preload("res://icons/touch_inventory.svg")
+
+var _panel: PanelContainer
+var _heading: Label
+var _page_host: Control
+var _inventory_page: Control
+var _inventory_tree: Tree
+var _empty_inventory: Label
+var _item_icon: TextureRect
+var _item_name: Label
+var _item_stats: Label
+var _item_preview_note: Label
+var _player_page: Control
+var _spells_page: Control
+var _page_buttons: Array[Button] = []
+var _profile: Dictionary = {}
+var _runtime: Node
+var _inventory_items: Array = []
+var _current_page := "Inventory"
+var _last_icon_id := ""
 
 
 func _ready() -> void:
@@ -16,73 +38,319 @@ func _ready() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(backdrop)
-	var panel := PanelContainer.new()
-	panel.theme = preload("res://themes/launcher_theme.tres")
-	panel.add_theme_stylebox_override("panel", preload("res://themes/menu_panel.tres"))
-	panel.set_anchors_preset(Control.PRESET_CENTER)
+	_panel = PanelContainer.new()
+	_panel.theme = preload("res://themes/launcher_theme.tres")
+	_panel.add_theme_stylebox_override("panel", preload("res://themes/menu_panel.tres"))
+	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	var viewport_size := get_viewport().get_visible_rect().size
-	var width := minf(760.0, viewport_size.x - 28.0)
-	var height := minf(640.0, viewport_size.y - 36.0)
-	panel.offset_left = -width * 0.5
-	panel.offset_right = width * 0.5
-	panel.offset_top = -height * 0.5
-	panel.offset_bottom = height * 0.5
-	backdrop.add_child(panel)
+	var width := minf(1100.0, viewport_size.x - 28.0)
+	var height := minf(700.0, viewport_size.y - 30.0)
+	_panel.offset_left = -width * 0.5
+	_panel.offset_right = width * 0.5
+	_panel.offset_top = -height * 0.5
+	_panel.offset_bottom = height * 0.5
+	backdrop.add_child(_panel)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 10)
-	panel.add_child(content)
+	_panel.add_child(content)
 	var header := HBoxContainer.new()
 	content.add_child(header)
-	var heading := Label.new()
-	heading.text = "ADVENTURER"
-	heading.theme_type_variation = &"PanelHeading"
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 22)
-	header.add_child(heading)
+	_heading = Label.new()
+	_heading.theme_type_variation = &"PanelHeading"
+	_heading.add_theme_font_size_override("font_size", 22)
+	_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_heading)
 	var close_button := Button.new()
 	close_button.text = "Close"
-	close_button.custom_minimum_size = Vector2(120, 54)
+	close_button.custom_minimum_size = Vector2(100, 48)
 	close_button.pressed.connect(closed.emit)
 	header.add_child(close_button)
-	_tabs = TabContainer.new()
-	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(_tabs)
-	_inventory_message = _make_page("Inventory")
-	_inventory_message.text = "Inventory and equipped-item data are not exposed by the player runtime yet. This screen will read the merged actor and equipment references once that runtime is available."
-	_player_message = _make_page("Player")
-	_player_message.text = "Character attributes and skills are not exposed by the player runtime yet."
+	var divider := HSeparator.new()
+	content.add_child(divider)
+	_page_host = Control.new()
+	_page_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(_page_host)
+	_inventory_page = _build_inventory_page()
+	_player_page = _build_player_page()
+	_spells_page = _build_spells_page()
+	for page in [_inventory_page, _player_page, _spells_page]:
+		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_page_host.add_child(page)
+	var tab_row := HBoxContainer.new()
+	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	tab_row.add_theme_constant_override("separation", 12)
+	content.add_child(tab_row)
+	for definition in SCREEN_DEFS:
+		var button := Button.new()
+		button.text = definition["name"]
+		button.icon = definition["icon"]
+		button.custom_minimum_size = Vector2(150, 52)
+		button.add_theme_font_size_override("font_size", 16)
+		button.pressed.connect(_select_page.bind(definition["name"]))
+		tab_row.add_child(button)
+		_page_buttons.append(button)
 	hide()
 
 
-func _make_page(page_name: String) -> Label:
-	var page := MarginContainer.new()
-	page.name = page_name
-	page.add_theme_constant_override("margin_left", 18)
-	page.add_theme_constant_override("margin_top", 18)
-	page.add_theme_constant_override("margin_right", 18)
-	page.add_theme_constant_override("margin_bottom", 18)
-	_tabs.add_child(page)
-	var label := Label.new()
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 18)
-	page.add_child(label)
-	return label
+func _build_inventory_page() -> Control:
+	var page := HBoxContainer.new()
+	page.name = "Inventory"
+	page.add_theme_constant_override("separation", 14)
+	var list_panel := VBoxContainer.new()
+	list_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page.add_child(list_panel)
+	var column_header := HBoxContainer.new()
+	column_header.add_theme_constant_override("separation", 8)
+	list_panel.add_child(column_header)
+	for entry in [["Icon", 42], ["Item", 0], ["Weight", 86], ["Value", 80], ["Count", 68]]:
+		var label := Label.new()
+		label.text = entry[0]
+		label.custom_minimum_size.x = entry[1]
+		if int(entry[1]) == 0:
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_color_override("font_color", Color("#cbb98f"))
+		column_header.add_child(label)
+	_inventory_tree = Tree.new()
+	_inventory_tree.columns = 5
+	_inventory_tree.hide_root = true
+	_inventory_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inventory_tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inventory_tree.set_column_title(0, "Icon")
+	_inventory_tree.set_column_title(1, "Item")
+	_inventory_tree.set_column_title(2, "Weight")
+	_inventory_tree.set_column_title(3, "Value")
+	_inventory_tree.set_column_title(4, "Count")
+	_inventory_tree.set_column_expand(0, false)
+	_inventory_tree.set_column_expand(1, true)
+	_inventory_tree.set_column_expand(2, false)
+	_inventory_tree.set_column_expand(3, false)
+	_inventory_tree.set_column_expand(4, false)
+	_inventory_tree.set_column_custom_minimum_width(0, 42)
+	_inventory_tree.set_column_custom_minimum_width(2, 86)
+	_inventory_tree.set_column_custom_minimum_width(3, 80)
+	_inventory_tree.set_column_custom_minimum_width(4, 68)
+	_inventory_tree.item_selected.connect(_on_inventory_selected)
+	list_panel.add_child(_inventory_tree)
+	_empty_inventory = Label.new()
+	_empty_inventory.text = "Your inventory is empty."
+	_empty_inventory.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_inventory.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_empty_inventory.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty_inventory.add_theme_font_size_override("font_size", 16)
+	_empty_inventory.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_panel.add_child(_empty_inventory)
+	var detail_panel := PanelContainer.new()
+	detail_panel.custom_minimum_size.x = 250
+	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(detail_panel)
+	var detail := VBoxContainer.new()
+	detail.add_theme_constant_override("separation", 10)
+	detail_panel.add_child(detail)
+	_item_icon = TextureRect.new()
+	_item_icon.custom_minimum_size = Vector2(112, 112)
+	_item_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_item_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_item_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_item_icon.texture = ITEM_FALLBACK_ICON
+	detail.add_child(_item_icon)
+	_item_name = Label.new()
+	_item_name.text = "Select an item"
+	_item_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_item_name.add_theme_font_size_override("font_size", 18)
+	detail.add_child(_item_name)
+	_item_stats = Label.new()
+	_item_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_item_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.add_child(_item_stats)
+	_item_preview_note = Label.new()
+	_item_preview_note.text = "3D preview becomes available when the selected inventory model is exposed by the runtime."
+	_item_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_item_preview_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_item_preview_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_item_preview_note.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_item_preview_note.add_theme_color_override("font_color", Color("#8d887d"))
+	detail.add_child(_item_preview_note)
+	return page
 
 
-func open(page_name: String, profile: Dictionary) -> void:
-	_player_message.text = "CURRENT WORLD\n%s\n%s  ·  %s\nWeather: %s\n\nCharacter attributes and skills are not exposed by the player runtime yet." % [
-		str(profile.get("location", "Unknown location")),
-		str(profile.get("time", "")), str(profile.get("date", "")),
-		str(profile.get("weather", "Unknown"))]
-	_tabs.current_tab = 0 if page_name == "Inventory" else 1
+func _build_player_page() -> Control:
+	var page := HBoxContainer.new()
+	page.name = "Player"
+	page.add_theme_constant_override("separation", 24)
+	var summary := VBoxContainer.new()
+	summary.custom_minimum_size.x = 240
+	page.add_child(summary)
+	var level_label := Label.new()
+	level_label.name = "Level"
+	level_label.add_theme_font_size_override("font_size", 22)
+	summary.add_child(level_label)
+	for stat in ["Health", "Magicka", "Fatigue"]:
+		var label := Label.new()
+		label.name = stat
+		summary.add_child(label)
+	var equipment := Label.new()
+	equipment.name = "EquipmentNote"
+	equipment.text = "Equipment preview will populate as equipped-item references become available."
+	equipment.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	equipment.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	summary.add_child(equipment)
+	var columns := HBoxContainer.new()
+	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", 22)
+	page.add_child(columns)
+	columns.add_child(_make_stat_list("Attributes"))
+	columns.add_child(_make_stat_list("Skills"))
+	return page
+
+
+func _make_stat_list(title: String) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.name = title
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var heading := Label.new()
+	heading.text = title
+	heading.add_theme_font_size_override("font_size", 17)
+	heading.add_theme_color_override("font_color", Color("#cbb98f"))
+	column.add_child(heading)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.name = title + "List"
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	return column
+
+
+func _build_spells_page() -> Control:
+	var page := VBoxContainer.new()
+	page.name = "Spells"
+	var header := HBoxContainer.new()
+	for title in ["Icon", "Spell", "Cost", "Effects"]:
+		var label := Label.new()
+		label.text = title
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.add_theme_color_override("font_color", Color("#cbb98f"))
+		header.add_child(label)
+	page.add_child(header)
+	var empty := Label.new()
+	empty.text = "Known spells will appear here when the player spell collection is available."
+	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	empty.add_theme_font_size_override("font_size", 16)
+	page.add_child(empty)
+	return page
+
+
+func open(page_name: String, profile: Dictionary, runtime: Node = null) -> void:
+	_profile = profile
+	_runtime = runtime
+	_populate_profile()
+	_populate_inventory(profile.get("inventory", []))
+	_empty_inventory.text = "No items in %s." % str(profile.get("inventory_owner", "this container")) \
+		if not str(profile.get("inventory_owner", "")).is_empty() else "Your inventory is empty."
+	_select_page(page_name)
 	show()
 	get_viewport().set_input_as_handled()
 
 
+func _populate_profile() -> void:
+	var level := _player_page.get_node("Level") as Label
+	level.text = "Level %d" % int(_profile.get("level", 1))
+	for stat in ["Health", "Magicka", "Fatigue"]:
+		(_player_page.get_node(stat) as Label).text = "%s  %s" % [stat, str(_profile.get(stat.to_lower(), 0))]
+	var attributes_list := _player_page.get_node("Attributes/ScrollContainer/AttributesList") as VBoxContainer
+	var skills_list := _player_page.get_node("Skills/ScrollContainer/SkillsList") as VBoxContainer
+	_fill_stat_list(attributes_list, _profile.get("attributes", {}))
+	_fill_stat_list(skills_list, _profile.get("skills", {}))
+
+
+func _fill_stat_list(parent: VBoxContainer, values: Dictionary) -> void:
+	for child in parent.get_children(): child.queue_free()
+	var keys: Array = values.keys()
+	keys.sort()
+	for key in keys:
+		var row := HBoxContainer.new()
+		var name_label := Label.new()
+		name_label.text = str(key)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var value_label := Label.new()
+		value_label.text = str(values[key])
+		row.add_child(name_label)
+		row.add_child(value_label)
+		parent.add_child(row)
+
+
+func _populate_inventory(items: Array) -> void:
+	_inventory_items = items
+	_inventory_tree.clear()
+	var root := _inventory_tree.create_item()
+	for item_value in _inventory_items:
+		if not item_value is Dictionary: continue
+		var item: Dictionary = item_value
+		var row := _inventory_tree.create_item(root)
+		row.set_text(1, str(item.get("name", item.get("id", "Unknown item"))))
+		row.set_text(2, "%.2f" % float(item.get("weight", 0.0)))
+		row.set_text(3, str(item.get("value", 0)))
+		row.set_text(4, str(item.get("count", 1)))
+		row.set_metadata(0, item)
+		var icon: Texture2D = item.get("icon", null)
+		if icon == null and _runtime != null and _runtime.has_method("load_item_icon"):
+			var image: Image = _runtime.load_item_icon(str(item.get("id", "")))
+			if image != null and not image.is_empty():
+				icon = ImageTexture.create_from_image(image)
+		if icon != null: row.set_icon(0, icon)
+	_empty_inventory.visible = _inventory_items.is_empty()
+	_inventory_tree.visible = not _inventory_items.is_empty()
+
+
+func _on_inventory_selected() -> void:
+	var selected := _inventory_tree.get_selected()
+	if selected == null: return
+	var item: Dictionary = selected.get_metadata(0)
+	_item_name.text = str(item.get("name", item.get("id", "Unknown item")))
+	_item_stats.text = "Weight  %.2f     Value  %s     Count  %s" % [
+		float(item.get("weight", 0.0)), str(item.get("value", 0)), str(item.get("count", 1))]
+	var item_id := str(item.get("id", ""))
+	if item_id == _last_icon_id: return
+	_last_icon_id = item_id
+	var image: Image
+	if _runtime != null and _runtime.has_method("load_item_icon"):
+		image = _runtime.load_item_icon(item_id)
+	if image != null and not image.is_empty():
+		_item_icon.texture = ImageTexture.create_from_image(image)
+	else:
+		_item_icon.texture = ITEM_FALLBACK_ICON
+
+
+func _select_page(page_name: String) -> void:
+	_current_page = page_name if ["Inventory", "Player", "Spells"].has(page_name) else "Inventory"
+	_heading.text = _current_page.to_upper()
+	for page in _page_host.get_children(): page.visible = page.name == _current_page
+	for i in _page_buttons.size():
+		_page_buttons[i].disabled = SCREEN_DEFS[i]["name"] == _current_page
+
+
+func _page_index() -> int:
+	for i in SCREEN_DEFS.size():
+		if SCREEN_DEFS[i]["name"] == _current_page:
+			return i
+	return 0
+
+
 func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
+	if not visible: return
+	if event.is_action_pressed("ui_cancel"):
 		closed.emit()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_left"):
+		var index: int = _page_index()
+		_select_page(SCREEN_DEFS[(index + 2) % 3]["name"])
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_right"):
+		var index: int = _page_index()
+		_select_page(SCREEN_DEFS[(index + 1) % 3]["name"])
 		get_viewport().set_input_as_handled()
