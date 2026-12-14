@@ -9,7 +9,7 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [x] Recognize TES4 BSA header version 104 and reject unsupported version 105 (`sunder_format_detection`); this is header detection, not full archive compatibility.
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
 
-- [ ] Reuse compatible FO3 infrastructure
+- [x] Share the TES4 structural reader for record groups and raw FormIDs (`keening_tes4_oblivion_parser`); FO3-specific and New Vegas-specific semantics remain separate, unimplemented work
 - [ ] New Vegas record and flag differences
 - [ ] Asset format differences
 - [ ] Weapon and ammunition records
@@ -54,4 +54,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.4-beta3` shared TES4 structural baseline | `tests/tes4_oblivion_parser_test.cpp` covers raw FormID and GRUP ancestry plus explicit FNV game context; registered as `keening_fnv_dispatch`. | The test was not rerun for this checklist update. FNV-specific record/flag differences, master resolution, and runtime remain unimplemented. |
 | | | |

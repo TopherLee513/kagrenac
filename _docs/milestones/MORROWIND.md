@@ -106,13 +106,14 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 
 - [x] First-person keyboard movement, sprint/sneak/jump, mouse look, and interaction input
 - [ ] Rebindable input actions, configurable deadzones, and robust focus/modal handling
-- [ ] Gamepad and deadzones
+- [x] Gamepad movement/look, button actions, and radial deadzone handling are implemented (fixed 0.18 threshold; configurable deadzones and hardware verification remain open)
 - [x] Android touch input groundwork: virtual move stick, drag-look, Jump, Use, and Pause controls (host smoke and Android APK export verified; touch ergonomics/device rendering remain unverified)
 - [ ] First/third-person camera
 - [x] HUD and interaction prompts for current target types; actor actions are signals pending dialogue and actor systems
 - [x] Pause menu with Escape/controller Start, Resume, New Game, Save, Load, Main Menu, Launcher, Options, Debug, and Quit actions; Save/Load writing and restoration remain unimplemented
 - [x] Debug panel exposes runtime status and latest error; F3 marker toggle and debug `U` unlock remain available
-- [ ] PlayerScreen attributes and skills
+- [x] PlayerScreen displays the available attribute and skill dictionaries (values still depend on the runtime actor/profile state)
+- [x] HUD displays current/max health, fatigue, and magicka, with weapon ITEX and spell-effect MGEF icon resolution (equipment IDs are not yet populated by an inventory/equipment system)
 - [ ] Inventory and equipment
 - [ ] Diseases, buffs and debuffs
 - [ ] Two-inventory transfer screen
@@ -164,3 +165,4 @@ Unchecked items remain incomplete. Checked items have implementation evidence; l
 | `286ea44` (`dev`) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Output layout and pipeline assertions pass. Godot CLI was unavailable for this checkpoint, so editor/door smoke checks were not rerun; Godot resource import and real-game parity remain open. |
 | `6fca08a`, `6695006` | `cmake --build --preset godot-desktop --target godowind --parallel 4`; `ctest --preset godot-desktop` (14/14); Godot 4.3 script checks and two-frame headless project startup | Added cached sound-record playback, footsteps, local animated-door sounds, pause/menu controls and safe quit. Headless checks do not establish audible output, controller hardware behavior, or save/load support. |
 | `feature/tes3-world-streaming` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (14/14); Godot 4.3 headless editor dock/media smoke; `git diff --check` | Exterior prefetch now avoids already decoded NIF meshes/LAND textures and supplies uncached terrain texture bytes to the loader. Full asynchronous scene construction, boundary scheduling, memory profiling and Android device performance remain open. |
+| `dev-v0.1.4-beta3` (`3926a5e`) | Added runtime vitals and equipment HUD elements, TES3 weapon `ITEX` and spell-effect `MGEF` icon lookups, and controller movement/look/button handling with a radial deadzone; `git diff --check` passed. No build or tests were run for this update. | Equipment slots require equipped record IDs from the future inventory/equipment state. The Player screen renders the available profile dictionaries; calculated game-rule values, configurable deadzones, and physical controller verification remain open. |

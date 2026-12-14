@@ -17,7 +17,7 @@ Evidence: `wraithguard_content`, `wraithguard_actor`, `wraithguard_save_support`
 
 ## Core portable content
 
-- [ ] Make record borrowing/lifetime explicit or use stable owning snapshots so indexes cannot silently dangle after Keening data mutation.
+- [x] Document record-pointer borrowing and index invalidation: content views/indexes borrow from `WorldData`, remain valid until vector mutation, and require an index rebuild after mutation (owning snapshots remain planned).
 - [ ] Centralize asset/model path normalization and effective record precedence; remove duplicate resolution policy from runtime and bake clients.
 - [ ] Complete portable CELL/exterior/interior snapshots, actor spawn inputs, inventory/container contents, doors, lights, sounds, weather, and reference provenance.
 - [ ] Add stable content identities and versioned cache keys covering game, plugin order, asset source, scale, and converter revision.
@@ -64,3 +64,4 @@ Evidence: `wraithguard_content`, `wraithguard_actor`, `wraithguard_save_support`
 | Candidate / commit | Evidence | Remaining limits |
 |---|---|---|
 | `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | Full baked/streamed parity, bounded asynchronous realization, lifetime-safe catalogs, and Android visual/device checks remain open |
+| `dev-v0.1.4-beta3` (`3926a5e`) | `CellReferenceContent`, `CellContent`, and `ModelIndex` public comments now state which records are borrowed and when indexes become invalid; `ModelIndex::rebuild` records the indexed world and consumers reject a mismatched world. | This is an explicit borrowing contract, not ownership: callers must still rebuild after mutating indexed vectors. |

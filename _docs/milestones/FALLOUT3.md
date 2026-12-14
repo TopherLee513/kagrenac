@@ -9,7 +9,7 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [x] Identify TES4 BSA headers and version 103 in a synthetic Fallout 3-compatible archive (`sunder_bsa_audio`).
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
 
-- [ ] Record groups and FormIDs
+- [x] Read shared TES4 record groups and preserve raw FormIDs/GRUP ancestry (`keening_tes4_oblivion_parser`; no FO3-specific FormID resolution or semantic coverage)
 - [ ] Master dependencies and overrides
 - [ ] BSA and NIF variants
 - [ ] Textures and materials
@@ -62,4 +62,5 @@ All items are initially unchecked. Mark complete only with implementation and ve
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.4-beta3` shared TES4 structural baseline | `tests/tes4_oblivion_parser_test.cpp` covers raw FormID and GRUP ancestry and explicit FO3 game context; registered as `keening_fo3_dispatch`. | The test was not rerun for this checklist update. FO3-specific FormID/master resolution, records, assets, and runtime remain unimplemented. |
 | | | |

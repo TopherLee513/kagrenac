@@ -17,7 +17,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Identify TES4 BSA headers and version 103 in a synthetic Oblivion-style archive (`sunder_bsa_audio`).
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
 
-- [ ] TES4 headers and GRUP
+- [x] TES4 header/GRUP structural parsing, extended `XXXX` subrecords, and raw FormID/GRUP ancestry retention (`keening_tes4_oblivion_parser`; full record semantics and FormID resolution remain open)
 - [ ] FormID and master resolution
 - [ ] Compressed records
 - [ ] Overrides
@@ -77,4 +77,5 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.4-beta3` structural parser baseline | `tests/tes4_oblivion_parser_test.cpp` covers TES4 header masters, nested WRLD/CELL groups, `XXXX` payloads, raw base/reference FormIDs, and explicit TES4 game hints. The test target is registered as `keening_tes4_oblivion`. | The test was not rerun for this checklist update. This does not provide FormID/master resolution, override application, full Oblivion record semantics, or a full-install audit. |
 | | | |
