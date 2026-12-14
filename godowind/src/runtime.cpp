@@ -445,6 +445,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("list_media_archive_entries"), &GodowindRuntime::list_media_archive_entries);
     ClassDB::bind_method(D_METHOD("read_media_archive_entry", "entry_path"), &GodowindRuntime::read_media_archive_entry);
     ClassDB::bind_method(D_METHOD("decode_dds_bytes", "bytes"), &GodowindRuntime::decode_dds_bytes);
+    ClassDB::bind_method(D_METHOD("load_item_icon", "item_id"), &GodowindRuntime::load_item_icon);
+    ClassDB::bind_method(D_METHOD("load_spell_icon", "spell_id"), &GodowindRuntime::load_spell_icon);
     ClassDB::bind_method(D_METHOD("convert_video_to_ogv", "input_path", "output_path"), &GodowindRuntime::convert_video_to_ogv);
     ClassDB::bind_method(D_METHOD("set_debug_mode", "enabled"), &GodowindRuntime::set_debug_mode);
     ClassDB::bind_method(D_METHOD("get_debug_mode"), &GodowindRuntime::get_debug_mode);
@@ -1101,6 +1103,49 @@ godot::Ref<godot::Image> GodowindRuntime::decode_dds_bytes(const godot::PackedBy
     const godot::Image::Format format = channels == 4
         ? godot::Image::FORMAT_RGBA8 : godot::Image::FORMAT_RGB8;
     return godot::Image::create_from_data(width, height, false, format, data);
+}
+
+godot::Ref<godot::Image> GodowindRuntime::load_item_icon(const godot::String& item_id_value) {
+    const std::string wanted = lower_copy(gd_to_std(item_id_value));
+    std::string icon_path;
+    const auto find_icon = [&](const auto& records) {
+        for (auto it = records.rbegin(); it != records.rend(); ++it) {
+            if (lower_copy(it->editor_id) != wanted) continue;
+            if constexpr (requires { it->icon_path; }) icon_path = it->icon_path;
+            if (!icon_path.empty()) return true;
+        }
+        return false;
+    };
+    if (!find_icon(m_world.weapons) && !find_icon(m_world.armors)
+        && !find_icon(m_world.clothings) && !find_icon(m_world.books)
+        && !find_icon(m_world.alchemies) && !find_icon(m_world.ingredients)
+        && !find_icon(m_world.misc_items) && !find_icon(m_world.keys)
+        && !find_icon(m_world.apparatuses) && !find_icon(m_world.repair_items)
+        && !find_icon(m_world.lockpicks) && !find_icon(m_world.probes)) return {};
+    auto stream = open_asset_stream(icon_path);
+    if (!stream || !stream->good()) return {};
+    return image_texture_from_bytes(stream->read_all(), icon_path);
+}
+
+godot::Ref<godot::Image> GodowindRuntime::load_spell_icon(const godot::String& spell_id_value) {
+    const std::string wanted = lower_copy(gd_to_std(spell_id_value));
+    const keening::tes3::SpellRecord* spell = nullptr;
+    for (auto it = m_world.spells.rbegin(); it != m_world.spells.rend(); ++it) {
+        if (lower_copy(it->editor_id) != wanted) continue;
+        spell = &*it;
+        break;
+    }
+    if (!spell) return {};
+    for (const auto& effect : spell->effects) {
+        const auto found = std::find_if(m_world.magic_effects.rbegin(), m_world.magic_effects.rend(),
+            [&](const auto& candidate) { return candidate.index == effect.effect_id; });
+        if (found == m_world.magic_effects.rend() || found->icon_path.empty()) continue;
+        auto stream = open_asset_stream(found->icon_path);
+        if (!stream || !stream->good()) continue;
+        auto image = image_texture_from_bytes(stream->read_all(), found->icon_path);
+        if (image.is_valid() && !image->is_empty()) return image;
+    }
+    return {};
 }
 
 bool GodowindRuntime::convert_video_to_ogv(

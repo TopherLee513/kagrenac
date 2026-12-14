@@ -1727,6 +1727,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_player_hud()
 	_update_video_texture(video_player, video_art)
 	_update_video_texture(menu_player, menu_video_art)
 	if _visual_effects != null:
@@ -1778,6 +1779,14 @@ func _process(delta: float) -> void:
 		return
 	var speed := _fly_speed * (4.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 	camera.global_position += wish.normalized() * speed * delta
+
+
+func _update_player_hud() -> void:
+	if _hud_root == null or player == null:
+		return
+	_hud_root.set_player_vitals(player.health, player.maximum_health,
+		player.fatigue, player.maximum_fatigue, player.magicka, player.maximum_magicka)
+	_hud_root.set_equipment(player.equipped_weapon_id, player.equipped_spell_id, runtime)
 
 
 func _update_minimap(delta: float) -> void:

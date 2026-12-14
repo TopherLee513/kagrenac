@@ -41,10 +41,13 @@ visible = false
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
-offset_left = 18.0
-offset_top = 86.0
-offset_right = 420.0
-offset_bottom = 150.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -178.0
+offset_top = 184.0
+offset_right = -18.0
+offset_bottom = 240.0
 theme_override_styles/panel = ExtResource("2_card")
 
 [node name="LocationRow" type="HBoxContainer" parent="LocationCard"]

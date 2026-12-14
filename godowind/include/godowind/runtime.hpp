@@ -121,6 +121,10 @@ public:
     godot::PackedByteArray read_media_archive_entry(const godot::String& entry_path);
     /** Decode DDS image bytes through Sunder for project PNG conversion. */
     godot::Ref<godot::Image> decode_dds_bytes(const godot::PackedByteArray& bytes);
+    /** Load an item's TES3 ITEX inventory icon from the active load order. */
+    godot::Ref<godot::Image> load_item_icon(const godot::String& item_id);
+    /** Load a spell icon through the first available parsed MGEF effect icon. */
+    godot::Ref<godot::Image> load_spell_icon(const godot::String& spell_id);
     /** Convert a video file to OGV through Sunder's configured FFmpeg backend. */
     bool convert_video_to_ogv(const godot::String& input_path, const godot::String& output_path);
 

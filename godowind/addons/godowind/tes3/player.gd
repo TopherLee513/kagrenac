@@ -5,6 +5,7 @@ const kJumpBufferSeconds := 0.18
 const kCoyoteTimeSeconds := 0.12
 
 signal footstep_requested(position: Vector3)
+signal equipment_changed(weapon_id: String, spell_id: String)
 
 ## TES3 player controller and portable actor-state snapshot.
 ## Speeds are Godot metres per second; the adapter supplies TES3 GMST values.
@@ -24,8 +25,11 @@ signal footstep_requested(position: Vector3)
 }
 @export var level: int = 1
 @export var health: float = 30.0
+@export var maximum_health: float = 30.0
 @export var magicka: float = 30.0
+@export var maximum_magicka: float = 30.0
 @export var fatigue: float = 30.0
+@export var maximum_fatigue: float = 30.0
 @export var base_walk_speed: float = 3.0
 @export var jump_height: float = 1.5
 
@@ -38,6 +42,18 @@ var touch_jump := false
 var _footstep_distance: float = 0.0
 var _jump_buffer_seconds := 0.0
 var _coyote_time_seconds := 0.0
+var equipped_weapon_id := ""
+var equipped_spell_id := ""
+
+
+func set_equipped_weapon(item_id: String) -> void:
+	equipped_weapon_id = item_id.strip_edges()
+	equipment_changed.emit(equipped_weapon_id, equipped_spell_id)
+
+
+func set_equipped_spell(spell_id: String) -> void:
+	equipped_spell_id = spell_id.strip_edges()
+	equipment_changed.emit(equipped_weapon_id, equipped_spell_id)
 
 
 func configure(runtime: Node, camera: Camera3D) -> void:

@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add live health, fatigue, and magicka meters to the gameplay HUD, plus weapon
+  and spell slots that resolve Morrowind weapon ITEX and spell-effect MGEF
+  icons from the selected load order and mounted assets.
 - Keep runtime-only Godot bakes in per-game `user://data_files`, while EditorPlugin
   media, terrain, and Keening load-order bakes go into `res://data_files/<game_id>`. Add a CLI/TUI
   setting and desktop GUI folder picker for the output `data_files` root, with
