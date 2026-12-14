@@ -79,6 +79,20 @@ func _refresh_enabled() -> void:
 	_clear_button.disabled = _busy
 
 
+func _start_operation() -> bool:
+	if _busy:
+		return false
+	_busy = true
+	_refresh_enabled()
+	return true
+
+
+func _finish_operation() -> void:
+	_progress.visible = false
+	_busy = false
+	_refresh_enabled()
+
+
 func _load_selected_order() -> bool:
 	_runtime.set_game_id(_game_id)
 	_runtime.set_data_files(_data_files)
@@ -91,10 +105,11 @@ func _load_selected_order() -> bool:
 
 
 func _export_load_order() -> void:
-	if _busy or not await _load_selected_order():
+	if not _start_operation():
 		return
-	_busy = true
-	_refresh_enabled()
+	if not await _load_selected_order():
+		_finish_operation()
+		return
 	_status.text = "Writing merged Kagrenac.km…"
 	await get_tree().process_frame
 	var result := str(_runtime.bake_keening_world_cache())
@@ -102,21 +117,22 @@ func _export_load_order() -> void:
 		_status.text = str(_runtime.get_last_error())
 	else:
 		_status.text = "Merged load order exported: %s" % result
-	_busy = false
-	_refresh_enabled()
+	_finish_operation()
 
 
 func _bake_cells() -> void:
-	if _busy or not await _load_selected_order():
+	if not _start_operation():
+		return
+	if not await _load_selected_order():
+		_finish_operation()
 		return
 	var cells: PackedStringArray = _runtime.list_interior_cells()
 	for exterior in _runtime.list_exterior_cells():
 		cells.append(exterior)
 	if cells.is_empty():
 		_status.text = "The selected load order contains no CELL records."
+		_finish_operation()
 		return
-	_busy = true
-	_refresh_enabled()
 	_progress.visible = true
 	_progress.min_value = 0
 	_progress.max_value = cells.size()
@@ -141,21 +157,21 @@ func _bake_cells() -> void:
 		_progress.value += 1
 		if int(_progress.value) % 4 == 0:
 			await get_tree().process_frame
-	_progress.visible = false
 	_status.text = "Cell bake finished: %d saved, %d skipped. Output: user://data_files/%s/Kagrenac.km/scenes/" % [saved, skipped, _game_id]
-	_busy = false
-	_refresh_enabled()
+	_finish_operation()
 
 
 func _bake_terrain() -> void:
-	if _busy or not await _load_selected_order():
+	if not _start_operation():
+		return
+	if not await _load_selected_order():
+		_finish_operation()
 		return
 	var cells: PackedStringArray = _runtime.list_exterior_cells()
 	if cells.is_empty():
 		_status.text = "The selected load order contains no exterior LAND cells."
+		_finish_operation()
 		return
-	_busy = true
-	_refresh_enabled()
 	_progress.visible = true
 	_progress.min_value = 0
 	_progress.max_value = cells.size()
@@ -183,10 +199,8 @@ func _bake_terrain() -> void:
 		_progress.value += 1
 		if int(_progress.value) % 4 == 0:
 			await get_tree().process_frame
-	_progress.visible = false
 	_status.text = "Terrain bake finished: %d tiles saved, %d skipped. Outputs are loadable Godot scenes with LAND meshes under user://data_files/%s/terrain/scenes/." % [saved, skipped, _game_id]
-	_busy = false
-	_refresh_enabled()
+	_finish_operation()
 
 
 func _clear_runtime_data() -> void:

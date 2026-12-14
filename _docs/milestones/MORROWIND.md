@@ -33,6 +33,8 @@ migration. See [architecture](../ARCHITECTURE.md) and
 ## World
 
 - [x] Stream TES3 exterior LAND grids, build terrain meshes with collision, and assemble placed cell references
+- [x] Classify TES3 editor markers by purpose and keep their placeholder geometry in Debug View; sound and door placeholders use BSA-supported marker assets (real-install visual verification remains open)
+- [x] Render an interior overhead minimap and orient it from the cell NorthMarker (Godot gameplay verification remains open)
 - [x] Load interior cells and create supported static references through Godowind's runtime loader
 - [ ] Verify baked/streamed terrain texture, material, collision parity, and adjacent seams on a real install
 - [ ] Complete animated references, KF playback, and full NIF controller behavior
@@ -81,6 +83,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Third-person player model
 - [ ] Player skeleton, skinning, and equipment animation
 - [ ] Character creation
+- [x] Character creation catalog/profile foundation: select playable race, class, birthsign, and gender state from parsed records and apply the profile to the player (interactive selection UI, class/birthsign rules, and derived stats remain open)
 
 ## Inventory
 
@@ -106,6 +109,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [x] Define versioned Godowind `.kwsave` JSON for clock/date/weather, player transform/cell, plugin requirements, and door states
 - [x] Read OpenMW save header metadata: player/class/level, cell, in-game date, playtime, current/maximum health, dependencies, description, and JPEG thumbnail bytes (synthetic format fixture; real-save validation remains open)
 - [x] Best-effort vanilla `.ess` metadata extraction for character name, current cell, and header dependencies (synthetic format fixture; real-save validation remains open)
+- [x] Parse vanilla `.ess` player `NPC_`/`REFR`/`ACDT` state and launch into the saved cell/grid and transform; inventory restore, save writing, and end-to-end real-save validation remain open
 - [x] Show save metadata in the launcher through the shared Save Info panel, with an OpenMW thumbnail preview
 - [ ] Verify supported fields and thumbnail decoding against real `.ess` and `.omwsave` files; extend vanilla `.ess` stats where the format permits reliable decoding
 - [ ] Apply ESS/OMW save deltas over Keening plugin data and test against real saves
@@ -115,13 +119,13 @@ migration. See [architecture](../ARCHITECTURE.md) and
 
 - [x] First-person keyboard movement, sprint/sneak/jump, mouse look, and interaction input
 - [ ] Rebindable input actions, configurable deadzones, and robust focus/modal handling
-- [ ] Gamepad and deadzones
+- [x] Gamepad movement/look, button actions, and fixed radial deadzone handling (configurable deadzones and hardware verification remain open)
 - [x] Android touch input groundwork: virtual move stick, drag-look, Jump, Use, and Pause controls (host smoke and Android APK export verified; touch ergonomics/device rendering remain unverified)
 - [ ] First/third-person camera
 - [x] HUD and interaction prompts for current target types; actor actions are signals pending dialogue and actor systems
 - [x] Pause menu with Escape/controller Start, Resume, New Game, Save, Load, Main Menu, Launcher, Options, Debug, and Quit actions; Save/Load writing and restoration remain unimplemented
 - [x] Debug panel exposes runtime status and latest error; F3 marker toggle and debug `U` unlock remain available
-- [ ] PlayerScreen attributes and skills
+- [x] PlayerScreen displays available attribute and skill dictionaries (calculated game-rule values remain open)
 - [ ] Inventory and equipment
 - [ ] Diseases, buffs and debuffs
 - [ ] Two-inventory transfer screen
@@ -173,3 +177,4 @@ migration. See [architecture](../ARCHITECTURE.md) and
 | `286ea44` (`dev`) | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Output layout and pipeline assertions pass. Godot CLI was unavailable for this checkpoint, so editor/door smoke checks were not rerun; Godot resource import and real-game parity remain open. |
 | `6fca08a`, `6695006` | `cmake --build --preset godot-desktop --target godowind --parallel 4`; `ctest --preset godot-desktop` (14/14); Godot 4.3 script checks and two-frame headless project startup | Added cached sound-record playback, footsteps, local animated-door sounds, pause/menu controls and safe quit. Headless checks do not establish audible output, controller hardware behavior, or save/load support. |
 | `feature/tes3-world-streaming` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (14/14); Godot 4.3 headless editor dock/media smoke; `git diff --check` | Exterior prefetch now avoids already decoded NIF meshes/LAND textures and supplies uncached terrain texture bytes to the loader. Full asynchronous scene construction, boundary scheduling, memory profiling and Android device performance remain open. |
+| `feature/runtime-user-data-bakes` (`ca8de84`) | Implemented vanilla ESS player state/location parsing and launcher load-at-location, a data-backed character profile foundation, purpose-classified editor marker assets, interior NorthMarker minimap orientation, gamepad input, and Player screen stat rendering. `git diff --check` passed; no Godot runtime or real-save test was run for this checkpoint. | Character creation is a foundation, not a finished selection flow; ESS inventory restore/save writing, actual equipment state, interior map gameplay validation, controller hardware, and calculated character rules remain open. |

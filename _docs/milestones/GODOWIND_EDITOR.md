@@ -30,6 +30,15 @@ All items are initially unchecked. Mark complete only with implementation and ve
 - [ ] Keep orchestration in the main scene script and verify startup, cancellation, and error reporting after the split
 - [ ] Loading-screen layout for wide displays with splash art beside a contextual hints/details panel
 
+## Runtime build tools
+
+- [x] Launcher Build tab exports the selected load order to `Kagrenac.km`.
+- [x] Bake interior and exterior CELL scenes beneath runtime `user://data_files`.
+- [x] Bake exterior LAND scenes to a separate runtime terrain output.
+- [x] Clear runtime bake data only after an explicit confirmation.
+- [x] Disable competing build actions while the selected load order is read and restore controls on handled failure/completion.
+- [ ] Verify export, CELL/terrain output loading, and cache clearing in a Godot runtime with real game data.
+
 ## Terrain
 
 - [x] Morrowind exterior grid center and radius selection
@@ -88,3 +97,4 @@ All items are initially unchecked. Mark complete only with implementation and ve
 | `feature/editor-terrain-baking` | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (12/12); Godot 4.3 headless dock/bake smoke check | Added Terrain tab and compressed per-grid ArrayMesh resources plus `terrain_region.tscn`. Synthetic mesh save/reload, outside-project path rejection, and overwrite refusal pass. Real Morrowind streamed-versus-baked visual/material/collision parity remains unverified. |
 | `dev` integration | `cmake --build --preset godot-desktop --parallel 2`; `ctest --preset godot-desktop` (13/13); `git diff --check` | Canonical `data_files/<game-id>` routing, source BSA copies, plugin-scoped baked CELL scenes, and asset-byte prefetch are integrated. Godot CLI is unavailable here, so editor smoke checks were not rerun after these changes. Full Godot import validation, source provenance manifests, cross-archive deduplication, real BIK playback, and non-DDS image conversion remain open. |
 | `feature/android-rendering-touch` | Android debug APK signed/verified and contains arm64 Godowind plus FFmpeg; `ctest --preset godot-desktop` (14/14); Godot 4.3 `mobile_controls_smoke.gd`, `editor_dock_smoke.gd`, and headless startup pass | Added Android Mobile renderer default, Android interior fill lighting, renderer preference controls, and virtual touch movement/look/jump/use/pause. Android hardware visuals, Vulkan support, and touch interaction still need device verification. |
+| `feature/runtime-user-data-bakes` (`ca8de84`) | Source review confirms Build tab export, CELL/terrain scene baking, confirmation-protected cache clearing, and progress display; operations now disable the other build buttons during load and bake. `git diff --check` passed; no Godot runtime test was run for this checkpoint. | File output, reloading baked scenes, and cache deletion still need an in-game-data runtime check. Cancellation is not implemented. |
