@@ -83,6 +83,36 @@ struct WorldspaceRecord {
     uint32_t flags = 0;                  // WRLD - flags
     std::string parent_worldspace;       // PWRD - parent worldspace
     Vector3 parent_offset;               // PWRD - offset
+    FormID parent_worldspace_id = 0;     // WNAM
+    uint16_t parent_flags = 0;           // PNAM
+    FormID encounter_zone_id = 0;        // XEZN (FO3/FNV)
+    FormID climate_id = 0;               // CNAM
+    FormID water_type_id = 0;            // NAM2
+    FormID lod_water_type_id = 0;        // NAM3 (FO3/FNV)
+    float lod_water_height = 0.0f;       // NAM4 (FO3/FNV)
+    float default_land_height = 0.0f;    // DNAM (FO3/FNV)
+    float default_water_height = 0.0f;   // DNAM (FO3/FNV)
+    std::string map_icon_path;           // ICON
+    std::string small_icon_path;         // MICO (FO3/FNV)
+    uint32_t music_type = 0;             // SNAM enum (TES4)
+    FormID music_type_id = 0;            // ZNAM (FO3/FNV)
+    FormID image_space_id = 0;           // INAM (FO3/FNV)
+    std::string water_noise_texture;     // XNAM (FO3/FNV)
+    std::string canopy_shadow_path;      // NNAM (FO3/FNV)
+    float min_object_x = 0.0f;           // NAM0
+    float min_object_y = 0.0f;
+    float max_object_x = 0.0f;           // NAM9
+    float max_object_y = 0.0f;
+    int32_t usable_map_size_x = 0;       // MNAM
+    int32_t usable_map_size_y = 0;
+    int16_t northwest_cell_x = 0;
+    int16_t northwest_cell_y = 0;
+    int16_t southeast_cell_x = 0;
+    int16_t southeast_cell_y = 0;
+    float map_scale = 0.0f;              // ONAM (FO3/FNV)
+    float map_offset_x = 0.0f;
+    float map_offset_y = 0.0f;
+    std::vector<uint8_t> offset_data;    // OFST (TES4 / FO3/FNV)
     std::vector<FormID> cell_ids;        // CHIL - child cells
     std::vector<FormID> landscape_ids;   // LAND - landscape records
     std::vector<FormID> object_ids;      // REFR - object references

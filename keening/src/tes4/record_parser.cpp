@@ -93,22 +93,60 @@ bool RecordParser::ingest_worldspace(const ESMRecord& rec, std::vector<Worldspac
         w.form_id = rec.form_id;
         w.editor_id = rec.get_string("EDID");
         w.display_name = rec.get_string("FULL");
-        
-        if (const auto* data = rec.find("WRLD")) {
-            if (data->data.size() >= 16) {
-                w.flags = read_uint32(data, 0);
-                w.world_offset.x = read_float(data, 4);
-                w.world_offset.y = read_float(data, 8);
-                w.world_offset.z = read_float(data, 12);
+
+        if (const auto* parent = rec.find("WNAM")) w.parent_worldspace_id = read_formid(parent, 0);
+        if (const auto* flags = rec.find("PNAM")) {
+            if (flags->data.size() >= 2) w.parent_flags = read_uint16(flags, 0);
+            else if (!flags->data.empty()) w.parent_flags = read_uint8(flags, 0);
+        }
+        if (const auto* encounter = rec.find("XEZN")) w.encounter_zone_id = read_formid(encounter, 0);
+        if (const auto* climate = rec.find("CNAM")) w.climate_id = read_formid(climate, 0);
+        if (const auto* water = rec.find("NAM2")) w.water_type_id = read_formid(water, 0);
+        if (const auto* lod_water = rec.find("NAM3")) w.lod_water_type_id = read_formid(lod_water, 0);
+        if (const auto* lod_height = rec.find("NAM4")) w.lod_water_height = read_float(lod_height, 0);
+        if (const auto* land = rec.find("DNAM")) {
+            if (land->data.size() >= 4) w.default_land_height = read_float(land, 0);
+            if (land->data.size() >= 8) w.default_water_height = read_float(land, 4);
+        }
+        w.map_icon_path = rec.get_string("ICON");
+        w.small_icon_path = rec.get_string("MICO");
+        if (const auto* music = rec.find("SNAM")) w.music_type = read_uint32(music, 0);
+        if (const auto* music = rec.find("ZNAM")) w.music_type_id = read_formid(music, 0);
+        if (const auto* image_space = rec.find("INAM")) w.image_space_id = read_formid(image_space, 0);
+        w.water_noise_texture = rec.get_string("XNAM");
+        w.canopy_shadow_path = rec.get_string("NNAM");
+        if (const auto* flags = rec.find("DATA"))
+            if (!flags->data.empty()) w.flags = read_uint8(flags, 0);
+        if (const auto* bounds = rec.find("NAM0")) {
+            if (bounds->data.size() >= 8) {
+                w.min_object_x = read_float(bounds, 0);
+                w.min_object_y = read_float(bounds, 4);
             }
         }
-        
-        if (const auto* pwr = rec.find("PWRD")) {
-            if (pwr->data.size() >= 12) {
-                w.parent_worldspace = read_string(pwr);
-                w.parent_offset = read_vector3(pwr, 0);
+        if (const auto* bounds = rec.find("NAM9")) {
+            if (bounds->data.size() >= 8) {
+                w.max_object_x = read_float(bounds, 0);
+                w.max_object_y = read_float(bounds, 4);
             }
         }
+        if (const auto* map = rec.find("MNAM")) {
+            if (map->data.size() >= 16) {
+                w.usable_map_size_x = read_int32(map, 0);
+                w.usable_map_size_y = read_int32(map, 4);
+                w.northwest_cell_x = read_int16(map, 8);
+                w.northwest_cell_y = read_int16(map, 10);
+                w.southeast_cell_x = read_int16(map, 12);
+                w.southeast_cell_y = read_int16(map, 14);
+            }
+        }
+        if (const auto* map = rec.find("ONAM")) {
+            if (map->data.size() >= 12) {
+                w.map_scale = read_float(map, 0);
+                w.map_offset_x = read_float(map, 4);
+                w.map_offset_y = read_float(map, 8);
+            }
+        }
+        if (const auto* offsets = rec.find("OFST")) w.offset_data = offsets->data;
         
         // Collect child cells
         for (const auto& sub : rec.subrecords) {
