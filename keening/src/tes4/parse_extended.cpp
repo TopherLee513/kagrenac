@@ -182,10 +182,12 @@ bool RecordParser::ingest_misc(const ESMRecord& rec, std::vector<MiscRecord>& ou
     m.icon_path = rec.get_string("ICON");
     m.script_id = read_script_id(rec);
     if (const auto* data = rec.find("DATA")) {
-        if (data->data.size() >= 12) {
-            m.weight = read_float(data, 0);
-            m.value = static_cast<float>(read_int32(data, 4));
-            m.flags = read_uint32(data, 8);
+        // TES4-family MISC uses value followed by weight. The older parser
+        // treated this like a Morrowind item block, swapping the fields and
+        // requiring four bytes that are not present in the TES4 payload.
+        if (data->data.size() >= 8) {
+            m.value = static_cast<float>(read_int32(data, 0));
+            m.weight = read_float(data, 4);
         }
     }
     out.push_back(std::move(m));

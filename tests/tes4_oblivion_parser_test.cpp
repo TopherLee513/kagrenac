@@ -89,6 +89,21 @@ int main(int argc, char** argv) {
     assert(keening::tes4::RecordParser::read_int32(&little_endian_fields, 4) == -2);
     assert(keening::tes4::RecordParser::read_float(&little_endian_fields, 8) == 1.0f);
 
+    // TES4-family MISC DATA is an 8-byte value/weight pair.
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord misc_record;
+        misc_record.type = "MISC";
+        misc_record.form_id = 0x01000010;
+        std::vector<uint8_t> data; u32(data, 125); f32(data, 0.75f);
+        misc_record.subrecords.push_back({"DATA", data});
+        std::vector<keening::tes4::MiscRecord> parsed_misc;
+        assert(parser.ingest_misc(misc_record, parsed_misc));
+        assert(parsed_misc.size() == 1);
+        assert(parsed_misc.front().value == 125.0f);
+        assert(parsed_misc.front().weight == 0.75f);
+    }
+
     // Oblivion uses legacy 8-byte LVLO rows and packs one list flag into the
     // high bit of LVLD; FO3 uses 12-byte rows and a separate LVLF field.
     {

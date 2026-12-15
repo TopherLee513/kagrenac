@@ -1,5 +1,7 @@
 # FALLOUT3
 
+- [x] Decode TES4-family MISC `DATA` value/weight fields from the 8-byte payload; synthetic parser assertion passes.
+
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
 Keep FO3 record meaning in Keening, asset decoding in Sunder, portable world
