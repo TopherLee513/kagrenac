@@ -10,7 +10,7 @@
 #include "keening/tes4/records.hpp"
 #include "keening/tes4/record_registry.hpp"
 
-#include <bit>
+#include <cstring>
 #include <functional>
 #include <string>
 #include <type_traits>
@@ -187,13 +187,23 @@ T RecordParser::read_value(const SubRecord* sub, size_t offset) {
 
     if constexpr (std::is_floating_point_v<T>) {
         static_assert(sizeof(T) == sizeof(uint32_t), "TES4 float fields are 32-bit");
-        return std::bit_cast<T>(static_cast<uint32_t>(raw));
+        const uint32_t bits = static_cast<uint32_t>(raw);
+        T out{};
+        // NDK r25 libc++ <bit> does not declare std::bit_cast. The integer was
+        // assembled little-endian above; copy its object representation.
+        std::memcpy(&out, &bits, sizeof(T));
+        return out;
     } else {
         static_assert(std::is_integral_v<T> && sizeof(T) <= sizeof(uint64_t));
         using Unsigned = std::make_unsigned_t<T>;
         const Unsigned value = static_cast<Unsigned>(raw);
-        if constexpr (std::is_signed_v<T>) return std::bit_cast<T>(value);
-        else return value;
+        if constexpr (std::is_signed_v<T>) {
+            T out{};
+            std::memcpy(&out, &value, sizeof(T));
+            return out;
+        } else {
+            return value;
+        }
     }
 }
 
