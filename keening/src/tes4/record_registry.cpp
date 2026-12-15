@@ -106,8 +106,8 @@ Tes4RecordRegistry build_tes4_registry() {
     reg.add("NPC_", [](const ESMRecord& r, ParseContext& ctx) {
         return ctx.parser.ingest_npc(r, ctx.world.npcs, ctx.game_id);
     });
-    add("CREA", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_creature(r, w.creatures);
+    reg.add("CREA", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_creature(r, ctx.world.creatures, ctx.game_id);
     });
     add("CLAS", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_class(r, w.classes);

@@ -419,7 +419,8 @@ bool RecordParser::parse_npcs(const ESMReader& reader, std::vector<NPCRecord>& o
     return true;
 }
 
-bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRecord>& out) {
+bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRecord>& out,
+                                   GameId game_id) {
     CreatureRecord c;
     c.form_id = rec.form_id;
     c.editor_id = rec.get_string("EDID");
@@ -427,16 +428,86 @@ bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRec
     c.script_id = read_script_id(rec);
     c.model_path = rec.get_string("MODL");
 
-    if (const auto* npdt = rec.find("NPDT"))
-        read_attributes(npdt, c.attributes);
-    if (const auto* data = rec.find("DATA")) {
-        if (data->data.size() >= 8) {
-            c.creature_flags = read_uint32(data, 0);
-            c.sound_flags = read_uint32(data, 4);
+    if (game_id == GameId::Fo3 || game_id == GameId::Fnv) {
+        if (const auto* acbs = rec.find("ACBS")) {
+            if (acbs->data.size() >= 4) c.configuration_flags = read_uint32(acbs, 0);
+            if (acbs->data.size() >= 24) {
+                c.attributes.fatigue = read_uint16(acbs, 4);
+                c.attributes.gold = read_uint16(acbs, 6);
+                c.level_value = read_int16(acbs, 8);
+                if ((c.configuration_flags & 0x80u) == 0 && c.level_value > 0)
+                    c.attributes.level = c.level_value;
+                c.minimum_level = read_uint16(acbs, 10);
+                c.maximum_level = read_uint16(acbs, 12);
+                c.speed_multiplier = read_uint16(acbs, 14);
+                c.karma = read_float(acbs, 16);
+                c.disposition_base = read_int16(acbs, 20);
+                c.template_flags = read_uint16(acbs, 22);
+            }
         }
-        if (data->data.size() >= 16) {
-            c.damage_multiplier = read_uint32(data, 8);
-            c.armor_value = read_uint32(data, 12);
+        if (const auto* data = rec.find("DATA"); data && data->data.size() >= 17) {
+            c.creature_type = read_uint8(data, 0);
+            c.combat_skill = read_uint8(data, 1);
+            c.magic_skill = read_uint8(data, 2);
+            c.stealth_skill = read_uint8(data, 3);
+            c.attributes.health = read_int16(data, 4);
+            c.base_damage = read_int16(data, 8);
+            for (size_t i = 0; i < c.special_attributes.size(); ++i)
+                c.special_attributes[i] = read_uint8(data, 10 + i);
+            c.attributes.strength = c.special_attributes[0];
+            c.attributes.intelligence = c.special_attributes[4];
+            c.attributes.agility = c.special_attributes[5];
+            c.attributes.luck = c.special_attributes[6];
+        }
+        if (const auto* sub = rec.find("EITM")) c.unarmed_attack_effect_id = read_formid(sub);
+        if (const auto* sub = rec.find("EAMT")) c.unarmed_attack_animation = read_uint16(sub);
+        if (const auto* sub = rec.find("INAM")) c.death_item_id = read_formid(sub);
+        if (const auto* sub = rec.find("VTCK")) c.voice_type_id = read_formid(sub);
+        if (const auto* sub = rec.find("TPLT")) c.template_id = read_formid(sub);
+        if (const auto* sub = rec.find("ZNAM")) c.combat_style_id = read_formid(sub);
+        if (const auto* sub = rec.find("PNAM")) c.body_part_data_id = read_formid(sub);
+        if (const auto* sub = rec.find("RNAM")) c.attack_reach = read_uint8(sub);
+        if (const auto* sub = rec.find("TNAM")) c.turning_speed = read_float(sub);
+        if (const auto* sub = rec.find("BNAM")) c.base_scale = read_float(sub);
+        if (const auto* sub = rec.find("WNAM")) c.foot_weight = read_float(sub);
+        if (const auto* sub = rec.find("NAM4")) c.impact_material = read_uint32(sub);
+        if (const auto* sub = rec.find("NAM5")) c.sound_level = read_uint32(sub);
+        if (const auto* sub = rec.find("CSCR")) c.inherits_sounds_from = read_formid(sub);
+        if (const auto* sub = rec.find("CNAM")) c.impact_dataset_id = read_formid(sub);
+        if (const auto* sub = rec.find("LNAM")) c.melee_weapon_list_id = read_formid(sub);
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "SNAM" && sub.data.size() >= 8) {
+                NPCFactionMembership faction;
+                faction.faction_id = read_formid(&sub, 0);
+                faction.rank = static_cast<int8_t>(read_uint8(&sub, 4));
+                c.factions.push_back(faction);
+            } else if (sub.type == "CNTO" && sub.data.size() >= 8) {
+                const FormID item = read_formid(&sub, 0);
+                const int32_t count = read_int32(&sub, 4);
+                c.inventory.push_back(item);
+                c.inventory_items.emplace_back(item, count);
+            } else if (sub.type == "SPLO" && sub.data.size() >= 4) {
+                c.spells.push_back(read_formid(&sub, 0));
+            }
+        }
+    } else {
+        if (const auto* npdt = rec.find("NPDT"))
+            read_attributes(npdt, c.attributes);
+        if (const auto* data = rec.find("DATA")) {
+            if (data->data.size() >= 8) {
+                c.creature_flags = read_uint32(data, 0);
+                c.sound_flags = read_uint32(data, 4);
+            }
+            if (data->data.size() >= 16) {
+                c.damage_multiplier = read_uint32(data, 8);
+                c.armor_value = read_uint32(data, 12);
+            }
+        }
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "CNTO" && sub.data.size() >= 4)
+                c.inventory.push_back(read_formid(&sub, 0));
+            else if ((sub.type == "SPLO" || sub.type == "SPEL") && sub.data.size() >= 4)
+                c.spells.push_back(read_formid(&sub, 0));
         }
     }
     if (const auto* soul = rec.find("SOUL"))
@@ -448,20 +519,13 @@ bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRec
         c.has_scale = true;
     }
 
-    for (const auto& sub : rec.subrecords) {
-        if (sub.type == "CNTO" && sub.data.size() >= 4)
-            c.inventory.push_back(read_formid(&sub, 0));
-        else if ((sub.type == "SPLO" || sub.type == "SPEL") && sub.data.size() >= 4)
-            c.spells.push_back(read_formid(&sub, 0));
-    }
-
     out.push_back(std::move(c));
     return true;
 }
 
 bool RecordParser::parse_creatures(const ESMReader& reader, std::vector<CreatureRecord>& out) {
     for (const auto* r : reader.records_of_type("CREA"))
-        ingest_creature(*r, out);
+        ingest_creature(*r, out, reader.game_id());
     return true;
 }
 

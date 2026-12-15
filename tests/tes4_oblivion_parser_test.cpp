@@ -317,6 +317,55 @@ int main(int argc, char** argv) {
     const auto npc_group = grup(fourcc("NPC_"), 0, record("NPC_", 0x01000005, npc_payload));
     file.insert(file.end(), npc_group.begin(), npc_group.end());
 
+    if (g_extended_tes4_headers) {
+        std::vector<uint8_t> creature_payload;
+        sub(creature_payload, "EDID", str("TestCreature"));
+        sub(creature_payload, "FULL", str("Test Creature"));
+        sub(creature_payload, "MODL", str("Meshes\\Creatures\\Test.nif"));
+        std::vector<uint8_t> creature_acbs;
+        u32(creature_acbs, 0x82); u16(creature_acbs, 80); u16(creature_acbs, 4);
+        u16(creature_acbs, 2); u16(creature_acbs, 1); u16(creature_acbs, 10);
+        u16(creature_acbs, 115); f32(creature_acbs, -25.0f);
+        u16(creature_acbs, 40); u16(creature_acbs, 0x0102);
+        sub(creature_payload, "ACBS", creature_acbs);
+        std::vector<uint8_t> creature_data{4, 10, 20, 30};
+        u16(creature_data, 350); creature_data.insert(creature_data.end(), 2, 0);
+        u16(creature_data, 24); creature_data.insert(creature_data.end(), {1, 2, 3, 4, 5, 6, 7});
+        sub(creature_payload, "DATA", creature_data);
+        std::vector<uint8_t> creature_id;
+        const auto add_creature_id = [&](const char* type, uint32_t form) {
+            creature_id.clear(); u32(creature_id, form); sub(creature_payload, type, creature_id);
+        };
+        add_creature_id("SCRI", 0x01001001);
+        add_creature_id("EITM", 0x01001002);
+        std::vector<uint8_t> animation_id; u16(animation_id, 6); sub(creature_payload, "EAMT", animation_id);
+        add_creature_id("INAM", 0x01001003);
+        add_creature_id("VTCK", 0x01001004);
+        add_creature_id("TPLT", 0x01001005);
+        add_creature_id("ZNAM", 0x01001006);
+        add_creature_id("PNAM", 0x01001007);
+        sub(creature_payload, "RNAM", {9});
+        std::vector<uint8_t> creature_float; f32(creature_float, 1.25f); sub(creature_payload, "TNAM", creature_float);
+        creature_float.clear(); f32(creature_float, 1.5f); sub(creature_payload, "BNAM", creature_float);
+        creature_float.clear(); f32(creature_float, 0.8f); sub(creature_payload, "WNAM", creature_float);
+        std::vector<uint8_t> creature_u32; u32(creature_u32, 3); sub(creature_payload, "NAM4", creature_u32);
+        creature_u32.clear(); u32(creature_u32, 2); sub(creature_payload, "NAM5", creature_u32);
+        add_creature_id("CSCR", 0x01001008);
+        add_creature_id("CNAM", 0x01001009);
+        add_creature_id("LNAM", 0x0100100a);
+        std::vector<uint8_t> creature_faction;
+        u32(creature_faction, 0x0100100b); creature_faction.push_back(2);
+        creature_faction.insert(creature_faction.end(), 3, 0); sub(creature_payload, "SNAM", creature_faction);
+        creature_faction.clear(); u32(creature_faction, 0x0100100c); creature_faction.push_back(5);
+        creature_faction.insert(creature_faction.end(), 3, 0); sub(creature_payload, "SNAM", creature_faction);
+        std::vector<uint8_t> creature_item; u32(creature_item, 0x0100100d); u32(creature_item, 3);
+        sub(creature_payload, "CNTO", creature_item);
+        add_creature_id("SPLO", 0x0100100e);
+        const auto creature_group = grup(fourcc("CREA"), 0,
+                                         record("CREA", 0x01000007, creature_payload));
+        file.insert(file.end(), creature_group.begin(), creature_group.end());
+    }
+
     std::vector<uint8_t> container_payload;
     sub(container_payload, "EDID", str("ScriptedContainer"));
     sub(container_payload, "SCRI", {1, 2, 3});
@@ -526,6 +575,36 @@ int main(int argc, char** argv) {
         assert(parsed_npc.package_ids == std::vector<keening::FormID>{0x01000068});
         assert(parsed_npc.hair_id == 0x01000069 && parsed_npc.hair_length == 1.2f);
         assert(parsed_npc.hair_color == 0x0038220c);
+    }
+    if (g_extended_tes4_headers) {
+        assert(world.creatures.size() == 1 && world.creatures_by_id.size() == 1);
+        const auto& creature = world.creatures.front();
+        assert(creature.form_id == 0x01000007 && creature.editor_id == "TestCreature");
+        assert(creature.display_name == "Test Creature" &&
+               creature.model_path == "Meshes\\Creatures\\Test.nif");
+        assert(creature.configuration_flags == 0x82 && creature.level_value == 2);
+        assert(creature.minimum_level == 1 && creature.maximum_level == 10);
+        assert(creature.speed_multiplier == 115 && creature.karma == -25.0f);
+        assert(creature.disposition_base == 40 && creature.template_flags == 0x0102);
+        assert(creature.creature_type == 4 && creature.combat_skill == 10);
+        assert(creature.magic_skill == 20 && creature.stealth_skill == 30);
+        assert(creature.attributes.health == 350 && creature.base_damage == 24);
+        assert((creature.special_attributes == std::array<uint8_t, 7>{1, 2, 3, 4, 5, 6, 7}));
+        assert(creature.attributes.strength == 1 && creature.attributes.intelligence == 5);
+        assert(creature.script_id == 0x01001001 && creature.unarmed_attack_effect_id == 0x01001002);
+        assert(creature.unarmed_attack_animation == 6 && creature.death_item_id == 0x01001003);
+        assert(creature.voice_type_id == 0x01001004 && creature.template_id == 0x01001005);
+        assert(creature.combat_style_id == 0x01001006 && creature.body_part_data_id == 0x01001007);
+        assert(creature.attack_reach == 9 && creature.turning_speed == 1.25f);
+        assert(creature.base_scale == 1.5f && creature.foot_weight == 0.8f);
+        assert(creature.impact_material == 3 && creature.sound_level == 2);
+        assert(creature.inherits_sounds_from == 0x01001008);
+        assert(creature.impact_dataset_id == 0x01001009 && creature.melee_weapon_list_id == 0x0100100a);
+        assert(creature.factions.size() == 2 && creature.factions[1].faction_id == 0x0100100c &&
+               creature.factions[1].rank == 5);
+        assert((creature.inventory_items ==
+                std::vector<std::pair<keening::FormID, int32_t>>{{0x0100100d, 3}}));
+        assert(creature.spells == std::vector<keening::FormID>{0x0100100e});
     }
     assert(world.statics.size() == 1);
     if (g_extended_tes4_headers) {

@@ -620,6 +620,38 @@ struct CreatureRecord {
     std::vector<FormID> inventory;      // CNTO - inventory
     uint32_t damage_multiplier = 0;    // DATA - damage multiplier
     uint32_t armor_value = 0;          // DATA - armor rating
+    uint32_t configuration_flags = 0;  // ACBS (TES4-family)
+    int16_t level_value = 0;           // ACBS
+    uint16_t minimum_level = 0;        // ACBS
+    uint16_t maximum_level = 0;        // ACBS
+    uint16_t speed_multiplier = 0;     // ACBS
+    float karma = 0.0f;                // ACBS
+    int16_t disposition_base = 0;      // ACBS
+    uint16_t template_flags = 0;       // ACBS
+    uint8_t creature_type = 0;         // FO3/FNV DATA
+    uint8_t combat_skill = 0;          // FO3/FNV DATA
+    uint8_t magic_skill = 0;           // FO3/FNV DATA
+    uint8_t stealth_skill = 0;         // FO3/FNV DATA
+    int16_t base_damage = 0;           // FO3/FNV DATA
+    std::array<uint8_t, 7> special_attributes{}; // FO3/FNV DATA
+    FormID unarmed_attack_effect_id = 0; // EITM
+    uint16_t unarmed_attack_animation = 0; // EAMT
+    FormID death_item_id = 0;          // INAM
+    FormID voice_type_id = 0;          // VTCK
+    FormID template_id = 0;            // TPLT
+    FormID combat_style_id = 0;        // ZNAM
+    FormID body_part_data_id = 0;      // PNAM
+    uint8_t attack_reach = 0;          // RNAM
+    float turning_speed = 0.0f;        // TNAM
+    float base_scale = 0.0f;           // BNAM
+    float foot_weight = 0.0f;          // WNAM
+    uint32_t impact_material = 0;      // NAM4
+    uint32_t sound_level = 0;          // NAM5
+    FormID inherits_sounds_from = 0;   // CSCR
+    FormID impact_dataset_id = 0;      // CNAM
+    FormID melee_weapon_list_id = 0;   // LNAM
+    std::vector<NPCFactionMembership> factions; // SNAM
+    std::vector<std::pair<FormID, int32_t>> inventory_items; // CNTO
 };
 
 struct ClassRecord {
