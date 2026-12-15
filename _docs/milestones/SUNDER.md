@@ -21,6 +21,7 @@ rebuilding unrelated handlers, subject to normal toolchain and ABI rebuilds.
 - [x] Resolve asset paths across loose files and archives while retaining source provenance.
 - [x] Read supported TES3 and selected later Gamebryo NIF data through bounded reader/document/scene layers.
 - [x] Decode conditional Bethesda stream-header fields and expose the secondary stream version in synthetic Oblivion `20.0.0.5` and FO3/FNV `20.2.0.7` NIF headers (`sunder_nif_schema`). This verifies header layout only, not full scene decoding.
+- [x] Decode TES4 BSA v103/v104 header and table integers explicitly as little-endian values; cover synthetic Oblivion and FO3 archives in `sunder_bsa_audio`. Host big-endian execution remains unverified.
 - [x] Convert supported NIF scene geometry to glTF using TinyGLTF-backed writing.
 - [x] Parse supported KF animation data and provide conversion/export paths.
 - [x] Decode supported DDS and TGA inputs and convert supported images to PNG.

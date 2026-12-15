@@ -39,6 +39,24 @@ uint32_t read_u32_le(const uint8_t* data) {
         | (static_cast<uint32_t>(data[3]) << 24);
 }
 
+bool read_u32_le(std::ifstream& stream, uint32_t& value) {
+    uint8_t bytes[4]{};
+    stream.read(reinterpret_cast<char*>(bytes), sizeof(bytes));
+    if (stream.gcount() != static_cast<std::streamsize>(sizeof(bytes))) return false;
+    value = read_u32_le(bytes);
+    return true;
+}
+
+bool read_u64_le(std::ifstream& stream, uint64_t& value) {
+    uint8_t bytes[8]{};
+    stream.read(reinterpret_cast<char*>(bytes), sizeof(bytes));
+    if (stream.gcount() != static_cast<std::streamsize>(sizeof(bytes))) return false;
+    value = 0;
+    for (size_t i = 0; i < sizeof(bytes); ++i)
+        value |= static_cast<uint64_t>(bytes[i]) << (8 * i);
+    return true;
+}
+
 std::string normalize_archive_name(std::string name) {
     std::replace(name.begin(), name.end(), '\\', '/');
     while (!name.empty() && name.front() == '/') name.erase(name.begin());
@@ -124,8 +142,7 @@ BSAType BSATypeDetector::detect_type(const std::string& path) {
         return BSAType::Unknown;
     if (magic[0] == 'B' && magic[1] == 'S' && magic[2] == 'A' && magic[3] == '\0')
         return BSAType::TES4;
-    uint32_t version = 0;
-    std::memcpy(&version, magic, 4);
+    const uint32_t version = read_u32_le(reinterpret_cast<const uint8_t*>(magic));
     if (version == TES3_VERSION)
         return BSAType::TES3;
     return BSAType::Unknown;
@@ -136,8 +153,7 @@ BSAType BSATypeDetector::detect_type(const std::vector<uint8_t>& data) {
         return BSAType::Unknown;
     if (data[0] == 'B' && data[1] == 'S' && data[2] == 'A' && data[3] == '\0')
         return BSAType::TES4;
-    uint32_t version = 0;
-    std::memcpy(&version, data.data(), 4);
+    const uint32_t version = read_u32_le(data.data());
     if (version == TES3_VERSION)
         return BSAType::TES3;
     return BSAType::Unknown;
@@ -294,14 +310,10 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
     char magic[4] = {};
     uint32_t version=0, offset=0, flags=0, folders=0, files=0, folder_names_len=0, file_names_len=0, file_flags=0;
     f.read(magic,4);
-    if (!f.read(reinterpret_cast<char*>(&version),4) ||
-        !f.read(reinterpret_cast<char*>(&offset),4) ||
-        !f.read(reinterpret_cast<char*>(&flags),4) ||
-        !f.read(reinterpret_cast<char*>(&folders),4) ||
-        !f.read(reinterpret_cast<char*>(&files),4) ||
-        !f.read(reinterpret_cast<char*>(&folder_names_len),4) ||
-        !f.read(reinterpret_cast<char*>(&file_names_len),4) ||
-        !f.read(reinterpret_cast<char*>(&file_flags),4)) {
+    if (!read_u32_le(f, version) || !read_u32_le(f, offset) ||
+        !read_u32_le(f, flags) || !read_u32_le(f, folders) ||
+        !read_u32_le(f, files) || !read_u32_le(f, folder_names_len) ||
+        !read_u32_le(f, file_names_len) || !read_u32_le(f, file_flags)) {
         info.error = "Truncated TES4 BSA header"; return false;
     }
     if (std::memcmp(magic,"BSA\0",4)!=0 || !is_supported_tes4_bsa_version(version)) {
@@ -314,8 +326,8 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
     struct FileRec { uint64_t hash; uint32_t size; uint32_t off; };
     std::vector<FolderRec> fr(folders);
     std::vector<FileRec> rr(files);
-    for (auto& x:fr) if(!f.read(reinterpret_cast<char*>(&x.hash),8)||!f.read(reinterpret_cast<char*>(&x.count),4)||!f.read(reinterpret_cast<char*>(&x.off),4)){info.error="Truncated folder records";return false;}
-    for (auto& x:rr) if(!f.read(reinterpret_cast<char*>(&x.hash),8)||!f.read(reinterpret_cast<char*>(&x.size),4)||!f.read(reinterpret_cast<char*>(&x.off),4)){info.error="Truncated file records";return false;}
+    for (auto& x:fr) if(!read_u64_le(f,x.hash)||!read_u32_le(f,x.count)||!read_u32_le(f,x.off)){info.error="Truncated folder records";return false;}
+    for (auto& x:rr) if(!read_u64_le(f,x.hash)||!read_u32_le(f,x.size)||!read_u32_le(f,x.off)){info.error="Truncated file records";return false;}
 
     std::vector<std::string> folder_names;
     folder_names.reserve(folders);
