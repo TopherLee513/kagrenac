@@ -27,8 +27,8 @@ struct BSAFileEntry {
     std::string name;
     uint64_t hash = 0;
     uint32_t offset = 0;       // absolute offset in the .bsa
-    uint32_t size = 0;
-    uint32_t compressed_size = 0;
+    uint32_t size = 0;             // on-disk TES4 BSA block size after flag bits are removed
+    uint32_t compressed_size = 0;  // compatibility alias for the stored block size
     bool compressed = false;
 };
 

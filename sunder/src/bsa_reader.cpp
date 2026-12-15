@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -29,6 +30,43 @@ uint32_t read_u32(std::ifstream& f) {
     uint32_t v = 0;
     f.read(reinterpret_cast<char*>(&v), 4);
     return v;
+}
+
+uint32_t read_u32_le(const uint8_t* data) {
+    return static_cast<uint32_t>(data[0])
+        | (static_cast<uint32_t>(data[1]) << 8)
+        | (static_cast<uint32_t>(data[2]) << 16)
+        | (static_cast<uint32_t>(data[3]) << 24);
+}
+
+std::string normalize_archive_name(std::string name) {
+    std::replace(name.begin(), name.end(), '\\', '/');
+    while (!name.empty() && name.front() == '/') name.erase(name.begin());
+    for (char& ch : name)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return name;
+}
+
+bool strip_embedded_name(std::vector<uint8_t>& bytes, const std::string& expected_name) {
+    if (bytes.empty()) return false;
+    const std::string expected = normalize_archive_name(expected_name);
+    // A v104 embedded path is a length-prefixed string with a trailing NUL.
+    // Require the decoded path to match the directory table before skipping it.
+    for (const size_t length_width : {size_t{2}, size_t{1}}) {
+        if (bytes.size() < length_width) continue;
+        const size_t name_length = length_width == 1
+            ? bytes[0]
+            : static_cast<size_t>(bytes[0]) | (static_cast<size_t>(bytes[1]) << 8);
+        const size_t terminator_length = length_width == 2 ? 1 : 0;
+        if (name_length == 0 || name_length + terminator_length > bytes.size() - length_width) continue;
+        const std::string embedded(bytes.begin() + static_cast<std::ptrdiff_t>(length_width),
+                                   bytes.begin() + static_cast<std::ptrdiff_t>(length_width + name_length));
+        if (terminator_length != 0 && bytes[length_width + name_length] != 0) continue;
+        if (normalize_archive_name(embedded) != expected) continue;
+        bytes.erase(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(length_width + name_length + terminator_length));
+        return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -312,24 +350,23 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
             std::replace(name.begin(),name.end(),'\\','/');
             for(char& c:name)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             e.name=name; e.hash=rr0.hash; e.offset=rr0.off;
-            const bool explicit_compressed=(rr0.size&0x80000000u)!=0;
-            e.size=rr0.size&0x7fffffffu;
-            e.compressed=explicit_compressed ? true : ((flags&0x4u)!=0);
-            e.compressed_size=0;
+            const bool compression_toggle=(rr0.size&0x40000000u)!=0;
+            e.size=rr0.size&0x3fffffffu;
+            e.compressed=((flags&0x4u)!=0) != compression_toggle;
+            e.compressed_size=e.size;
             info.file_index[name]=file_index; info.hash_index[e.hash]=file_index;
             ++file_index;
         }
     }
-    // Determine on-disk payload spans. TES4 BSA file records carry the uncompressed
-    // size; compressed payload lengths are the gap to the next payload offset.
+    // File records give the stored block size. Validate that each bounded block
+    // fits before the next payload; offsets may have padding between blocks.
     std::vector<uint32_t> order(files); for(uint32_t i=0;i<files;++i)order[i]=i;
     std::sort(order.begin(),order.end(),[&](uint32_t a,uint32_t b){return info.files[a].offset<info.files[b].offset;});
     for(size_t i=0;i<order.size();++i){
         auto& e=info.files[order[i]];
         const uint64_t next=(i+1<order.size())?info.files[order[i+1]].offset:file_size;
-        if(e.offset>=file_size || next<e.offset || next>file_size){info.error="TES4 BSA file payload outside archive";return false;}
-        e.compressed_size=static_cast<uint32_t>(next-e.offset);
-        if(!e.compressed && e.compressed_size<e.size) { info.error="TES4 BSA uncompressed payload truncated"; return false; }
+        const uint64_t end=static_cast<uint64_t>(e.offset)+e.size;
+        if(e.offset>=file_size || next<e.offset || next>file_size || end>next){info.error="TES4 BSA file payload outside archive or overlapping another payload";return false;}
     }
     return true;
 }
@@ -352,16 +389,23 @@ bool TES4BSAParser::extract_file(const BSAInfo& info, const std::string& archive
     const auto& e=info.files[idx];
     std::ifstream f(archive_path,std::ios::binary); if(!f)return false;
     f.seekg(e.offset); if(!f)return false;
-    std::vector<uint8_t> compressed(e.compressed_size);
-    if(!compressed.empty()&&!f.read(reinterpret_cast<char*>(compressed.data()),compressed.size()))return false;
+    std::vector<uint8_t> payload(e.size);
+    if(!payload.empty()&&!f.read(reinterpret_cast<char*>(payload.data()),payload.size()))return false;
+    if (info.version >= 104 && (info.flags & 0x100u) != 0
+        && !strip_embedded_name(payload, e.name)) return false;
     if(!e.compressed){
-        output.assign(compressed.begin(),compressed.begin()+std::min<size_t>(e.size,compressed.size()));
-        return output.size()==e.size;
+        output = std::move(payload);
+        return true;
     }
-    output.resize(e.size);
-    uLongf dest=e.size;
-    const int z=kagrenac::inflate_buffer(output.data(),&dest,compressed.data(),compressed.size());
-    if(z!=Z_OK || dest!=e.size){output.clear();return false;}
+    if (payload.size() < 4) return false;
+    const uint32_t output_size = read_u32_le(payload.data());
+    if (output_size > (1u << 30)) return false;
+    const uint8_t* compressed_data = payload.data() + 4;
+    const size_t compressed_size = payload.size() - 4;
+    output.resize(output_size);
+    uLongf dest=output_size;
+    const int z=kagrenac::inflate_buffer(output.data(),&dest,compressed_data,compressed_size);
+    if(z!=Z_OK || dest!=output_size){output.clear();return false;}
     return true;
 }
 
