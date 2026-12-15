@@ -258,6 +258,41 @@ bool Scene::parse(Document& document, std::string& error) {
             error = "block type not present in nif.xml: " + block.type;
             return false;
         }
+        // Gamebryo 10.x files can have zero-dword alignment padding before
+        // un-sized blocks. Validate the current start against the authoritative
+        // schema first, then advance over padding only when that start is
+        // structurally invalid and a later zero-padded start parses cleanly.
+        // Keep data_offset at the recovered payload start so schema fallback
+        // retries the same bytes as the semantic decoder.
+        if (document.modern_block_table() && !document.has_block_sizes() &&
+            r.remaining() >= 8) {
+            const size_t local_start = r.tell();
+            const size_t absolute_start = document.body_offset() + local_start;
+            const auto can_skip_block = [&](size_t absolute_offset) {
+                Reader candidate = document.reader(absolute_offset);
+                std::string candidate_error;
+                return schema.skip_block(candidate, block.type, document.version(),
+                                         candidate_error, document.user_version(),
+                                         document.user_version_2());
+            };
+            const bool generic_10_stream = document.version() == 0x0A000100u &&
+                                           document.user_version_2() == 0;
+            if (generic_10_stream || !can_skip_block(absolute_start)) {
+                for (size_t padding = 4; padding <= 16 && padding + 4 <= r.remaining(); padding += 4) {
+                    const auto& bytes = document.data();
+                    bool all_zero = true;
+                    for (size_t i = 0; i < padding; ++i)
+                        all_zero = all_zero && bytes[absolute_start + i] == 0;
+                    if (!all_zero) break;
+                    if (can_skip_block(absolute_start + padding)) {
+                        r.seek(local_start + padding);
+                        block.header_offset = absolute_start + padding;
+                        block.data_offset = absolute_start + padding;
+                        break;
+                    }
+                }
+            }
+        }
         bool ok = false;
         if (document.modern_block_table() && document.has_block_sizes()) {
             Reader br = document.reader(block.data_offset, block.data_size);
@@ -433,8 +468,14 @@ bool Scene::parse_node(uint32_t index, const std::string& type, Reader& r, std::
     if(!read_av_transform_and_properties(r,n,document_->version(),old,error)) return false;
     uint32_t count=0; if(!r.u32(count)||count>MAX_ARRAY){error="invalid child count";return false;}
     n.children.resize(count); for(auto& c:n.children) if(!read_ref(r,c)){error=r.error();return false;}
-    uint32_t effects=0; if(!r.u32(effects)||effects>MAX_ARRAY){error="invalid effect count";return false;}
-    for(uint32_t i=0;i<effects;++i){int32_t x=-1;if(!read_ref(r,x)){error=r.error();return false;}}
+    // Num Effects was added to Bethesda-stream NiNode blocks. Generic
+    // Gamebryo 10.0.1.0 NIFs have no BS stream and end this base layout after
+    // Children; consuming an effects count steals bytes from the next block.
+    const uint32_t bs_stream_version = document_->user_version_2();
+    if (bs_stream_version != 0 && bs_stream_version < 130) {
+        uint32_t effects=0; if(!r.u32(effects)||effects>MAX_ARRAY){error="invalid effect count";return false;}
+        for(uint32_t i=0;i<effects;++i){int32_t x=-1;if(!read_ref(r,x)){error=r.error();return false;}}
+    }
     if(type=="NiSwitchNode" || type=="NiLODNode") { uint16_t flags=0; uint32_t active=0; if(document_->version() >= 0x0A010000u && !r.u16(flags)){error=r.error();return false;} if(!r.u32(active)){error=r.error();return false;} }
     if(type=="NiBillboardNode" && !old){ uint16_t mode=0; if(!r.u16(mode)){error=r.error();return false;} }
     if(type=="NiLODNode") {

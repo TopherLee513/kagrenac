@@ -83,6 +83,53 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    // Generic Gamebryo 10.0.1.0 has a modern type table but no Bethesda
+    // stream header or block-size table. Oblivion-era files can align the
+    // first block with zero padding before the NiNode payload.
+    std::vector<uint8_t> generic_10_nif;
+    const std::string generic_header = "Gamebryo File Format, Version 10.0.1.0\n";
+    generic_10_nif.insert(generic_10_nif.end(), generic_header.begin(), generic_header.end());
+    const auto append_generic_u32 = [&generic_10_nif](uint32_t value) {
+        for (int i = 0; i < 4; ++i) generic_10_nif.push_back(static_cast<uint8_t>(value >> (8 * i)));
+    };
+    const auto append_generic_u16 = [&generic_10_nif](uint16_t value) {
+        generic_10_nif.push_back(static_cast<uint8_t>(value));
+        generic_10_nif.push_back(static_cast<uint8_t>(value >> 8));
+    };
+    append_generic_u32(0x0A000100u);
+    append_generic_u32(1); // one block
+    append_generic_u16(1); // one block type
+    append_generic_u32(6);
+    for (const char c : std::string("NiNode")) generic_10_nif.push_back(static_cast<uint8_t>(c));
+    append_generic_u16(0); // block type index
+    append_generic_u32(0); // no groups
+    const size_t generic_body_offset = generic_10_nif.size();
+    generic_10_nif.insert(generic_10_nif.end(), 4, 0); // alignment padding
+    append_generic_u32(4); // name length
+    for (const char c : std::string("Root")) generic_10_nif.push_back(static_cast<uint8_t>(c));
+    append_generic_u32(0); // no extra data
+    append_generic_u32(0xffffffffu); // no controller
+    append_generic_u16(0); // flags
+    for (int i = 0; i < 12 + 36; ++i) generic_10_nif.push_back(0); // translation and rotation
+    append_generic_u32(0x3f800000u); // scale = 1
+    append_generic_u32(0); // no properties
+    append_generic_u32(0xffffffffu); // no collision object
+    append_generic_u32(0); // no children; generic layout ends here
+    append_generic_u32(1); // one root
+    append_generic_u32(0); // block zero is the root
+    sunder::nif::Document generic_document;
+    sunder::nif::Scene generic_scene;
+    sunder::NIFInfo generic_info;
+    if (!generic_document.parse(generic_10_nif, error) ||
+        generic_document.user_version_2() != 0 || generic_document.has_block_sizes() ||
+        !generic_scene.parse(generic_document, error) ||
+        generic_document.blocks().front().data_offset != generic_body_offset + 4 ||
+        !generic_scene.to_legacy_info(generic_info, error) ||
+        !generic_info.root || generic_info.root->children.size() != 1 ||
+        generic_info.root->children.front()->name != "Root") {
+        std::cerr << "Generic 10.0.1.0 padded NiNode parsing failed: " << error << '\n';
+        return 1;
+    }
     auto truncated_fo3_header = make_modern_header(0x14020007u, 11, 34);
     truncated_fo3_header.pop_back();
     sunder::nif::Document truncated_document;
