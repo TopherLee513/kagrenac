@@ -60,4 +60,4 @@ independently from Oblivion and FO3.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
-| | | |
+| `dev-v0.1.5-alpha2` working tree | Shared ESMReader fixture verifies New Vegas 24-byte record headers and group tails, including retained form-version and version-control bytes. | Synthetic layout coverage only; New Vegas retail plugin semantics and load-order behavior remain open. |

@@ -30,6 +30,10 @@ bool game_matches_format(GameId game, EsmFormat format) {
     }
 }
 
+bool uses_tes4_extended_record_header(GameId game) {
+    return game == GameId::Fo3 || game == GameId::Fnv;
+}
+
 uint16_t read_u16_le(const uint8_t* bytes) {
     return static_cast<uint16_t>(bytes[0]) | (static_cast<uint16_t>(bytes[1]) << 8);
 }
@@ -260,8 +264,9 @@ bool ESMReader::parse_tes3_record_body(std::ifstream& f, ESMRecord& rec, uint32_
 
 // ─── TES4 (Oblivion) ────────────────────────────────────────────────────────
 //
-// Record header = 20 bytes:
+// Oblivion record header = 20 bytes:
 //   type[4] dataSize[4] flags[4] formId[4] versionControl[4]
+// Fallout 3/New Vegas extend this to 24 bytes with formVersion[2] + vc2[2].
 // dataSize = subrecord payload ONLY (does not include flags/formId/vc).
 // Subrecord header (Oblivion) = type[4] + size[uint16]  (6 bytes).
 //
@@ -281,6 +286,12 @@ bool ESMReader::parse_tes4_header_record(std::ifstream& f, uint32_t data_size) {
     m_header_record.flags = flags;
     m_header_record.form_id = form_id;
     m_header_record.auxiliary = vc;
+    if (uses_tes4_extended_record_header(m_game_id) &&
+        (!read_u16_le(f, m_header_record.form_version) ||
+         !read_u16_le(f, m_header_record.auxiliary2))) {
+        m_error = "TES4 extended header: formVersion/vc2";
+        return false;
+    }
 
     std::vector<uint8_t> payload(data_size);
     if (data_size && !read_exact(f, payload.data(), data_size)) {
@@ -371,6 +382,11 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
         return false;
     }
     rec.auxiliary = vc;
+    if (uses_tes4_extended_record_header(m_game_id) &&
+        (!read_u16_le(f, rec.form_version) || !read_u16_le(f, rec.auxiliary2))) {
+        m_error = "TES4 extended record header formVersion/vc2 for " + rec.type;
+        return false;
+    }
 
     std::vector<uint8_t> payload(data_size);
     if (data_size && !read_exact(f, payload.data(), data_size)) {
@@ -480,13 +496,23 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
         if (t == "GRUP") {
             uint32_t label = 0, group_type = 0;
             uint16_t stamp = 0, unknown = 0;
-            if (!read_u32_le(f, label) || !read_u32_le(f, group_type) ||
-                !read_u16_le(f, stamp) || !read_u16_le(f, unknown)) {
+            std::array<uint8_t, 6> extended_unknown{};
+            const bool extended_header = uses_tes4_extended_record_header(m_game_id);
+            const bool group_header_ok = read_u32_le(f, label) && read_u32_le(f, group_type) &&
+                (extended_header
+                    ? (read_u16_le(f, stamp) &&
+                       static_cast<bool>(f.read(reinterpret_cast<char*>(extended_unknown.data()),
+                                                static_cast<std::streamsize>(extended_unknown.size()))))
+                    : ([&]() { uint16_t s = 0, u = 0;
+                              if (!read_u16_le(f, s) || !read_u16_le(f, u)) return false;
+                              stamp = s; unknown = u; return true; })());
+            if (!group_header_ok) {
                 m_error = "TES4 GRUP header";
                 return false;
             }
             m_type_counts["GRUP"] += 1;
-            if (rsize < 20) {
+            const uint32_t group_header_size = extended_header ? 24u : 20u;
+            if (rsize < group_header_size) {
                 m_error = "TES4 GRUP size too small";
                 return false;
             }
@@ -501,7 +527,7 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
                 return false;
             }
 
-            Tes4GroupHeader header{label, group_type, stamp, unknown};
+            Tes4GroupHeader header{label, group_type, stamp, unknown, extended_unknown};
             auto child_path = group_path;
             child_path.push_back(header);
             uint32_t child_parent = parent_form_id;
@@ -510,7 +536,7 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
             if (group_type == 1 || group_type == 6 || group_type == 7 ||
                 group_type == 8 || group_type == 9 || group_type == 10)
                 child_parent = label;
-            if (rsize > 20) {
+            if (rsize > group_header_size) {
                 if (!walk_tes4(f, filter, depth + 1, group_end, child_parent,
                                std::move(child_path), file_end)) return false;
             }
@@ -537,7 +563,8 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
             m_records.push_back(std::move(rec));
             invalidate_record_index();
         } else {
-            f.seekg(static_cast<std::streamoff>(12) + rsize, std::ios::cur);
+            const auto record_header_tail = uses_tes4_extended_record_header(m_game_id) ? 16 : 12;
+            f.seekg(static_cast<std::streamoff>(record_header_tail) + rsize, std::ios::cur);
             if (!f) {
                 m_error = "TES4 failed to skip record " + t;
                 return false;
@@ -564,7 +591,7 @@ bool ESMReader::load_header_only(const std::string& file_path, GameId game_hint)
     m_file_path = file_path;
     m_plugin_name = fs::path(file_path).stem().string();
     m_format = EsmFormat::Unknown;
-    m_game_id = GameId::Unknown;
+    m_game_id = game_hint == GameId::Unknown ? detect_game_id(file_path) : game_hint;
     m_is_master = false;
 
     std::ifstream f(file_path, std::ios::binary);
@@ -581,8 +608,6 @@ bool ESMReader::load_header_only(const std::string& file_path, GameId game_hint)
     }
 
     const std::string mag(magic);
-    m_game_id = detect_game_id(file_path);
-
     if (mag == "TES3") {
         m_format = EsmFormat::TES3;
         if (!parse_tes3_header_record(f, size)) return false;
@@ -608,7 +633,8 @@ bool ESMReader::load_header_only(const std::string& file_path, GameId game_hint)
                 " is incompatible with plugin format " + esm_format_string(m_format);
             return false;
         }
-        m_game_id = game_hint;
+        // The hint is already installed before decoding the TES4 record header,
+        // since FO3/FNV use the 24-byte layout.
     }
 
     m_loaded = true;
@@ -675,8 +701,9 @@ bool ESMReader::load_filtered(const std::string& file_path, const std::set<std::
             }
         }
     } else if (m_format == EsmFormat::TES4) {
-        // After type+dataSize: flags+formId+vc (12) + dataSize bytes
-        f.seekg(static_cast<std::streamoff>(12 + size), std::ios::cur);
+        // After type+dataSize: Oblivion has 12 header bytes; FO3/FNV have 16.
+        const auto header_tail = uses_tes4_extended_record_header(m_game_id) ? 16 : 12;
+        f.seekg(static_cast<std::streamoff>(header_tail + size), std::ios::cur);
         const auto records_start = f.tellg();
         f.seekg(0, std::ios::end);
         const auto file_end = f.tellg();

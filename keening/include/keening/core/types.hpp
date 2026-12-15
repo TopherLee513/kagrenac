@@ -9,6 +9,7 @@
 
 #include "keening/core/format.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -65,6 +66,7 @@ struct Tes4GroupHeader {
     uint32_t type = 0;
     uint16_t stamp = 0;
     uint16_t unknown = 0;
+    std::array<uint8_t, 6> extended_unknown{}; // FO3/FNV GRUP tail
 };
 
 /** Raw record: type + flags + form_id + subrecords. */
@@ -75,6 +77,9 @@ struct ESMRecord {
     // TES3: the 4-byte field between dataSize and flags.
     // TES4+: version-control field. Kept separately so raw records can be re-emitted.
     uint32_t auxiliary = 0;
+    // FO3/FNV 24-byte record-header fields; Oblivion leaves these zero.
+    uint16_t form_version = 0;
+    uint16_t auxiliary2 = 0;
     /** Owning cell (or other parent) FormID from GRUP context. TES4+ only. */
     FormID parent_form_id = 0;
     /** GRUP headers that contain this record; empty for TES3 records. */

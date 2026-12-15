@@ -6,6 +6,7 @@
 #include "keening/core/game_reader.hpp"
 #include "keening/core/game_context.hpp"
 #include "keening/core/tes4_form_id_resolver.hpp"
+#include <array>
 #include <cassert>
 #include <bit>
 #include <cstdint>
@@ -19,6 +20,7 @@
 #include <zlib.h>
 
 namespace fs = std::filesystem;
+static bool g_extended_tes4_headers = false;
 
 static void u16(std::vector<uint8_t>& b, uint16_t v) { b.push_back(v & 0xff); b.push_back(v >> 8); }
 static void u32(std::vector<uint8_t>& b, uint32_t v) { for (int i=0;i<4;++i) b.push_back(static_cast<uint8_t>(v >> (8*i))); }
@@ -34,7 +36,9 @@ static std::vector<uint8_t> str(const char* s) { return std::vector<uint8_t>(s, 
 static std::vector<uint8_t> record(const char* type, uint32_t form, const std::vector<uint8_t>& payload,
                                     uint32_t flags = 0) {
     std::vector<uint8_t> b; tag(b,type); u32(b, static_cast<uint32_t>(payload.size()));
-    u32(b,flags); u32(b,form); u32(b,0); b.insert(b.end(),payload.begin(),payload.end()); return b;
+    u32(b,flags); u32(b,form); u32(b,0x11223344);
+    if (g_extended_tes4_headers) { u16(b, 0x5566); u16(b, 0x7788); }
+    b.insert(b.end(),payload.begin(),payload.end()); return b;
 }
 
 static std::vector<uint8_t> compressed_record(const char* type, uint32_t form,
@@ -54,8 +58,14 @@ static std::vector<uint8_t> compressed_record(const char* type, uint32_t form,
 
 static std::vector<uint8_t> grup(uint32_t label, uint32_t group_type,
                                  const std::vector<uint8_t>& children) {
-    std::vector<uint8_t> b; tag(b,"GRUP"); u32(b, static_cast<uint32_t>(20+children.size()));
-    u32(b,label); u32(b,group_type); u16(b,0); u16(b,0);
+    const uint32_t header_size = g_extended_tes4_headers ? 24u : 20u;
+    std::vector<uint8_t> b; tag(b,"GRUP"); u32(b, header_size + static_cast<uint32_t>(children.size()));
+    u32(b,label); u32(b,group_type);
+    if (g_extended_tes4_headers) {
+        u16(b, 0x3344);
+        b.insert(b.end(), {0x55, 0x66, 0x77, 0x88, 0x99, 0xaa});
+    }
+    else { u16(b,0x3344); u16(b,0x5566); }
     b.insert(b.end(),children.begin(),children.end()); return b;
 }
 
@@ -67,6 +77,11 @@ static uint32_t fourcc(const char* value) {
 }
 
 int main(int argc, char** argv) {
+    const bool family_dispatch = argc > 2 && std::string(argv[1]) == "--family";
+    const auto family_game = family_dispatch ? keening::game_id_from_string(argv[2])
+                                             : keening::GameId::Unknown;
+    g_extended_tes4_headers = family_game == keening::GameId::Fo3 ||
+                              family_game == keening::GameId::Fnv;
     const keening::SubRecord little_endian_fields{
         "TEST", {0x78, 0x56, 0x34, 0x12, 0xfe, 0xff, 0xff, 0xff,
                  0x00, 0x00, 0x80, 0x3f}};
@@ -161,7 +176,7 @@ int main(int argc, char** argv) {
     assert(probe.header_data_size == header_payload.size());
 
     keening::ESMReader reader;
-    assert(reader.load(path.string()));
+    assert(reader.load(path.string(), family_dispatch ? family_game : keening::GameId::Tes4));
     assert(reader.format() == keening::EsmFormat::TES4);
     assert(reader.get_header_record().type == "TES4");
     assert(reader.get_header_record().find("HEDR") != nullptr);
@@ -201,16 +216,18 @@ int main(int argc, char** argv) {
     assert(resolved_base && resolved_base->plugin_name == "Oblivion.esm");
     assert(resolved_base->object_id == 0x123u);
 
-    for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3, keening::GameId::Fnv}) {
+    if (!family_dispatch) {
         keening::ESMReader hinted_reader;
-        assert(hinted_reader.load(path.string(), game));
-        assert(hinted_reader.game_id() == game);
+        assert(hinted_reader.load(path.string(), keening::GameId::Tes4));
+        assert(hinted_reader.game_id() == keening::GameId::Tes4);
     }
     keening::ESMReader mismatched_reader;
     assert(!mismatched_reader.load(path.string(), keening::GameId::Tes3));
-    keening::GameAwareReader game_aware_reader;
-    assert(game_aware_reader.load(path.string(), keening::GameId::Fnv));
-    assert(game_aware_reader.game_id() == keening::GameId::Fnv);
+    if (g_extended_tes4_headers) {
+        keening::GameAwareReader game_aware_reader;
+        assert(game_aware_reader.load(path.string(), keening::GameId::Fnv));
+        assert(game_aware_reader.game_id() == keening::GameId::Fnv);
+    }
 
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
@@ -244,9 +261,8 @@ int main(int argc, char** argv) {
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";
-    const bool family_dispatch = argc > 2 && std::string(argv[1]) == "--family";
     if (family_dispatch) {
-        const auto game = keening::game_id_from_string(argv[2]);
+        const auto game = family_game;
         auto context = keening::GameContext::create(game);
         if (!context || context->game_id() != game || context->format() != keening::EsmFormat::TES4)
             return 10;
@@ -255,6 +271,24 @@ int main(int argc, char** argv) {
         keening::ESMReader family_reader;
         if (!family_reader.load(path.string(), game) || family_reader.count_of("STAT") != 1)
             return 12;
+        keening::ESMReader filtered_family_reader;
+        if (!filtered_family_reader.load_types(path.string(), {"STAT"}, game) ||
+            filtered_family_reader.get_records().size() != 1 ||
+            filtered_family_reader.count_of("STAT") != 1 ||
+            filtered_family_reader.count_of("KEYM") != 1)
+            return 19;
+        const auto parsed_stat = family_reader.records_of_type("STAT").front();
+        if (parsed_stat->auxiliary != 0x11223344) return 16;
+        if (game == keening::GameId::Fo3 || game == keening::GameId::Fnv) {
+            if (family_reader.get_header_record().form_version != 0x5566 ||
+                family_reader.get_header_record().auxiliary2 != 0x7788 ||
+                parsed_stat->form_version != 0x5566 || parsed_stat->auxiliary2 != 0x7788)
+                return 17;
+            if (parsed_stat->group_path.empty() || parsed_stat->group_path[0].stamp != 0x3344 ||
+                parsed_stat->group_path[0].extended_unknown !=
+                    std::array<uint8_t, 6>{0x55, 0x66, 0x77, 0x88, 0x99, 0xaa})
+                return 18;
+        }
     }
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
@@ -299,7 +333,8 @@ int main(int argc, char** argv) {
                              static_cast<std::streamsize>(malformed_file.size()));
     }
     keening::ESMReader malformed_reader;
-    assert(!malformed_reader.load(malformed_path.string()));
+    assert(!malformed_reader.load(malformed_path.string(),
+                                  family_dispatch ? family_game : keening::GameId::Tes4));
     assert(malformed_reader.last_error().find("compressed record size mismatch") != std::string::npos);
 
     fs::remove(path);
