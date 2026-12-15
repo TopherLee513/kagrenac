@@ -760,7 +760,11 @@ bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<Dialog
     if (const auto* data = rec.find("DATA")) {
         if (!data->data.empty()) i.type = read_uint8(data, 0);
         if (data->data.size() >= 2) i.next_speaker = read_uint8(data, 1);
-        if (data->data.size() >= 3) i.flags = read_uint8(data, 2);
+        if (game_id == GameId::Tes4) {
+            if (data->data.size() >= 3) i.flags = read_uint8(data, 2);
+        } else if (data->data.size() >= 4) {
+            i.flags = read_uint16(data, 2);
+        }
     }
     if (const auto* qsti = rec.find("QSTI")) i.quest_id = read_formid(qsti, 0);
     if (const auto* tpic = rec.find("TPIC")) i.topic_id = read_formid(tpic, 0);

@@ -594,6 +594,21 @@ int main(int argc, char** argv) {
         sub(info_payload, "SCTX", str("SetStage TestQuest 10"));
         auto info = record("INFO", 0x0100003b, info_payload);
         file.insert(file.end(), info.begin(), info.end());
+    } else {
+        std::vector<uint8_t> dialogue_payload;
+        sub(dialogue_payload, "EDID", str("TestFalloutDialogue"));
+        sub(dialogue_payload, "DATA", {6, 0x03});
+        std::vector<uint8_t> priority; f32(priority, 2.5f); sub(dialogue_payload, "PNAM", priority);
+        auto dialogue = record("DIAL", 0x01000038, dialogue_payload);
+        file.insert(file.end(), dialogue.begin(), dialogue.end());
+
+        std::vector<uint8_t> info_payload;
+        sub(info_payload, "DATA", {6, 1, 0x34, 0x12}); // Fallout uses a 16-bit DATA flags field.
+        std::vector<uint8_t> link; u32(link, 0x01000039); sub(info_payload, "QSTI", link);
+        link.clear(); u32(link, 0x01000038); sub(info_payload, "TPIC", link);
+        sub(info_payload, "NAM1", str("Fallout response"));
+        auto info = record("INFO", 0x0100003b, info_payload);
+        file.insert(file.end(), info.begin(), info.end());
     }
 
     std::vector<uint8_t> npc_payload;
@@ -888,6 +903,15 @@ int main(int argc, char** argv) {
         assert(info.previous_info == 0x0100003a);
         assert(info.response_text == "Synthetic response");
         assert(info.result_script == "SetStage TestQuest 10");
+    } else {
+        assert(world.dialogues.size() == 1);
+        assert(world.dialogues.front().type == 6 && world.dialogues.front().flags == 0x03);
+        assert(world.dialogues.front().priority == 2.5f);
+        assert(world.dialogue_infos.size() == 1);
+        const auto& info = world.dialogue_infos.front();
+        assert(info.type == 6 && info.next_speaker == 1 && info.flags == 0x1234);
+        assert(info.quest_id == 0x01000039 && info.topic_id == 0x01000038);
+        assert(info.response_text == "Fallout response");
     }
     assert(world.books.size() == 1 && world.books.front().form_id == 0x01000037);
     const auto& parsed_book = world.books.front();

@@ -920,7 +920,7 @@ struct DialogueInfoRecord {
     std::string previous_text;          // PNAM - previous text
     uint8_t type = 0;                    // DATA - dialogue type
     uint8_t next_speaker = 0;             // DATA - Oblivion next speaker
-    uint8_t flags = 0;                    // DATA - response flags
+    uint16_t flags = 0;                   // DATA - response flags (FO3/FNV 16-bit)
     std::vector<std::string> conditions; // CTDA - quest conditions
 };
 
