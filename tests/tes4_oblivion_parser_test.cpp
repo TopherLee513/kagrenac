@@ -1283,7 +1283,7 @@ int main(int argc, char** argv) {
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
         "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
-        "ALCH", "INGR", "MISC", "SPEL", "ENCH"};
+        "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -1312,7 +1312,11 @@ int main(int argc, char** argv) {
             real_reader.count_of("BOOK") != real_world.books.size() ||
             real_reader.count_of("SPEL") != real_world.spells.size() ||
             real_reader.count_of("ENCH") != real_world.enchantments.size() ||
-            real_reader.count_of("CREA") != real_world.creatures.size()) {
+            real_reader.count_of("CREA") != real_world.creatures.size() ||
+            real_reader.count_of("DIAL") != real_world.dialogues.size() ||
+            real_reader.count_of("INFO") != real_world.dialogue_infos.size() ||
+            real_reader.count_of("QUST") != real_world.quests.size() ||
+            real_reader.count_of("SCPT") != real_world.scripts.size()) {
             std::cerr << argv[argument] << ": item record counts do not match semantic dispatch\n";
             return 1;
         }
@@ -1337,6 +1341,9 @@ int main(int argc, char** argv) {
             attached_references += parsed_cell.references.size();
         std::cout << attached_references << " attached references\n";
         std::cout << "  " << real_world.npcs.size() << " typed NPC records\n";
+        std::cout << "  typed DIAL/INFO/QUST/SCPT counts: "
+                  << real_world.dialogues.size() << "/" << real_world.dialogue_infos.size() << "/"
+                  << real_world.quests.size() << "/" << real_world.scripts.size() << "\n";
         std::cout << "  typed ALCH/INGR/MISC/WEAP/ARMO/CLOT/BOOK/SPEL/ENCH/CREA counts: "
                   << real_reader.count_of("ALCH") << "/" << real_reader.count_of("INGR") << "/"
                   << real_reader.count_of("MISC") << "/" << real_reader.count_of("WEAP") << "/"
