@@ -129,7 +129,8 @@ bool RecordParser::parse_worldspaces(const ESMReader& reader, std::vector<Worlds
     return true;
 }
 
-bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& out) {
+bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& out,
+                               GameId game_id) {
         CellRecord c;
         c.form_id = rec.form_id;
         c.editor_id = rec.get_string("EDID");
@@ -143,7 +144,8 @@ bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& ou
                 c.is_public = (c.flags & 0x20) != 0;
                 // Oblivion uses this bit for interior cells; exterior CELLs
                 // describe it as force-hide-land.
-                c.force_hide_land = (c.flags & 0x08) != 0;
+                c.force_hide_land = game_id == GameId::Tes4 && (c.flags & 0x08) != 0;
+                c.no_lod_water = game_id != GameId::Tes4 && (c.flags & 0x08) != 0;
             }
         }
 
@@ -152,6 +154,8 @@ bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& ou
                 c.grid_x = read_int32(grid, 0);
                 c.grid_y = read_int32(grid, 4);
             }
+            if (game_id != GameId::Tes4 && grid->data.size() >= 12)
+                c.force_hide_land_flags = read_uint32(grid, 8);
         }
 
         // In exterior CELL groups, the type-1 WRLD group carries the
@@ -175,6 +179,8 @@ bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& ou
                 c.directional_rotation_z = read_int32(xcll, 24);
                 c.directional_fade = read_float(xcll, 28);
                 c.fog_clip_distance = read_float(xcll, 32);
+                if (game_id != GameId::Tes4 && xcll->data.size() >= 40)
+                    c.fog_power = read_float(xcll, 36);
             }
         }
         
@@ -188,10 +194,22 @@ bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& ou
                 c.water_type_id = read_formid(xcwt, 0);
         }
 
+        c.water_noise_texture = rec.get_string("XNAM");
+        if (const auto* value = rec.find("XCIM")) c.image_space_id = read_formid(value, 0);
+        if (const auto* value = rec.find("XEZN")) c.encounter_zone_id = read_formid(value, 0);
+        if (const auto* value = rec.find("XCCM")) c.climate_id = read_formid(value, 0);
+        if (const auto* value = rec.find("XCAS")) c.acoustic_space_id = read_formid(value, 0);
+        if (const auto* value = rec.find("XCMO")) c.music_type_id = read_formid(value, 0);
+        if (const auto* value = rec.find("XOWN")) c.owner_id = read_formid(value, 0);
+        if (const auto* value = rec.find("XRNK")) c.owner_rank = read_int32(value, 0);
+
         for (const auto& sub : rec.subrecords) {
-            if (sub.type == "XCLR" && sub.data.size() >= 4 && c.region_id == 0)
-                c.region_id = read_formid(&sub, 0);
+            if (sub.type == "XCLR") {
+                for (size_t offset = 0; offset + 4 <= sub.data.size(); offset += 4)
+                    c.region_ids.push_back(read_formid(&sub, offset));
+            }
         }
+        if (!c.region_ids.empty()) c.region_id = c.region_ids.front();
         
         if (const auto* xwfl = rec.find("XWFL")) {
             if (xwfl->data.size() >= 12) {
@@ -227,7 +245,7 @@ bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& ou
 
 bool RecordParser::parse_cells(const ESMReader& reader, std::vector<CellRecord>& out) {
     for (const auto* r : reader.records_of_type("CELL")) {
-        ingest_cell(*r, out);
+        ingest_cell(*r, out, reader.game_id());
     }
     return true;
 }
@@ -907,7 +925,7 @@ bool RecordParser::parse_all(const std::string& plugin_path, WorldData& world) {
 
 bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
     world = WorldData{};
-    ParseContext ctx{world, *this};
+    ParseContext ctx{world, *this, reader.game_id()};
     const auto& registry = tes4_record_registry();
     const auto is_placed_reference = [](const ESMRecord& record) {
         return record.type == "REFR" || record.type == "ACHR" || record.type == "ACRE";

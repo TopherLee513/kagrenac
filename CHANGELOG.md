@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Extend TES4-family CELL semantics for FO3/FNV: distinguish DATA no-LOD-water from Oblivion force-hide-land, decode XCLC hide-land quad flags, the XCLL fog-power extension, multiple XCLR regions, water-noise textures, image spaces, encounter zones, climate, acoustic space, music, and ownership. Synthetic dispatch fixtures verify the shared FO3/FNV fields.
 - Add game-specific TES4-family record headers: Oblivion keeps its 20-byte records and 20-byte GRUPs, while Fallout 3/New Vegas decode 24-byte records plus form-version fields and preserve the 24-byte GRUP stamp/tail. FO3/FNV synthetic dispatch fixtures now use the actual extended layout.
 - Decode Oblivion CELL data from the documented TES4 subrecords: byte-sized DATA flags, signed 32-bit XCLC coordinates, 36-byte XCLL lighting, float XCLW water height, XCWT water type, XCLR region, and WRLD group ancestry. A synthetic parser fixture and a filtered installed Oblivion.esm scan verify the fields.
 - Add a TES4-family load-order FormID resolver that validates MAST ordering and maps plugin-local master slots to canonical plugin/object identities. Synthetic and ESMReader integration tests pass; an installed Oblivion scan resolved 1,047,466 placement base references but found ten record IDs with undeclared slots in Oblivion.esm, so full master resolution remains open.

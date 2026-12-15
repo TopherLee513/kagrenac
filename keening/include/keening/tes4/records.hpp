@@ -100,12 +100,23 @@ struct CellRecord {
     bool has_water = false;
     bool is_public = false;
     bool force_hide_land = false;        // DATA bit 0x08 (Oblivion interior flag)
+    bool no_lod_water = false;           // DATA bit 0x08 (FO3/FNV)
     int32_t grid_x = 0;                  // XCLC - exterior grid
     int32_t grid_y = 0;
+    uint32_t force_hide_land_flags = 0;  // XCLC third uint32 (FO3/FNV)
     FormID worldspace_id = 0;            // WRLD - parent worldspace
     FormID region_id = 0;                // RGNN - region
+    std::vector<FormID> region_ids;      // XCLR - region list
     float water_height = 0.0f;           // XCLW - water height
     FormID water_type_id = 0;            // XCWT - water type
+    std::string water_noise_texture;     // XNAM
+    FormID image_space_id = 0;           // XCIM
+    FormID encounter_zone_id = 0;        // XEZN
+    FormID climate_id = 0;               // XCCM
+    FormID acoustic_space_id = 0;        // XCAS
+    FormID music_type_id = 0;            // XCMO
+    FormID owner_id = 0;                 // XOWN
+    int32_t owner_rank = 0;              // XRNK
     uint32_t ambient_color = 0x404040;   // XCLL - ambient color
     uint32_t sunlight_color = 0xFFFFFF;  // XCLL - sunlight color
     uint32_t fog_color = 0x808080;       // XCLL - fog color
@@ -115,6 +126,7 @@ struct CellRecord {
     int32_t directional_rotation_z = 0;
     float directional_fade = 1.0f;
     float fog_clip_distance = 0.0f;
+    float fog_power = 1.0f;              // FO3/FNV XCLL extension
     std::vector<CellReference> references; // REFR - object references
     std::vector<FormID> creature_ids;    // ACHR - actor references
     std::vector<FormID> pathgrid_ids;    // PGRD - pathgrid references

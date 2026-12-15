@@ -18,6 +18,7 @@ class RecordParser;
 struct ParseContext {
     WorldData& world;
     RecordParser& parser;
+    GameId game_id = GameId::Tes4;
 };
 
 using Tes4RecordRegistry = keening::RecordRegistry<ParseContext>;

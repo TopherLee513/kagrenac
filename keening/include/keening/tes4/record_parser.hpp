@@ -110,7 +110,8 @@ public:
 
     // ─── Per-record ingest (registry + selective parse_*) ──────────
     bool ingest_worldspace(const ESMRecord& rec, std::vector<WorldspaceRecord>& out);
-    bool ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& out);
+    bool ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& out,
+                     GameId game_id = GameId::Tes4);
     bool ingest_land(const ESMRecord& rec, std::vector<LandRecord>& out);
     bool ingest_texture_set(const ESMRecord& rec, std::vector<TextureSetRecord>& out);
     bool ingest_region(const ESMRecord& rec, std::vector<RegionRecord>& out);

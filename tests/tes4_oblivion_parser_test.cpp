@@ -140,12 +140,14 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> cell_grid;
     u32(cell_grid, static_cast<uint32_t>(-123456));
     u32(cell_grid, 654321);
+    if (g_extended_tes4_headers) u32(cell_grid, 0x5);
     sub(cell_payload, "XCLC", cell_grid);
     std::vector<uint8_t> lighting;
     u32(lighting, 0x11223344); u32(lighting, 0x55667788); u32(lighting, 0x99aabbcc);
     f32(lighting, 0.125f); f32(lighting, 0.875f);
     u32(lighting, 0x10203040); u32(lighting, 0x50607080);
     f32(lighting, 0.75f); f32(lighting, 4096.0f);
+    if (g_extended_tes4_headers) f32(lighting, 0.5f);
     sub(cell_payload, "XCLL", lighting);
     std::vector<uint8_t> cell_water;
     f32(cell_water, 128.5f);
@@ -155,7 +157,19 @@ int main(int argc, char** argv) {
     sub(cell_payload, "XCWT", water_type);
     std::vector<uint8_t> region;
     u32(region, 0x01000789);
+    if (g_extended_tes4_headers) u32(region, 0x0100078a);
     sub(cell_payload, "XCLR", region);
+    if (g_extended_tes4_headers) {
+        sub(cell_payload, "XNAM", str("WaterNoise.dds"));
+        std::vector<uint8_t> id;
+        u32(id, 0x01000801); sub(cell_payload, "XCIM", id);
+        id.clear(); u32(id, 0x01000802); sub(cell_payload, "XEZN", id);
+        id.clear(); u32(id, 0x01000803); sub(cell_payload, "XCCM", id);
+        id.clear(); u32(id, 0x01000804); sub(cell_payload, "XCAS", id);
+        id.clear(); u32(id, 0x01000805); sub(cell_payload, "XCMO", id);
+        id.clear(); u32(id, 0x01000806); sub(cell_payload, "XOWN", id);
+        id.clear(); u32(id, 7); sub(cell_payload, "XRNK", id);
+    }
     auto cell = record("CELL", printable_cell_form_id, cell_payload);
     std::vector<uint8_t> reference_payload;
     std::vector<uint8_t> base_id; u32(base_id, 0x00000123); sub(reference_payload, "NAME", base_id);
@@ -242,7 +256,7 @@ int main(int argc, char** argv) {
     assert(world.cells[0].grid_x == -123456 && world.cells[0].grid_y == 654321);
     assert(world.cells[0].worldspace_id == 0x42);
     assert(world.cells[0].is_interior && world.cells[0].has_water);
-    assert(world.cells[0].is_public && world.cells[0].force_hide_land);
+    assert(world.cells[0].is_public);
     assert(world.cells[0].ambient_color == 0x11223344);
     assert(world.cells[0].sunlight_color == 0x55667788);
     assert(world.cells[0].fog_color == 0x99aabbcc);
@@ -254,6 +268,22 @@ int main(int argc, char** argv) {
     assert(world.cells[0].water_height == 128.5f);
     assert(world.cells[0].water_type_id == 0x01000456);
     assert(world.cells[0].region_id == 0x01000789);
+    if (g_extended_tes4_headers) {
+        assert(world.cells[0].no_lod_water && !world.cells[0].force_hide_land);
+        assert(world.cells[0].force_hide_land_flags == 0x5);
+        assert(world.cells[0].fog_power == 0.5f);
+        assert(world.cells[0].water_noise_texture == "WaterNoise.dds");
+        assert(world.cells[0].region_ids.size() == 2 && world.cells[0].region_ids[1] == 0x0100078a);
+        assert(world.cells[0].image_space_id == 0x01000801);
+        assert(world.cells[0].encounter_zone_id == 0x01000802);
+        assert(world.cells[0].climate_id == 0x01000803);
+        assert(world.cells[0].acoustic_space_id == 0x01000804);
+        assert(world.cells[0].music_type_id == 0x01000805);
+        assert(world.cells[0].owner_id == 0x01000806 && world.cells[0].owner_rank == 7);
+    } else {
+        assert(world.cells[0].force_hide_land && !world.cells[0].no_lod_water);
+        assert(world.cells[0].force_hide_land_flags == 0);
+    }
     if (world.cells[0].references.size() != 1) return 15;
     assert(world.cells[0].references[0].ref_form_id == 0x01000003);
     assert(world.cells[0].references[0].base_form_id == 0x00000123);

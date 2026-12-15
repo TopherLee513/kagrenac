@@ -25,8 +25,8 @@ Tes4RecordRegistry build_tes4_registry() {
     add("WRLD", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_worldspace(r, w.worldspaces);
     });
-    add("CELL", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_cell(r, w.cells);
+    reg.add("CELL", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_cell(r, ctx.world.cells, ctx.game_id);
     });
     add("LAND", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_land(r, w.lands);
