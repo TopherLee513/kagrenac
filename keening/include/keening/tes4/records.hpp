@@ -465,6 +465,7 @@ struct BookRecord {
 struct AlchemyEffectRecord {
     FormID effect_id = 0;                 // EFID - magic effect FormID
     std::vector<uint8_t> data;            // EFIT - game-specific encoded effect fields
+    std::vector<std::vector<uint8_t>> conditions; // CTDA - effect conditions
 };
 
 struct AlchemyRecord {
@@ -493,10 +494,13 @@ struct IngredientRecord {
     ModelPath model_path;               // MODL
     std::string display_name;           // FULL
     TexturePath icon_path;              // ICON
-    float weight = 0.0f;               // DATA - weight
-    float value = 0.0f;                // DATA - value
-    uint32_t flags = 0;                // DATA - flags
-    std::vector<std::pair<uint32_t, uint32_t>> effects; // EFCT - effects
+    float weight = 0.0f;                // DATA - weight
+    int32_t value = 0;                  // ENIT - value
+    uint8_t flags = 0;                  // ENIT - flags
+    std::vector<uint8_t> extended_enit_data; // uninterpreted game-specific ENIT tail
+    FormID pickup_sound_id = 0;         // YNAM
+    FormID drop_sound_id = 0;           // ZNAM
+    std::vector<AlchemyEffectRecord> effects; // paired EFID/EFIT fields
     FormID script_id = 0;               // SCRI - attached script
 };
 

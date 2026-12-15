@@ -153,6 +153,46 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Oblivion INGR stores weight in DATA and value/flags in ENIT. Preserve
+    // the separately identified effect records and any later ENIT bytes.
+    for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
+                            keening::GameId::Fnv}) {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord ingredient_record;
+        ingredient_record.type = "INGR";
+        ingredient_record.form_id = 0x01000043;
+        ingredient_record.subrecords.push_back({"ICON", str("Textures\\Ingredient.dds")});
+        std::vector<uint8_t> data; f32(data, 0.35f);
+        ingredient_record.subrecords.push_back({"DATA", data});
+        std::vector<uint8_t> enit; u32(enit, 55); enit.push_back(0x02);
+        enit.insert(enit.end(), 3, 0);
+        if (game != keening::GameId::Tes4) {
+            u32(enit, 0x01000044); f32(enit, 0.5f); u32(enit, 0x01000045);
+        }
+        ingredient_record.subrecords.push_back({"ENIT", enit});
+        std::vector<uint8_t> effect_id; u32(effect_id, 0x01000046);
+        ingredient_record.subrecords.push_back({"EFID", effect_id});
+        const std::vector<uint8_t> effect_data{1, 2, 3, 4, 5, 6};
+        ingredient_record.subrecords.push_back({"EFIT", effect_data});
+        const std::vector<uint8_t> condition{7, 8, 9};
+        ingredient_record.subrecords.push_back({"CTDA", condition});
+        std::vector<keening::tes4::IngredientRecord> parsed_ingredients;
+        assert(parser.ingest_ingredient(ingredient_record, parsed_ingredients));
+        assert(parsed_ingredients.size() == 1);
+        const auto& ingredient = parsed_ingredients.front();
+        assert(ingredient.weight == 0.35f && ingredient.value == 55 && ingredient.flags == 0x02);
+        assert(ingredient.icon_path == "Textures\\Ingredient.dds");
+        assert(ingredient.effects.size() == 1 && ingredient.effects[0].effect_id == 0x01000046);
+        assert(ingredient.effects[0].data == effect_data);
+        const std::vector<std::vector<uint8_t>> expected_ingredient_conditions{condition};
+        assert(ingredient.effects[0].conditions == expected_ingredient_conditions);
+        if (game == keening::GameId::Tes4) {
+            assert(ingredient.extended_enit_data.empty());
+        } else {
+            assert(ingredient.extended_enit_data.size() == 12);
+        }
+    }
+
     // SPIT and ENIT use fixed 16-byte headers; effect identity is a separate
     // EFID FormID, followed by game-specific EFIT and optional CTDA bytes.
     {

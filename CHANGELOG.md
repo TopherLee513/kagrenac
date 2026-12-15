@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Correct TES4 INGR to read weight from DATA and value/flags from ENIT; keep EFID FormIDs, raw EFIT bytes, and associated CTDA conditions instead of interpreting effect data as a numeric pair.
 - Preserve Fallout creature sound groups from repeated CSDT/CSDI/CSDC blocks, including per-sound chance values.
 - Decode TES4-family SPEL `SPIT` and ENCH `ENIT` headers and associate each EFIT payload and CTDA condition with its preceding EFID FormID; effect bytes remain raw until game-specific semantic fields are implemented. Synthetic parser fixtures cover all three family dispatch configurations.
 - Parse TES4 ALCH `DATA` weight and `ENIT` value/flags correctly, retain Fallout addiction/consume references and raw paired EFID/EFIT payloads, and preserve icons and pickup/drop sound references. Synthetic Oblivion/FO3/FNV fixtures verify the distinct ENIT layouts; effect field interpretation and retail scans remain open.

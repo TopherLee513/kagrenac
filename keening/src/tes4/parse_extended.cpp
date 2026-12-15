@@ -139,9 +139,11 @@ bool RecordParser::ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecor
         else if (sub.type == "ZNAM" && sub.data.size() >= 4)
             a.drop_sound_id = read_formid(&sub);
         else if (sub.type == "EFID" && sub.data.size() >= 4)
-            a.effects.push_back({read_formid(&sub), {}});
+            a.effects.push_back({read_formid(&sub), {}, {}});
         else if (sub.type == "EFIT" && !a.effects.empty())
             a.effects.back().data = sub.data;
+        else if (sub.type == "CTDA" && !a.effects.empty())
+            a.effects.back().conditions.push_back(sub.data);
     }
     out.push_back(std::move(a));
     return true;
@@ -162,18 +164,25 @@ bool RecordParser::ingest_ingredient(const ESMRecord& rec, std::vector<Ingredien
     a.icon_path = rec.get_string("ICON");
     a.script_id = read_script_id(rec);
     if (const auto* data = rec.find("DATA")) {
-        if (data->data.size() >= 8) {
-            a.weight = read_float(data, 0);
-            a.value = static_cast<float>(read_int32(data, 4));
-        }
-        if (data->data.size() >= 12)
-            a.flags = read_uint32(data, 8);
+        if (data->data.size() >= 4) a.weight = read_float(data, 0);
+    }
+    if (const auto* enit = rec.find("ENIT")) {
+        if (enit->data.size() >= 4) a.value = read_int32(enit, 0);
+        if (enit->data.size() >= 5) a.flags = enit->data[4];
+        if (enit->data.size() > 8)
+            a.extended_enit_data.assign(enit->data.begin() + 8, enit->data.end());
     }
     for (const auto& sub : rec.subrecords) {
-        if (sub.type == "EFIT" && sub.data.size() >= 8)
-            a.effects.emplace_back(read_uint32(&sub, 0), read_uint32(&sub, 4));
+        if (sub.type == "YNAM" && sub.data.size() >= 4)
+            a.pickup_sound_id = read_formid(&sub);
+        else if (sub.type == "ZNAM" && sub.data.size() >= 4)
+            a.drop_sound_id = read_formid(&sub);
         else if (sub.type == "EFID" && sub.data.size() >= 4)
-            a.effects.emplace_back(read_uint32(&sub, 0), 0u);
+            a.effects.push_back({read_formid(&sub), {}, {}});
+        else if (sub.type == "EFIT" && !a.effects.empty())
+            a.effects.back().data = sub.data;
+        else if (sub.type == "CTDA" && !a.effects.empty())
+            a.effects.back().conditions.push_back(sub.data);
     }
     out.push_back(std::move(a));
     return true;
