@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Read TES4 plugin, record, and GRUP header integers explicitly as little-endian values, including FormIDs, flags, sizes, and labels; probe and filtered-load header sizes use the same decoding. Add parser assertions for TES4 header size, compressed flags, and FormID.
 - Accept TES4 BSA entries with zero payload bytes at the archive end while continuing to reject nonempty out-of-bounds or overlapping payloads.
 - Decode typed TES4 integer and float fields as explicit little-endian values, independent of host byte order.
 - Validate the declared uncompressed size of zlib-compressed TES4 plugin records and decode that size as little-endian; add valid and malformed compressed-record fixtures.

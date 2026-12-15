@@ -68,5 +68,6 @@ independently from Oblivion and FNV.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.5-alpha2` working tree | Shared TES4 parser fixture checks little-endian stream header decoding for FormID, compressed flag, and plugin header size; this code is shared by FO3. | Synthetic parser coverage only; FO3-specific record semantics and retail plugin verification remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed with a synthetic v104 archive containing default-compressed and per-file-uncompressed assets; `keening_fo3_dispatch` confirms FO3 selects BSA v104. | Synthetic-only archive layout and payload verification; retail Fallout 3 BSA inspection and full flag coverage remain open. |
 | | | |

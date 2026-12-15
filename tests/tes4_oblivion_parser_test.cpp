@@ -133,6 +133,10 @@ int main(int argc, char** argv) {
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
 
+    const auto probe = keening::probe_esm(path.string());
+    assert(probe.format == keening::EsmFormat::TES4);
+    assert(probe.header_data_size == header_payload.size());
+
     keening::ESMReader reader;
     assert(reader.load(path.string()));
     assert(reader.format() == keening::EsmFormat::TES4);
@@ -150,6 +154,8 @@ int main(int argc, char** argv) {
     assert(references.front()->group_path[1].type == 1);
     assert(references.front()->group_path[2].type == 6);
     const auto statics = reader.records_of_type("STAT");
+    assert(statics.front()->form_id == 0x01000001u);
+    assert((statics.front()->flags & 0x00040000u) != 0);
     assert(statics.front()->find("OBND") != nullptr);
     assert(statics.front()->find("OBND")->data.size() == 70000);
 

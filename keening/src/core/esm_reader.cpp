@@ -40,6 +40,22 @@ uint32_t read_u32_le(const uint8_t* bytes) {
         (static_cast<uint32_t>(bytes[2]) << 16) |
         (static_cast<uint32_t>(bytes[3]) << 24);
 }
+
+bool read_u16_le(std::ifstream& stream, uint16_t& value) {
+    uint8_t bytes[2]{};
+    stream.read(reinterpret_cast<char*>(bytes), sizeof(bytes));
+    if (stream.gcount() != static_cast<std::streamsize>(sizeof(bytes))) return false;
+    value = read_u16_le(bytes);
+    return true;
+}
+
+bool read_u32_le(std::ifstream& stream, uint32_t& value) {
+    uint8_t bytes[4]{};
+    stream.read(reinterpret_cast<char*>(bytes), sizeof(bytes));
+    if (stream.gcount() != static_cast<std::streamsize>(sizeof(bytes))) return false;
+    value = read_u32_le(bytes);
+    return true;
+}
 } // namespace
 
 // ─── Game helpers ───────────────────────────────────────────────────────────
@@ -98,8 +114,7 @@ EsmProbeInfo probe_esm(const std::string& path) {
     char magic[5] = {};
     uint32_t size = 0;
     f.read(magic, 4);
-    f.read(reinterpret_cast<char*>(&size), 4);
-    if (!f) return info;
+    if (!f || !read_u32_le(f, size)) return info;
     info.magic = std::string(magic, 4);
     info.header_data_size = size;
     if (info.magic == "TES3") {
@@ -256,7 +271,7 @@ bool ESMReader::parse_tes3_record_body(std::ifstream& f, ESMRecord& rec, uint32_
 
 bool ESMReader::parse_tes4_header_record(std::ifstream& f, uint32_t data_size) {
     uint32_t flags = 0, form_id = 0, vc = 0;
-    if (!read_exact(f, &flags, 4) || !read_exact(f, &form_id, 4) || !read_exact(f, &vc, 4)) {
+    if (!read_u32_le(f, flags) || !read_u32_le(f, form_id) || !read_u32_le(f, vc)) {
         m_error = "TES4 header: flags/formId/vc";
         return false;
     }
@@ -350,8 +365,8 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
     // Flag 0x00040000 = zlib-compressed payload (uint32 uncompressed size + deflate).
     constexpr uint32_t kCompressed = 0x00040000u;
     uint32_t vc = 0;
-    if (!read_exact(f, &rec.flags, 4) || !read_exact(f, &rec.form_id, 4) ||
-        !read_exact(f, &vc, 4)) {
+    if (!read_u32_le(f, rec.flags) || !read_u32_le(f, rec.form_id) ||
+        !read_u32_le(f, vc)) {
         m_error = "TES4 record flags/formId/vc for " + rec.type;
         return false;
     }
@@ -456,7 +471,7 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
         char type[5] = {};
         uint32_t rsize = 0;
         if (!read_exact(f, type, 4)) break;
-        if (!read_exact(f, &rsize, 4)) {
+        if (!read_u32_le(f, rsize)) {
             m_error = "TES4 truncated size";
             return false;
         }
@@ -465,8 +480,8 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
         if (t == "GRUP") {
             uint32_t label = 0, group_type = 0;
             uint16_t stamp = 0, unknown = 0;
-            if (!read_exact(f, &label, 4) || !read_exact(f, &group_type, 4) ||
-                !read_exact(f, &stamp, 2) || !read_exact(f, &unknown, 2)) {
+            if (!read_u32_le(f, label) || !read_u32_le(f, group_type) ||
+                !read_u16_le(f, stamp) || !read_u16_le(f, unknown)) {
                 m_error = "TES4 GRUP header";
                 return false;
             }
@@ -560,7 +575,7 @@ bool ESMReader::load_header_only(const std::string& file_path, GameId game_hint)
 
     char magic[5] = {};
     uint32_t size = 0;
-    if (!read_exact(f, magic, 4) || !read_exact(f, &size, 4)) {
+    if (!read_exact(f, magic, 4) || !read_u32_le(f, size)) {
         m_error = "File too short";
         return false;
     }
@@ -613,7 +628,7 @@ bool ESMReader::load_filtered(const std::string& file_path, const std::set<std::
 
     char magic[5] = {};
     uint32_t size = 0;
-    if (!read_exact(f, magic, 4) || !read_exact(f, &size, 4)) {
+    if (!read_exact(f, magic, 4) || !read_u32_le(f, size)) {
         m_error = "Failed re-reading header";
         m_loaded = false;
         return false;

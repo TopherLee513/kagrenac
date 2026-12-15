@@ -20,6 +20,7 @@ dependencies. See [architecture](../ARCHITECTURE.md).
 - [x] Preserve TES4 header subrecords and per-record GRUP ancestry; decode `XXXX` extended-size subrecords and use the GRUP type (not printable-byte heuristics) to interpret parent labels.
 - [x] Decompress TES4 compressed records with bounded output and require the decoded byte count to match the declared size; cover valid compressed data and mismatched-size rejection in `keening_tes4_oblivion_parser`.
 - [x] Decode typed TES4 subrecord integers and floats explicitly as little-endian values, independent of host byte order; cover unsigned, signed, and IEEE-754 values in `keening_tes4_oblivion_parser`.
+- [x] Decode TES4 plugin, record, and GRUP header integers explicitly as little-endian values; cover the probed header size, record FormID, compression flag, and GRUP-derived fields in `keening_tes4_oblivion_parser`.
 - [x] Allow explicit TES4-family game identity hints for Oblivion, Fallout 3, and New Vegas when the shared `TES4` magic is ambiguous.
 - [x] Share the raw 32-bit `keening::FormID` between the format-neutral record container and `keening::tes4::FormID`; typed TES4 cell references retain both placed-reference and base-record IDs unchanged.
 - [x] Build and test the Keening core independently of Godot.
