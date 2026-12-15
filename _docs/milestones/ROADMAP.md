@@ -102,6 +102,80 @@ The boundary migration comes first so subsequent repository moves, application
 consolidation, and Workshop work preserve the reusable pipeline instead of
 moving duplicated behavior into new directories.
 
+## Beta refactor notes
+
+Read-only pass over the alpha tree, for the `dev-v0.1.5-beta` source move.
+These are ownership decisions for that merge. They do not change the alpha
+build.
+
+### Keening, Sunder, and Wraithguard
+
+- Keening's root headers (`keening/plugin.hpp` and its neighbors) only
+  forward to `keening/core/`. Keep those include paths through the move.
+  Core types stay in namespace `keening`.
+- TES3 and TES4 each assemble little-endian subrecord fields in their own
+  `read_value`. Put one field reader in Keening core during the split. Leave
+  record meaning in `tes3` and `tes4`. The TES4 FormID resolver already lives
+  in core; TES3 identity stays editor-id based.
+- Fallout 3 and New Vegas already share the TES4 parser. Wraithguard still has
+  only `wraithguard::tes3`. Add a TES4-family content module beside it when
+  Oblivion streaming starts, and select it by game id. Do not add
+  `keening::fo3` or `keening::fnv`.
+- Sunder has two archive entry points. `AssetResolver` indexes through
+  `BSAParser`, while `GodowindRuntime` mounts `BsaArchive` from `stream.hpp`.
+  `sunder-archive` keeps one index for `.bsa` files and loose Data Files, and
+  both the stream facade and the resolver read that index.
+- Sunder has three mesh products: `sunder::nif::Scene` (the retail parser),
+  `NIFConverter` plus `sunder::scene::Scene`, and the typed tree in
+  `nif_structs.hpp`. `sunder-mesh` parses once to `nif::Scene`. glTF export
+  and the Godot adapter consume that scene. A later TES3 / TES4-family split
+  stays inside that one parse.
+- `sunder::terrain`, `sunder::tes3` land tiles, and `GLTFExporter` all turn
+  LAND into meshes, and the exporter applies the Godot scale. Sunder keeps
+  the height samples and the scale constant. Which LAND belongs to which cell
+  stays in Wraithguard. Godot terrain resources stay in the adapter.
+- `sunder-image` is the stb/DDS/TGA path. `sunder-video` is the FFmpeg path.
+  `sunder-audio` shares that FFmpeg backend when a decoder is real. Choosing
+  a sound record, volume, and world position stays in Wraithguard and the
+  gameplay façade. Archive reads already return the bytes.
+- Bake and live play walk the same records twice. `Pipeline` /
+  `SceneBuilder` bake `.tscn` files from `WorldData`. `GodowindRuntime` keeps
+  its own `WorldData`, mounts archives itself, and builds `ArrayMesh` nodes
+  in `runtime.cpp`. Both call `wraithguard::tes3::CellContent` and
+  `PreparedModel` for the prepared cell, then the adapter is the only place
+  that creates Godot meshes.
+- Two export trees exist: `wraithguard::ExportLayout` and the Godot
+  `godowind::ExportLayout` resource. The Godot resource projects the portable
+  paths.
+
+### Kagrenac-GX
+
+The GDExtension registered today is one library: `EsmPluginResource`,
+`EsmRecordListResource`, `godowind::ExportLayout`, `GodowindRuntime`, and
+`wraithguard::AssetBuilder`. `GodowindRuntime` currently owns session setup,
+archive mounts, terrain meshes, cell nodes, audio playback, save overlay, and
+the character catalog.
+
+Split that extension internally the same way the Godowind modules are already
+named. One binary, three groupings, matching the Sunder object-library idea:
+
+| Grouping | Owns | Calls |
+|---|---|---|
+| Game generation | Bake and export: plugin selection, `Pipeline` stages, export paths, media copy, image/video conversion requests, `AssetBuilder` | Wraithguard preparation, then the Godot adapter |
+| World generation and management | Live session: one load order, one archive mount, cell and terrain load/unload, prefetch | The same preparation API the baker uses; the adapter only when a node or resource is realized |
+| Gameplay | GMST lookups, sound and music requests, save overlay, character catalog, player-facing queries | Prepared content. Scripts keep input, HUD, and menus |
+
+Game generation is the editor dock plus the explicit bake calls. World
+generation and management is Gameworld Management. Gameplay is the Gameplay
+Runtime. Godowind scripts stay the presentation: `TES3CellManager` reads
+metadata the runtime already stamped, and `TES3MorrowindIni` stores Keening's
+ini snapshot. They do not grow a second parser.
+
+Load a plugin once per load order. `load_game` and `load_terrain_data` each
+replace `WorldData` today; the world module keeps one world. Prefetch archive
+bytes in `sunder-archive`. Decode a NIF only after Wraithguard has chosen the
+path, and decode it once into `nif::Scene`.
+
 ## Component milestones
 
 - [Keening](KEENING.md) and [audit](../audits/KEENING.md): plugin containers,

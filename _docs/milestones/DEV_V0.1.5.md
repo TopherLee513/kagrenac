@@ -280,6 +280,12 @@ reorganized. The split is by responsibility first; use separate libraries or
 plugin packages where the current build/ABI graph supports them. A stable
 facade may preserve existing script-facing calls during migration.
 
+The same three groupings are the Kagrenac-GX split. Keep one GDExtension
+binary. Game generation is the editor dock plus explicit bake and export
+calls. World generation and management is Gameworld Management. Gameplay is
+the Gameplay Runtime. The alpha audit and the pipeline decisions for that
+split are in the roadmap's [Beta refactor notes](ROADMAP.md#beta-refactor-notes).
+
 - [ ] **Gameplay Runtime:** own live player/gameplay behavior and Godot-side
   presentation for gameplay systems. Use Wraithguard portable rules and
   prepared content; keep format parsing, asset decode, and shared world
