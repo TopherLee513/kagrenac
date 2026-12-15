@@ -250,10 +250,58 @@ int main(int argc, char** argv) {
         const auto ammo_group = grup(fourcc("AMMO"), 0,
                                      record("AMMO", 0x01000033, ammo_payload));
         file.insert(file.end(), ammo_group.begin(), ammo_group.end());
+
+        std::vector<uint8_t> weapon_payload;
+        sub(weapon_payload, "EDID", str("TestWeapon"));
+        sub(weapon_payload, "FULL", str("Test Weapon"));
+        std::vector<uint8_t> weapon_data;
+        u32(weapon_data, 17); u32(weapon_data, 1000); f32(weapon_data, 3.5f);
+        u16(weapon_data, 22); weapon_data.push_back(30);
+        sub(weapon_payload, "DATA", weapon_data);
+        std::vector<uint8_t> dnam(108, 0);
+        const auto set_u32 = [&](size_t offset, uint32_t value) {
+            for (size_t i = 0; i < 4; ++i) dnam[offset + i] = static_cast<uint8_t>(value >> (8 * i));
+        };
+        const auto set_f32 = [&](size_t offset, float value) {
+            const uint32_t bits = std::bit_cast<uint32_t>(value);
+            set_u32(offset, bits);
+        };
+        set_u32(0, 9); set_f32(4, 1.25f); set_f32(8, 1.75f);
+        dnam[12] = 3; dnam[13] = 172; dnam[14] = 1; dnam[15] = 4;
+        set_f32(16, 0.1f); set_f32(20, 0.2f); set_f32(28, 1.1f);
+        set_u32(36, 0x01002001); dnam[40] = 65; dnam[41] = 74;
+        dnam[42] = 1; dnam[43] = 2; set_f32(44, 100.0f); set_f32(48, 200.0f);
+        set_u32(52, 2); set_u32(56, 0x12); set_f32(64, 2.5f);
+        set_f32(92, 3.5f); set_u32(104, 7);
+        sub(weapon_payload, "DNAM", dnam);
+        std::vector<uint8_t> critical;
+        u16(critical, 9); u16(critical, 0); f32(critical, 2.5f);
+        critical.push_back(1); critical.insert(critical.end(), 3, 0); u32(critical, 0x01002002);
+        sub(weapon_payload, "CRDT", critical);
+        if (family_game == keening::GameId::Fnv) {
+            std::vector<uint8_t> mod_id;
+            u32(mod_id, 0x01002003); sub(weapon_payload, "WMI1", mod_id);
+            mod_id.clear(); u32(mod_id, 0x01002004); sub(weapon_payload, "WMI1", mod_id);
+        }
+        const auto weapon_group = grup(fourcc("WEAP"), 0,
+                                       record("WEAP", 0x01000034, weapon_payload));
+        file.insert(file.end(), weapon_group.begin(), weapon_group.end());
     } else {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
         append_leveled_list("LVSP", 0x01000032);
+        std::vector<uint8_t> weapon_payload;
+        sub(weapon_payload, "EDID", str("OblivionWeapon"));
+        std::vector<uint8_t> weapon_data;
+        u32(weapon_data, 5); f32(weapon_data, 1.2f); f32(weapon_data, 1.5f);
+        u32(weapon_data, 3); u32(weapon_data, 130); u32(weapon_data, 200);
+        f32(weapon_data, 5.5f); u16(weapon_data, 9);
+        sub(weapon_payload, "DATA", weapon_data);
+        std::vector<uint8_t> charge; u16(charge, 25); sub(weapon_payload, "ANAM", charge);
+        std::vector<uint8_t> enchant; u32(enchant, 0x01002005); sub(weapon_payload, "ENAM", enchant);
+        const auto weapon_group = grup(fourcc("WEAP"), 0,
+                                       record("WEAP", 0x01000034, weapon_payload));
+        file.insert(file.end(), weapon_group.begin(), weapon_group.end());
     }
 
     std::vector<uint8_t> npc_payload;
@@ -537,6 +585,41 @@ int main(int argc, char** argv) {
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
     if (!parser.parse_all(reader, world)) return 13;
+    assert(world.weapons.size() == 1 && world.weapons_by_id.size() == 1);
+    const auto& parsed_weapon = world.weapons.front();
+    assert(parsed_weapon.form_id == 0x01000034);
+    if (g_extended_tes4_headers) {
+        assert(parsed_weapon.editor_id == "TestWeapon" && parsed_weapon.display_name == "Test Weapon");
+        assert(parsed_weapon.value == 17.0f && parsed_weapon.health == 1000);
+        assert(parsed_weapon.weight == 3.5f && parsed_weapon.base_damage == 22);
+        assert(parsed_weapon.clip_size == 30 && parsed_weapon.animation_type == 9);
+        assert(parsed_weapon.animation_multiplier == 1.25f && parsed_weapon.reach == 1.75f);
+        assert(parsed_weapon.flags == 3 && parsed_weapon.grip_animation == 172);
+        assert(parsed_weapon.ammo_use == 1 && parsed_weapon.reload_animation == 4);
+        assert(parsed_weapon.minimum_spread == 0.1f && parsed_weapon.spread == 0.2f);
+        assert(parsed_weapon.sight_fov == 1.1f && parsed_weapon.projectile_id == 0x01002001);
+        assert(parsed_weapon.base_vats_hit_chance == 65 && parsed_weapon.attack_animation == 74);
+        assert(parsed_weapon.projectile_count == 1 && parsed_weapon.embedded_weapon_actor_value == 2);
+        assert(parsed_weapon.minimum_range == 100.0f && parsed_weapon.maximum_range == 200.0f);
+        assert(parsed_weapon.on_hit == 2 && parsed_weapon.flags2 == 0x12);
+        assert(parsed_weapon.fire_rate == 2.5f && parsed_weapon.reload_time == 3.5f);
+        assert(parsed_weapon.weapon_skill == 7);
+        assert(parsed_weapon.critical_damage == 9 && parsed_weapon.critical_multiplier == 2.5f);
+        assert(parsed_weapon.critical_flags == 1 && parsed_weapon.critical_effect == 0x01002002);
+        if (family_game == keening::GameId::Fnv)
+            assert(parsed_weapon.weapon_mod_ids ==
+                   (std::vector<keening::FormID>{0x01002003, 0x01002004}));
+        else
+            assert(parsed_weapon.weapon_mod_ids.empty());
+    } else {
+        assert(parsed_weapon.editor_id == "OblivionWeapon");
+        assert(parsed_weapon.weapon_type == 5 && parsed_weapon.speed == 1.2f);
+        assert(parsed_weapon.reach == 1.5f && parsed_weapon.flags == 3);
+        assert(parsed_weapon.value == 130.0f && parsed_weapon.health == 200);
+        assert(parsed_weapon.weight == 5.5f && parsed_weapon.min_damage == 9);
+        assert(parsed_weapon.max_damage == 9 && parsed_weapon.enchantment == 25);
+        assert(parsed_weapon.enchantment_id == 0x01002005);
+    }
     if (world.npcs.size() != 1 || world.npcs.front().script_id != 0x01001234 ||
         world.containers.size() != 1 || world.containers.front().script_id != 0) return 14;
     const auto& parsed_npc = world.npcs.front();
@@ -616,7 +699,7 @@ int main(int argc, char** argv) {
         assert(ammo.small_icon_path == "Interface\\Icons\\TestSmall.dds");
         assert(ammo.speed == 2500.0f && ammo.flags == 0x03 && ammo.value == 17 && ammo.clip_rounds == 8);
         assert(ammo.pickup_sound_id == 0x01000101 && ammo.drop_sound_id == 0x01000102);
-        assert(world.total_items == 1);
+        assert(world.total_items == 2); // one AMMO and one WEAP record
         if (family_game == keening::GameId::Fnv) {
             assert(ammo.script_id == 0x01000003 && ammo.ammo_effect_id == 0x01000105);
             assert(ammo.projectiles_per_shot == 3 && ammo.projectile_id == 0x01000103);

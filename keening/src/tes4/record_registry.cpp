@@ -56,8 +56,8 @@ Tes4RecordRegistry build_tes4_registry() {
     });
 
     // Items
-    add("WEAP", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_weapon(r, w.weapons);
+    reg.add("WEAP", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_weapon(r, ctx.world.weapons, ctx.game_id);
     });
     reg.add("AMMO", [](const ESMRecord& r, ParseContext& ctx) {
         return ctx.parser.ingest_ammunition(r, ctx.world.ammunition, ctx.game_id);

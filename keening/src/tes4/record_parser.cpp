@@ -608,47 +608,112 @@ bool RecordParser::parse_lights(const ESMReader& reader, std::vector<LightRecord
 
 // ─── Items ──────────────────────────────────────────────────────────────────
 
-bool RecordParser::ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>& out) {
-        WeaponRecord w;
-        w.form_id = rec.form_id;
-        w.editor_id = rec.get_string("EDID");
-        w.model_path = rec.get_string("MODL");
-        w.display_name = rec.get_string("FULL");
-        w.icon_path = rec.get_string("ICON");
-        
-        if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 24) {
-                w.weight = read_float(data, 0);
-                w.value = read_float(data, 4);
-                w.health = read_uint16(data, 8);
-                w.speed = read_uint16(data, 10);
-                w.reach = read_uint16(data, 12);
-                w.enchantment = read_uint16(data, 14);
-                w.min_damage = read_uint16(data, 16);
-                w.max_damage = read_uint16(data, 18);
-                w.flags = read_uint16(data, 20);
-                w.weapon_type = read_uint8(data, 22);
-                w.stagger = read_float(data, 24);
-                w.critical_multiplier = read_float(data, 28);
-            }
+bool RecordParser::ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>& out,
+                                 GameId game_id) {
+    WeaponRecord w;
+    w.form_id = rec.form_id;
+    w.editor_id = rec.get_string("EDID");
+    w.model_path = rec.get_string("MODL");
+    w.display_name = rec.get_string("FULL");
+    w.icon_path = rec.get_string("ICON");
+    w.script_id = read_script_id(rec);
+
+    if (game_id == GameId::Fo3 || game_id == GameId::Fnv) {
+        if (const auto* data = rec.find("DATA"); data && data->data.size() >= 15) {
+            w.value = static_cast<float>(read_int32(data, 0));
+            w.health = static_cast<uint32_t>(read_int32(data, 4));
+            w.weight = read_float(data, 8);
+            w.base_damage = read_int16(data, 12);
+            w.min_damage = static_cast<uint16_t>(std::max<int32_t>(0, w.base_damage));
+            w.max_damage = w.min_damage;
+            w.clip_size = read_uint8(data, 14);
         }
-        
-        if (const auto* enam = rec.find("ENAM")) w.enchantment_id = read_formid(enam, 0);
-        w.script_id = read_script_id(rec);
-        
+        if (const auto* dnam = rec.find("DNAM")) {
+            if (dnam->data.size() >= 4) w.animation_type = read_uint32(dnam, 0);
+            if (dnam->data.size() >= 8) w.animation_multiplier = read_float(dnam, 4);
+            if (dnam->data.size() >= 12) w.reach = read_float(dnam, 8);
+            if (dnam->data.size() >= 13) {
+                w.flags = read_uint8(dnam, 12);
+                w.weapon_type = w.animation_type;
+            }
+            if (dnam->data.size() >= 14) w.grip_animation = read_uint8(dnam, 13);
+            if (dnam->data.size() >= 15) w.ammo_use = read_uint8(dnam, 14);
+            if (dnam->data.size() >= 16) w.reload_animation = read_uint8(dnam, 15);
+            if (dnam->data.size() >= 20) w.minimum_spread = read_float(dnam, 16);
+            if (dnam->data.size() >= 24) w.spread = read_float(dnam, 20);
+            if (dnam->data.size() >= 32) w.sight_fov = read_float(dnam, 28);
+            if (dnam->data.size() >= 40) w.projectile_id = read_formid(dnam, 36);
+            if (dnam->data.size() >= 41) w.base_vats_hit_chance = read_uint8(dnam, 40);
+            if (dnam->data.size() >= 42) w.attack_animation = read_uint8(dnam, 41);
+            if (dnam->data.size() >= 43) w.projectile_count = read_uint8(dnam, 42);
+            if (dnam->data.size() >= 44) w.embedded_weapon_actor_value = read_uint8(dnam, 43);
+            if (dnam->data.size() >= 48) w.minimum_range = read_float(dnam, 44);
+            if (dnam->data.size() >= 52) w.maximum_range = read_float(dnam, 48);
+            if (dnam->data.size() >= 56) w.on_hit = read_uint32(dnam, 52);
+            if (dnam->data.size() >= 60) w.flags2 = read_uint32(dnam, 56);
+            if (dnam->data.size() >= 68) w.fire_rate = read_float(dnam, 64);
+            if (dnam->data.size() >= 96) w.reload_time = read_float(dnam, 92);
+            if (dnam->data.size() >= 108) w.weapon_skill = read_int32(dnam, 104);
+        }
         if (const auto* crdt = rec.find("CRDT")) {
-            if (crdt->data.size() >= 4) {
-                w.critical_effect = read_formid(crdt, 0);
-            }
+            if (crdt->data.size() >= 2) w.critical_damage = read_uint16(crdt, 0);
+            if (crdt->data.size() >= 8) w.critical_multiplier = read_float(crdt, 4);
+            if (crdt->data.size() >= 9) w.critical_flags = read_uint8(crdt, 8);
+            if (crdt->data.size() >= 16) w.critical_effect = read_formid(crdt, 12);
         }
-        
-        out.push_back(std::move(w));
+        if (const auto* sub = rec.find("EITM")) w.enchantment_id = read_formid(sub);
+    } else {
+        if (const auto* data = rec.find("DATA"); data && data->data.size() >= 30) {
+            w.weapon_type = read_uint32(data, 0);
+            w.speed = read_float(data, 4);
+            w.reach = read_float(data, 8);
+            w.flags = read_uint32(data, 12);
+            w.value = static_cast<float>(read_uint32(data, 16));
+            w.health = read_uint32(data, 20);
+            w.weight = read_float(data, 24);
+            w.min_damage = read_uint16(data, 28);
+            w.max_damage = w.min_damage;
+        }
+        if (const auto* charge = rec.find("ANAM")) w.enchantment = read_uint16(charge);
+        if (const auto* enam = rec.find("ENAM")) w.enchantment_id = read_formid(enam);
+        if (const auto* crdt = rec.find("CRDT"); crdt && crdt->data.size() >= 4)
+            w.critical_effect = read_formid(crdt, 0);
+    }
+
+    const auto read_link = [&rec](const char* type) -> FormID {
+        const auto* sub = rec.find(type);
+        return sub && sub->data.size() >= 4 ? RecordParser::read_formid(sub) : 0;
+    };
+    w.ammo_id = read_link("NAM0");
+    w.repair_list_id = read_link("REPL");
+    w.biped_model_list_id = read_link("BIPL");
+    w.pickup_sound_id = read_link("YNAM");
+    w.drop_sound_id = read_link("ZNAM");
+    w.scope_effect_id = read_link("EFSD");
+    w.impact_dataset_id = read_link("INAM");
+    w.first_person_model_id = read_link("WNAM");
+    w.shoot_sound_3d_id = read_link("SNAM");
+    w.shoot_sound_2d_id = read_link("XNAM");
+    w.looping_shoot_sound_id = read_link("NAM7");
+    w.no_ammo_sound_id = read_link("TNAM");
+    w.block_sound_id = read_link("NAM6");
+    w.idle_sound_id = read_link("UNAM");
+    w.equip_sound_id = read_link("NAM9");
+    w.unequip_sound_id = read_link("NAM8");
+    if (const auto* etyp = rec.find("ETYP")) w.equipment_type = read_int32(etyp);
+    if (game_id == GameId::Fnv) {
+        for (const auto& sub : rec.subrecords)
+            if (sub.type == "WMI1" && sub.data.size() >= 4)
+                w.weapon_mod_ids.push_back(read_formid(&sub));
+    }
+
+    out.push_back(std::move(w));
     return true;
 }
 
 bool RecordParser::parse_weapons(const ESMReader& reader, std::vector<WeaponRecord>& out) {
     for (const auto* r : reader.records_of_type("WEAP")) {
-        ingest_weapon(*r, out);
+        ingest_weapon(*r, out, reader.game_id());
     }
     return true;
 }

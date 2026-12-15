@@ -328,20 +328,62 @@ struct WeaponRecord {
     TexturePath icon_path;              // ICON
     float weight = 0.0f;               // DATA - weight
     float value = 0.0f;                // DATA - value
-    uint16_t health = 0;               // DATA - health
-    uint16_t speed = 0;                // DATA - speed
-    uint16_t reach = 0;                // DATA - reach
+    uint32_t health = 0;               // DATA - health
+    float speed = 0.0f;                // Oblivion DATA - speed
+    float reach = 0.0f;                // Oblivion / FO3-FNV DNAM - reach
     uint16_t enchantment = 0;          // DATA - enchantment points
     uint16_t min_damage = 0;           // DATA - min damage
     uint16_t max_damage = 0;           // DATA - max damage
-    uint16_t flags = 0;                // DATA - flags
-    uint8_t weapon_type = 0;           // DATA - weapon type
+    uint32_t flags = 0;                // Oblivion DATA flags / FO3-FNV DNAM flags 1
+    uint32_t weapon_type = 0;          // Oblivion DATA type
     float stagger = 0.0f;              // DATA - stagger
     float critical_multiplier = 0.0f;  // DATA - critical multiplier
     FormID enchantment_id = 0;          // ENAM - enchantment
     FormID script_id = 0;               // SCRI - attached script
     FormID critical_effect = 0;         // CRDT - critical effect
     std::vector<FormID> attack_effects; // ATTK - attack effects
+    int32_t base_damage = 0;            // FO3/FNV DATA
+    uint8_t clip_size = 0;              // FO3/FNV DATA
+    uint32_t animation_type = 0;        // FO3/FNV DNAM
+    float animation_multiplier = 0.0f;  // FO3/FNV DNAM
+    uint8_t grip_animation = 0;         // FO3/FNV DNAM
+    uint8_t ammo_use = 0;               // FO3/FNV DNAM
+    uint8_t reload_animation = 0;       // FO3/FNV DNAM
+    float minimum_spread = 0.0f;        // FO3/FNV DNAM
+    float spread = 0.0f;                // FO3/FNV DNAM
+    float sight_fov = 0.0f;             // FO3/FNV DNAM
+    FormID projectile_id = 0;           // FO3/FNV DNAM
+    uint8_t base_vats_hit_chance = 0;   // FO3/FNV DNAM
+    uint8_t attack_animation = 0;       // FO3/FNV DNAM
+    uint8_t projectile_count = 0;       // FO3/FNV DNAM
+    uint8_t embedded_weapon_actor_value = 0; // FO3/FNV DNAM
+    float minimum_range = 0.0f;         // FO3/FNV DNAM
+    float maximum_range = 0.0f;         // FO3/FNV DNAM
+    uint32_t on_hit = 0;                // FO3/FNV DNAM
+    uint32_t flags2 = 0;                // FO3/FNV DNAM
+    float fire_rate = 0.0f;             // FO3/FNV DNAM
+    float reload_time = 0.0f;           // FO3/FNV DNAM
+    int32_t weapon_skill = 0;           // FO3/FNV DNAM
+    int32_t critical_damage = 0;        // FO3/FNV CRDT
+    uint8_t critical_flags = 0;         // FO3/FNV CRDT
+    FormID ammo_id = 0;                 // NAM0
+    FormID repair_list_id = 0;          // REPL
+    int32_t equipment_type = 0;         // ETYP
+    FormID biped_model_list_id = 0;     // BIPL
+    FormID pickup_sound_id = 0;         // YNAM
+    FormID drop_sound_id = 0;           // ZNAM
+    FormID scope_effect_id = 0;         // EFSD
+    FormID impact_dataset_id = 0;       // INAM
+    FormID first_person_model_id = 0;   // WNAM
+    FormID shoot_sound_3d_id = 0;       // SNAM
+    FormID shoot_sound_2d_id = 0;       // XNAM
+    FormID looping_shoot_sound_id = 0;  // NAM7
+    FormID no_ammo_sound_id = 0;        // TNAM
+    FormID block_sound_id = 0;          // NAM6
+    FormID idle_sound_id = 0;           // UNAM
+    FormID equip_sound_id = 0;          // NAM9
+    FormID unequip_sound_id = 0;        // NAM8
+    std::vector<FormID> weapon_mod_ids; // FNV WMI1
 };
 
 struct ArmorRecord {

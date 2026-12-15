@@ -122,7 +122,8 @@ public:
     bool ingest_door(const ESMRecord& rec, std::vector<DoorRecord>& out);
     bool ingest_activator(const ESMRecord& rec, std::vector<ActivatorRecord>& out);
     bool ingest_light(const ESMRecord& rec, std::vector<LightRecord>& out);
-    bool ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>& out);
+    bool ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>& out,
+                       GameId game_id = GameId::Tes4);
     bool ingest_ammunition(const ESMRecord& rec, std::vector<AmmunitionRecord>& out,
                            GameId game_id);
     bool ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& out);

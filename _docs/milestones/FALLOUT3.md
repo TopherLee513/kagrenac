@@ -19,6 +19,7 @@ independently from Oblivion and FNV.
 - [x] Decode selected FO3 placed-reference XOWN/XRNK, XLOC, XESP, XCNT, XLKR, XTRG, and XEMI fields plus record flags (shared TES4 parser fixture); retail FO3 validation remains open.
 - [x] Decode selected FO3 AMMO identity, model/icon paths, DATA speed/flags/value/clip rounds, and YNAM/ZNAM pickup/drop sounds (`keening_fo3_dispatch`, synthetic fixture).
 - [x] Decode selected FO3 CREA ACBS/DATA fields, creature-specific template/combat/body links, repeated factions, inventory counts, spells, and sound inheritance (`keening_fo3_dispatch`, synthetic fixture).
+- [x] Decode selected FO3 WEAP DATA, DNAM, and CRDT fields with game-specific layouts (`keening_fo3_dispatch`, synthetic fixture); retail validation and weapon behavior remain open.
 
 - [ ] Record groups and FormIDs
 - [ ] Master dependencies and overrides
@@ -87,4 +88,5 @@ independently from Oblivion and FNV.
 | `dev-v0.1.5-alpha3` working tree | Shared TES4 reference decoding now retains selected ownership, lock/key, enable-parent, count, linked-reference, target, and emittance fields. The FO3-family schema lists these REFR subrecords: [xEdit FO3 REFR](https://tes5edit.github.io/fopdoc/Fallout3/Records/REFR.html). | Synthetic FO3/FNV fixtures only; no retail FO3 records or full REFR schema coverage. |
 | `dev-v0.1.5-alpha3` working tree | `AMMO` now decodes selected identity, asset, DATA, and pickup/drop sound fields. Synthetic FO3 fixture passes and confirms this record type is kept untyped under the Oblivion game context. Schema: [xEdit FO3 AMMO](https://tes5edit.github.io/fopdoc/Fallout3/Records/AMMO.html). | Synthetic fixture only; no retail FO3 plugin/archive audit, ammo runtime behavior, or full model/destruction collection semantics. |
 | `dev-v0.1.5-alpha3` working tree | FO3 `CREA` now uses its own 24-byte ACBS and 17-byte DATA layouts, retains creature combat stats and selected links, repeated factions, counted inventory entries, and spells. The family fixture verifies these fields. Schema references: [xEdit FO3 CREA](https://tes5edit.github.io/fopdoc/Fallout3/Records/CREA.html) and [ACBS](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/ACBS.html). | Synthetic-only semantic coverage; retail FO3 verification, repeated sound groups, full creature model/animation collections, and runtime construction remain open. |
+| `dev-v0.1.5-alpha3` working tree | Shared WEAP parser decodes selected FO3 DATA base damage/clip fields, DNAM weapon parameters, and CRDT critical data; `keening_fo3_dispatch` passes. Schema: [xEdit FO3 WEAP](https://tes5edit.github.io/fopdoc/Fallout3/Records/WEAP.html). | Synthetic fixture only; retail Fallout 3 validation, linked model/animation behavior, and weapon runtime remain open. |
 | | | |
