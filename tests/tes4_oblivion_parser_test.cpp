@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
         auto context = keening::GameContext::create(game);
         if (!context || context->game_id() != game || context->format() != keening::EsmFormat::TES4)
             return 10;
-        const uint32_t expected_bsa_version = game == keening::GameId::Fnv ? 104u : 103u;
+        const uint32_t expected_bsa_version = game == keening::GameId::Tes4 ? 103u : 104u;
         if (context->bsa_version() != expected_bsa_version) return 11;
         keening::ESMReader family_reader;
         if (!family_reader.load(path.string(), game) || family_reader.count_of("STAT") != 1)

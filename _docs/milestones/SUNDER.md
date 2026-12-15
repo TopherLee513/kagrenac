@@ -97,3 +97,4 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 | Candidate / commit | Evidence | Remaining limits |
 |---|---|---|
 | `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | NIF full fidelity, broad game/version coverage, MP4, safe extraction manifest, and device/console validation remain open |
+| `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed TES3 and TES4-family fixtures, including Oblivion-style v103 uncompressed data and a Fallout 3-style v104 fixture covering default zlib compression and a per-file uncompressed override. | Synthetic fixtures only; retail Oblivion/FO3 archives, remaining flags, malformed-input coverage, and broad BSA compatibility remain open. |

@@ -12,6 +12,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <zlib.h>
 
 namespace fs = std::filesystem;
 
@@ -128,6 +129,73 @@ static void write_test_tes4_bsa(const fs::path& path) {
     assert(out);
 }
 
+static std::vector<uint8_t> zlib_payload(const std::vector<uint8_t>& input) {
+    uLongf compressed_size = compressBound(static_cast<uLong>(input.size()));
+    std::vector<uint8_t> compressed(compressed_size);
+    const int result = compress2(compressed.data(), &compressed_size, input.data(),
+                                 static_cast<uLong>(input.size()), Z_BEST_SPEED);
+    assert(result == Z_OK);
+    compressed.resize(compressed_size);
+    std::vector<uint8_t> payload;
+    payload.reserve(4 + compressed.size());
+    append_u32(payload, static_cast<uint32_t>(input.size()));
+    payload.insert(payload.end(), compressed.begin(), compressed.end());
+    return payload;
+}
+
+static void write_test_fo3_bsa(const fs::path& path) {
+    const std::string folder = "Meshes";
+    const std::vector<std::string> filenames = {"compressed.nif", "stored.nif"};
+    const std::vector<std::vector<uint8_t>> payloads = {
+        zlib_payload({'N', 'I', 'F', '-', 'C', 'O', 'M', 'P'}),
+        {'N', 'I', 'F', '-', 'R', 'A', 'W'},
+    };
+    const uint32_t file_name_length = static_cast<uint32_t>(
+        filenames[0].size() + 1 + filenames[1].size() + 1);
+    const uint32_t folder_name_length = static_cast<uint32_t>(folder.size() + 1);
+    const uint32_t archive_offset = 36u + 16u + 2u * 16u + 1u + folder_name_length + file_name_length;
+    const uint32_t first_payload_offset = archive_offset;
+    const uint32_t second_payload_offset = first_payload_offset + static_cast<uint32_t>(payloads[0].size());
+
+    std::vector<uint8_t> bytes;
+    bytes.insert(bytes.end(), {'B', 'S', 'A', '\0'});
+    append_u32(bytes, 104); // Fallout 3 BSA version.
+    append_u32(bytes, archive_offset);
+    append_u32(bytes, 0x4); // Files are compressed unless a file toggles this flag.
+    append_u32(bytes, 1); // Folder count.
+    append_u32(bytes, 2); // File count.
+    append_u32(bytes, folder_name_length);
+    append_u32(bytes, file_name_length);
+    append_u32(bytes, 0);
+
+    append_u64(bytes, 0); // Folder hash is not used by path lookup.
+    append_u32(bytes, 2);
+    append_u32(bytes, 52); // File-record table offset.
+
+    append_u64(bytes, 0);
+    append_u32(bytes, static_cast<uint32_t>(payloads[0].size()));
+    append_u32(bytes, first_payload_offset);
+    append_u64(bytes, 0);
+    append_u32(bytes, static_cast<uint32_t>(payloads[1].size()) | 0x40000000u);
+    append_u32(bytes, second_payload_offset);
+
+    bytes.push_back(static_cast<uint8_t>(folder_name_length));
+    bytes.insert(bytes.end(), folder.begin(), folder.end());
+    bytes.push_back('\0');
+    for (const auto& filename : filenames) {
+        bytes.insert(bytes.end(), filename.begin(), filename.end());
+        bytes.push_back('\0');
+    }
+    for (const auto& payload : payloads)
+        bytes.insert(bytes.end(), payload.begin(), payload.end());
+
+    assert(bytes.size() == second_payload_offset + payloads[1].size());
+    std::ofstream out(path, std::ios::binary);
+    assert(out);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    assert(out);
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "kagrenac_bsa_audio_test";
     std::error_code ec;
@@ -163,6 +231,17 @@ int main() {
     assert(tes4.file_index.count("sound/test.wav") == 1);
     const auto tes4_sound = sunder::BSAScanner::extract(tes4_bsa.string(), "Sound\\Test.wav");
     assert(tes4_sound == tes4_payload);
+
+    const fs::path fo3_bsa = root / "Fallout3 - Test.bsa";
+    write_test_fo3_bsa(fo3_bsa);
+    const sunder::BSAInfo fo3 = sunder::BSAScanner::scan(fo3_bsa.string());
+    assert(fo3.type == sunder::BSAType::TES4);
+    assert(fo3.version == 104);
+    assert(fo3.files.size() == 2);
+    assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\compressed.nif") ==
+           std::vector<uint8_t>({'N', 'I', 'F', '-', 'C', 'O', 'M', 'P'}));
+    assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\stored.nif") ==
+           std::vector<uint8_t>({'N', 'I', 'F', '-', 'R', 'A', 'W'}));
 
     fs::remove_all(root, ec);
     return 0;

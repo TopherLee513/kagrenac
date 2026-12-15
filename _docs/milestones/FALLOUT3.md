@@ -12,7 +12,7 @@ independently from Oblivion and FNV.
 
 ### Shared asset/container preflight (verified; not full game support)
 
-- [x] Identify TES4 BSA headers and version 103 in a synthetic Fallout 3-compatible archive (`sunder_bsa_audio`).
+- [x] Identify the TES4-family BSA header and Fallout 3 v104 archive; verify default zlib compression and a per-file uncompressed override with a synthetic archive (`sunder_bsa_audio`). This does not establish compatibility with retail archives or all v104 flags.
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
 
 - [ ] Record groups and FormIDs
@@ -68,4 +68,5 @@ independently from Oblivion and FNV.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed with a synthetic v104 archive containing default-compressed and per-file-uncompressed assets; `keening_fo3_dispatch` confirms FO3 selects BSA v104. | Synthetic-only archive layout and payload verification; retail Fallout 3 BSA inspection and full flag coverage remain open. |
 | | | |

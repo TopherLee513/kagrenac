@@ -39,7 +39,11 @@ public:
     std::string script_type() const override { return "SCPT"; }
     std::string sound_type() const override { return "SOUN"; }
     uint32_t bsa_version() const override {
-        switch (m_game) { case GameId::Fo3: return 103; case GameId::Fnv: return 104; default: return 103; }
+        switch (m_game) {
+        case GameId::Fo3:
+        case GameId::Fnv: return 104;
+        default: return 103;
+        }
     }
     std::string bsa_magic() const override { return "BSA\0"; }
 private:
