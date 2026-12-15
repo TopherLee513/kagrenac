@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Keep assert-based test setup and checks active in Release builds, align the Wraithguard smoke test with the documented export layout, and fix Godot script typing and EditorPlugin unique-name references exposed by Android export validation.
 - Improve TES4 BSA extraction for Oblivion and Fallout 3 archives: honor the per-file compression toggle, strip the compressed-size prefix before zlib decoding, and safely skip verified embedded path prefixes in v104 archives. Real-install and fixture verification remain outstanding.
 - Parse TES3 NPC and creature AIDT combat/social values and AI_W, AI_T, AI_F, AI_E, and AI_A packages using their binary layouts, including idle chances, repeat flags, target IDs, and destination cells; serialize the new NPC fields for portable JSON round trips.
 - Separate touch-only Pause and gameplay-screen buttons into their own editable `TouchHUD` scene; keep the shared HUD's minimap available as a map shortcut and leave desktop/controller access in the main HUD/menu/input paths.

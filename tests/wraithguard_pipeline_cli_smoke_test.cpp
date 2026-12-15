@@ -59,7 +59,7 @@ int main() {
         std::cerr << pipeline.error() << '\n';
         return 1;
     }
-    assert(fs::exists(root / "export" / "tes3" / "data_files" / "Smoke.esm" / "_world_summary.json"));
+    assert(fs::exists(root / "export" / "tes3" / "Smoke.esm" / "_world_summary.json"));
 
     fs::remove_all(root);
     return 0;

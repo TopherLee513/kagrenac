@@ -53,7 +53,7 @@ func show_notification(text: String, duration: float = 5.0) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.custom_minimum_size.x = 252.0
 	if _notifications.size() >= 4:
-		var oldest := _notifications.pop_front()
+		var oldest: Dictionary = _notifications.pop_front()
 		var oldest_label := oldest.label as Label
 		if is_instance_valid(oldest_label): oldest_label.queue_free()
 	notification_list.add_child(label)

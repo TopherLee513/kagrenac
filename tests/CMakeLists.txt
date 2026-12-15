@@ -1,3 +1,9 @@
+# Keep assert-based test setup and checks active in Release configurations.
+add_compile_options(
+    "$<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>"
+    "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-UNDEBUG>"
+)
+
 add_executable(sunder_nif_schema_test nif_schema_test.cpp)
 target_link_libraries(sunder_nif_schema_test PRIVATE sunder)
 target_compile_features(sunder_nif_schema_test PRIVATE cxx_std_20)

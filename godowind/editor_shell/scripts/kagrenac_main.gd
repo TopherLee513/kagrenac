@@ -1337,8 +1337,8 @@ func _snap_player_to_ground() -> void:
 	await get_tree().physics_frame
 	if not is_instance_valid(player):
 		return
-	var from := player.global_position + Vector3.UP * 3.0
-	var to := player.global_position - Vector3.UP * 20.0
+	var from: Vector3 = player.global_position + Vector3.UP * 3.0
+	var to: Vector3 = player.global_position - Vector3.UP * 20.0
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
