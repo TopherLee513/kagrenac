@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Validate the TES4 record/GRUP walk against an installed Oblivion.esm and 10 official DLC ESPs using filtered record-body parsing; report selected records and cell-reference coverage while leaving full TES4 semantics and FormID/master resolution open.
 - Parse TES4 BSA folder-name/file-record blocks and adjusted folder offsets in their archive order, then read the shared filename table. Real Oblivion scanning now indexes all 17 installed base/DLC archives (147,629 entries); five sampled NIFs extracted successfully. FO3 remains synthetic-fixture verified.
 - Decode TES4 BSA v103/v104 header fields, folder/file table integers, and hashes explicitly as little-endian values; TES4-format detection uses the same decoding.
 - Parse Bethesda BSStreamHeader metadata and conditional export strings in modern NIF headers; expose the secondary stream version and verify synthetic Oblivion `20.0.0.5` and FO3 `20.2.0.7` headers. This validates header/block-table positioning only, not full scene decoding.

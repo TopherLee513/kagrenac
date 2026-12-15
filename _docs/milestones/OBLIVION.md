@@ -24,9 +24,9 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Identify TES4 BSA headers and version 103 in a synthetic Oblivion-style archive (`sunder_bsa_audio`).
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
 
-- [ ] TES4 headers and GRUP
+- [x] Traverse TES4 record headers and nested GRUPs while retaining parent-cell context; validate on the installed Oblivion master and filtered official DLC plugin scans. Unsupported record semantics remain open.
 - [ ] FormID and master resolution
-- [ ] Compressed records
+- [x] Decode bounded zlib-compressed TES4 records and reject mismatched declared sizes (`keening_tes4_oblivion_parser` synthetic fixtures).
 - [ ] Overrides
 - [ ] Oblivion BSA and NIF variants
 - [ ] DDS and normal maps
@@ -84,6 +84,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.5-alpha2` working tree | Filtered semantic parse of installed `Oblivion.esm` plus 10 official DLC ESPs completed; the master scan parsed 1,105,842 selected records, attached over one million selected references across 35,494 cells, and retained unhandled types in the coverage report. | Filtered record bodies only; no FormID/master resolution or complete record semantics. `DLCShiveringIsles.esp` is a valid header-only 85-byte plugin in this install. |
 | `dev-v0.1.5-alpha2` working tree | Retail Oblivion Data directory: all 17 base-game/official-DLC BSAs indexed (147,629 entries); five sample NIFs extracted from `Oblivion - Meshes.bsa`. | This does not validate every entry or convert its NIFs; loose textures, plugin semantics, and gameplay remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies parsing Oblivion `20.0.0.5` Bethesda stream version 11 and the conditional export-string layout. | Synthetic header only; no retail mesh or scene conversion coverage is established. |
 | `dev-v0.1.5-alpha2` working tree | `keening_tes4_oblivion_parser` synthetic fixture verifies explicit little-endian TES4 record FormID and compression flag, plus the plugin header size returned by `probe_esm`. | Parser foundation only; no host big-endian run or retail plugin corpus verification. |
