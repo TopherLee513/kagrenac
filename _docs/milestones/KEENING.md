@@ -41,16 +41,18 @@ Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_rou
 
 ## TES4, FO3, and FNV foundations
 
-TES4 FormIDs are currently retained as raw 32-bit values. Resolving their
-load-order high byte to a particular source plugin, remapping IDs for export,
-and applying override semantics remain future work. TES3 keeps its distinct
-FRMR/reference-index representation rather than being forced into TES4 IDs.
+TES4 FormIDs are retained as raw 32-bit values, and a load-order resolver maps
+plugin-local master slots to source plugin/object identities. Remapping IDs for
+export and applying override semantics remain future work. TES3 keeps its
+distinct FRMR/reference-index representation rather than being forced into
+TES4 IDs.
 
 - [ ] Complete TES4 record/subrecord semantics, FormID remapping, compressed records, group hierarchy, and override behavior.
 - [ ] Add explicit TES4 plugin writer and JSON/binary interchange with round-trip guarantees.
 - [ ] Implement FO3 records and FormID/master behavior in its own game context.
 - [x] Decode TES4-family LVLC/LVLI and game-specific LVLN/LVSP list entries, preserving the Oblivion 8-byte LVLO/default-count and LVLD flag encoding alongside FO3's 12-byte rows (`keening_tes4_oblivion_parser`, `keening_fo3_dispatch`).
 - [x] Decode game-specific Oblivion and FO3/FNV NPC_ stats, factions, links, and AI subrecords, with synthetic family fixtures and selected retail Oblivion NPC record-count verification.
+- [x] Decode selected placed-reference semantics: ownership/rank, lock/key data, enable-parent links, count, linked reference, target, emittance, and record flags (`keening_tes4_oblivion_parser`, synthetic Oblivion/FO3/FNV fixtures).
 - [ ] Implement FNV-specific records and differences without assuming all FO3 semantics match.
 - [ ] Validate each game with its own fixtures, load-order tests, and real-install corpus.
 
@@ -103,3 +105,4 @@ FRMR/reference-index representation rather than being forced into TES4 IDs.
 | `dev-v0.1.5-alpha2` working tree | CELL decoding now receives the game identity and covers FO3/FNV XCLC hide-land bits, XCLL fog power, and CELL metadata references/strings while preserving Oblivion-specific DATA flag meaning; synthetic Oblivion/FO3/FNV fixtures pass. | Schema-verified synthetic coverage only; retail FO3/FNV CELL records and the remaining record families are not verified. |
 | `dev-v0.1.5-alpha2` working tree | WRLD semantic decoding now follows TES4 subrecords and FO3/FNV extensions instead of a nonexistent WRLD subrecord payload. Synthetic tests pass; installed Oblivion.esm scan parsed 84 worldspaces and verified Tamriel bounds/map fields. | Selected WRLD fields only; FO3/FNV remain synthetic-only and many record families are incomplete. |
 | `dev-v0.1.5-alpha3` working tree | TES4 registry now decodes leveled LVLC/LVLI/LVSP and FO3/FNV LVLN records, indexes them by FormID, and handles 8-byte Oblivion and 12-byte FO3/FNV LVLO rows. It also parses game-specific NPC_ stats, factions, links, and AI data. CLI build + CTest passed 20/20; Godot-enabled build + CTest passed 22/22. Filtered installed Oblivion.esm audit parsed 2,386 lists / 21,705 entries and typed 2,482 NPCs. | Retail evidence is for selected Oblivion record types only; no installed FO3 corpus was available, and list resolution/evaluation, actor assembly/AI behavior, and TES4 writing remain open. |
+| `dev-v0.1.5-alpha3` working tree | Placed TES4 references now retain record flags and selected XOWN/XRNK, XLOC, XESP, XCNT, XLKR, XTRG, and XEMI fields. Synthetic fixtures pass for Oblivion, FO3, and FNV dispatch; CLI CTest passed 20/20 and Godot-enabled CTest 22/22. Schema cross-check: [FO3 REFR definition](https://tes5edit.github.io/fopdoc/Fallout3/Records/REFR.html) and [TES4 xEdit definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas). | Selected placement semantics only; no retail FO3 corpus audit, full reference subrecord coverage, or load-order remapping of nested FormIDs yet. |

@@ -16,6 +16,7 @@ independently from Oblivion and FNV.
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
 - [x] Decode FO3 LVLC/LVLI/LVLN list metadata and 12-byte LVLO level/reference/count entries (`keening_fo3_dispatch`, synthetic fixture).
 - [x] Decode selected FO3 NPC_ ACBS/DATA/DNAM/AIDT fields, SNAM factions, and race/class/template links (`keening_fo3_dispatch`, synthetic fixture); runtime actor construction remains open.
+- [x] Decode selected FO3 placed-reference XOWN/XRNK, XLOC, XESP, XCNT, XLKR, XTRG, and XEMI fields plus record flags (shared TES4 parser fixture); retail FO3 validation remains open.
 
 - [ ] Record groups and FormIDs
 - [ ] Master dependencies and overrides
@@ -81,4 +82,5 @@ independently from Oblivion and FNV.
 | `dev-v0.1.5-alpha2` working tree | Shared TES4 LAND decoder now has synthetic coverage for signed 33×33 VHGT deltas, VNML/VCLR arrays, VTEX FormIDs, and BTXT/ATXT/VTXT layers. Schema reference: [xEdit FO3 LAND definition](https://tes5edit.github.io/fopdoc/Fallout3/Records/LAND.html). | Synthetic only; retail Fallout 3 terrain and coordinate association remain unaudited. |
 | `dev-v0.1.5-alpha3` working tree | Shared list decoder covers Fallout 3 LVLC/LVLI/LVLN kinds, LVLD chance-none, LVLF flags, LVLG global, and 12-byte LVLO count/reference fields. `keening_fo3_dispatch` passes the family-specific fixture. Schema references: [xEdit FO3 LVLC](https://tes5edit.github.io/fopdoc/Fallout3/Records/LVLC.html) and [LVLI](https://tes5edit.github.io/fopdoc/Fallout3/Records/LVLI.html). | Synthetic coverage only; FO3 retail plugins, nested-list resolution, and runtime list evaluation remain open. |
 | `dev-v0.1.5-alpha3` working tree | FO3/FNV NPC_ fixture verifies the distinct 24-byte ACBS, 12-byte DATA SPECIAL/health block, 28-byte DNAM values/offsets, 20-byte AIDT, and repeated faction/template/appearance references. Schema cross-check: [xEdit FO3 NPC_](https://tes5edit.github.io/fopdoc/Fallout3/Records/NPC_.html), [ACBS](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/ACBS.html), and [AIDT](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/AIDT.html). | Synthetic-only FO3/FNV records; retail FO3 data and runtime actor assembly remain open. |
+| `dev-v0.1.5-alpha3` working tree | Shared TES4 reference decoding now retains selected ownership, lock/key, enable-parent, count, linked-reference, target, and emittance fields. The FO3-family schema lists these REFR subrecords: [xEdit FO3 REFR](https://tes5edit.github.io/fopdoc/Fallout3/Records/REFR.html). | Synthetic FO3/FNV fixtures only; no retail FO3 records or full REFR schema coverage. |
 | | | |

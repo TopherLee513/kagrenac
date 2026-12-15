@@ -71,6 +71,18 @@ struct CellReference {
     std::vector<uint8_t> raw_data;
     FormID ref_form_id = 0;
     FormID base_form_id = 0;
+    uint32_t record_flags = 0;           // Main record flags (persistent/disabled/etc.)
+    FormID owner_id = 0;                 // XOWN
+    int32_t owner_rank = 0;              // XRNK
+    uint8_t lock_level = 0;              // XLOC
+    FormID lock_key_id = 0;              // XLOC
+    uint8_t lock_flags = 0;              // XLOC
+    FormID enable_parent_id = 0;         // XESP
+    uint8_t enable_parent_flags = 0;     // XESP
+    int32_t count = 1;                   // XCNT
+    FormID linked_reference_id = 0;      // XLKR
+    FormID target_id = 0;                // XTRG
+    FormID emittance_id = 0;             // XEMI
 };
 
 // ─── WORLD BUILDING ─────────────────────────────────────────────────────────

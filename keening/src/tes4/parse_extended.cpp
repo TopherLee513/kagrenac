@@ -815,6 +815,7 @@ CellRecord* find_cell(WorldData& world, FormID id) {
 CellReference make_ref_from_record(const ESMRecord& rec) {
     CellReference ref;
     ref.ref_form_id = rec.form_id;
+    ref.record_flags = rec.flags;
 
     if (const auto* name = rec.find("NAME")) {
         if (name->data.size() >= 4)
@@ -830,6 +831,25 @@ CellReference make_ref_from_record(const ESMRecord& rec) {
         ref.scale = RecordParser::read_float(xscl, 0);
         ref.has_scale = true;
     }
+    if (const auto* xown = rec.find("XOWN"))
+        ref.owner_id = RecordParser::read_formid(xown);
+    if (const auto* xrnK = rec.find("XRNK"))
+        ref.owner_rank = RecordParser::read_int32(xrnK);
+    if (const auto* xloc = rec.find("XLOC")) {
+        if (!xloc->data.empty()) ref.lock_level = xloc->data[0];
+        if (xloc->data.size() >= 8) ref.lock_key_id = RecordParser::read_formid(xloc, 4);
+        // TES4-family lock data stores the flag byte after the level and key.
+        if (xloc->data.size() >= 9) ref.lock_flags = xloc->data[8];
+    }
+    if (const auto* xesp = rec.find("XESP")) {
+        if (xesp->data.size() >= 4) ref.enable_parent_id = RecordParser::read_formid(xesp);
+        if (xesp->data.size() >= 5) ref.enable_parent_flags = xesp->data[4];
+    }
+    if (const auto* xcnt = rec.find("XCNT"))
+        ref.count = RecordParser::read_int32(xcnt);
+    if (const auto* xlkr = rec.find("XLKR")) ref.linked_reference_id = RecordParser::read_formid(xlkr);
+    if (const auto* xtrg = rec.find("XTRG")) ref.target_id = RecordParser::read_formid(xtrg);
+    if (const auto* xemi = rec.find("XEMI")) ref.emittance_id = RecordParser::read_formid(xemi);
     ref.object_id = rec.get_string("EDID");
     if (ref.object_id.empty() && ref.base_form_id)
         ref.object_id = std::to_string(ref.base_form_id);

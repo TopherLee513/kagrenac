@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode placed TES4 references' ownership (XOWN/XRNK), lock/key data (XLOC), enable parents (XESP), counts (XCNT), linked references (XLKR), targets (XTRG), emittance (XEMI), and record flags. Oblivion/FO3/FNV synthetic fixtures pass; retail FO3 records remain unaudited.
 - Decode game-specific Oblivion and Fallout 3 NPC_ records: Oblivion ACBS/DATA/AIDT and faction fields, plus FO3/FNV SPECIAL/DNAM skills, AI data, factions, and template/appearance links. Synthetic family fixtures pass; a filtered installed Oblivion.esm scan typed 2,482 NPC records. Actor construction, FaceGen, AI execution, and retail FO3 validation remain open.
 - Decode TES4-family leveled-list entries for Oblivion and Fallout 3: support Oblivion's legacy 8-byte LVLO rows (implicit count and LVLD high-bit flag) plus FO3's explicit LVLF/LVLG and 12-byte LVLO fields. Synthetic parser coverage passes. A filtered scan of installed Oblivion.esm decoded 2,386 lists and 21,705 entries; nested list resolution, runtime selection, and retail FO3 verification remain open.
 - Correct TES4 LAND field parsing: 33×33 signed VHGT gradients, 33×33 normals and colors, LTEX FormID texture tables, and BTXT/ATXT/VTXT layers. Preserve CELL/WRLD group ownership, inherit exterior coordinates, and index terrain by record, cell, and grid. Synthetic coverage passes for TES4/FO3/FNV; all 31,823 LAND records in the installed Oblivion master linked to their CELL coordinates/worldspaces.
