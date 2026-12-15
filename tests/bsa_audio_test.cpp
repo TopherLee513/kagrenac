@@ -100,26 +100,28 @@ static const std::vector<uint8_t> tes4_payload = {'O','B','L','A','U','D','I','O
 static void write_test_tes4_bsa(const fs::path& path) {
     const std::string folder = "Sound";
     const std::string filename = "Test.wav";
-    const uint32_t archive_offset = 36u + 16u + 16u + 1u + static_cast<uint32_t>(folder.size()) +
-                                    static_cast<uint32_t>(filename.size() + 1);
+    const uint32_t file_name_length = static_cast<uint32_t>(filename.size() + 1);
+    const uint32_t file_data_offset = 36u + 16u + 1u + static_cast<uint32_t>(folder.size() + 1) +
+                                      16u + file_name_length;
     std::vector<uint8_t> bytes;
     bytes.insert(bytes.end(), {'B','S','A','\0'});
     append_u32(bytes, 103);
-    append_u32(bytes, archive_offset);
+    append_u32(bytes, 36);
     append_u32(bytes, 0);
     append_u32(bytes, 1);
     append_u32(bytes, 1);
-    append_u32(bytes, 1u + static_cast<uint32_t>(folder.size()));
-    append_u32(bytes, static_cast<uint32_t>(filename.size() + 1));
+    append_u32(bytes, static_cast<uint32_t>(folder.size() + 1));
+    append_u32(bytes, file_name_length);
     append_u32(bytes, 0);
     append_u64(bytes, 0);
     append_u32(bytes, 1);
-    append_u32(bytes, 52);
+    append_u32(bytes, 52u + file_name_length); // TES4 stores block offsets past the filename table.
+    bytes.push_back(static_cast<uint8_t>(folder.size() + 1));
+    bytes.insert(bytes.end(), folder.begin(), folder.end());
+    bytes.push_back('\0');
     append_u64(bytes, 0);
     append_u32(bytes, static_cast<uint32_t>(tes4_payload.size()));
-    append_u32(bytes, archive_offset);
-    bytes.push_back(static_cast<uint8_t>(folder.size()));
-    bytes.insert(bytes.end(), folder.begin(), folder.end());
+    append_u32(bytes, file_data_offset);
     bytes.insert(bytes.end(), filename.begin(), filename.end());
     bytes.push_back('\0');
     bytes.insert(bytes.end(), tes4_payload.begin(), tes4_payload.end());
@@ -154,15 +156,14 @@ static void write_test_fo3_bsa(const fs::path& path) {
     const uint32_t file_name_length = static_cast<uint32_t>(
         filenames[0].size() + 1 + filenames[1].size() + 1 + filenames[2].size() + 1);
     const uint32_t folder_name_length = static_cast<uint32_t>(folder.size() + 1);
-    const uint32_t archive_offset = 36u + 16u + 3u * 16u + 1u + folder_name_length + file_name_length;
-    const uint32_t first_payload_offset = archive_offset;
+    const uint32_t first_payload_offset = 36u + 16u + 1u + folder_name_length + 3u * 16u + file_name_length;
     const uint32_t second_payload_offset = first_payload_offset + static_cast<uint32_t>(payloads[0].size());
     const uint32_t empty_payload_offset = second_payload_offset + static_cast<uint32_t>(payloads[1].size());
 
     std::vector<uint8_t> bytes;
     bytes.insert(bytes.end(), {'B', 'S', 'A', '\0'});
     append_u32(bytes, 104); // Fallout 3 BSA version.
-    append_u32(bytes, archive_offset);
+    append_u32(bytes, 36);
     append_u32(bytes, 0x4); // Files are compressed unless a file toggles this flag.
     append_u32(bytes, 1); // Folder count.
     append_u32(bytes, 3); // File count.
@@ -172,8 +173,11 @@ static void write_test_fo3_bsa(const fs::path& path) {
 
     append_u64(bytes, 0); // Folder hash is not used by path lookup.
     append_u32(bytes, 3);
-    append_u32(bytes, 52); // File-record table offset.
+    append_u32(bytes, 52u + file_name_length); // TES4 folder-block offset includes the filename table length.
 
+    bytes.push_back(static_cast<uint8_t>(folder_name_length));
+    bytes.insert(bytes.end(), folder.begin(), folder.end());
+    bytes.push_back('\0');
     append_u64(bytes, 0);
     append_u32(bytes, static_cast<uint32_t>(payloads[0].size()));
     append_u32(bytes, first_payload_offset);
@@ -184,9 +188,6 @@ static void write_test_fo3_bsa(const fs::path& path) {
     append_u32(bytes, 0x40000000u); // Empty file, explicitly uncompressed.
     append_u32(bytes, empty_payload_offset);
 
-    bytes.push_back(static_cast<uint8_t>(folder_name_length));
-    bytes.insert(bytes.end(), folder.begin(), folder.end());
-    bytes.push_back('\0');
     for (const auto& filename : filenames) {
         bytes.insert(bytes.end(), filename.begin(), filename.end());
         bytes.push_back('\0');

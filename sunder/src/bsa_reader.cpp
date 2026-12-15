@@ -320,24 +320,75 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
         info.error = "Unsupported TES4 BSA version (expected 103 or 104)"; return false;
     }
     if (folders==0 || folders>1000000u || files>5000000u) { info.error="Invalid TES4 BSA counts"; return false; }
-    if (offset < 36u || offset > file_size) { info.error="Invalid TES4 BSA archive offset"; return false; }
-
-    struct FolderRec { uint64_t hash; uint32_t count; uint32_t off; };
-    struct FileRec { uint64_t hash; uint32_t size; uint32_t off; };
-    std::vector<FolderRec> fr(folders);
-    std::vector<FileRec> rr(files);
-    for (auto& x:fr) if(!read_u64_le(f,x.hash)||!read_u32_le(f,x.count)||!read_u32_le(f,x.off)){info.error="Truncated folder records";return false;}
-    for (auto& x:rr) if(!read_u64_le(f,x.hash)||!read_u32_le(f,x.size)||!read_u32_le(f,x.off)){info.error="Truncated file records";return false;}
-
-    std::vector<std::string> folder_names;
-    folder_names.reserve(folders);
-    for(uint32_t i=0;i<folders;++i){
-        uint8_t n=0; if(!f.read(reinterpret_cast<char*>(&n),1)){info.error="Truncated folder name table";return false;}
-        if(n==0){info.error="Invalid folder name length";return false;}
-        std::string name(n,'\0'); if(!f.read(name.data(),n)){info.error="Truncated folder name";return false;}
-        if(!name.empty()&&name.back()=='\0') name.pop_back();
-        folder_names.push_back(std::move(name));
+    constexpr uint64_t header_size = 36;
+    const uint64_t folder_table_size = static_cast<uint64_t>(folders) * 16u;
+    if (offset < header_size || static_cast<uint64_t>(offset) + folder_table_size > file_size) {
+        info.error="Invalid TES4 BSA folder record table offset"; return false;
     }
+
+    struct FolderRec { uint64_t hash = 0; uint32_t count = 0; uint32_t offset = 0; };
+    struct FileRec { uint64_t hash = 0; uint32_t size = 0; uint32_t offset = 0; };
+    std::vector<FolderRec> folder_records(folders);
+    f.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+    for (auto& folder : folder_records) {
+        if (!read_u64_le(f, folder.hash) || !read_u32_le(f, folder.count) ||
+            !read_u32_le(f, folder.offset)) {
+            info.error="Truncated folder records"; return false;
+        }
+    }
+
+    // In TES4 BSA v103/v104 each folder block contains its name followed by
+    // that folder's file records. The block offset in the folder table points
+    // past the shared file-name table, so subtract its declared length.
+    std::vector<std::string> folder_names;
+    std::vector<std::vector<FileRec>> folder_files(folders);
+    folder_names.reserve(folders);
+    uint64_t name_table_start = offset + folder_table_size;
+    uint64_t parsed_file_count = 0;
+    for (uint32_t folder_index = 0; folder_index < folders; ++folder_index) {
+        const auto& folder_record = folder_records[folder_index];
+        if (folder_record.offset < file_names_len) {
+            info.error="Invalid TES4 BSA folder block offset"; return false;
+        }
+        const uint64_t block_start = static_cast<uint64_t>(folder_record.offset) - file_names_len;
+        if (block_start < offset + folder_table_size || block_start >= file_size) {
+            info.error="TES4 BSA folder block outside archive"; return false;
+        }
+        if (folder_record.count > files || parsed_file_count + folder_record.count > files) {
+            info.error="TES4 BSA folder file count exceeds archive file count"; return false;
+        }
+        f.seekg(static_cast<std::streamoff>(block_start), std::ios::beg);
+        uint8_t name_length = 0;
+        if (!f.read(reinterpret_cast<char*>(&name_length), 1) || name_length == 0) {
+            info.error="Invalid or truncated TES4 BSA folder name length"; return false;
+        }
+        std::string folder_name(name_length, '\0');
+        if (!f.read(folder_name.data(), name_length) || folder_name.back() != '\0') {
+            info.error="Invalid or truncated TES4 BSA folder name"; return false;
+        }
+        folder_name.pop_back();
+        folder_names.push_back(std::move(folder_name));
+
+        auto& records = folder_files[folder_index];
+        records.resize(folder_record.count);
+        for (auto& record : records) {
+            if (!read_u64_le(f, record.hash) || !read_u32_le(f, record.size) ||
+                !read_u32_le(f, record.offset)) {
+                info.error="Truncated TES4 BSA folder file records"; return false;
+            }
+        }
+        const auto block_end = static_cast<uint64_t>(f.tellg());
+        if (block_end > file_size) {
+            info.error="TES4 BSA folder block exceeds archive"; return false;
+        }
+        name_table_start = std::max(name_table_start, block_end);
+        parsed_file_count += folder_record.count;
+    }
+    if (parsed_file_count != files || name_table_start + file_names_len > file_size) {
+        info.error="TES4 BSA folder/file table counts or name table bounds are invalid"; return false;
+    }
+
+    f.seekg(static_cast<std::streamoff>(name_table_start), std::ios::beg);
     std::vector<std::string> file_names;
     file_names.reserve(files);
     std::string all_names(file_names_len,'\0');
@@ -353,15 +404,15 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
     info.version=version; info.flags=flags; info.num_files=files; info.files.resize(files);
     uint32_t file_index=0;
     for(uint32_t fi=0;fi<folders;++fi){
-        for(uint32_t j=0;j<fr[fi].count;++j){
+        for(uint32_t j=0;j<folder_files[fi].size();++j){
             if(file_index>=files){info.error="Folder file count exceeds archive file count";return false;}
-            auto& e=info.files[file_index]; const auto& rr0=rr[file_index];
+            auto& e=info.files[file_index]; const auto& rr0=folder_files[fi][j];
             std::string folder=folder_names[fi];
             std::replace(folder.begin(),folder.end(),'\\','/');
             std::string name=folder.empty()?file_names[file_index]:folder+"/"+file_names[file_index];
             std::replace(name.begin(),name.end(),'\\','/');
             for(char& c:name)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            e.name=name; e.hash=rr0.hash; e.offset=rr0.off;
+            e.name=name; e.hash=rr0.hash; e.offset=rr0.offset;
             const bool compression_toggle=(rr0.size&0x40000000u)!=0;
             e.size=rr0.size&0x3fffffffu;
             e.compressed=((flags&0x4u)!=0) != compression_toggle;

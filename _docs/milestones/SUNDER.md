@@ -98,5 +98,6 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 | Candidate / commit | Evidence | Remaining limits |
 |---|---|---|
+| `dev-v0.1.5-alpha2` working tree | `vivec scan-assets` indexed all 17 installed Oblivion base-game and official DLC BSA archives (147,629 entries); a direct Sunder extraction probe decoded five sampled NIF payloads from `Oblivion - Meshes.bsa`. Synthetic v103/v104 regression fixtures also pass. | Retail Oblivion indexing and sampled extraction only; FO3 remains synthetic-only, and archive flags, complete extraction, and mesh conversion coverage remain open. |
 | `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | NIF full fidelity, broad game/version coverage, MP4, safe extraction manifest, and device/console validation remain open |
 | `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed TES3 and TES4-family fixtures, including Oblivion-style v103 uncompressed data and a Fallout 3-style v104 fixture covering default zlib compression, a per-file uncompressed override, and a zero-byte entry at end-of-archive. | Synthetic fixtures only; retail Oblivion/FO3 archives, remaining flags, malformed-input coverage, and broad BSA compatibility remain open. |
