@@ -255,42 +255,153 @@ bool RecordParser::parse_leveled_lists(const ESMReader& reader,
 
 // ─── Actors / character defs ────────────────────────────────────────────────
 
-bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out) {
+bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out,
+                              GameId game_id) {
     NPCRecord n;
     n.form_id = rec.form_id;
     n.editor_id = rec.get_string("EDID");
     n.display_name = rec.get_string("FULL");
     n.script_id = read_script_id(rec);
     n.model_path = rec.get_string("MODL");
-    n.voice_type = rec.get_string("VTCK");
-
-    if (const auto* npdt = rec.find("NPDT"))
-        read_attributes(npdt, n.attributes);
-    if (const auto* aidt = rec.find("AIDT")) {
-        if (aidt->data.size() >= 8) {
-            n.ai_flags = read_uint32(aidt, 0);
-            n.ai_services = read_uint32(aidt, 4);
+    if (const auto* acbs = rec.find("ACBS")) {
+        if (acbs->data.size() >= 4)
+            n.configuration_flags = read_uint32(acbs, 0);
+        if (game_id == GameId::Tes4) {
+            if (acbs->data.size() >= 16) {
+                n.attributes.magicka = read_uint16(acbs, 4);
+                n.attributes.fatigue = read_uint16(acbs, 6);
+                n.attributes.gold = read_uint16(acbs, 8);
+                n.level_value = read_int16(acbs, 10);
+                if ((n.configuration_flags & 0x80u) == 0 && n.level_value > 0)
+                    n.attributes.level = n.level_value;
+                n.minimum_level = read_uint16(acbs, 12);
+                n.maximum_level = read_uint16(acbs, 14);
+            }
+        } else if (acbs->data.size() >= 24) {
+            n.attributes.fatigue = read_uint16(acbs, 4);
+            n.attributes.gold = read_uint16(acbs, 6);
+            n.level_value = read_int16(acbs, 8);
+            if ((n.configuration_flags & 0x80u) == 0 && n.level_value > 0)
+                n.attributes.level = n.level_value;
+            n.minimum_level = read_uint16(acbs, 10);
+            n.maximum_level = read_uint16(acbs, 12);
+            n.speed_multiplier = read_uint16(acbs, 14);
+            n.karma = read_float(acbs, 16);
+            n.disposition_base = read_int16(acbs, 20);
+            n.template_flags = read_uint16(acbs, 22);
         }
-        if (aidt->data.size() >= 9)
-            n.ai_hello = read_uint8(aidt, 8);
-    }
-    if (const auto* anam = rec.find("ANAM")) n.death_item = read_formid(anam, 0);
-    if (const auto* pnam = rec.find("PNAM")) n.parent = read_formid(pnam, 0);
-    if (const auto* cnam = rec.find("CNAM")) n.combat_style = read_formid(cnam, 0);
-    // Class / race often ACBS/DATA related; also NAM0 etc. Use common form-id subrecords:
-    for (const auto& sub : rec.subrecords) {
-        if (sub.type == "RNAM" && sub.data.size() >= 4)
-            n.faction_rank = read_int32(&sub, 0);
-    }
-    // Skills: copy up to 27 int8/int32 from SNAM or similar if present
-    if (const auto* snam = rec.find("SNAM")) {
-        size_t nskills = std::min<size_t>(27, snam->data.size());
-        for (size_t i = 0; i < nskills; ++i)
-            n.skills[i] = static_cast<int32_t>(static_cast<int8_t>(snam->data[i]));
     }
 
+    if (const auto* data = rec.find("DATA")) {
+        if (game_id == GameId::Tes4 && data->data.size() >= 33) {
+            for (size_t i = 0; i < 21; ++i)
+                n.skills[i] = read_uint8(data, i);
+            n.attributes.health = read_uint16(data, 21);
+            n.attributes.strength = read_uint8(data, 25);
+            n.attributes.intelligence = read_uint8(data, 26);
+            n.attributes.willpower = read_uint8(data, 27);
+            n.attributes.agility = read_uint8(data, 28);
+            n.attributes.speed = read_uint8(data, 29);
+            n.attributes.endurance = read_uint8(data, 30);
+            n.attributes.personality = read_uint8(data, 31);
+            n.attributes.luck = read_uint8(data, 32);
+        } else if (game_id != GameId::Tes4 && data->data.size() >= 11) {
+            n.attributes.health = read_int32(data, 0);
+            for (size_t i = 0; i < n.special_attributes.size(); ++i)
+                n.special_attributes[i] = read_uint8(data, 4 + i);
+            n.attributes.strength = n.special_attributes[0];
+            n.attributes.endurance = n.special_attributes[2];
+            n.attributes.intelligence = n.special_attributes[4];
+            n.attributes.agility = n.special_attributes[5];
+            n.attributes.luck = n.special_attributes[6];
+        }
+    }
+    if (game_id != GameId::Tes4) {
+        if (const auto* dnam = rec.find("DNAM")) {
+            for (size_t i = 0; i < 14 && i < dnam->data.size(); ++i)
+                n.skills[i] = read_uint8(dnam, i);
+            for (size_t i = 0; i < n.skill_offsets.size() && 14 + i < dnam->data.size(); ++i)
+                n.skill_offsets[i] = read_uint8(dnam, 14 + i);
+        }
+    }
+
+    if (const auto* race = rec.find("RNAM"); race && race->data.size() >= 4)
+        n.race_id = read_formid(race);
+    if (const auto* class_id = rec.find("CNAM"); class_id && class_id->data.size() >= 4)
+        n.class_id = read_formid(class_id);
+    if (const auto* death_item = rec.find("INAM"); death_item && death_item->data.size() >= 4)
+        n.death_item = read_formid(death_item);
+    else if (const auto* death_item = rec.find("ANAM"); death_item && death_item->data.size() >= 4)
+        n.death_item = read_formid(death_item);
+    if (const auto* templ = rec.find("TPLT"); templ && templ->data.size() >= 4)
+        n.template_id = read_formid(templ);
+    if (const auto* combat_style = rec.find("ZNAM"); combat_style && combat_style->data.size() >= 4)
+        n.combat_style = read_formid(combat_style);
+    if (const auto* voice = rec.find("VTCK")) {
+        if (voice->data.size() == 4) n.voice_type_id = read_formid(voice);
+        else n.voice_type = read_string(voice);
+    }
+    if (const auto* hair = rec.find("HNAM"); hair && hair->data.size() >= 4) {
+        n.hair_id = read_formid(hair);
+        n.hair_texture = n.hair_id;
+    }
+    if (const auto* hair_length = rec.find("LNAM"); hair_length && hair_length->data.size() >= 4)
+        n.hair_length = read_float(hair_length);
+    if (const auto* hair_color = rec.find("HCLR"); hair_color && hair_color->data.size() >= 3)
+        n.hair_color = static_cast<uint32_t>(read_uint8(hair_color, 0)) |
+            (static_cast<uint32_t>(read_uint8(hair_color, 1)) << 8) |
+            (static_cast<uint32_t>(read_uint8(hair_color, 2)) << 16);
+    if (const auto* height = rec.find("NAM6"); height && height->data.size() >= 4)
+        n.height = read_float(height);
+    if (const auto* weight = rec.find("NAM7"); weight && weight->data.size() >= 4)
+        n.weight = read_float(weight);
+
+    if (const auto* aidt = rec.find("AIDT")) {
+        if (aidt->data.size() >= 4) {
+            n.ai_aggression = read_uint8(aidt, 0);
+            n.ai_confidence = read_uint8(aidt, 1);
+            n.ai_energy = read_uint8(aidt, 2);
+            n.ai_responsibility = read_uint8(aidt, 3);
+            n.ai_flags = read_uint32(aidt, 0); // Preserve the original packed values for callers.
+        }
+        if (game_id == GameId::Tes4 && aidt->data.size() >= 12) {
+            n.ai_services = read_uint32(aidt, 4);
+            n.ai_teaches = static_cast<int8_t>(read_uint8(aidt, 8));
+            n.ai_max_training_level = read_uint8(aidt, 9);
+        } else if (game_id != GameId::Tes4 && aidt->data.size() >= 20) {
+            n.ai_mood = read_uint8(aidt, 4);
+            n.ai_services = read_uint32(aidt, 8);
+            n.ai_teaches = static_cast<int8_t>(read_uint8(aidt, 12));
+            n.ai_max_training_level = read_uint8(aidt, 13);
+            n.ai_assistance = static_cast<int8_t>(read_uint8(aidt, 14));
+            n.ai_aggro_radius_behavior = read_uint8(aidt, 15);
+            n.ai_aggro_radius = read_int32(aidt, 16);
+        }
+    }
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "SNAM" && sub.data.size() >= 8) {
+            NPCFactionMembership membership;
+            membership.faction_id = read_formid(&sub, 0);
+            membership.rank = static_cast<int8_t>(read_uint8(&sub, 4));
+            n.factions.push_back(membership);
+            if (n.factions.size() == 1) {
+                n.faction_id = membership.faction_id;
+                n.faction_rank = membership.rank;
+            }
+        } else if (sub.type == "PKID" && sub.data.size() >= 4) {
+            n.package_ids.push_back(read_formid(&sub, 0));
+        } else if (sub.type == "PNAM" && sub.data.size() >= 4) {
+            const FormID part = read_formid(&sub, 0);
+            n.head_parts.push_back(part);
+            if (n.head_parts.size() == 1) n.head_texture = part;
+        } else if (sub.type == "ENAM" && sub.data.size() >= 4) {
+            const FormID eye = read_formid(&sub, 0);
+            n.eye_ids.push_back(eye);
+            if (n.eye_ids.size() == 1) n.eye_texture = eye;
+        }
+    }
     read_cnto_pairs(rec, n.inventory);
-    // SPEL subrecords on NPCs are formids
     for (const auto& sub : rec.subrecords) {
         if (sub.type == "SPLO" && sub.data.size() >= 4)
             n.spells.push_back(read_formid(&sub, 0));
@@ -304,7 +415,7 @@ bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out)
 
 bool RecordParser::parse_npcs(const ESMReader& reader, std::vector<NPCRecord>& out) {
     for (const auto* r : reader.records_of_type("NPC_"))
-        ingest_npc(*r, out);
+        ingest_npc(*r, out, reader.game_id());
     return true;
 }
 

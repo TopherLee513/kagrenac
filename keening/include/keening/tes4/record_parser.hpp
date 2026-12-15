@@ -131,7 +131,8 @@ public:
     bool ingest_leveled_list(const ESMRecord& rec, std::vector<LeveledListRecord>& out,
                              GameId game_id = GameId::Tes4);
 
-    bool ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out);
+    bool ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out,
+                    GameId game_id = GameId::Tes4);
     bool ingest_creature(const ESMRecord& rec, std::vector<CreatureRecord>& out);
     bool ingest_class(const ESMRecord& rec, std::vector<ClassRecord>& out);
     bool ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& out);

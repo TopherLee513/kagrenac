@@ -240,6 +240,58 @@ int main(int argc, char** argv) {
     u32(script_ref, 0x01001234);
     sub(npc_payload, "SCRI", script_ref);
     sub(npc_payload, "SCPT", {1, 0, 0, 0});
+    std::vector<uint8_t> acbs;
+    if (g_extended_tes4_headers) {
+        u32(acbs, 0x82); u16(acbs, 110); u16(acbs, 25); u16(acbs, 12);
+        u16(acbs, 1); u16(acbs, 25); u16(acbs, 115); f32(acbs, -42.5f);
+        u16(acbs, 45); u16(acbs, 0x0102);
+    } else {
+        u32(acbs, 0x18); u16(acbs, 80); u16(acbs, 120); u16(acbs, 25);
+        u16(acbs, static_cast<uint16_t>(-2)); u16(acbs, 3); u16(acbs, 45);
+    }
+    sub(npc_payload, "ACBS", acbs);
+    std::vector<uint8_t> npc_data;
+    if (g_extended_tes4_headers) {
+        u32(npc_data, 300);
+        npc_data.insert(npc_data.end(), {5, 6, 7, 8, 9, 10, 11, 0});
+        std::vector<uint8_t> skills;
+        for (uint8_t value = 21; value <= 34; ++value) skills.push_back(value);
+        for (uint8_t value = 0; value < 14; ++value) skills.push_back(value);
+        sub(npc_payload, "DNAM", skills);
+    } else {
+        for (uint8_t value = 1; value <= 21; ++value) npc_data.push_back(value);
+        u16(npc_data, 222); u16(npc_data, 0);
+        npc_data.insert(npc_data.end(), {10, 11, 12, 13, 14, 15, 16, 17});
+    }
+    sub(npc_payload, "DATA", npc_data);
+    std::vector<uint8_t> id;
+    u32(id, 0x01000061); sub(npc_payload, "RNAM", id);
+    id.clear(); u32(id, 0x01000062); sub(npc_payload, "CNAM", id);
+    id.clear(); u32(id, 0x01000063); sub(npc_payload, "INAM", id);
+    id.clear(); u32(id, 0x01000064); sub(npc_payload, "ZNAM", id);
+    std::vector<uint8_t> faction;
+    u32(faction, 0x01000065); faction.push_back(4); faction.insert(faction.end(), 3, 0);
+    sub(npc_payload, "SNAM", faction);
+    std::vector<uint8_t> ai;
+    ai.insert(ai.end(), {2, 3, 80, 60});
+    if (g_extended_tes4_headers) {
+        ai.push_back(5); ai.insert(ai.end(), 3, 0); u32(ai, 0x12345678);
+        ai.insert(ai.end(), {3, 15, 1, 1}); u32(ai, 900);
+        id.clear(); u32(id, 0x01000066); sub(npc_payload, "VTCK", id);
+        id.clear(); u32(id, 0x01000067); sub(npc_payload, "TPLT", id);
+        id.clear(); u32(id, 0x01000068); sub(npc_payload, "PNAM", id);
+        id.clear(); u32(id, 0x01000069); sub(npc_payload, "HNAM", id);
+        id.clear(); u32(id, 0x0100006a); sub(npc_payload, "ENAM", id);
+        id.clear(); f32(id, 1.15f); sub(npc_payload, "NAM6", id);
+        id.clear(); f32(id, 0.75f); sub(npc_payload, "NAM7", id);
+    } else {
+        u32(ai, 0x87654321); ai.insert(ai.end(), {7, 12, 0, 0});
+        id.clear(); u32(id, 0x01000068); sub(npc_payload, "PKID", id);
+        id.clear(); u32(id, 0x01000069); sub(npc_payload, "HNAM", id);
+        id.clear(); f32(id, 1.2f); sub(npc_payload, "LNAM", id);
+        sub(npc_payload, "HCLR", {12, 34, 56, 0});
+    }
+    sub(npc_payload, "AIDT", ai);
     const auto npc_group = grup(fourcc("NPC_"), 0, record("NPC_", 0x01000005, npc_payload));
     file.insert(file.end(), npc_group.begin(), npc_group.end());
 
@@ -406,6 +458,43 @@ int main(int argc, char** argv) {
     if (!parser.parse_all(reader, world)) return 13;
     if (world.npcs.size() != 1 || world.npcs.front().script_id != 0x01001234 ||
         world.containers.size() != 1 || world.containers.front().script_id != 0) return 14;
+    const auto& parsed_npc = world.npcs.front();
+    assert(parsed_npc.race_id == 0x01000061 && parsed_npc.class_id == 0x01000062);
+    assert(parsed_npc.death_item == 0x01000063 && parsed_npc.combat_style == 0x01000064);
+    assert(parsed_npc.factions.size() == 1 && parsed_npc.faction_id == 0x01000065 &&
+           parsed_npc.faction_rank == 4);
+    assert(parsed_npc.ai_aggression == 2 && parsed_npc.ai_confidence == 3);
+    if (g_extended_tes4_headers) {
+        assert(parsed_npc.configuration_flags == 0x82 && parsed_npc.attributes.health == 300);
+        const std::array<int32_t, 7> expected_special{5, 6, 7, 8, 9, 10, 11};
+        assert(parsed_npc.special_attributes == expected_special);
+        assert(parsed_npc.attributes.strength == 5 && parsed_npc.attributes.intelligence == 9);
+        assert(parsed_npc.skills[0] == 21 && parsed_npc.skills[13] == 34);
+        assert(parsed_npc.skill_offsets[0] == 0 && parsed_npc.skill_offsets[13] == 13);
+        assert(parsed_npc.minimum_level == 1 && parsed_npc.maximum_level == 25);
+        assert(parsed_npc.speed_multiplier == 115 && parsed_npc.karma == -42.5f);
+        assert(parsed_npc.disposition_base == 45 && parsed_npc.template_flags == 0x0102);
+        assert(parsed_npc.template_id == 0x01000067);
+        assert(parsed_npc.ai_mood == 5 && parsed_npc.ai_services == 0x12345678);
+        assert(parsed_npc.ai_teaches == 3 && parsed_npc.ai_max_training_level == 15);
+        assert(parsed_npc.ai_assistance == 1 && parsed_npc.ai_aggro_radius_behavior == 1);
+        assert(parsed_npc.ai_aggro_radius == 900 && parsed_npc.voice_type_id == 0x01000066);
+        assert(parsed_npc.head_parts == std::vector<keening::FormID>{0x01000068});
+        assert(parsed_npc.hair_id == 0x01000069 && parsed_npc.eye_ids == std::vector<keening::FormID>{0x0100006a});
+        assert(parsed_npc.height == 1.15f && parsed_npc.weight == 0.75f);
+    } else {
+        assert(parsed_npc.configuration_flags == 0x18 && parsed_npc.level_value == -2);
+        assert(parsed_npc.attributes.health == 222 && parsed_npc.attributes.magicka == 80);
+        assert(parsed_npc.attributes.fatigue == 120 && parsed_npc.attributes.gold == 25);
+        assert(parsed_npc.attributes.strength == 10 && parsed_npc.attributes.luck == 17);
+        assert(parsed_npc.skills[0] == 1 && parsed_npc.skills[20] == 21);
+        assert(parsed_npc.minimum_level == 3 && parsed_npc.maximum_level == 45);
+        assert(parsed_npc.ai_services == 0x87654321 && parsed_npc.ai_teaches == 7);
+        assert(parsed_npc.ai_max_training_level == 12);
+        assert(parsed_npc.package_ids == std::vector<keening::FormID>{0x01000068});
+        assert(parsed_npc.hair_id == 0x01000069 && parsed_npc.hair_length == 1.2f);
+        assert(parsed_npc.hair_color == 0x0038220c);
+    }
     assert(world.statics.size() == 1);
     assert(world.leveled_lists.size() == 3);
     assert(world.leveled_lists_by_id.size() == 3);
@@ -521,7 +610,7 @@ int main(int argc, char** argv) {
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
-        "LVLC", "LVLI", "LVSP"};
+        "LVLC", "LVLI", "LVSP", "NPC_"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -535,6 +624,10 @@ int main(int argc, char** argv) {
         if (!parser.parse_all(real_reader, real_world) ||
             real_world.total_records != real_reader.get_records().size()) {
             std::cerr << argv[argument] << ": TES4 semantic dispatch failed\n";
+            return 1;
+        }
+        if (real_reader.count_of("NPC_") != real_world.npcs.size()) {
+            std::cerr << argv[argument] << ": NPC_ semantic count does not match selected records\n";
             return 1;
         }
         size_t attached_lands = 0;
@@ -557,6 +650,7 @@ int main(int argc, char** argv) {
         for (const auto& parsed_cell : real_world.cells)
             attached_references += parsed_cell.references.size();
         std::cout << attached_references << " attached references\n";
+        std::cout << "  " << real_world.npcs.size() << " typed NPC records\n";
         std::cout << "  " << attached_lands << "/" << real_world.lands.size()
                   << " LAND records attached to CELL coordinates/worldspaces\n";
         if (!real_world.leveled_lists.empty()) {

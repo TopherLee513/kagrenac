@@ -502,6 +502,11 @@ struct PackageRecord {
     std::vector<std::string> conditions; // CTDA (opaque for now)
 };
 
+struct NPCFactionMembership {
+    FormID faction_id = 0;
+    int8_t rank = -1;
+};
+
 struct NPCRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
@@ -509,23 +514,54 @@ struct NPCRecord {
     FormID script_id = 0;               // SCRI - attached script
     ModelPath model_path;               // MODL
     Attributes attributes;              // NPC_ - attributes
-    std::array<int32_t, 27> skills = {}; // NPC_ - skills
+    std::array<int32_t, 27> skills = {}; // TES4 DATA's 21 skills; FO3/FNV DNAM's 14 values.
+    std::array<int32_t, 14> skill_offsets = {}; // FO3/FNV DNAM offsets.
+    std::array<int32_t, 7> special_attributes = {}; // FO3/FNV DATA: S, P, E, C, I, A, L.
+    uint32_t configuration_flags = 0;  // ACBS flags, game-specific meanings.
+    int16_t level_value = 0;           // ACBS level/offset; interpretation depends on flags.
+    uint16_t minimum_level = 0;        // ACBS calc min.
+    uint16_t maximum_level = 0;        // ACBS calc max.
+    uint16_t speed_multiplier = 0;     // FO3/FNV ACBS.
+    float karma = 0.0f;                // FO3/FNV ACBS.
+    int16_t disposition_base = 0;     // FO3/FNV ACBS.
+    uint16_t template_flags = 0;       // FO3/FNV ACBS.
+    float height = 1.0f;               // FO3/FNV NAM6.
+    float weight = 0.0f;               // FO3/FNV NAM7.
+    float hair_length = 0.0f;          // TES4 LNAM.
+    uint32_t hair_color = 0;           // TES4/FO3 HCLR.
     uint32_t ai_flags = 0;             // AIDT - AI flags
     uint32_t ai_services = 0;          // AIDT - AI services
     uint8_t ai_hello = 0;              // AIDT - AI hello
+    uint8_t ai_aggression = 0;
+    uint8_t ai_confidence = 0;
+    uint8_t ai_energy = 0;
+    uint8_t ai_responsibility = 0;
+    uint8_t ai_mood = 0;               // FO3/FNV.
+    int8_t ai_teaches = -1;
+    uint8_t ai_max_training_level = 0;
+    int8_t ai_assistance = 0;          // FO3/FNV.
+    uint8_t ai_aggro_radius_behavior = 0; // FO3/FNV.
+    int32_t ai_aggro_radius = 0;       // FO3/FNV.
     std::vector<AIPackage> ai_packages; // AI_* subrecords
-    FormID death_item = 0;              // ANAM - death item
-    FormID parent = 0;                  // PNAM - parent
-    FormID combat_style = 0;            // CNAM - combat style
+    std::vector<FormID> package_ids;   // PKID.
+    FormID death_item = 0;              // INAM - death leveled item.
+    FormID parent = 0;                  // Legacy compatibility field; NPC_ has no TES4 parent field.
+    FormID template_id = 0;             // FO3/FNV TPLT.
+    FormID combat_style = 0;            // ZNAM - combat style.
     std::vector<std::pair<FormID, int32_t>> inventory; // CNTO - inventory
     std::vector<FormID> spells;         // SPEL - spells
     FormID class_id = 0;                // CLAS - class
     FormID race_id = 0;                 // RACE - race
-    FormID faction_id = 0;              // FACT - faction
-    int32_t faction_rank = -1;          // RNAM - faction rank
-    FormID head_texture = 0;            // HNAM - head texture
-    FormID hair_texture = 0;            // HNAM - hair texture
-    FormID eye_texture = 0;             // ENAM - eye texture
+    FormID faction_id = 0;              // First SNAM faction, retained for single-faction callers.
+    int32_t faction_rank = -1;          // First SNAM rank, retained for single-faction callers.
+    std::vector<NPCFactionMembership> factions; // SNAM - repeated faction memberships.
+    std::vector<FormID> head_parts;     // FO3/FNV PNAM.
+    FormID hair_id = 0;                 // HNAM.
+    std::vector<FormID> eye_ids;        // ENAM.
+    FormID voice_type_id = 0;           // FO3/FNV VTCK.
+    FormID head_texture = 0;            // First PNAM head part, retained for compatibility.
+    FormID hair_texture = 0;            // First HNAM hair, retained for compatibility.
+    FormID eye_texture = 0;             // First ENAM eye, retained for compatibility.
     std::string voice_type;             // VTCK - voice type
 };
 
