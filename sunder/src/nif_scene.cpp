@@ -266,7 +266,8 @@ bool Scene::parse(Document& document, std::string& error) {
             if (!ok) {
                 std::string schema_error;
                 Reader fallback = document.reader(block.data_offset, block.data_size);
-                if (schema.skip_block(fallback, block.type, document.version(), schema_error)) {
+                if (schema.skip_block(fallback, block.type, document.version(), schema_error,
+                                      document.user_version(), document.user_version_2())) {
                     diagnostics_[i] = "preserved after semantic decoder failure: " + error;
                     error.clear();
                     ok = true;
@@ -276,19 +277,22 @@ bool Scene::parse(Document& document, std::string& error) {
             if (ok && !schema_fallback && br.remaining() != 0) {
                 diagnostics_[i] = "unconsumed block bytes: " + std::to_string(br.remaining());
             }
-            r.seek(block.data_end);
+            r.seek(block.data_end - document.body_offset());
         } else if (document.modern_block_table()) {
+            const size_t local_offset = r.tell();
             ok = parse_bethesda_block(i, block.type, r, error);
             if (!ok) {
                 const std::string semantic_error = error;
-                r.seek(block.data_offset);
                 std::string schema_error;
-                if (schema.skip_block(r, block.type, document.version(), schema_error)) {
+                Reader fallback = document.reader(block.data_offset);
+                if (schema.skip_block(fallback, block.type, document.version(), schema_error,
+                                      document.user_version(), document.user_version_2())) {
                     diagnostics_[i] = "schema-skipped after semantic decoder failure: " + semantic_error;
                     error.clear();
                     ok = true;
+                    r.seek(local_offset + fallback.tell());
                 } else {
-                    r.seek(block.data_offset);
+                    r.seek(local_offset);
                     error = semantic_error + "; schema fallback failed: " + schema_error;
                 }
             }
@@ -458,33 +462,62 @@ bool Scene::parse_geometry(uint32_t index, const std::string& type, Reader& r, s
 bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader& r, std::string& error, bool old) {
     Geometry g; g.name=type+"#"+std::to_string(index);
     if(!old && document_->version() >= 0x0A010072u) { int32_t group_id=0; if(!r.i32(group_id)){error=r.error();return false;} }
-    uint16_t nv=0; bool has_vertices=false;
+    uint16_t nv=0;
     if(!r.u16(nv)){error=r.error();return false;}
-    if(!old){uint8_t keep=0,compress=0;if(!r.u8(keep)||!r.u8(compress)){error=r.error();return false;}}
-    if(!r.boolean(has_vertices,!old?false:true)){error=r.error();return false;}
-    if(nv>0 && has_vertices){g.positions.resize(static_cast<size_t>(nv)*3);for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.positions[i*3]=v.x;g.positions[i*3+1]=v.y;g.positions[i*3+2]=v.z;}}
-    bool has_normals=false;if(!r.boolean(has_normals,!old?false:true)){error=r.error();return false;}
-    if(has_normals){g.normals.resize(static_cast<size_t>(nv)*3);for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.normals[i*3]=v.x;g.normals[i*3+1]=v.y;g.normals[i*3+2]=v.z;}}
-    Vector3 center{};float radius=0;if(!r.vec3(center)||!r.f32(radius)){error=r.error();return false;}
-    bool has_colors=false;if(!r.boolean(has_colors,!old?false:true)){error=r.error();return false;} if(has_colors&&!read_color4_array(r,g.colors,nv)){error=r.error();return false;}
-    uint16_t data_flags16=0;if(!r.u16(data_flags16)){error=r.error();return false;} uint32_t data_flags=data_flags16;
-    uint32_t uv_sets=0;
-    if(old){ bool has_uv=false;if(!r.boolean(has_uv,true)){error=r.error();return false;} uv_sets=data_flags&63u; if(has_uv && uv_sets==0) uv_sets=1; }
-    else { uv_sets=data_flags&63u; }
-    if(uv_sets>16) { error="unreasonable UV set count"; return false; }
-    if(uv_sets){
-        g.uv_sets.resize(uv_sets);
-        for(uint32_t set=0;set<uv_sets;++set) {
-            auto& uv = g.uv_sets[set]; uv.resize(static_cast<size_t>(nv)*2);
-            for(uint16_t i=0;i<nv;++i){
-                float u=0,v=0;
-                if(!r.f32(u)||!r.f32(v)){error=r.error();return false;}
-                uv[i*2]=u;
-                // TES3 textures and the Godot/glTF consumers use the stored V.
-                uv[i*2+1]=old ? v : 1.0f-v;
+    if(!old&&document_->version()>=0x0A010000u){uint8_t keep=0,compress=0;if(!r.u8(keep)||!r.u8(compress)){error=r.error();return false;}}
+    bool has_vertices=false;
+    if(!r.boolean(has_vertices,old)){error=r.error();return false;}
+    if(has_vertices){
+        g.positions.resize(static_cast<size_t>(nv)*3);
+        for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.positions[i*3]=v.x;g.positions[i*3+1]=v.y;g.positions[i*3+2]=v.z;}
+    }
+    auto read_uv_sets = [&](uint32_t count) {
+        if(count>16){error="unreasonable UV set count";return false;}
+        g.uv_sets.resize(count);
+        for(uint32_t set=0;set<count;++set){
+            auto& uv=g.uv_sets[set];uv.resize(static_cast<size_t>(nv)*2);
+            for(uint16_t i=0;i<nv;++i){float u=0,v=0;if(!r.f32(u)||!r.f32(v)){error=r.error();return false;}uv[i*2]=u;uv[i*2+1]=old?v:1.0f-v;}
+        }
+        if(!g.uv_sets.empty())g.uvs=g.uv_sets.front();
+        return true;
+    };
+    uint16_t data_flags16=0;
+    if(old){
+        // TES3 orders Data Flags, Has UV and UV Sets before normals/bounds.
+        bool has_uv=false;
+        if(!r.u16(data_flags16)||!r.boolean(has_uv,true)){error=r.error();return false;}
+        uint32_t uv_sets=data_flags16&63u;
+        if(has_uv&&uv_sets==0)uv_sets=1;
+        if(has_uv&&!read_uv_sets(uv_sets))return false;
+        bool has_normals=false;
+        if(!r.boolean(has_normals,true)){error=r.error();return false;}
+        if(has_normals){g.normals.resize(static_cast<size_t>(nv)*3);for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.normals[i*3]=v.x;g.normals[i*3+1]=v.y;g.normals[i*3+2]=v.z;}}
+        Vector3 center{};float radius=0;
+        if(!r.vec3(center)||!r.f32(radius)){error=r.error();return false;}
+        bool has_colors=false;
+        if(!r.boolean(has_colors,true)){error=r.error();return false;}
+        if(has_colors&&!read_color4_array(r,g.colors,nv)){error=r.error();return false;}
+    }else{
+        // Bethesda NiGeometryData follows nif.xml's field order: flags precede
+        // normals, then bounds/colors/UVs, consistency and additional data.
+        bool has_normals=false;
+        if(!r.u16(data_flags16)||!r.boolean(has_normals,false)){error=r.error();return false;}
+        if(has_normals){
+            g.normals.resize(static_cast<size_t>(nv)*3);
+            for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.normals[i*3]=v.x;g.normals[i*3+1]=v.y;g.normals[i*3+2]=v.z;}
+            if(document_->version()>=0x0A010000u && (data_flags16&0x1000u)){
+                if(!r.skip(static_cast<size_t>(nv)*3u*sizeof(float)*2u)){error=r.error();return false;}
             }
         }
-        g.uvs = g.uv_sets.front();
+        Vector3 center{};float radius=0;
+        if(!r.vec3(center)||!r.f32(radius)){error=r.error();return false;}
+        bool has_colors=false;
+        if(!r.boolean(has_colors,false)){error=r.error();return false;}
+        if(has_colors&&!read_color4_array(r,g.colors,nv)){error=r.error();return false;}
+        if(!read_uv_sets(data_flags16&63u))return false;
+        uint16_t consistency=0;int32_t additional_data=-1;
+        if(document_->version()>=0x0A000100u && !r.u16(consistency)){error=r.error();return false;}
+        if(document_->version()>=0x14000004u && !r.i32(additional_data)){error=r.error();return false;}
     }
     if(type=="NiLinesData") {
         for(uint16_t i=0;i<nv;++i){bool connected=false;if(!r.boolean(connected,!old?false:true)){error=r.error();return false;}}
@@ -535,7 +568,7 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
         if(type=="NiScreenElementsData") { uint16_t max_polys=0;if(!r.u16(max_polys))return false;if(!r.skip(static_cast<size_t>(max_polys)*8))return false;if(!r.skip(static_cast<size_t>(max_polys)*2))return false;uint16_t x=0;if(!r.u16(x)||!r.u16(x)||!r.u16(x)||!r.u16(x))return false; }
     } else if(type=="NiTriStripsData"){
         uint16_t strips=0;if(!r.u16(strips)||strips>4096){error="invalid strip count";return false;}std::vector<uint16_t> lengths(strips);for(auto& x:lengths)if(!r.u16(x)){error=r.error();return false;}
-        bool has_points=true;if(!old&&!r.boolean(has_points,false)){error=r.error();return false;}
+        bool has_points=true;if(!old&&document_->version()>=0x0A000103u&&!r.boolean(has_points,false)){error=r.error();return false;}
         if(has_points){for(uint16_t len:lengths){std::vector<uint16_t> pts(len);for(auto& p:pts)if(!r.u16(p)){error=r.error();return false;}for(size_t j=2;j<pts.size();++j){if((j&1)==0){g.indices.push_back(pts[j-2]);g.indices.push_back(pts[j-1]);g.indices.push_back(pts[j]);}else{g.indices.push_back(pts[j-1]);g.indices.push_back(pts[j-2]);g.indices.push_back(pts[j]);}}}}
     } else {
         error="unsupported geometry data block "+type; return false;
@@ -575,11 +608,17 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
     if (!parse_object_net(r, nullptr, error)) return false;
 
     uint16_t flags16 = 0;
-    if (!r.u16(flags16)) { error = r.error(); return false; }
-
+    const uint32_t version = document_->version();
+    if ((version <= 0x0A000102u || version >= 0x14010002u) && !r.u16(flags16)) {
+        error = r.error(); return false;
+    }
     uint32_t apply = 0, count = 0;
-    // ApplyMode + TextureCount present on TES3 (4.0.0.2) through early Gamebryo
-    if (!r.u32(apply) || !r.u32(count) || count > 32) {
+    if (version >= 0x0303000Du && version <= 0x14010001u && !r.u32(apply)) {
+        error = r.error(); return false;
+    }
+    // Apply Mode exists through 20.1.0.1, while the Flags field is absent
+    // from the Oblivion 20.0.0.x layout.
+    if (!r.u32(count) || count > 32) {
         error = r.error().empty() ? "invalid texturing property header" : r.error();
         return false;
     }
@@ -681,14 +720,27 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
 }
 
 bool Scene::parse_source_texture(uint32_t index, Reader& r, std::string& error, bool old) {
+    (void)old;
     Texture t;
     if(!parse_object_net(r,nullptr,error))return false;
     uint8_t external=0;if(!r.u8(external)){error=r.error();return false;}
-    if(external){if(!r.sized_string(t.path)){error=r.error();return false;} if(!old){int32_t pixel=-1;if(!read_ref(r,pixel)){error=r.error();return false;}}}
-    else {if(document_->version() < V_10_0_1_0){uint8_t internal=0;if(!r.u8(internal)){error=r.error();return false;}if(internal){int32_t ref=-1;if(!read_ref(r,ref)){error=r.error();return false;}}}else{std::string source;if(!r.sized_string(source)){error=r.error();return false;}int32_t pixel=-1;if(!read_ref(r,pixel)){error=r.error();return false;}}}
+    const uint32_t version=document_->version();
+    constexpr uint32_t V_10_0_1_3=0x0A000103u;
+    constexpr uint32_t V_10_1_0_0=0x0A010000u;
+    if(external){
+        if(!r.sized_string(t.path)){error=r.error();return false;}
+        if(version>=V_10_1_0_0){int32_t pixel=-1;if(!read_ref(r,pixel)){error=r.error();return false;}}
+    }else if(version<=V_10_0_1_3){
+        uint8_t internal=0;if(!r.u8(internal)){error=r.error();return false;}
+        if(internal){int32_t ref=-1;if(!read_ref(r,ref)){error=r.error();return false;}}
+    }else{
+        std::string source;if(!r.sized_string(source)){error=r.error();return false;}
+        int32_t pixel=-1;if(!read_ref(r,pixel)){error=r.error();return false;}
+    }
     uint32_t layout=0,mips=0,alpha=0;if(!r.u32(layout)||!r.u32(mips)||!r.u32(alpha)){error=r.error();return false;}
     uint8_t stat=0;if(!r.u8(stat)){error=r.error();return false;}
-    if(!old){bool direct=true;if(!r.boolean(direct,false)){error=r.error();return false;}if(document_->version()>=V_20_2_0_5){bool persist=false;if(!r.boolean(persist,false)){error=r.error();return false;}}}
+    if(version>=0x0A010067u){bool direct=true;if(!r.boolean(direct,false)){error=r.error();return false;}}
+    if(version>=V_20_2_0_5){bool persist=false;if(!r.boolean(persist,false)){error=r.error();return false;}}
     texture_by_block_[index]=static_cast<int32_t>(textures_.size());textures_.push_back(std::move(t));return true;
 }
 
@@ -855,7 +907,7 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
     if(type=="NiSkinData") return parse_skin_data(index,r,error,true);
     if(type=="NiSkinInstance") return parse_skin_instance(index,r,error,true);
     if(is_controller_type(type)) {
-        if(type=="NiKeyframeData"||type=="NiTransformData"){ std::string serr; if(nif::NifSchema::instance().skip_block(r,type,document_->version(),serr)) return true; error=serr; return false; }
+        if(type=="NiKeyframeData"||type=="NiTransformData"){ std::string serr; if(nif::NifSchema::instance().skip_block(r,type,document_->version(),serr,document_->user_version(),document_->user_version_2())) return true; error=serr; return false; }
         return parse_controller(index,type,r,error,true);
     }
     if(type=="NiStringExtraData"){
@@ -1203,7 +1255,8 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
                 return false;
             }
         }
-        if (schema.skip_block(r, type, document_->version(), error))
+        if (schema.skip_block(r, type, document_->version(), error,
+                              document_->user_version(), document_->user_version_2()))
             return true;
         error = "unsupported Morrowind block type " + safe_token(type) + " (schema: " + safe_token(error, 160) + ")";
         return false;
@@ -1229,7 +1282,7 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         for(uint32_t p=0;p<partitions;++p){uint16_t nv=0,nt=0,nb=0,ns=0,nw=0;if(!r.u16(nv)||!r.u16(nt)||!r.u16(nb)||!r.u16(ns)||!r.u16(nw)){error=r.error();return false;}if(!r.skip(static_cast<size_t>(nb)*2))return false;bool has_map=false;if(!r.boolean(has_map,false))return false;if(has_map&&!r.skip(static_cast<size_t>(nv)*2))return false;bool has_weights=false;if(!r.boolean(has_weights,false))return false;if(has_weights&&!r.skip(static_cast<size_t>(nv)*nw*4))return false;std::vector<uint16_t> lens(ns);for(auto& x:lens)if(!r.u16(x))return false;for(auto x:lens)if(!r.skip(static_cast<size_t>(x)*2))return false;if(ns==0){if(!r.skip(static_cast<size_t>(nt)*6))return false;}bool has_indices=false;if(!r.boolean(has_indices,false))return false;if(has_indices&&!r.skip(static_cast<size_t>(nv)*nw))return false;}
         return true;
     }
-    if(is_controller_type(type)) { if(type=="NiKeyframeData"||type=="NiTransformData"){ std::string serr; if(nif::NifSchema::instance().skip_block(r,type,document_->version(),serr)) return true; error=serr; return false; } return parse_controller(index,type,r,error,false); }
+    if(is_controller_type(type)) { if(type=="NiKeyframeData"||type=="NiTransformData"){ std::string serr; if(nif::NifSchema::instance().skip_block(r,type,document_->version(),serr,document_->user_version(),document_->user_version_2())) return true; error=serr; return false; } return parse_controller(index,type,r,error,false); }
     if(type=="NiCamera"){Node tmp; if(!parse_object_net(r,&tmp,error))return false; const bool oldcam=document_->version()<V_10_0_1_0; if(!read_av_transform_and_properties(r,tmp,document_->version(),oldcam,error))return false; if(!oldcam){uint16_t flags=0;bool ortho=false;if(!r.u16(flags)||!r.skip(6*4)||!r.boolean(ortho,false)||!r.skip(5*4))return false;}else{if(!r.skip(6*4+5*4))return false;} int32_t scene=-1;if(!read_ref(r,scene))return false;uint32_t n=0;if(!r.u32(n))return false;if(!oldcam&&!r.u32(n))return false;return true;}
     if(type=="NiBoolData"){return skip_key_group(r,1);}
     if(type=="NiFloatData"){return skip_key_group(r,4);}
@@ -1250,7 +1303,8 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
     // un-sized block streams. When no schema path is available, a block-size
     // table still provides a safe opaque-preservation boundary.
     std::string schema_error;
-    if (NifSchema::instance().skip_block(r, type, document_->version(), schema_error)) {
+    if (NifSchema::instance().skip_block(r, type, document_->version(), schema_error,
+                                         document_->user_version(), document_->user_version_2())) {
         diagnostics_[index] = "schema-skipped unsupported block";
         return true;
     }

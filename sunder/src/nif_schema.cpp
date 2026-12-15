@@ -130,18 +130,98 @@ bool NifSchema::version_in_range(uint32_t file_version, const std::string& since
     return true;
 }
 
-bool NifSchema::field_active(const SchemaField& f, uint32_t file_version) const {
+bool NifSchema::field_active(const SchemaField& f, uint32_t file_version,
+                             uint32_t user_version, uint32_t bs_stream_version) const {
     if (!version_in_range(file_version, f.since, f.until)) return false;
-    // TES3 / pure NiStream: BSVER == 0. Drop fields that require Bethesda streams.
     if (!f.vercond.empty()) {
         const std::string& vc = f.vercond;
-        // Rough filters sufficient for Morrowind (4.0.0.2):
-        if (vc.find("#BSSTREAM#") != std::string::npos) return false;
-        if (vc.find("#BSVER#") != std::string::npos &&
-            (vc.find("#GT#") != std::string::npos || vc.find("#GTE#") != std::string::npos))
+        auto version_value = [](const std::string& token) {
+            unsigned parts[4] = {0, 0, 0, 0};
+            size_t i = 0; unsigned n = 0;
+            while (i < token.size() && n < 4) {
+                if (!std::isdigit(static_cast<unsigned char>(token[i]))) { ++i; continue; }
+                unsigned v = 0;
+                while (i < token.size() && std::isdigit(static_cast<unsigned char>(token[i])))
+                    v = v * 10 + static_cast<unsigned>(token[i++] - '0');
+                parts[n++] = v;
+            }
+            return (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+        };
+        auto comparison = [&](uint32_t lhs, const std::string& expression, bool packed_rhs = false) {
+            for (const auto& op : {std::string("#GTE#"), std::string("#LTE#"),
+                                   std::string("#GT#"), std::string("#LT#"),
+                                   std::string("#EQ#"), std::string("==")}) {
+                const size_t pos = expression.find(op);
+                if (pos == std::string::npos) continue;
+                const std::string rhs_text = trim(expression.substr(pos + op.size()));
+                uint32_t rhs = 0;
+                if (packed_rhs) rhs = version_value(rhs_text);
+                else { try { rhs = static_cast<uint32_t>(std::stoul(rhs_text)); } catch (...) { return false; } }
+                if (op == "#GTE#") return lhs >= rhs;
+                if (op == "#LTE#") return lhs <= rhs;
+                if (op == "#GT#") return lhs > rhs;
+                if (op == "#LT#") return lhs < rhs;
+                return lhs == rhs;
+            }
             return false;
-        if (vc.find("#BS_GTE_") != std::string::npos || vc.find("#BS_GT_") != std::string::npos)
-            return false;
+        };
+        auto atom = [&](std::string value) {
+            value = trim(std::move(value));
+            while (value.size() >= 2 && value.front() == '(' && value.back() == ')')
+                value = trim(value.substr(1, value.size() - 2));
+            bool negate = false;
+            if (!value.empty() && value.front() == '!') { negate = true; value.erase(0, 1); }
+            bool result = false;
+            if (value.find("#BSVER#") != std::string::npos)
+                result = comparison(bs_stream_version, value);
+            else if (value.find("#USER#") != std::string::npos)
+                result = comparison(user_version, value);
+            else if (value.find("#VER#") != std::string::npos)
+                result = comparison(file_version, value, true);
+            else if (value == "#BSSTREAM#") result = bs_stream_version != 0;
+            else if (value == "#BS202#") result = file_version >= 0x14020005u;
+            else if (value == "#NI_BS_LTE_16#") result = bs_stream_version != 0 && bs_stream_version <= 16;
+            else if (value == "#NI_BS_LTE_FO3#") result = file_version <= 0x14020007u;
+            else if (value == "#NI_BS_LT_FO3#") result = file_version < 0x14020007u;
+            else if (value == "#NI_BS_LTE_FO4#") result = bs_stream_version != 0 && bs_stream_version < 130;
+            else if (value == "#NI_BS_LT_FO4#") result = bs_stream_version != 0 && bs_stream_version < 130;
+            else if (value == "#NI_BS_LT_SSE#") result = bs_stream_version != 0 && bs_stream_version < 100;
+            else if (value == "#BS_GTE_FO3#") result = bs_stream_version >= 34;
+            else if (value == "#BS_GT_FO3#") result = bs_stream_version > 34;
+            else if (value == "#BS_GTE_SKY#" || value == "#BS_SSE#" || value == "#BS_GTE_SSE#") result = bs_stream_version >= 100;
+            else if (value == "#BS_GTE_130#") result = bs_stream_version >= 130;
+            else if (value == "#BS_GT_130#") result = bs_stream_version > 130;
+            else if (value == "#BS_GTE_132#") result = bs_stream_version >= 132;
+            else if (value == "#BS_GTE_152#") result = bs_stream_version >= 152;
+            else if (value == "#BS_FO4#") result = bs_stream_version >= 130;
+            else if (value == "#BS_FO4_2#") result = bs_stream_version >= 155;
+            else if (value == "#BS_F76#") result = bs_stream_version >= 170;
+            else if (value == "#DIVINITY2#") result = false;
+            else if (value == "#NISTREAM#") result = bs_stream_version == 0;
+            else if (value == "!#BS202#") result = file_version < 0x14020005u;
+            return negate ? !result : result;
+        };
+        // nif.xml's current conditions are simple conjunctions/disjunctions;
+        // preserve parenthesized clauses while splitting at the outer level.
+        std::function<bool(std::string)> eval = [&](std::string expression) {
+            expression = trim(std::move(expression));
+            while (expression.size() >= 2 && expression.front() == '(' && expression.back() == ')')
+                expression = trim(expression.substr(1, expression.size() - 2));
+            for (const std::string op : {" #OR# ", " #AND# "}) {
+                int depth = 0;
+                for (size_t i = 0; i + op.size() <= expression.size(); ++i) {
+                    if (expression[i] == '(') ++depth;
+                    else if (expression[i] == ')') --depth;
+                    if (depth == 0 && expression.compare(i, op.size(), op) == 0) {
+                        const bool left = eval(expression.substr(0, i));
+                        const bool right = eval(expression.substr(i + op.size()));
+                        return op.find("OR") != std::string::npos ? left || right : left && right;
+                    }
+                }
+            }
+            return atom(expression);
+        };
+        if (!eval(vc)) return false;
     }
     return true;
 }
@@ -233,7 +313,7 @@ int NifSchema::basic_size(const std::string& type_name, uint32_t file_version) c
         // nif.xml: 32-bit up to and including 4.0.0.2, 8-bit from 4.1.0.1 on
         return (file_version <= 0x04000002u) ? 4 : 1;
     }
-    if (t.kind == "enum" || t.kind == "bitflags") {
+    if (t.kind == "enum" || t.kind == "bitflags" || t.kind == "bitfield") {
         return basic_size(t.storage.empty() ? "uint" : t.storage, file_version);
     }
     if (t.fixed_size > 0) return t.fixed_size;
@@ -241,7 +321,8 @@ int NifSchema::basic_size(const std::string& type_name, uint32_t file_version) c
 }
 
 std::vector<SchemaField> NifSchema::expanded_fields(const std::string& type_name,
-                                                    uint32_t file_version) const {
+                                                    uint32_t file_version, uint32_t user_version,
+                                                    uint32_t bs_stream_version) const {
     std::vector<SchemaField> out;
     std::vector<std::string> chain;
     std::string cur = type_name;
@@ -256,7 +337,7 @@ std::vector<SchemaField> NifSchema::expanded_fields(const std::string& type_name
         auto it = types_.find(n);
         if (it == types_.end()) continue;
         for (const auto& f : it->second.fields) {
-            if (field_active(f, file_version))
+            if (field_active(f, file_version, user_version, bs_stream_version))
                 out.push_back(f);
         }
     }
@@ -349,9 +430,16 @@ bool NifSchema::eval_cond(const std::string& cond,
 }
 
 bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_version,
+                           uint32_t user_version, uint32_t bs_stream_version,
                            std::unordered_map<std::string, int64_t>& vars,
                            std::string& error) const {
-    if (!eval_cond(f.cond, vars)) return true;
+    if (!eval_cond(f.cond, vars)) {
+        // Paired optional fields often reference the preceding presence flag
+        // even when that flag itself is conditional (for example decal slots
+        // omitted when Texture Count is too small). Treat an absent flag as 0.
+        if (f.type == "bool") vars[f.name] = 0;
+        return true;
+    }
 
     std::string type = f.type;
     if (type == "#T#" || type.empty()) type = f.tmpl.empty() ? type : f.tmpl;
@@ -423,7 +511,8 @@ bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_versio
                 bool capture = false;
                 if (auto it_type = types_.find(type); it_type != types_.end()) {
                     capture = (it_type->second.kind == "enum" ||
-                               it_type->second.kind == "bitflags");
+                               it_type->second.kind == "bitflags" ||
+                               it_type->second.kind == "bitfield");
                 }
                 if (capture && total == 1) {
                     if (sz == 4) {
@@ -449,13 +538,15 @@ bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_versio
         }
 
         // Nested type
-        if (!skip_type(r, type, file_version, f.tmpl, arg, vars, error))
+        if (!skip_type(r, type, file_version, user_version, bs_stream_version,
+                       f.tmpl, arg, vars, error))
             return false;
     }
     return true;
 }
 
 bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file_version,
+                          uint32_t user_version, uint32_t bs_stream_version,
                           const std::string& tmpl, int arg,
                           std::unordered_map<std::string, int64_t>& vars,
                           std::string& error) const {
@@ -524,7 +615,7 @@ bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file
     }
 
     // Expand inheritance + active fields
-    auto fields = expanded_fields(name, file_version);
+    auto fields = expanded_fields(name, file_version, user_version, bs_stream_version);
     // Local vars for this compound (also inherit outer for template cases)
     std::unordered_map<std::string, int64_t> local = vars;
     if (arg != 0) local["#ARG#"] = arg;
@@ -537,7 +628,7 @@ bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file
         SchemaField ff = f;
         if (ff.type == "#T#") ff.type = tmpl.empty() ? ff.tmpl : tmpl;
         if (ff.tmpl == "#T#") ff.tmpl = tmpl;
-        if (!skip_field(r, ff, file_version, local, error)) {
+        if (!skip_field(r, ff, file_version, user_version, bs_stream_version, local, error)) {
             if (error.find(name) == std::string::npos)
                 error = name + "." + ff.name + ": " + error;
             return false;
@@ -554,7 +645,8 @@ bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file
 }
 
 bool NifSchema::skip_block(Reader& r, const std::string& type_name, uint32_t file_version,
-                           std::string& error) const {
+                           std::string& error, uint32_t user_version,
+                           uint32_t bs_stream_version) const {
     if (!loaded_) {
         error = "nif.xml schema not loaded";
         return false;
@@ -564,7 +656,8 @@ bool NifSchema::skip_block(Reader& r, const std::string& type_name, uint32_t fil
         return false;
     }
     std::unordered_map<std::string, int64_t> vars;
-    return skip_type(r, type_name, file_version, {}, 0, vars, error);
+    return skip_type(r, type_name, file_version, user_version, bs_stream_version,
+                     {}, 0, vars, error);
 }
 
 } // namespace sunder::nif

@@ -58,7 +58,8 @@ public:
     // Skip one block of the given type at current reader position for file_version.
     // Returns false only when type is unknown or a field cannot be sized.
     bool skip_block(Reader& r, const std::string& type_name, uint32_t file_version,
-                    std::string& error) const;
+                    std::string& error, uint32_t user_version = 0,
+                    uint32_t bs_stream_version = 0) const;
 
     bool has_type(const std::string& name) const;
 
@@ -69,21 +70,25 @@ private:
     std::unordered_map<std::string, SchemaType> types_;
 
     bool parse_xml(const std::string& xml, std::string& error);
-    bool field_active(const SchemaField& f, uint32_t file_version) const;
+    bool field_active(const SchemaField& f, uint32_t file_version,
+                      uint32_t user_version, uint32_t bs_stream_version) const;
     bool version_in_range(uint32_t file_version, const std::string& since,
                           const std::string& until) const;
     static uint32_t parse_version_token(const std::string& s);
 
     // Expand inheritance into a flat field list for this type at version.
     std::vector<SchemaField> expanded_fields(const std::string& type_name,
-                                             uint32_t file_version) const;
+                                             uint32_t file_version, uint32_t user_version,
+                                             uint32_t bs_stream_version) const;
 
     bool skip_type(Reader& r, const std::string& type_name, uint32_t file_version,
+                   uint32_t user_version, uint32_t bs_stream_version,
                    const std::string& tmpl, int arg,
                    std::unordered_map<std::string, int64_t>& vars,
                    std::string& error) const;
 
     bool skip_field(Reader& r, const SchemaField& f, uint32_t file_version,
+                    uint32_t user_version, uint32_t bs_stream_version,
                     std::unordered_map<std::string, int64_t>& vars,
                     std::string& error) const;
 

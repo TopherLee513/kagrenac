@@ -1,8 +1,11 @@
 #include <sunder/nif_reader.hpp>
 #include <sunder/nif_schema.hpp>
 #include <sunder/nif_document.hpp>
+#include <sunder/nif_scene.hpp>
 #include <sunder/scene_json.hpp>
+#include <array>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -93,6 +96,87 @@ int main(int argc, char** argv) {
     }
     if (!schema.has_type("NiTriShapeData")) {
         std::cerr << "NiTriShapeData schema definition missing\n";
+        return 1;
+    }
+    const auto append_u32 = [](std::vector<uint8_t>& bytes, uint32_t value) {
+        for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>(value >> (8 * i)));
+    };
+    std::vector<uint8_t> oblivion_texturing;
+    append_u32(oblivion_texturing, 0); // Empty NiObjectNET name.
+    append_u32(oblivion_texturing, 0); // No extra data.
+    append_u32(oblivion_texturing, 0xffffffffu); // No controller.
+    append_u32(oblivion_texturing, 0); // Oblivion Apply Mode.
+    append_u32(oblivion_texturing, 6); // Texture Count (includes bump slot).
+    oblivion_texturing.insert(oblivion_texturing.end(), 6, 0); // Six absent texture slots.
+    append_u32(oblivion_texturing, 0); // No shader textures.
+    sunder::nif::Reader oblivion_texturing_reader(oblivion_texturing);
+    if (!schema.skip_block(oblivion_texturing_reader, "NiTexturingProperty", 0x14000004u,
+                           error, 11, 11) || oblivion_texturing_reader.tell() != oblivion_texturing.size()) {
+        std::cerr << "Oblivion NiTexturingProperty schema layout failed: " << error << '\n';
+        return 1;
+    }
+    const std::vector<uint8_t> material_word = {1, 0, 0, 0};
+    sunder::nif::Reader oblivion_material_reader(material_word);
+    sunder::nif::Reader fallout3_material_reader(material_word);
+    if (!schema.skip_block(oblivion_material_reader, "HavokMaterial", 0x14000004u,
+                           error, 11, 11) || oblivion_material_reader.tell() != material_word.size() ||
+        !schema.skip_block(fallout3_material_reader, "HavokMaterial", 0x14020007u,
+                           error, 11, 34) || fallout3_material_reader.tell() != material_word.size()) {
+        std::cerr << "Oblivion/FO3 Havok material vercond selection failed: " << error << '\n';
+        return 1;
+    }
+    std::vector<uint8_t> oblivion_mesh;
+    const std::string mesh_header = "Gamebryo File Format, Version 20.0.0.4\n";
+    oblivion_mesh.insert(oblivion_mesh.end(), mesh_header.begin(), mesh_header.end());
+    append_u32(oblivion_mesh, 0x14000004u);
+    oblivion_mesh.push_back(1); append_u32(oblivion_mesh, 11); append_u32(oblivion_mesh, 1);
+    append_u32(oblivion_mesh, 11);
+    const auto append_export_string = [&oblivion_mesh](const std::string& value) {
+        oblivion_mesh.push_back(static_cast<uint8_t>(value.size() + 1));
+        oblivion_mesh.insert(oblivion_mesh.end(), value.begin(), value.end());
+        oblivion_mesh.push_back(0);
+    };
+    append_export_string("author"); append_export_string("process"); append_export_string("export");
+    oblivion_mesh.push_back(1); oblivion_mesh.push_back(0);
+    const std::string strip_type = "NiTriStripsData";
+    append_u32(oblivion_mesh, static_cast<uint32_t>(strip_type.size()));
+    oblivion_mesh.insert(oblivion_mesh.end(), strip_type.begin(), strip_type.end());
+    oblivion_mesh.push_back(0); oblivion_mesh.push_back(0);
+    append_u32(oblivion_mesh, 0); // No groups.
+    append_u32(oblivion_mesh, 0); // Geometry group ID.
+    oblivion_mesh.push_back(3); oblivion_mesh.push_back(0); // Three vertices.
+    oblivion_mesh.push_back(0); oblivion_mesh.push_back(0); // Keep/compress flags.
+    oblivion_mesh.push_back(1); // Has vertices.
+    const auto append_float = [&oblivion_mesh, &append_u32](float value) {
+        uint32_t raw = 0; std::memcpy(&raw, &value, sizeof(raw)); append_u32(oblivion_mesh, raw);
+    };
+    for (const auto point : {std::array<float, 3>{0,0,0}, {1,0,0}, {0,1,0}})
+        for (float coordinate : point) append_float(coordinate);
+    oblivion_mesh.push_back(1); oblivion_mesh.push_back(0); // One UV set.
+    oblivion_mesh.push_back(0); // No normals.
+    for (float value : {0.0f, 0.0f, 0.0f, 1.0f}) append_float(value);
+    oblivion_mesh.push_back(0); // No vertex colors.
+    for (const auto uv : {std::array<float, 2>{0,0}, {1,0}, {0,1}})
+        for (float coordinate : uv) append_float(coordinate);
+    oblivion_mesh.push_back(0); oblivion_mesh.push_back(0); // Consistency flags.
+    append_u32(oblivion_mesh, 0xffffffffu); // No additional geometry data.
+    oblivion_mesh.push_back(1); oblivion_mesh.push_back(0); // One triangle.
+    oblivion_mesh.push_back(1); oblivion_mesh.push_back(0); // One strip.
+    oblivion_mesh.push_back(3); oblivion_mesh.push_back(0); oblivion_mesh.push_back(1);
+    for (uint16_t index : {uint16_t{0}, uint16_t{1}, uint16_t{2}}) {
+        oblivion_mesh.push_back(static_cast<uint8_t>(index));
+        oblivion_mesh.push_back(static_cast<uint8_t>(index >> 8));
+    }
+    append_u32(oblivion_mesh, 0); // No roots.
+    sunder::nif::Document oblivion_mesh_document;
+    sunder::nif::Scene oblivion_mesh_scene;
+    if (!oblivion_mesh_document.parse(oblivion_mesh, error) ||
+        !oblivion_mesh_scene.parse(oblivion_mesh_document, error) ||
+        oblivion_mesh_scene.geometries().size() != 1 ||
+        oblivion_mesh_scene.geometries().front().positions.size() != 9 ||
+        oblivion_mesh_scene.geometries().front().uvs.size() != 6 ||
+        oblivion_mesh_document.blocks().front().data_offset != oblivion_mesh_document.body_offset()) {
+        std::cerr << "Oblivion mesh block parsing/absolute offsets failed: " << error << '\n';
         return 1;
     }
     // An empty rotation channel is immediately followed by translation keys.
