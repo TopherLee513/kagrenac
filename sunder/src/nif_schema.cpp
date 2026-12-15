@@ -180,7 +180,7 @@ bool NifSchema::parse_xml(const std::string& xml, std::string& error) {
     std::function<void(rapidxml::xml_node<>*)> visit = [&](rapidxml::xml_node<>* node) {
         for (; node; node = node->next_sibling()) {
             const std::string name = copy(node->name());
-            if (name == "basic" || name == "enum" || name == "bitflags" ||
+            if (name == "basic" || name == "enum" || name == "bitflags" || name == "bitfield" ||
                 name == "struct" || name == "compound" || name == "niobject") {
                 SchemaType t;
                 t.name = copy(node->first_attribute("name") ? node->first_attribute("name")->value() : "");
@@ -191,7 +191,7 @@ bool NifSchema::parse_xml(const std::string& xml, std::string& error) {
                 const std::string size = copy(node->first_attribute("size") ? node->first_attribute("size")->value() : "");
                 if (!size.empty()) { try { t.fixed_size = std::stoi(size); } catch (...) { t.fixed_size = -1; } }
                 t.storage = copy(node->first_attribute("storage") ? node->first_attribute("storage")->value() : "");
-                t.is_integral = name == "enum" || name == "bitflags";
+                t.is_integral = name == "enum" || name == "bitflags" || name == "bitfield";
                 if (name == "basic") {
                     const std::string sz = copy(node->first_attribute("size") ? node->first_attribute("size")->value() : "");
                     if (!sz.empty()) { try { t.fixed_size = std::stoi(sz); } catch (...) {} }

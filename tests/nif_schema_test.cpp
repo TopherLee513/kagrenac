@@ -54,6 +54,16 @@ int main(int argc, char** argv) {
         for (const char c : std::string("NiNode")) append_u8(static_cast<uint8_t>(c));
         append_u16(0); // Block type index.
         if (version >= 0x14020005u) append_u32(0); // Empty block payload.
+        if (version >= 0x14010001u) {
+            append_u32(1); // One header string.
+            append_u32(4); // Maximum string length.
+            append_u32(4);
+            for (const char c : std::string("TEST")) append_u8(static_cast<uint8_t>(c));
+        }
+        append_u32(2); // Group IDs follow the optional string table.
+        append_u32(0x11223344u);
+        append_u32(0x55667788u);
+        if (version == 0x14000005u) append_u8(0xa5); // First un-sized Oblivion block byte.
         return bytes;
     };
     for (const auto [version, stream_version] : {
@@ -63,7 +73,9 @@ int main(int argc, char** argv) {
         const auto bytes = make_modern_header(version, 11, stream_version);
         if (!document.parse(bytes, error) || document.version() != version ||
             document.user_version() != 11 || document.user_version_2() != stream_version ||
-            document.blocks().size() != 1 || document.blocks().front().type != "NiNode") {
+            document.blocks().size() != 1 || document.blocks().front().type != "NiNode" ||
+            document.num_groups() != 2 ||
+            document.body_offset() != bytes.size() - (version == 0x14000005u ? 1u : 0u)) {
             std::cerr << "Modern Bethesda NIF header parse failed: " << error << '\n';
             return 1;
         }
@@ -72,11 +84,11 @@ int main(int argc, char** argv) {
     truncated_fo3_header.pop_back();
     sunder::nif::Document truncated_document;
     if (truncated_document.parse(truncated_fo3_header, error)) {
-        std::cerr << "Truncated FO3 Bethesda filepath string was accepted\n";
+        std::cerr << "Truncated FO3 NIF group table was accepted\n";
         return 1;
     }
-    if (!schema.has_type("NiTextureEffect")) {
-        std::cerr << "NiTextureEffect schema definition missing\n";
+    if (!schema.has_type("NiTextureEffect") || !schema.has_type("NiGeometryDataFlags")) {
+        std::cerr << "Expected nif.xml type or bitfield definition missing\n";
         return 1;
     }
     if (!schema.has_type("NiTriShapeData")) {

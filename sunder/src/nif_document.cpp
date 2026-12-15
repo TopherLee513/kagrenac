@@ -12,9 +12,13 @@ namespace sunder::nif {
 namespace {
 constexpr uint32_t V_5_0_0_1 = 0x05000001u;
 constexpr uint32_t V_10_0_1_8 = 0x0A000108u;
+constexpr uint32_t V_5_0_0_6 = 0x05000006u;
+constexpr uint32_t V_20_1_0_1 = 0x14010001u;
 constexpr uint32_t V_20_0_0_3 = 0x14000003u;
 constexpr uint32_t V_20_2_0_5 = 0x14020005u;
 constexpr uint32_t MAX_BLOCKS = 1000000u;
+constexpr uint32_t MAX_HEADER_STRINGS = 1000000u;
+constexpr uint32_t MAX_HEADER_STRING_BYTES = 64u * 1024u * 1024u;
 
 bool has_bs_stream_header(uint32_t version, uint32_t user_version) {
     if (version == 0x0A000102u) return true;
@@ -97,6 +101,34 @@ bool Document::parse(const std::vector<uint8_t>& data, std::string& error) {
             block_sizes_.resize(num_blocks_);
             for (auto& size : block_sizes_) {
                 if (!r.u32(size)) { error = "truncated NIF block size table"; return false; }
+            }
+        }
+        if (version_ >= V_20_1_0_1) {
+            uint32_t string_count = 0;
+            uint32_t maximum_string_length = 0;
+            if (!r.u32(string_count) || string_count > MAX_HEADER_STRINGS ||
+                !r.u32(maximum_string_length) || maximum_string_length > MAX_HEADER_STRING_BYTES) {
+                error = "invalid NIF string table header";
+                return false;
+            }
+            for (uint32_t i = 0; i < string_count; ++i) {
+                uint32_t string_length = 0;
+                if (!r.u32(string_length) || string_length > maximum_string_length ||
+                    string_length > r.remaining() || !r.skip(string_length)) {
+                    error = "truncated or invalid NIF string table";
+                    return false;
+                }
+            }
+        }
+        if (version_ >= V_5_0_0_6) {
+            if (!r.u32(num_groups_) || num_groups_ > MAX_BLOCKS ||
+                static_cast<uint64_t>(num_groups_) * sizeof(uint32_t) > r.remaining()) {
+                error = "invalid NIF group table";
+                return false;
+            }
+            if (!r.skip(static_cast<size_t>(num_groups_) * sizeof(uint32_t))) {
+                error = "truncated NIF group table";
+                return false;
             }
         }
         blocks_.resize(num_blocks_);

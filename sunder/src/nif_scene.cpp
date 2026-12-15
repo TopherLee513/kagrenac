@@ -176,8 +176,12 @@ bool Scene::parse(Document& document, std::string& error) {
         auto& block = document.blocks()[i];
         if (document.modern_block_table()) {
             if (!document.has_block_sizes()) {
-                block.header_offset = r.tell();
-                block.data_offset = r.tell();
+                // r is a reader over the payload beginning at body_offset(),
+                // while block offsets are consumed later as file offsets.
+                // Keep the two coordinate systems separate; using r.tell()
+                // directly made schema fallback read from the NIF header.
+                block.header_offset = document.body_offset() + r.tell();
+                block.data_offset = document.body_offset() + r.tell();
             } else {
                 block.header_offset = block.data_offset;
                 r.seek(block.data_offset);
@@ -257,14 +261,38 @@ bool Scene::parse(Document& document, std::string& error) {
         bool ok = false;
         if (document.modern_block_table() && document.has_block_sizes()) {
             Reader br = document.reader(block.data_offset, block.data_size);
+            bool schema_fallback = false;
             ok = parse_bethesda_block(i, block.type, br, error);
-            if (ok && br.remaining() != 0) {
+            if (!ok) {
+                std::string schema_error;
+                Reader fallback = document.reader(block.data_offset, block.data_size);
+                if (schema.skip_block(fallback, block.type, document.version(), schema_error)) {
+                    diagnostics_[i] = "preserved after semantic decoder failure: " + error;
+                    error.clear();
+                    ok = true;
+                    schema_fallback = true;
+                }
+            }
+            if (ok && !schema_fallback && br.remaining() != 0) {
                 diagnostics_[i] = "unconsumed block bytes: " + std::to_string(br.remaining());
             }
             r.seek(block.data_end);
         } else if (document.modern_block_table()) {
             ok = parse_bethesda_block(i, block.type, r, error);
-            block.data_end = r.tell();
+            if (!ok) {
+                const std::string semantic_error = error;
+                r.seek(block.data_offset);
+                std::string schema_error;
+                if (schema.skip_block(r, block.type, document.version(), schema_error)) {
+                    diagnostics_[i] = "schema-skipped after semantic decoder failure: " + semantic_error;
+                    error.clear();
+                    ok = true;
+                } else {
+                    r.seek(block.data_offset);
+                    error = semantic_error + "; schema fallback failed: " + schema_error;
+                }
+            }
+            block.data_end = document.body_offset() + r.tell();
             block.data_size = block.data_end - block.data_offset;
         } else {
             ok = parse_morrowind_block(i, block.type, r, error);
@@ -1209,10 +1237,23 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
     if(type=="NiColorData"){return skip_key_group(r,16);}
     if(type=="NiUVData"){for(int i=0;i<4;++i)if(!skip_key_group(r,4))return false;return true;}
     if(type=="NiRotData"){uint32_t n=0;if(!r.u32(n))return false;if(n){uint32_t t=0;if(!r.u32(t))return false;if(t!=4){for(uint32_t i=0;i<n;++i){if(!r.skip(20))return false;if(t==3&&!r.skip(12))return false;}}else{if(!skip_key_group(r,4)||!skip_key_group(r,4)||!skip_key_group(r,4))return false;}}return true;}
-    if(type=="NiStringExtraData"){int32_t next=-1;std::string s;if(!read_ref(r,next)||!r.sized_string(s)){error=r.error();return false;}return true;}
+    if(type=="NiStringExtraData"){
+        // Gamebryo 20.x inherits the named NiExtraData header; the legacy
+        // Next Extra Data reference exists only through NIF 4.2.2.0.
+        std::string name, value;
+        if (!r.sized_string(name) || !r.sized_string(value)) { error=r.error(); return false; }
+        return true;
+    }
     if(type=="NiTextKeyExtraData"){int32_t next=-1;uint32_t count=0;if(!read_ref(r,next)||!r.u32(count)||count>MAX_ARRAY){error=r.error();return false;}for(uint32_t i=0;i<count;++i){float t=0;std::string s;if(!r.f32(t)||!r.sized_string(s))return false;}return true;}
     if(type.rfind("Ni",0)==0 && type.find("Property")!=std::string::npos) return skip_property(type,r,error,false);
-    // Modern blocks with block-size tables may be safely preserved without understanding their internals.
+    // Schema decoding safely advances unsupported blocks even in Oblivion's
+    // un-sized block streams. When no schema path is available, a block-size
+    // table still provides a safe opaque-preservation boundary.
+    std::string schema_error;
+    if (NifSchema::instance().skip_block(r, type, document_->version(), schema_error)) {
+        diagnostics_[index] = "schema-skipped unsupported block";
+        return true;
+    }
     if(document_->has_block_sizes()) { diagnostics_[index]="preserved unsupported block"; return true; }
     error="unsupported Oblivion/Gamebryo block type "+type+" (no block-size table available)";return false;
 }
