@@ -135,40 +135,62 @@ bool RecordParser::ingest_cell(const ESMRecord& rec, std::vector<CellRecord>& ou
         c.editor_id = rec.get_string("EDID");
         c.display_name = rec.get_string("FULL");
         
-        if (const auto* data = rec.find("CELL")) {
-            if (data->data.size() >= 4) {
-                c.flags = read_uint32(data, 0);
+        if (const auto* data = rec.find("DATA")) {
+            if (!data->data.empty()) {
+                c.flags = read_uint8(data, 0);
                 c.is_interior = (c.flags & 0x01) != 0;
                 c.has_water = (c.flags & 0x02) != 0;
-                c.is_public = (c.flags & 0x04) != 0;
-                c.is_forced_landscape = (c.flags & 0x08) != 0;
+                c.is_public = (c.flags & 0x20) != 0;
+                // Oblivion uses this bit for interior cells; exterior CELLs
+                // describe it as force-hide-land.
+                c.force_hide_land = (c.flags & 0x08) != 0;
             }
         }
-        
-        if (const auto* grid = rec.find("GRID")) {
-            if (grid->data.size() >= 4) {
-                c.grid_x = read_int16(grid, 0);
-                c.grid_y = read_int16(grid, 2);
+
+        if (const auto* grid = rec.find("XCLC")) {
+            if (grid->data.size() >= 8) {
+                c.grid_x = read_int32(grid, 0);
+                c.grid_y = read_int32(grid, 4);
             }
         }
-        
-        if (const auto* wrld = rec.find("WRLD")) {
-            c.worldspace_id = read_formid(wrld, 0);
+
+        // In exterior CELL groups, the type-1 WRLD group carries the
+        // containing worldspace FormID. The type-6 group carries this CELL's
+        // FormID and is handled separately as the placed-reference parent.
+        for (const auto& group : rec.group_path) {
+            if (group.type == 1) {
+                c.worldspace_id = group.label;
+                break;
+            }
         }
-        
+
         if (const auto* xcll = rec.find("XCLL")) {
-            if (xcll->data.size() >= 16) {
+            if (xcll->data.size() >= 36) {
                 c.ambient_color = read_uint32(xcll, 0);
                 c.sunlight_color = read_uint32(xcll, 4);
                 c.fog_color = read_uint32(xcll, 8);
-                c.fog_density = read_float(xcll, 12);
+                c.fog_near = read_float(xcll, 12);
+                c.fog_far = read_float(xcll, 16);
+                c.directional_rotation_xy = read_int32(xcll, 20);
+                c.directional_rotation_z = read_int32(xcll, 24);
+                c.directional_fade = read_float(xcll, 28);
+                c.fog_clip_distance = read_float(xcll, 32);
             }
         }
         
+        if (const auto* xclw = rec.find("XCLW")) {
+            if (xclw->data.size() >= 4)
+                c.water_height = read_float(xclw, 0);
+        }
+
         if (const auto* xcwt = rec.find("XCWT")) {
-            if (xcwt->data.size() >= 4) {
-                c.water_height = read_uint32(xcwt, 0);
-            }
+            if (xcwt->data.size() >= 4)
+                c.water_type_id = read_formid(xcwt, 0);
+        }
+
+        for (const auto& sub : rec.subrecords) {
+            if (sub.type == "XCLR" && sub.data.size() >= 4 && c.region_id == 0)
+                c.region_id = read_formid(&sub, 0);
         }
         
         if (const auto* xwfl = rec.find("XWFL")) {

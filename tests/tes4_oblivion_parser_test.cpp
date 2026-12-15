@@ -7,6 +7,7 @@
 #include "keening/core/game_context.hpp"
 #include "keening/core/tes4_form_id_resolver.hpp"
 #include <cassert>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -21,6 +22,7 @@ namespace fs = std::filesystem;
 
 static void u16(std::vector<uint8_t>& b, uint16_t v) { b.push_back(v & 0xff); b.push_back(v >> 8); }
 static void u32(std::vector<uint8_t>& b, uint32_t v) { for (int i=0;i<4;++i) b.push_back(static_cast<uint8_t>(v >> (8*i))); }
+static void f32(std::vector<uint8_t>& b, float v) { u32(b, std::bit_cast<uint32_t>(v)); }
 static void tag(std::vector<uint8_t>& b, const char* s) { b.insert(b.end(), s, s+4); }
 static void sub(std::vector<uint8_t>& b, const char* t, const std::vector<uint8_t>& p) { tag(b,t); u16(b, static_cast<uint16_t>(p.size())); b.insert(b.end(),p.begin(),p.end()); }
 static void sub_extended(std::vector<uint8_t>& b, const char* t, const std::vector<uint8_t>& p) {
@@ -119,6 +121,26 @@ int main(int argc, char** argv) {
     const uint32_t printable_cell_form_id = fourcc("ABCD");
     std::vector<uint8_t> cell_payload;
     sub(cell_payload, "EDID", str("TestCell"));
+    sub(cell_payload, "DATA", {0x2b}); // interior, water, force-hide-land, public
+    std::vector<uint8_t> cell_grid;
+    u32(cell_grid, static_cast<uint32_t>(-123456));
+    u32(cell_grid, 654321);
+    sub(cell_payload, "XCLC", cell_grid);
+    std::vector<uint8_t> lighting;
+    u32(lighting, 0x11223344); u32(lighting, 0x55667788); u32(lighting, 0x99aabbcc);
+    f32(lighting, 0.125f); f32(lighting, 0.875f);
+    u32(lighting, 0x10203040); u32(lighting, 0x50607080);
+    f32(lighting, 0.75f); f32(lighting, 4096.0f);
+    sub(cell_payload, "XCLL", lighting);
+    std::vector<uint8_t> cell_water;
+    f32(cell_water, 128.5f);
+    sub(cell_payload, "XCLW", cell_water);
+    std::vector<uint8_t> water_type;
+    u32(water_type, 0x01000456);
+    sub(cell_payload, "XCWT", water_type);
+    std::vector<uint8_t> region;
+    u32(region, 0x01000789);
+    sub(cell_payload, "XCLR", region);
     auto cell = record("CELL", printable_cell_form_id, cell_payload);
     std::vector<uint8_t> reference_payload;
     std::vector<uint8_t> base_id; u32(base_id, 0x00000123); sub(reference_payload, "NAME", base_id);
@@ -200,6 +222,21 @@ int main(int argc, char** argv) {
     assert(world.statics[0].model_path == "Meshes\\Test\\Test.nif");
     assert(world.cells.size() == 1);
     assert(world.cells[0].form_id == printable_cell_form_id);
+    assert(world.cells[0].grid_x == -123456 && world.cells[0].grid_y == 654321);
+    assert(world.cells[0].worldspace_id == 0x42);
+    assert(world.cells[0].is_interior && world.cells[0].has_water);
+    assert(world.cells[0].is_public && world.cells[0].force_hide_land);
+    assert(world.cells[0].ambient_color == 0x11223344);
+    assert(world.cells[0].sunlight_color == 0x55667788);
+    assert(world.cells[0].fog_color == 0x99aabbcc);
+    assert(world.cells[0].fog_near == 0.125f && world.cells[0].fog_far == 0.875f);
+    assert(world.cells[0].directional_rotation_xy == 0x10203040);
+    assert(world.cells[0].directional_rotation_z == 0x50607080);
+    assert(world.cells[0].directional_fade == 0.75f);
+    assert(world.cells[0].fog_clip_distance == 4096.0f);
+    assert(world.cells[0].water_height == 128.5f);
+    assert(world.cells[0].water_type_id == 0x01000456);
+    assert(world.cells[0].region_id == 0x01000789);
     if (world.cells[0].references.size() != 1) return 15;
     assert(world.cells[0].references[0].ref_form_id == 0x01000003);
     assert(world.cells[0].references[0].base_form_id == 0x00000123);
