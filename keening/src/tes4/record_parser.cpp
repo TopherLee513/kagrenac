@@ -856,27 +856,33 @@ bool RecordParser::parse_clothings(const ESMReader& reader, std::vector<Clothing
     return true;
 }
 
-bool RecordParser::ingest_book(const ESMRecord& rec, std::vector<BookRecord>& out) {
+bool RecordParser::ingest_book(const ESMRecord& rec, std::vector<BookRecord>& out,
+                               GameId game_id) {
         BookRecord b;
         b.form_id = rec.form_id;
         b.editor_id = rec.get_string("EDID");
         b.model_path = rec.get_string("MODL");
         b.display_name = rec.get_string("FULL");
         b.icon_path = rec.get_string("ICON");
-        
+        b.small_icon_path = rec.get_string("MICO");
+
         if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 16) {
-                b.weight = read_float(data, 0);
-                b.value = read_float(data, 4);
-                b.flags = read_uint32(data, 8);
-                b.skill_id = read_uint32(data, 12);
-                b.enchantment = read_uint32(data, 16);
+            if ((game_id == GameId::Tes4 || game_id == GameId::Fo3 ||
+                 game_id == GameId::Fnv) && data->data.size() >= 10) {
+                b.flags = read_uint8(data, 0);
+                b.skill_id = static_cast<int8_t>(read_uint8(data, 1));
+                b.value = read_int32(data, 2);
+                b.weight = read_float(data, 6);
             }
         }
-        
+
         b.text = rec.get_string("DESC");
-        if (const auto* enam = rec.find("ENAM")) b.enchantment_id = read_formid(enam, 0);
+        if (const auto* charge = rec.find("ANAM")) b.enchantment_charge = read_uint16(charge);
+        if (const auto* enam = rec.find("ENAM")) b.enchantment_id = read_formid(enam);
+        else if (const auto* effect = rec.find("EITM")) b.enchantment_id = read_formid(effect);
         b.script_id = read_script_id(rec);
+        if (const auto* sound = rec.find("YNAM")) b.pickup_sound_id = read_formid(sound);
+        if (const auto* sound = rec.find("ZNAM")) b.drop_sound_id = read_formid(sound);
         
         out.push_back(std::move(b));
     return true;
@@ -884,7 +890,7 @@ bool RecordParser::ingest_book(const ESMRecord& rec, std::vector<BookRecord>& ou
 
 bool RecordParser::parse_books(const ESMReader& reader, std::vector<BookRecord>& out) {
     for (const auto* r : reader.records_of_type("BOOK")) {
-        ingest_book(*r, out);
+        ingest_book(*r, out, reader.game_id());
     }
     return true;
 }

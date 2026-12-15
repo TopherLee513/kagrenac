@@ -68,8 +68,8 @@ Tes4RecordRegistry build_tes4_registry() {
     reg.add("CLOT", [](const ESMRecord& r, ParseContext& ctx) {
         return ctx.parser.ingest_clothing(r, ctx.world.clothings, ctx.game_id);
     });
-    add("BOOK", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_book(r, w.books);
+    reg.add("BOOK", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_book(r, ctx.world.books, ctx.game_id);
     });
 
     // Game systems

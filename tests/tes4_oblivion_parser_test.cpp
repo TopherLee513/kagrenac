@@ -363,6 +363,26 @@ int main(int argc, char** argv) {
         file.insert(file.end(), clothing_group.begin(), clothing_group.end());
     }
 
+    std::vector<uint8_t> book_payload;
+    sub(book_payload, "EDID", str("TestBook"));
+    sub(book_payload, "FULL", str("Test Book"));
+    sub(book_payload, "MODL", str(R"(Books\TestBook.nif)"));
+    sub(book_payload, "ICON", str(R"(Interface\Book.dds)"));
+    sub(book_payload, "MICO", str(R"(Interface\BookSmall.dds)"));
+    sub(book_payload, "DESC", str("A book used by the TES4-family parser fixture."));
+    std::vector<uint8_t> book_data{0x03, 0xff};
+    u32(book_data, 245); f32(book_data, 1.25f);
+    sub(book_payload, "DATA", book_data);
+    std::vector<uint8_t> book_link; u32(book_link, 0x01002301);
+    sub(book_payload, "SCRI", book_link);
+    book_link.clear(); u32(book_link, 0x01002302); sub(book_payload, "ENAM", book_link);
+    book_link.clear(); u16(book_link, 80); sub(book_payload, "ANAM", book_link);
+    book_link.clear(); u32(book_link, 0x01002303); sub(book_payload, "YNAM", book_link);
+    book_link.clear(); u32(book_link, 0x01002304); sub(book_payload, "ZNAM", book_link);
+    const auto book_group = grup(fourcc("BOOK"), 0,
+                                 record("BOOK", 0x01000037, book_payload));
+    file.insert(file.end(), book_group.begin(), book_group.end());
+
     std::vector<uint8_t> npc_payload;
     sub(npc_payload, "EDID", str("ScriptedNpc"));
     std::vector<uint8_t> script_ref;
@@ -644,6 +664,18 @@ int main(int argc, char** argv) {
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
     if (!parser.parse_all(reader, world)) return 13;
+    assert(world.books.size() == 1 && world.books.front().form_id == 0x01000037);
+    const auto& parsed_book = world.books.front();
+    assert(parsed_book.editor_id == "TestBook" && parsed_book.display_name == "Test Book");
+    assert(parsed_book.model_path == R"(Books\TestBook.nif)");
+    assert(parsed_book.icon_path == R"(Interface\Book.dds)");
+    assert(parsed_book.small_icon_path == R"(Interface\BookSmall.dds)");
+    assert(parsed_book.text == "A book used by the TES4-family parser fixture.");
+    assert(parsed_book.flags == 3 && parsed_book.skill_id == -1);
+    assert(parsed_book.value == 245 && parsed_book.weight == 1.25f);
+    assert(parsed_book.script_id == 0x01002301 && parsed_book.enchantment_id == 0x01002302);
+    assert(parsed_book.enchantment_charge == 80);
+    assert(parsed_book.pickup_sound_id == 0x01002303 && parsed_book.drop_sound_id == 0x01002304);
     assert(world.weapons.size() == 1 && world.weapons_by_id.size() == 1);
     const auto& parsed_weapon = world.weapons.front();
     assert(parsed_weapon.form_id == 0x01000034);
@@ -802,7 +834,7 @@ int main(int argc, char** argv) {
         assert(ammo.small_icon_path == "Interface\\Icons\\TestSmall.dds");
         assert(ammo.speed == 2500.0f && ammo.flags == 0x03 && ammo.value == 17 && ammo.clip_rounds == 8);
         assert(ammo.pickup_sound_id == 0x01000101 && ammo.drop_sound_id == 0x01000102);
-        assert(world.total_items == 3); // one AMMO, one WEAP, and one ARMO record
+        assert(world.total_items == 4); // AMMO, WEAP, ARMO, and BOOK records
         if (family_game == keening::GameId::Fnv) {
             assert(ammo.script_id == 0x01000003 && ammo.ammo_effect_id == 0x01000105);
             assert(ammo.projectiles_per_shot == 3 && ammo.projectile_id == 0x01000103);

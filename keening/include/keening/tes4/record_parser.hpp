@@ -130,7 +130,8 @@ public:
                       GameId game_id = GameId::Tes4);
     bool ingest_clothing(const ESMRecord& rec, std::vector<ClothingRecord>& out,
                          GameId game_id = GameId::Tes4);
-    bool ingest_book(const ESMRecord& rec, std::vector<BookRecord>& out);
+    bool ingest_book(const ESMRecord& rec, std::vector<BookRecord>& out,
+                     GameId game_id = GameId::Tes4);
     bool ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecord>& out);
     bool ingest_ingredient(const ESMRecord& rec, std::vector<IngredientRecord>& out);
     bool ingest_misc(const ESMRecord& rec, std::vector<MiscRecord>& out);

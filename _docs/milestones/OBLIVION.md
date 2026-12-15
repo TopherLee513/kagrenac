@@ -40,6 +40,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Decode selected Oblivion WEAP DATA fields (type, speed, reach, flags, value, health, weight, damage) and ANAM/ENAM links in a synthetic fixture; weapon behavior and retail validation remain open.
 - [x] Decode selected Oblivion ARMO strength/value/health/weight, BMDT slot flags, model variants, and enchantment link in a synthetic fixture; worn-armor assembly remains open.
 - [x] Decode selected Oblivion CLOT value/weight, BMDT slot flags, gender-specific models/icons, and enchantment/script links; fixture also guards the 8-byte DATA boundary.
+- [x] Decode selected Oblivion BOOK flags, signed skill, value/weight, text, icons, and script/enchantment/charge/sound links in the synthetic TES4-family fixture.
 
 ## World and actors
 
@@ -105,4 +106,5 @@ record bodies were parsed, so this does not establish broad compatibility.
 | `dev-v0.1.5-alpha3` working tree | WEAP dispatch passes an explicit game identity; the synthetic Oblivion fixture verifies its 30-byte DATA layout and ANAM/ENAM fields, while FO3/FNV fixtures verify selected DATA, DNAM, CRDT, and FNV WMI1 fields. | Synthetic selected-field coverage only; no retail FO3/FNV validation, full WEAP coverage, or weapon runtime behavior. |
 | `dev-v0.1.5-alpha3` working tree | ARMO parsing now reads Oblivion's 14-byte DATA (`strength`, `value`, `health`, `weight`) and BMDT flags separately; fixture also covers the enchantment link. Schema cross-check: [Wrye Bash Oblivion ARMO definition](https://github.com/wrye-bash/wrye-bash/blob/dev/Mopy/bash/game/oblivion/records.py). | Synthetic selected-field coverage; retail plugin audit, armor formulas, and actor wear/rendering remain open. |
 | `dev-v0.1.5-alpha3` working tree | CLOT parsing now reads the Oblivion 8-byte value/weight DATA and its BMDT slots, ANAM charge, enchantment/script links, and gender-specific model/icon paths; the synthetic fixture checks these fields. Schema cross-check: [Wrye Bash Oblivion CLOT definition](https://github.com/wrye-bash/wrye-bash/blob/dev/Mopy/bash/game/oblivion/records.py). | Synthetic fields only; retail audit and actor clothing assembly remain open. |
+| `dev-v0.1.5-alpha3` working tree | BOOK parsing now bounds-checks and decodes its 10-byte DATA, including signed skill IDs; TES4 fixture verifies text and selected icon/script/enchantment/charge/sound links. | Synthetic selected-field coverage; retail plugin verification and in-engine book presentation remain open. |
 | | | |

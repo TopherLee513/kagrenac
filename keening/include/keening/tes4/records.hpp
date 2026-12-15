@@ -450,13 +450,16 @@ struct BookRecord {
     std::string display_name;           // FULL
     TexturePath icon_path;              // ICON
     float weight = 0.0f;               // DATA - weight
-    float value = 0.0f;                // DATA - value
-    uint32_t flags = 0;                // DATA - flags
-    uint32_t skill_id = 0;             // DATA - skill
-    uint32_t enchantment = 0;          // DATA - enchantment
+    int32_t value = 0;                 // DATA - value
+    uint8_t flags = 0;                 // DATA - flags
+    int32_t skill_id = -1;             // DATA - skill; signed -1 means no skill
+    uint16_t enchantment_charge = 0;    // ANAM (Oblivion)
     std::string text;                   // DESC - book text
     FormID enchantment_id = 0;          // ENAM - enchantment
     FormID script_id = 0;               // SCRI - attached script
+    TexturePath small_icon_path;       // MICO
+    FormID pickup_sound_id = 0;         // YNAM
+    FormID drop_sound_id = 0;           // ZNAM
 };
 
 struct AlchemyRecord {
