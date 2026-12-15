@@ -64,6 +64,13 @@ static uint32_t fourcc(const char* value) {
 }
 
 int main(int argc, char** argv) {
+    const keening::SubRecord little_endian_fields{
+        "TEST", {0x78, 0x56, 0x34, 0x12, 0xfe, 0xff, 0xff, 0xff,
+                 0x00, 0x00, 0x80, 0x3f}};
+    assert(keening::tes4::RecordParser::read_uint32(&little_endian_fields, 0) == 0x12345678u);
+    assert(keening::tes4::RecordParser::read_int32(&little_endian_fields, 4) == -2);
+    assert(keening::tes4::RecordParser::read_float(&little_endian_fields, 8) == 1.0f);
+
     std::string fixture_name = "kagrenac_tes4_oblivion_test";
     if (argc > 2 && std::string(argv[1]) == "--family")
         fixture_name += "_" + std::string(argv[2]);

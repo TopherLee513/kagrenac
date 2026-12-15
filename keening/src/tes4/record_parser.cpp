@@ -36,9 +36,9 @@ std::string RecordParser::read_string_at_offset(const SubRecord* sub, size_t off
 Vector3 RecordParser::read_vector3(const SubRecord* sub, size_t offset) {
     Vector3 v{};
     if (!sub || sub->data.size() < offset + 12) return v;
-    std::memcpy(&v.x, sub->data.data() + offset, 4);
-    std::memcpy(&v.y, sub->data.data() + offset + 4, 4);
-    std::memcpy(&v.z, sub->data.data() + offset + 8, 4);
+    v.x = read_float(sub, offset);
+    v.y = read_float(sub, offset + 4);
+    v.z = read_float(sub, offset + 8);
     return v;
 }
 

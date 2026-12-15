@@ -10,9 +10,10 @@
 #include "keening/tes4/records.hpp"
 #include "keening/tes4/record_registry.hpp"
 
-#include <cstring>
+#include <bit>
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace keening::tes4 {
@@ -162,10 +163,21 @@ public:
 
 template<typename T>
 T RecordParser::read_value(const SubRecord* sub, size_t offset) {
-    if (!sub || sub->data.size() < offset + sizeof(T)) return T{};
-    T val{};
-    std::memcpy(&val, sub->data.data() + offset, sizeof(T));
-    return val;
+    if (!sub || offset > sub->data.size() || sizeof(T) > sub->data.size() - offset) return T{};
+    uint64_t raw = 0;
+    for (size_t byte = 0; byte < sizeof(T); ++byte)
+        raw |= static_cast<uint64_t>(sub->data[offset + byte]) << (byte * 8);
+
+    if constexpr (std::is_floating_point_v<T>) {
+        static_assert(sizeof(T) == sizeof(uint32_t), "TES4 float fields are 32-bit");
+        return std::bit_cast<T>(static_cast<uint32_t>(raw));
+    } else {
+        static_assert(std::is_integral_v<T> && sizeof(T) <= sizeof(uint64_t));
+        using Unsigned = std::make_unsigned_t<T>;
+        const Unsigned value = static_cast<Unsigned>(raw);
+        if constexpr (std::is_signed_v<T>) return std::bit_cast<T>(value);
+        else return value;
+    }
 }
 
 } // namespace keening::tes4
