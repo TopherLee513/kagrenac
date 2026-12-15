@@ -148,6 +148,38 @@ int main(int argc, char** argv) {
     const auto append_u32 = [](std::vector<uint8_t>& bytes, uint32_t value) {
         for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>(value >> (8 * i)));
     };
+    std::vector<uint8_t> generic_strips_data;
+    generic_strips_data.push_back(0); generic_strips_data.push_back(0); // no vertices
+    generic_strips_data.push_back(0); // Has Vertices
+    generic_strips_data.push_back(0); generic_strips_data.push_back(0); // Data Flags
+    generic_strips_data.push_back(0); // Has Normals
+    generic_strips_data.insert(generic_strips_data.end(), 16, 0); // Bounding sphere
+    generic_strips_data.push_back(0); // Has Vertex Colors
+    generic_strips_data.push_back(0); generic_strips_data.push_back(0); // Consistency flags
+    generic_strips_data.push_back(0); generic_strips_data.push_back(0); // no triangles
+    generic_strips_data.push_back(0); generic_strips_data.push_back(0); // no strips
+    generic_strips_data.push_back(0); generic_strips_data.push_back(0); // zero-length point table
+    sunder::nif::Reader generic_strips_reader(generic_strips_data);
+    if (!schema.skip_block(generic_strips_reader, "NiTriStripsData", 0x0A000100u, error) ||
+        generic_strips_reader.tell() != generic_strips_data.size()) {
+        std::cerr << "Generic 10.0.1.0 strip data expression parsing failed at "
+                  << generic_strips_reader.tell() << "/" << generic_strips_data.size()
+                  << ": " << error << '\n';
+        return 1;
+    }
+    std::vector<uint8_t> generic_nonempty_strips = generic_strips_data;
+    generic_nonempty_strips[29] = 1; // One strip.
+    generic_nonempty_strips.push_back(3); generic_nonempty_strips.push_back(0); // Strip length.
+    for (uint16_t index : {uint16_t{0}, uint16_t{1}, uint16_t{2}}) {
+        generic_nonempty_strips.push_back(static_cast<uint8_t>(index));
+        generic_nonempty_strips.push_back(static_cast<uint8_t>(index >> 8));
+    }
+    sunder::nif::Reader generic_nonempty_strips_reader(generic_nonempty_strips);
+    if (!schema.skip_block(generic_nonempty_strips_reader, "NiTriStripsData", 0x0A000100u, error) ||
+        generic_nonempty_strips_reader.tell() != generic_nonempty_strips.size()) {
+        std::cerr << "Generic strip-length array width evaluation failed: " << error << '\n';
+        return 1;
+    }
     std::vector<uint8_t> oblivion_texturing;
     append_u32(oblivion_texturing, 0); // Empty NiObjectNET name.
     append_u32(oblivion_texturing, 0); // No extra data.

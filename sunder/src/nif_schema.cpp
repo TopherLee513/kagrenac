@@ -347,26 +347,69 @@ std::vector<SchemaField> NifSchema::expanded_fields(const std::string& type_name
 int64_t NifSchema::eval_length(const std::string& expr,
                                const std::unordered_map<std::string, int64_t>& vars) const {
     if (expr.empty()) return 1;
-    // Numeric literal
-    bool all_digit = !expr.empty();
-    for (char c : expr) if (!std::isdigit(static_cast<unsigned char>(c))) { all_digit = false; break; }
-    if (all_digit) return std::stoll(expr);
-
-    auto it = vars.find(expr);
-    if (it != vars.end()) return it->second;
-
-    // Case-insensitive field name match (nif.xml uses "Num Keys" etc.)
-    for (const auto& kv : vars) {
-        if (kv.first.size() == expr.size()) {
-            bool eq = true;
-            for (size_t i = 0; i < expr.size(); ++i) {
-                if (std::tolower(static_cast<unsigned char>(kv.first[i])) !=
-                    std::tolower(static_cast<unsigned char>(expr[i]))) { eq = false; break; }
+    std::function<int64_t(std::string)> evaluate = [&](std::string value) -> int64_t {
+        value = trim(std::move(value));
+        while (value.size() >= 2 && value.front() == '(' && value.back() == ')') {
+            int depth = 0;
+            bool wraps_all = true;
+            for (size_t i = 0; i < value.size(); ++i) {
+                if (value[i] == '(') ++depth;
+                else if (value[i] == ')') --depth;
+                if (depth == 0 && i + 1 < value.size()) { wraps_all = false; break; }
             }
-            if (eq) return kv.second;
+            if (!wraps_all) break;
+            value = trim(value.substr(1, value.size() - 2));
         }
-    }
-    return -1;
+        const auto split_top_level = [&](const std::string& op, bool from_right)
+            -> std::optional<std::pair<std::string, std::string>> {
+            int depth = 0;
+            std::optional<size_t> found;
+            for (size_t i = 0; i + op.size() <= value.size(); ++i) {
+                if (value[i] == '(') { ++depth; continue; }
+                if (value[i] == ')') { --depth; continue; }
+                if (depth == 0 && value.compare(i, op.size(), op) == 0) {
+                    found = i;
+                    if (!from_right) break;
+                    i += op.size() - 1;
+                }
+            }
+            if (!found) return std::nullopt;
+            return std::make_pair(trim(value.substr(0, *found)),
+                                  trim(value.substr(*found + op.size())));
+        };
+        for (const auto& op : {std::string(" #BITOR# "), std::string(" #BITAND# "),
+                               std::string(" + "), std::string(" - "),
+                               std::string(" / ")}) {
+            if (auto parts = split_top_level(op, op != " #BITOR# " && op != " #BITAND# ")) {
+                const int64_t lhs = evaluate(parts->first);
+                const int64_t rhs = evaluate(parts->second);
+                if (lhs < 0 || rhs < 0) return -1;
+                if (op == " #BITOR# ") return lhs | rhs;
+                if (op == " #BITAND# ") return lhs & rhs;
+                if (op == " + ") return lhs + rhs;
+                if (op == " - ") return lhs - rhs;
+                return rhs == 0 ? -1 : lhs / rhs;
+            }
+        }
+        bool all_digit = !value.empty();
+        for (char c : value) if (!std::isdigit(static_cast<unsigned char>(c))) { all_digit = false; break; }
+        if (all_digit) {
+            try { return std::stoll(value); } catch (...) { return -1; }
+        }
+        auto it = vars.find(value);
+        if (it != vars.end()) return it->second;
+        for (const auto& kv : vars) {
+            if (kv.first.size() != value.size()) continue;
+            bool equal = true;
+            for (size_t i = 0; i < value.size(); ++i) {
+                if (std::tolower(static_cast<unsigned char>(kv.first[i])) !=
+                    std::tolower(static_cast<unsigned char>(value[i]))) { equal = false; break; }
+            }
+            if (equal) return kv.second;
+        }
+        return -1;
+    };
+    return evaluate(expr);
 }
 
 bool NifSchema::eval_cond(const std::string& cond,
@@ -438,6 +481,10 @@ bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_versio
         // even when that flag itself is conditional (for example decal slots
         // omitted when Texture Count is too small). Treat an absent flag as 0.
         if (f.type == "bool") vars[f.name] = 0;
+        // Mutually exclusive Bethesda and pre-Bethesda geometry flag fields
+        // share later length expressions; an inactive flag field contributes
+        // zero bits to those expressions.
+        if (f.name == "BS Data Flags" || f.name == "Data Flags") vars[f.name] = 0;
         return true;
     }
 
@@ -466,6 +513,10 @@ bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_versio
             return false;
         }
     }
+    if (count == 0) {
+        vars[f.name] = 0;
+        return true;
+    }
     int64_t width = 1;
     if (!f.width.empty()) {
         width = eval_length(f.width, vars);
@@ -478,14 +529,20 @@ bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_versio
 
     // Record integral field values for later length/cond references
     auto record_integral = [&](int64_t v) {
-        vars[f.name] = v;
+        if (total > 1) vars[f.name] += v;
+        else vars[f.name] = v;
     };
+    if (total > 1) vars[f.name] = 0;
+    const auto type_definition = types_.find(type);
+    const bool integral_type = type_definition != types_.end() &&
+        (type_definition->second.is_integral || type_definition->second.kind == "enum" ||
+         type_definition->second.kind == "bitflags" || type_definition->second.kind == "bitfield");
 
     for (int64_t i = 0; i < total; ++i) {
         const int sz = basic_size(type, file_version);
         if (sz > 0) {
             // Capture value for uint/ushort/byte/bool used as counts
-            if (total == 1 && (type == "uint" || type == "ushort" || type == "byte" ||
+            if (total == 1 && (integral_type || type == "uint" || type == "ushort" || type == "byte" ||
                                type == "int" || type == "short" || type == "bool" ||
                                type == "Ref" || type == "Ptr")) {
                 if (sz == 4) {
@@ -618,6 +675,7 @@ bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file
     auto fields = expanded_fields(name, file_version, user_version, bs_stream_version);
     // Local vars for this compound (also inherit outer for template cases)
     std::unordered_map<std::string, int64_t> local = vars;
+    if (file_version < 0x14020005u) local["BS Data Flags"] = 0;
     if (arg != 0) local["#ARG#"] = arg;
     // Num Rotation Keys can be zero, in which case Rotation Type is omitted.
     // Seed its value so the conditional XYZ fields consume no bytes.

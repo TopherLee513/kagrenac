@@ -258,31 +258,26 @@ bool Scene::parse(Document& document, std::string& error) {
             error = "block type not present in nif.xml: " + block.type;
             return false;
         }
-        // Gamebryo 10.x files can have zero-dword alignment padding before
-        // un-sized blocks. Validate the current start against the authoritative
-        // schema first, then advance over padding only when that start is
-        // structurally invalid and a later zero-padded start parses cleanly.
-        // Keep data_offset at the recovered payload start so schema fallback
-        // retries the same bytes as the semantic decoder.
-        if (document.modern_block_table() && !document.has_block_sizes() &&
-            r.remaining() >= 8) {
+        // Older Gamebryo streams can have zero-dword alignment padding before
+        // un-sized blocks. Prefer the schema at the current boundary, except
+        // generic 10.0.1.0 files whose first zero dword is commonly padding.
+        const bool generic_10_stream = document.version() == 0x0A000100u &&
+                                       document.user_version_2() == 0;
+        if (generic_10_stream && document.modern_block_table() &&
+            !document.has_block_sizes() && r.remaining() >= 8) {
             const size_t local_start = r.tell();
             const size_t absolute_start = document.body_offset() + local_start;
             const auto can_skip_block = [&](size_t absolute_offset) {
                 Reader candidate = document.reader(absolute_offset);
                 std::string candidate_error;
-                return schema.skip_block(candidate, block.type, document.version(),
-                                         candidate_error, document.user_version(),
-                                         document.user_version_2());
+                return schema.skip_block(candidate, block.type, document.version(), candidate_error,
+                                         document.user_version(), document.user_version_2());
             };
-            const bool generic_10_stream = document.version() == 0x0A000100u &&
-                                           document.user_version_2() == 0;
             if (generic_10_stream || !can_skip_block(absolute_start)) {
                 for (size_t padding = 4; padding <= 16 && padding + 4 <= r.remaining(); padding += 4) {
-                    const auto& bytes = document.data();
                     bool all_zero = true;
-                    for (size_t i = 0; i < padding; ++i)
-                        all_zero = all_zero && bytes[absolute_start + i] == 0;
+                    for (size_t byte = 0; byte < padding; ++byte)
+                        all_zero = all_zero && document.data()[absolute_start + byte] == 0;
                     if (!all_zero) break;
                     if (can_skip_block(absolute_start + padding)) {
                         r.seek(local_start + padding);
@@ -325,7 +320,7 @@ bool Scene::parse(Document& document, std::string& error) {
                     diagnostics_[i] = "schema-skipped after semantic decoder failure: " + semantic_error;
                     error.clear();
                     ok = true;
-                    r.seek(local_offset + fallback.tell());
+                    r.seek(block.data_offset + fallback.tell() - document.body_offset());
                 } else {
                     r.seek(local_offset);
                     error = semantic_error + "; schema fallback failed: " + schema_error;
