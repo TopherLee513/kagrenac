@@ -621,6 +621,16 @@ struct NPCFactionMembership {
     int8_t rank = -1;
 };
 
+struct CreatureSoundEntry {
+    FormID sound_id = 0;                 // CSDI - sound record
+    uint8_t chance = 0;                  // CSDC - selection chance
+};
+
+struct CreatureSoundGroup {
+    uint32_t type = 0;                   // CSDT - event type
+    std::vector<CreatureSoundEntry> sounds;
+};
+
 struct NPCRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
@@ -730,6 +740,7 @@ struct CreatureRecord {
     FormID melee_weapon_list_id = 0;   // LNAM
     std::vector<NPCFactionMembership> factions; // SNAM
     std::vector<std::pair<FormID, int32_t>> inventory_items; // CNTO
+    std::vector<CreatureSoundGroup> sound_groups; // CSDT/CSDI/CSDC
 };
 
 struct ClassRecord {

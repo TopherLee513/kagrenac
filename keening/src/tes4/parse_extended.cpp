@@ -502,6 +502,14 @@ bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRec
                 c.inventory_items.emplace_back(item, count);
             } else if (sub.type == "SPLO" && sub.data.size() >= 4) {
                 c.spells.push_back(read_formid(&sub, 0));
+            } else if (sub.type == "CSDT" && sub.data.size() >= 4) {
+                c.sound_groups.push_back({read_uint32(&sub, 0), {}});
+            } else if (sub.type == "CSDI" && sub.data.size() >= 4 &&
+                       !c.sound_groups.empty()) {
+                c.sound_groups.back().sounds.push_back({read_formid(&sub, 0), 0});
+            } else if (sub.type == "CSDC" && !sub.data.empty() &&
+                       !c.sound_groups.empty() && !c.sound_groups.back().sounds.empty()) {
+                c.sound_groups.back().sounds.back().chance = read_uint8(&sub, 0);
             }
         }
     } else {

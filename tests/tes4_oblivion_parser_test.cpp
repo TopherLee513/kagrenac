@@ -200,6 +200,49 @@ int main(int argc, char** argv) {
         assert(enchantment.effects[0].data == effect_data);
     }
 
+    // Fallout creature sounds are grouped by event; each CSDI sound carries
+    // its following CSDC selection chance.
+    for (const auto game : {keening::GameId::Fo3, keening::GameId::Fnv}) {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord creature_record;
+        creature_record.type = "CREA";
+        creature_record.form_id = 0x01000071;
+        std::vector<uint8_t> creature_data{4, 60, 50, 40};
+        u16(creature_data, 100); u16(creature_data, 0); u16(creature_data, 11);
+        creature_data.insert(creature_data.end(), {70, 60, 50, 40, 30, 20, 10});
+        creature_record.subrecords.push_back({"DATA", creature_data});
+        std::vector<uint8_t> sound_type; u32(sound_type, 6);
+        creature_record.subrecords.push_back({"CSDT", sound_type});
+        std::vector<uint8_t> sound_id; u32(sound_id, 0x01000072);
+        creature_record.subrecords.push_back({"CSDI", sound_id});
+        creature_record.subrecords.push_back({"CSDC", {35}});
+        sound_id.clear(); u32(sound_id, 0x01000073);
+        creature_record.subrecords.push_back({"CSDI", sound_id});
+        creature_record.subrecords.push_back({"CSDC", {65}});
+        sound_type.clear(); u32(sound_type, 8);
+        creature_record.subrecords.push_back({"CSDT", sound_type});
+        sound_id.clear(); u32(sound_id, 0x01000074);
+        creature_record.subrecords.push_back({"CSDI", sound_id});
+        creature_record.subrecords.push_back({"CSDC", {100}});
+
+        std::vector<keening::tes4::CreatureRecord> parsed_creatures;
+        assert(parser.ingest_creature(creature_record, parsed_creatures, game));
+        assert(parsed_creatures.size() == 1);
+        const auto& creature = parsed_creatures.front();
+        assert(creature.creature_type == 4 && creature.attributes.health == 100);
+        assert(creature.base_damage == 11);
+        assert(creature.sound_groups.size() == 2);
+        assert(creature.sound_groups[0].type == 6);
+        assert(creature.sound_groups[0].sounds.size() == 2);
+        assert(creature.sound_groups[0].sounds[0].sound_id == 0x01000072);
+        assert(creature.sound_groups[0].sounds[0].chance == 35);
+        assert(creature.sound_groups[0].sounds[1].sound_id == 0x01000073);
+        assert(creature.sound_groups[0].sounds[1].chance == 65);
+        assert(creature.sound_groups[1].type == 8);
+        assert(creature.sound_groups[1].sounds.size() == 1);
+        assert(creature.sound_groups[1].sounds[0].chance == 100);
+    }
+
     // Oblivion uses legacy 8-byte LVLO rows and packs one list flag into the
     // high bit of LVLD; FO3 uses 12-byte rows and a separate LVLF field.
     {
@@ -1080,7 +1123,7 @@ int main(int argc, char** argv) {
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
-        "LVLC", "LVLI", "LVSP", "NPC_", "WEAP", "ARMO", "CLOT", "BOOK",
+        "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
         "ALCH", "INGR", "MISC", "SPEL", "ENCH"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
@@ -1109,7 +1152,8 @@ int main(int argc, char** argv) {
             real_reader.count_of("CLOT") != real_world.clothings.size() ||
             real_reader.count_of("BOOK") != real_world.books.size() ||
             real_reader.count_of("SPEL") != real_world.spells.size() ||
-            real_reader.count_of("ENCH") != real_world.enchantments.size()) {
+            real_reader.count_of("ENCH") != real_world.enchantments.size() ||
+            real_reader.count_of("CREA") != real_world.creatures.size()) {
             std::cerr << argv[argument] << ": item record counts do not match semantic dispatch\n";
             return 1;
         }
@@ -1134,12 +1178,13 @@ int main(int argc, char** argv) {
             attached_references += parsed_cell.references.size();
         std::cout << attached_references << " attached references\n";
         std::cout << "  " << real_world.npcs.size() << " typed NPC records\n";
-        std::cout << "  item/magic counts (ALCH/INGR/MISC/WEAP/ARMO/CLOT/BOOK/SPEL/ENCH): "
+        std::cout << "  typed ALCH/INGR/MISC/WEAP/ARMO/CLOT/BOOK/SPEL/ENCH/CREA counts: "
                   << real_reader.count_of("ALCH") << "/" << real_reader.count_of("INGR") << "/"
                   << real_reader.count_of("MISC") << "/" << real_reader.count_of("WEAP") << "/"
                   << real_reader.count_of("ARMO") << "/" << real_reader.count_of("CLOT") << "/"
                   << real_reader.count_of("BOOK") << "/" << real_reader.count_of("SPEL") << "/"
-                  << real_reader.count_of("ENCH") << " (all typed)\n";
+                  << real_reader.count_of("ENCH") << "/" << real_reader.count_of("CREA")
+                  << "\n";
         std::cout << "  " << attached_lands << "/" << real_world.lands.size()
                   << " LAND records attached to CELL coordinates/worldspaces\n";
         if (!real_world.leveled_lists.empty()) {
