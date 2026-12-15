@@ -53,6 +53,7 @@ public:
     bool parse_alchemies(const ESMReader& reader, std::vector<AlchemyRecord>& out);
     bool parse_ingredients(const ESMReader& reader, std::vector<IngredientRecord>& out);
     bool parse_misc(const ESMReader& reader, std::vector<MiscRecord>& out);
+    bool parse_leveled_lists(const ESMReader& reader, std::vector<LeveledListRecord>& out);
 
     // Actors / character definitions
     bool parse_npcs(const ESMReader& reader, std::vector<NPCRecord>& out);
@@ -127,6 +128,8 @@ public:
     bool ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecord>& out);
     bool ingest_ingredient(const ESMRecord& rec, std::vector<IngredientRecord>& out);
     bool ingest_misc(const ESMRecord& rec, std::vector<MiscRecord>& out);
+    bool ingest_leveled_list(const ESMRecord& rec, std::vector<LeveledListRecord>& out,
+                             GameId game_id = GameId::Tes4);
 
     bool ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out);
     bool ingest_creature(const ESMRecord& rec, std::vector<CreatureRecord>& out);

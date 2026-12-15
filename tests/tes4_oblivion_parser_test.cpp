@@ -89,6 +89,47 @@ int main(int argc, char** argv) {
     assert(keening::tes4::RecordParser::read_int32(&little_endian_fields, 4) == -2);
     assert(keening::tes4::RecordParser::read_float(&little_endian_fields, 8) == 1.0f);
 
+    // Oblivion uses legacy 8-byte LVLO rows and packs one list flag into the
+    // high bit of LVLD; FO3 uses 12-byte rows and a separate LVLF field.
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord oblivion_list;
+        oblivion_list.type = "LVLC";
+        oblivion_list.form_id = 0x01000020;
+        oblivion_list.subrecords.push_back({"EDID", str("LegacyCreatureList")});
+        oblivion_list.subrecords.push_back({"LVLD", {0x85}});
+        std::vector<uint8_t> legacy_entry;
+        u16(legacy_entry, 7); u16(legacy_entry, 0); u32(legacy_entry, 0x01000123);
+        oblivion_list.subrecords.push_back({"LVLO", legacy_entry});
+        std::vector<keening::tes4::LeveledListRecord> parsed_lists;
+        assert(parser.ingest_leveled_list(oblivion_list, parsed_lists, keening::GameId::Tes4));
+        assert(parsed_lists.size() == 1);
+        const auto& legacy = parsed_lists.back();
+        assert(legacy.kind == keening::tes4::LeveledListRecord::Kind::Creature);
+        assert(legacy.chance_none == 5 && legacy.flags == 1);
+        assert(legacy.entries.size() == 1 && legacy.entries[0].level == 7);
+        assert(legacy.entries[0].form_id == 0x01000123 && legacy.entries[0].count == 1);
+
+        keening::ESMRecord fo3_list;
+        fo3_list.type = "LVLN";
+        fo3_list.form_id = 0x02000030;
+        fo3_list.subrecords.push_back({"LVLD", {0x85}});
+        fo3_list.subrecords.push_back({"LVLF", {0x02}});
+        std::vector<uint8_t> global; u32(global, 0x02000456);
+        fo3_list.subrecords.push_back({"LVLG", global});
+        std::vector<uint8_t> modern_entry;
+        u16(modern_entry, 12); u16(modern_entry, 0); u32(modern_entry, 0x02000789);
+        u16(modern_entry, 3); u16(modern_entry, 0);
+        fo3_list.subrecords.push_back({"LVLO", modern_entry});
+        assert(parser.ingest_leveled_list(fo3_list, parsed_lists, keening::GameId::Fo3));
+        const auto& modern = parsed_lists.back();
+        assert(modern.kind == keening::tes4::LeveledListRecord::Kind::Npc);
+        assert(modern.chance_none == 0x85 && modern.flags == 0x02);
+        assert(modern.chance_global_id == 0x02000456);
+        assert(modern.entries.size() == 1 && modern.entries[0].level == 12);
+        assert(modern.entries[0].form_id == 0x02000789 && modern.entries[0].count == 3);
+    }
+
     // TES4 LAND stores a 33x33 signed-delta VHGT grid, byte vertex arrays,
     // an optional FormID texture table, and BTXT/ATXT landscape layers.
     {
@@ -170,6 +211,28 @@ int main(int argc, char** argv) {
     stat.insert(stat.end(), key.begin(), key.end());
     auto top_group = grup(fourcc("STAT"), 0, stat);
     file.insert(file.end(),top_group.begin(),top_group.end());
+
+    const auto append_leveled_list = [&](const char* type, uint32_t form_id) {
+        std::vector<uint8_t> payload;
+        sub(payload, "EDID", str("TestLeveledList"));
+        sub(payload, "LVLD", {0x85});
+        if (g_extended_tes4_headers) sub(payload, "LVLF", {0x02});
+        std::vector<uint8_t> entry;
+        u16(entry, 3); u16(entry, 0); u32(entry, 0x01000123);
+        if (g_extended_tes4_headers) { u16(entry, 2); u16(entry, 0); }
+        sub(payload, "LVLO", entry);
+        auto encoded = record(type, form_id, payload);
+        file.insert(file.end(), encoded.begin(), encoded.end());
+    };
+    if (g_extended_tes4_headers) {
+        append_leveled_list("LVLC", 0x01000030);
+        append_leveled_list("LVLI", 0x01000031);
+        append_leveled_list("LVLN", 0x01000032);
+    } else {
+        append_leveled_list("LVLC", 0x01000030);
+        append_leveled_list("LVLI", 0x01000031);
+        append_leveled_list("LVSP", 0x01000032);
+    }
 
     std::vector<uint8_t> npc_payload;
     sub(npc_payload, "EDID", str("ScriptedNpc"));
@@ -344,6 +407,20 @@ int main(int argc, char** argv) {
     if (world.npcs.size() != 1 || world.npcs.front().script_id != 0x01001234 ||
         world.containers.size() != 1 || world.containers.front().script_id != 0) return 14;
     assert(world.statics.size() == 1);
+    assert(world.leveled_lists.size() == 3);
+    assert(world.leveled_lists_by_id.size() == 3);
+    const auto creature_list = world.leveled_lists_by_id.at(0x01000030);
+    assert(creature_list->kind == keening::tes4::LeveledListRecord::Kind::Creature);
+    assert(creature_list->entries.size() == 1 && creature_list->entries[0].form_id == 0x01000123);
+    if (g_extended_tes4_headers) {
+        assert(creature_list->chance_none == 0x85 && creature_list->flags == 0x02);
+        assert(creature_list->entries[0].count == 2);
+        assert(world.leveled_lists_by_id.at(0x01000032)->kind == keening::tes4::LeveledListRecord::Kind::Npc);
+    } else {
+        assert(creature_list->chance_none == 5 && creature_list->flags == 1);
+        assert(creature_list->entries[0].count == 1);
+        assert(world.leveled_lists_by_id.at(0x01000032)->kind == keening::tes4::LeveledListRecord::Kind::Spell);
+    }
     assert(world.statics[0].editor_id == "TestStatic");
     assert(world.statics[0].model_path == "Meshes\\Test\\Test.nif");
     assert(world.cells.size() == 1);
@@ -443,7 +520,8 @@ int main(int argc, char** argv) {
     }
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
-        "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE"};
+        "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
+        "LVLC", "LVLI", "LVSP"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -481,6 +559,16 @@ int main(int argc, char** argv) {
         std::cout << attached_references << " attached references\n";
         std::cout << "  " << attached_lands << "/" << real_world.lands.size()
                   << " LAND records attached to CELL coordinates/worldspaces\n";
+        if (!real_world.leveled_lists.empty()) {
+            size_t leveled_entries = 0;
+            for (const auto& list : real_world.leveled_lists)
+                leveled_entries += list.entries.size();
+            std::cout << "  " << real_world.leveled_lists.size() << " leveled lists, "
+                      << leveled_entries << " entries (LVLC "
+                      << real_reader.count_of("LVLC") << ", LVLI "
+                      << real_reader.count_of("LVLI") << ", LVSP "
+                      << real_reader.count_of("LVSP") << ")\n";
+        }
     }
 
     const fs::path malformed_path = fs::temp_directory_path() / "kagrenac_tes4_bad_compressed_size.esp";

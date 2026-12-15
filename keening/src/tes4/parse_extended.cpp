@@ -198,6 +198,61 @@ bool RecordParser::parse_misc(const ESMReader& reader, std::vector<MiscRecord>& 
     return true;
 }
 
+bool RecordParser::ingest_leveled_list(const ESMRecord& rec,
+                                      std::vector<LeveledListRecord>& out,
+                                      GameId game_id) {
+    LeveledListRecord list;
+    list.form_id = rec.form_id;
+    list.record_type = rec.type;
+    list.editor_id = rec.get_string("EDID");
+    if (rec.type == "LVLC") list.kind = LeveledListRecord::Kind::Creature;
+    else if (rec.type == "LVLN") list.kind = LeveledListRecord::Kind::Npc;
+    else if (rec.type == "LVSP") list.kind = LeveledListRecord::Kind::Spell;
+    else list.kind = LeveledListRecord::Kind::Item;
+
+    if (const auto* chance = rec.find("LVLD"); chance && !chance->data.empty()) {
+        list.chance_none = chance->data[0];
+        // Oblivion's legacy encoding stores Calculate From All Levels in the
+        // high bit of LVLD; later TES4-family files carry list flags in LVLF.
+        if (game_id == GameId::Tes4 && (list.chance_none & 0x80u) != 0) {
+            list.chance_none &= 0x7fu;
+            list.flags |= 0x01u;
+        }
+    }
+    if (const auto* flags = rec.find("LVLF"); flags && !flags->data.empty())
+        list.flags = static_cast<uint8_t>(list.flags | flags->data[0]);
+    if (const auto* global = rec.find("LVLG"); global && global->data.size() >= 4)
+        list.chance_global_id = read_formid(global);
+    if (const auto* script = rec.find("SCRI"); script && script->data.size() >= 4)
+        list.script_id = read_formid(script);
+    if (const auto* templ = rec.find("TNAM"); templ && templ->data.size() >= 4)
+        list.template_id = read_formid(templ);
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type != "LVLO" || sub.data.size() < 8) continue;
+        LeveledListEntry entry;
+        entry.level = read_int16(&sub, 0);
+        entry.form_id = read_formid(&sub, 4);
+        // Oblivion's legacy 8-byte LVLO omits count, which defaults to one.
+        if (sub.data.size() >= 10)
+            entry.count = read_int16(&sub, 8);
+        list.entries.push_back(entry);
+    }
+
+    out.push_back(std::move(list));
+    return true;
+}
+
+bool RecordParser::parse_leveled_lists(const ESMReader& reader,
+                                      std::vector<LeveledListRecord>& out) {
+    for (const auto& record : reader.get_records()) {
+        if (record.type == "LVLC" || record.type == "LVLI" ||
+            record.type == "LVLN" || record.type == "LVSP")
+            ingest_leveled_list(record, out, reader.game_id());
+    }
+    return true;
+}
+
 // ─── Actors / character defs ────────────────────────────────────────────────
 
 bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out) {

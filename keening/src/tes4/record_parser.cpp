@@ -1041,6 +1041,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.doors_by_id.clear();
     world.scripts_by_id.clear();
     world.packages_by_id.clear();
+    world.leveled_lists_by_id.clear();
     
     for (auto& ws : world.worldspaces) {
         world.worldspaces_by_id[ws.form_id] = &ws;
@@ -1097,6 +1098,9 @@ void RecordParser::build_indexes(WorldData& world) {
     }
     for (auto& p : world.packages) {
         if (p.form_id) world.packages_by_id[p.form_id] = &p;
+    }
+    for (auto& list : world.leveled_lists) {
+        if (list.form_id) world.leveled_lists_by_id[list.form_id] = &list;
     }
 }
 

@@ -14,6 +14,7 @@ independently from Oblivion and FNV.
 
 - [x] Identify the TES4-family BSA header and Fallout 3 v104 archive; verify default zlib compression and a per-file uncompressed override with a synthetic archive (`sunder_bsa_audio`). This does not establish compatibility with retail archives or all v104 flags.
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
+- [x] Decode FO3 LVLC/LVLI/LVLN list metadata and 12-byte LVLO level/reference/count entries (`keening_fo3_dispatch`, synthetic fixture).
 
 - [ ] Record groups and FormIDs
 - [ ] Master dependencies and overrides
@@ -77,4 +78,5 @@ independently from Oblivion and FNV.
 | `dev-v0.1.5-alpha2` working tree | FO3 CELL fixture now verifies 12-byte XCLC (including hide-land quad flags), 40-byte XCLL (including fog power), DATA no-LOD-water semantics, multiple regions, water-noise texture, image-space/climate/encounter-zone/acoustic-space/music FormIDs, and owner/rank fields. | Synthetic record fixture only; retail Fallout 3 CELL records and remaining FO3 semantics are still unaudited. |
 | `dev-v0.1.5-alpha2` working tree | FO3 WRLD fixture verifies WNAM/PNAM, XEZN, CNAM, NAM2/NAM3/NAM4, DNAM, MNAM/ONAM, ICON/MICO, DATA, NAM0/NAM9, INAM/ZNAM, and canopy/water paths. Schema references: [xEdit FO3 WRLD definition](https://tes5edit.github.io/fopdoc/Fallout3/Records/WRLD.html). | Synthetic only; retail Fallout 3 worldspace records remain unaudited. |
 | `dev-v0.1.5-alpha2` working tree | Shared TES4 LAND decoder now has synthetic coverage for signed 33×33 VHGT deltas, VNML/VCLR arrays, VTEX FormIDs, and BTXT/ATXT/VTXT layers. Schema reference: [xEdit FO3 LAND definition](https://tes5edit.github.io/fopdoc/Fallout3/Records/LAND.html). | Synthetic only; retail Fallout 3 terrain and coordinate association remain unaudited. |
+| `dev-v0.1.5-alpha3` working tree | Shared list decoder covers Fallout 3 LVLC/LVLI/LVLN kinds, LVLD chance-none, LVLF flags, LVLG global, and 12-byte LVLO count/reference fields. `keening_fo3_dispatch` passes the family-specific fixture. Schema references: [xEdit FO3 LVLC](https://tes5edit.github.io/fopdoc/Fallout3/Records/LVLC.html) and [LVLI](https://tes5edit.github.io/fopdoc/Fallout3/Records/LVLI.html). | Synthetic coverage only; FO3 retail plugins, nested-list resolution, and runtime list evaluation remain open. |
 | | | |

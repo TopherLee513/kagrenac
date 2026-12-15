@@ -93,6 +93,11 @@ Tes4RecordRegistry build_tes4_registry() {
     add("MISC", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_misc(r, w.misc_items);
     });
+    for (const char* type : {"LVLC", "LVLI", "LVLN", "LVSP"}) {
+        reg.add(type, [](const ESMRecord& r, ParseContext& ctx) {
+            return ctx.parser.ingest_leveled_list(r, ctx.world.leveled_lists, ctx.game_id);
+        });
+    }
 
     // Actors
     add("NPC_", [](RecordParser& p, const ESMRecord& r, WorldData& w) {

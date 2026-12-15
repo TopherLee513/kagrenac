@@ -421,6 +421,28 @@ struct MiscRecord {
     FormID script_id = 0;               // SCRI - attached script
 };
 
+/** One entry in a TES4-family leveled list. */
+struct LeveledListEntry {
+    int16_t level = 0;
+    FormID form_id = 0;
+    int16_t count = 1;                  // Oblivion's legacy 8-byte LVLO omits count.
+};
+
+/** Leveled creature, item, NPC, or spell list (LVLC/LVLI/LVLN/LVSP). */
+struct LeveledListRecord {
+    enum class Kind { Creature, Item, Npc, Spell };
+    FormID form_id = 0;
+    std::string record_type;
+    std::string editor_id;
+    Kind kind = Kind::Item;
+    uint8_t chance_none = 0;
+    uint8_t flags = 0;
+    FormID chance_global_id = 0;
+    FormID script_id = 0;               // Oblivion LVLC.
+    FormID template_id = 0;             // Oblivion LVLC / FO3 LVLN.
+    std::vector<LeveledListEntry> entries;
+};
+
 // ─── CHARACTERS ─────────────────────────────────────────────────────────────
 
 struct Attributes {
@@ -817,6 +839,7 @@ struct WorldData {
     std::vector<AlchemyRecord> alchemies;
     std::vector<IngredientRecord> ingredients;
     std::vector<MiscRecord> misc_items;
+    std::vector<LeveledListRecord> leveled_lists;
     
     // Characters
     std::vector<NPCRecord> npcs;
@@ -865,6 +888,7 @@ struct WorldData {
     std::map<FormID, DoorRecord*> doors_by_id;
     std::map<FormID, ScriptRecord*> scripts_by_id;
     std::map<FormID, PackageRecord*> packages_by_id;
+    std::map<FormID, LeveledListRecord*> leveled_lists_by_id;
     
     // Coverage / counts
     size_t total_records = 0;
