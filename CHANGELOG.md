@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Correct Oblivion CLOT parsing to read its 8-byte value/weight DATA and retain BMDT slots, gender-specific models/icons, enchantment charge, and script/enchantment links. The parser fixture verifies the payload boundary; retail validation and equipped clothing remain open.
 - Decode selected Oblivion and Fallout ARMO fields with game-specific DATA layouts, Fallout DNAM armor rating/threshold, BMDT slot flags, gender-specific model/icon paths, and common repair/equipment/sound/script/enchantment links. Oblivion/FO3/FNV synthetic fixtures pass; retail validation and equipped actor rendering remain open.
 - Decode selected Oblivion and Fallout WEAP fields using game-specific DATA layouts, Fallout DNAM/CRDT values, and FNV repeated WMI1 links. Synthetic Oblivion/FO3/FNV parser fixtures pass; retail validation and runtime weapon behavior remain open.
 - Decode placed TES4 references' ownership (XOWN/XRNK), lock/key data (XLOC), enable parents (XESP), counts (XCNT), linked references (XLKR), targets (XTRG), emittance (XEMI), and record flags. Oblivion/FO3/FNV synthetic fixtures pass; retail FO3 records remain unaudited.

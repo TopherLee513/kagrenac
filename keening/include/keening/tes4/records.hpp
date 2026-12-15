@@ -433,8 +433,14 @@ struct ClothingRecord {
     uint16_t flags = 0;                // DATA - flags
     uint8_t body_part = 0;             // DATA - body part
     uint8_t clothing_type = 0;         // DATA - clothing type
+    uint32_t biped_flags = 0;          // BMDT biped slot mask
+    uint16_t enchantment_charge = 0;    // ANAM
     FormID enchantment_id = 0;          // ENAM - enchantment
     FormID script_id = 0;               // SCRI - attached script
+    ModelPath male_world_model_path;    // MOD2
+    ModelPath female_model_path;       // MOD3
+    ModelPath female_world_model_path; // MOD4
+    TexturePath female_icon_path;      // ICO2
 };
 
 struct BookRecord {

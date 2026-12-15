@@ -820,7 +820,8 @@ bool RecordParser::parse_armors(const ESMReader& reader, std::vector<ArmorRecord
     return true;
 }
 
-bool RecordParser::ingest_clothing(const ESMRecord& rec, std::vector<ClothingRecord>& out) {
+bool RecordParser::ingest_clothing(const ESMRecord& rec, std::vector<ClothingRecord>& out,
+                                   GameId game_id) {
         ClothingRecord c;
         c.form_id = rec.form_id;
         c.editor_id = rec.get_string("EDID");
@@ -829,18 +830,20 @@ bool RecordParser::ingest_clothing(const ESMRecord& rec, std::vector<ClothingRec
         c.icon_path = rec.get_string("ICON");
         
         if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 12) {
-                c.weight = read_float(data, 0);
-                c.value = read_float(data, 4);
-                c.enchantment = read_uint16(data, 8);
-                c.flags = read_uint16(data, 10);
-                c.body_part = read_uint8(data, 12);
-                c.clothing_type = read_uint8(data, 13);
+            if (game_id == GameId::Tes4 && data->data.size() >= 8) {
+                c.value = static_cast<float>(read_uint32(data, 0));
+                c.weight = read_float(data, 4);
             }
         }
-        
-        if (const auto* enam = rec.find("ENAM")) c.enchantment_id = read_formid(enam, 0);
+        if (const auto* bmdt = rec.find("BMDT"); bmdt && bmdt->data.size() >= 4)
+            c.biped_flags = read_uint32(bmdt, 0);
+        if (const auto* charge = rec.find("ANAM")) c.enchantment_charge = read_uint16(charge);
+        if (const auto* enam = rec.find("ENAM")) c.enchantment_id = read_formid(enam);
         c.script_id = read_script_id(rec);
+        c.male_world_model_path = rec.get_string("MOD2");
+        c.female_model_path = rec.get_string("MOD3");
+        c.female_world_model_path = rec.get_string("MOD4");
+        c.female_icon_path = rec.get_string("ICO2");
         
         out.push_back(std::move(c));
     return true;
@@ -848,7 +851,7 @@ bool RecordParser::ingest_clothing(const ESMRecord& rec, std::vector<ClothingRec
 
 bool RecordParser::parse_clothings(const ESMReader& reader, std::vector<ClothingRecord>& out) {
     for (const auto* r : reader.records_of_type("CLOT")) {
-        ingest_clothing(*r, out);
+        ingest_clothing(*r, out, reader.game_id());
     }
     return true;
 }

@@ -340,6 +340,27 @@ int main(int argc, char** argv) {
         const auto armor_group = grup(fourcc("ARMO"), 0,
                                       record("ARMO", 0x01000035, armor_payload));
         file.insert(file.end(), armor_group.begin(), armor_group.end());
+        std::vector<uint8_t> clothing_payload;
+        sub(clothing_payload, "EDID", str("OblivionClothing"));
+        sub(clothing_payload, "MODL", str(R"(Clothes\Male.nif)"));
+        sub(clothing_payload, "MOD2", str(R"(Clothes\MaleGround.nif)"));
+        sub(clothing_payload, "MOD3", str(R"(Clothes\Female.nif)"));
+        sub(clothing_payload, "MOD4", str(R"(Clothes\FemaleGround.nif)"));
+        sub(clothing_payload, "ICON", str(R"(Clothes\Male.dds)"));
+        sub(clothing_payload, "ICO2", str(R"(Clothes\Female.dds)"));
+        std::vector<uint8_t> clothing_data; u32(clothing_data, 123); f32(clothing_data, 0.75f);
+        sub(clothing_payload, "DATA", clothing_data);
+        std::vector<uint8_t> clothing_biped; u32(clothing_biped, 0x00020005);
+        sub(clothing_payload, "BMDT", clothing_biped);
+        std::vector<uint8_t> clothing_charge; u16(clothing_charge, 60);
+        sub(clothing_payload, "ANAM", clothing_charge);
+        std::vector<uint8_t> clothing_enchant; u32(clothing_enchant, 0x01002201);
+        sub(clothing_payload, "ENAM", clothing_enchant);
+        std::vector<uint8_t> clothing_script; u32(clothing_script, 0x01002202);
+        sub(clothing_payload, "SCRI", clothing_script);
+        const auto clothing_group = grup(fourcc("CLOT"), 0,
+                                         record("CLOT", 0x01000036, clothing_payload));
+        file.insert(file.end(), clothing_group.begin(), clothing_group.end());
     }
 
     std::vector<uint8_t> npc_payload;
@@ -685,6 +706,22 @@ int main(int argc, char** argv) {
         assert(parsed_armor.health == 450 && parsed_armor.weight == 18.25f);
         assert(parsed_armor.biped_flags == 0x20);
         assert(parsed_armor.enchantment_id == 0x01002107);
+    }
+    if (!g_extended_tes4_headers) {
+        assert(world.clothings.size() == 1);
+        const auto& clothing = world.clothings.front();
+        assert(clothing.form_id == 0x01000036 && clothing.editor_id == "OblivionClothing");
+        assert(clothing.value == 123.0f && clothing.weight == 0.75f);
+        assert(clothing.biped_flags == 0x00020005 && clothing.enchantment_charge == 60);
+        assert(clothing.enchantment_id == 0x01002201 && clothing.script_id == 0x01002202);
+        assert(clothing.model_path == R"(Clothes\Male.nif)");
+        assert(clothing.male_world_model_path == R"(Clothes\MaleGround.nif)");
+        assert(clothing.female_model_path == R"(Clothes\Female.nif)");
+        assert(clothing.female_world_model_path == R"(Clothes\FemaleGround.nif)");
+        assert(clothing.icon_path == R"(Clothes\Male.dds)");
+        assert(clothing.female_icon_path == R"(Clothes\Female.dds)");
+    } else {
+        assert(world.clothings.empty());
     }
     if (world.npcs.size() != 1 || world.npcs.front().script_id != 0x01001234 ||
         world.containers.size() != 1 || world.containers.front().script_id != 0) return 14;
