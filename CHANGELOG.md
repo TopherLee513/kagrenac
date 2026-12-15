@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Parse TES4 ALCH `DATA` weight and `ENIT` value/flags correctly, retain Fallout addiction/consume references and raw paired EFID/EFIT payloads, and preserve icons and pickup/drop sound references. Synthetic Oblivion/FO3/FNV fixtures verify the distinct ENIT layouts; effect field interpretation and retail scans remain open.
 - Fix TES4-family MISC parsing to decode the 8-byte value/weight payload instead of requiring a Morrowind-style 12-byte layout.
 
 - Correct TES4-family BOOK parsing to decode the 10-byte flags/signed-skill/value/weight DATA and retain text, icons, script/enchantment, charge, and pickup/drop sound links. Oblivion/FO3/FNV synthetic fixtures pass; retail validation and book presentation remain open.

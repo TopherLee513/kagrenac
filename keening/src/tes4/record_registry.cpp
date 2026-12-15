@@ -87,8 +87,8 @@ Tes4RecordRegistry build_tes4_registry() {
     });
 
     // Extra items
-    add("ALCH", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_alchemy(r, w.alchemies);
+    reg.add("ALCH", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_alchemy(r, ctx.world.alchemies, ctx.game_id);
     });
     add("INGR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ingredient(r, w.ingredients);

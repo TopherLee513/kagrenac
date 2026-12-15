@@ -108,28 +108,40 @@ bool RecordParser::parse_ltex(const ESMReader& reader, std::vector<LtexRecord>& 
 
 // ─── Extra items ────────────────────────────────────────────────────────────
 
-bool RecordParser::ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecord>& out) {
+bool RecordParser::ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecord>& out,
+                                  GameId game_id) {
     AlchemyRecord a;
     a.form_id = rec.form_id;
     a.editor_id = rec.get_string("EDID");
     a.model_path = rec.get_string("MODL");
     a.display_name = rec.get_string("FULL");
     a.icon_path = rec.get_string("ICON");
+    a.small_icon_path = rec.get_string("MICO");
     a.script_id = read_script_id(rec);
     if (const auto* data = rec.find("DATA")) {
-        if (data->data.size() >= 12) {
-            a.weight = read_float(data, 0);
-            a.value = static_cast<float>(read_int32(data, 4));
-            a.flags = read_uint32(data, 8);
+        if (data->data.size() >= 4) a.weight = read_float(data, 0);
+    }
+    if (const auto* enit = rec.find("ENIT")) {
+        if (enit->data.size() >= 4) a.value = read_int32(enit, 0);
+        if (enit->data.size() >= 5) a.flags = enit->data[4];
+        // Fallout extends ENIT after the shared value/flags prefix.
+        if ((game_id == GameId::Fo3 || game_id == GameId::Fnv) && enit->data.size() >= 20) {
+            a.withdrawal_effect_id = read_formid(enit, 8);
+            a.addiction_chance = read_float(enit, 12);
+            a.consume_sound_id = read_formid(enit, 16);
         }
-        if (data->data.size() >= 16)
-            a.alchemy_type = read_uint32(data, 12);
     }
     for (const auto& sub : rec.subrecords) {
-        if (sub.type == "EFIT" && sub.data.size() >= 8)
-            a.effects.emplace_back(read_uint32(&sub, 0), read_uint32(&sub, 4));
+        if (sub.type == "ETYP" && sub.data.size() >= 4)
+            a.equipment_type = read_uint32(&sub, 0);
+        else if (sub.type == "YNAM" && sub.data.size() >= 4)
+            a.pickup_sound_id = read_formid(&sub);
+        else if (sub.type == "ZNAM" && sub.data.size() >= 4)
+            a.drop_sound_id = read_formid(&sub);
         else if (sub.type == "EFID" && sub.data.size() >= 4)
-            a.effects.emplace_back(read_uint32(&sub, 0), 0u);
+            a.effects.push_back({read_formid(&sub), {}});
+        else if (sub.type == "EFIT" && !a.effects.empty())
+            a.effects.back().data = sub.data;
     }
     out.push_back(std::move(a));
     return true;
@@ -137,7 +149,7 @@ bool RecordParser::ingest_alchemy(const ESMRecord& rec, std::vector<AlchemyRecor
 
 bool RecordParser::parse_alchemies(const ESMReader& reader, std::vector<AlchemyRecord>& out) {
     for (const auto* r : reader.records_of_type("ALCH"))
-        ingest_alchemy(*r, out);
+        ingest_alchemy(*r, out, reader.game_id());
     return true;
 }
 

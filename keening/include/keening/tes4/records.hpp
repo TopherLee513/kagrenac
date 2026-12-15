@@ -462,17 +462,28 @@ struct BookRecord {
     FormID drop_sound_id = 0;           // ZNAM
 };
 
+struct AlchemyEffectRecord {
+    FormID effect_id = 0;                 // EFID - magic effect FormID
+    std::vector<uint8_t> data;            // EFIT - game-specific encoded effect fields
+};
+
 struct AlchemyRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     ModelPath model_path;               // MODL
     std::string display_name;           // FULL
     TexturePath icon_path;              // ICON
-    float weight = 0.0f;               // DATA - weight
-    float value = 0.0f;                // DATA - value
-    uint32_t flags = 0;                // DATA - flags
-    uint32_t alchemy_type = 0;          // DATA - alchemy type
-    std::vector<std::pair<uint32_t, uint32_t>> effects; // EFCT - effects
+    TexturePath small_icon_path;        // MICO
+    float weight = 0.0f;                // DATA - weight
+    int32_t value = 0;                  // ENIT - value
+    uint8_t flags = 0;                  // ENIT - flags
+    FormID withdrawal_effect_id = 0;    // ENIT - FO3/FNV addiction effect
+    float addiction_chance = 0.0f;      // ENIT - FO3/FNV addiction chance
+    FormID consume_sound_id = 0;        // ENIT - FO3/FNV consume sound
+    uint32_t equipment_type = 0;        // ETYP - FO3/FNV equipment type
+    FormID pickup_sound_id = 0;         // YNAM
+    FormID drop_sound_id = 0;           // ZNAM
+    std::vector<AlchemyEffectRecord> effects; // paired EFID/EFIT fields
     FormID script_id = 0;               // SCRI - attached script
 };
 

@@ -104,6 +104,55 @@ int main(int argc, char** argv) {
         assert(parsed_misc.front().weight == 0.75f);
     }
 
+    // Oblivion ENIT ends after value/flags; Fallout extends it with
+    // withdrawal, addiction chance, and consume sound FormIDs.
+    for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
+                            keening::GameId::Fnv}) {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord alchemy_record;
+        alchemy_record.type = "ALCH";
+        alchemy_record.form_id = 0x01000011;
+        alchemy_record.subrecords.push_back({"FULL", str("Test Potion")});
+        alchemy_record.subrecords.push_back({"ICON", str("Textures\\Potion.dds")});
+        alchemy_record.subrecords.push_back({"MICO", str("Textures\\PotionSmall.dds")});
+        std::vector<uint8_t> data; f32(data, 0.5f);
+        alchemy_record.subrecords.push_back({"DATA", data});
+        std::vector<uint8_t> enit; u32(enit, 75); enit.push_back(0x02);
+        enit.insert(enit.end(), 3, 0);
+        if (game != keening::GameId::Tes4) {
+            u32(enit, 0x01000021); f32(enit, 0.25f); u32(enit, 0x01000022);
+        }
+        alchemy_record.subrecords.push_back({"ENIT", enit});
+        std::vector<uint8_t> effect_id; u32(effect_id, 0x01000031);
+        alchemy_record.subrecords.push_back({"EFID", effect_id});
+        std::vector<uint8_t> effect_data; u32(effect_data, 4); u32(effect_data, 2);
+        u32(effect_data, 9); u32(effect_data, 1); u32(effect_data, 16);
+        alchemy_record.subrecords.push_back({"EFIT", effect_data});
+        std::vector<uint8_t> consume; u32(consume, 0x01000041);
+        alchemy_record.subrecords.push_back({"YNAM", consume});
+        std::vector<uint8_t> drop; u32(drop, 0x01000042);
+        alchemy_record.subrecords.push_back({"ZNAM", drop});
+        std::vector<keening::tes4::AlchemyRecord> parsed_alchemy;
+        assert(parser.ingest_alchemy(alchemy_record, parsed_alchemy, game));
+        assert(parsed_alchemy.size() == 1);
+        const auto& potion = parsed_alchemy.front();
+        assert(potion.weight == 0.5f && potion.value == 75 && potion.flags == 0x02);
+        assert(potion.icon_path == "Textures\\Potion.dds");
+        assert(potion.small_icon_path == "Textures\\PotionSmall.dds");
+        assert(potion.effects.size() == 1 && potion.effects[0].effect_id == 0x01000031);
+        assert(potion.effects[0].data == effect_data);
+        assert(potion.pickup_sound_id == 0x01000041 && potion.drop_sound_id == 0x01000042);
+        if (game == keening::GameId::Tes4) {
+            assert(enit.size() == 8);
+            assert(potion.withdrawal_effect_id == 0 && potion.consume_sound_id == 0);
+        } else {
+            assert(enit.size() == 20);
+            assert(potion.withdrawal_effect_id == 0x01000021);
+            assert(potion.addiction_chance == 0.25f);
+            assert(potion.consume_sound_id == 0x01000022);
+        }
+    }
+
     // Oblivion uses legacy 8-byte LVLO rows and packs one list flag into the
     // high bit of LVLD; FO3 uses 12-byte rows and a separate LVLF field.
     {
