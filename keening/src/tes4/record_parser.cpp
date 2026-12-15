@@ -292,6 +292,15 @@ bool RecordParser::ingest_land(const ESMRecord& rec, std::vector<LandRecord>& ou
     constexpr size_t kVertices = 33u * 33u;
     LandRecord l;
     l.form_id = rec.form_id;
+    // Exterior LAND records live in CELL child groups. Preserve both IDs so
+    // coordinates can be inherited after all records have been ingested.
+    l.cell_id = rec.parent_form_id;
+    for (const auto& group : rec.group_path) {
+        if (group.type == 1) {
+            l.worldspace_id = group.label;
+            break;
+        }
+    }
 
     // TES4 LAND has no GRID subrecord. Its owning cell/group context is
     // retained separately by ESMReader; never infer coordinates from a
@@ -1021,6 +1030,8 @@ void RecordParser::build_indexes(WorldData& world) {
     world.cells_by_id.clear();
     world.cells_by_editor_id.clear();
     world.lands_by_grid.clear();
+    world.lands_by_id.clear();
+    world.lands_by_cell_id.clear();
     world.statics_by_id.clear();
     world.npcs_by_id.clear();
     world.weapons_by_id.clear();
@@ -1043,7 +1054,18 @@ void RecordParser::build_indexes(WorldData& world) {
     }
     
     for (auto& land : world.lands) {
-        world.lands_by_grid[land.grid_key()] = &land;
+        world.lands_by_id[land.form_id] = &land;
+        if (land.cell_id != 0)
+            world.lands_by_cell_id[land.cell_id] = &land;
+        const auto cell = world.cells_by_id.find(land.cell_id);
+        if (land.cell_id != 0 && cell != world.cells_by_id.end()) {
+            land.grid_x = cell->second->grid_x;
+            land.grid_y = cell->second->grid_y;
+            land.worldspace_id = cell->second->worldspace_id;
+            cell->second->land_id = land.form_id;
+        }
+        if (land.cell_id != 0)
+            world.lands_by_grid[land.grid_key()] = &land;
     }
     
     for (auto& s : world.statics) {

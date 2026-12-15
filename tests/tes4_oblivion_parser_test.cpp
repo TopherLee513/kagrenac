@@ -96,6 +96,10 @@ int main(int argc, char** argv) {
         keening::ESMRecord land_record;
         land_record.type = "LAND";
         land_record.form_id = 0x01000055;
+        land_record.parent_form_id = 0x01000001;
+        land_record.group_path = {{0x42, 1, 0, 0, {}},
+                                  {0x01000001, 6, 0, 0, {}},
+                                  {0x01000001, 9, 0, 0, {}}};
         std::vector<uint8_t> data; u32(data, 0x7); land_record.subrecords.push_back({"DATA", data});
         std::vector<uint8_t> heights; f32(heights, 1.0f); heights.resize(4 + 33 * 33 + 3, 0);
         heights[4] = 1; heights[5] = 2; heights[4 + 33] = 3;
@@ -113,6 +117,7 @@ int main(int argc, char** argv) {
         assert(parsed_lands.size() == 1);
         const auto& land = parsed_lands.front();
         assert(land.form_id == 0x01000055 && land.flags == 0x7);
+        assert(land.cell_id == 0x01000001 && land.worldspace_id == 0x42);
         assert(land.height_gradients.size() == 1089 && land.height_gradients[1] == 2);
         assert(land.heightmap[0] == 16.0f && land.heightmap[1] == 32.0f && land.heightmap[33] == 40.0f);
         assert(land.has_normals && land.normals.size() == 3267 && land.normals[0] == 0x7f);
@@ -122,6 +127,19 @@ int main(int argc, char** argv) {
         assert(land.layers[0].texture_id == 0x010000aa && land.layers[0].quadrant == 2);
         assert(land.layers[0].alpha_vertices.size() == 1);
         assert(land.layers[0].alpha_vertices[0].position == 17 && land.layers[0].alpha_vertices[0].opacity == 0.5f);
+
+        keening::tes4::WorldData indexed_world;
+        keening::tes4::CellRecord cell;
+        cell.form_id = land.cell_id; cell.worldspace_id = 0x42;
+        cell.is_interior = false; cell.grid_x = -17; cell.grid_y = 23;
+        indexed_world.cells.push_back(cell);
+        indexed_world.lands = parsed_lands;
+        land_parser.build_indexes(indexed_world);
+        assert(indexed_world.cells[0].land_id == land.form_id);
+        assert(indexed_world.lands[0].grid_x == -17 && indexed_world.lands[0].grid_y == 23);
+        assert(indexed_world.lands_by_id.at(land.form_id) == &indexed_world.lands[0]);
+        assert(indexed_world.lands_by_cell_id.at(cell.form_id) == &indexed_world.lands[0]);
+        assert(indexed_world.lands_by_grid.at("-17_23") == &indexed_world.lands[0]);
     }
 
     std::string fixture_name = "kagrenac_tes4_oblivion_test";
@@ -441,6 +459,18 @@ int main(int argc, char** argv) {
             std::cerr << argv[argument] << ": TES4 semantic dispatch failed\n";
             return 1;
         }
+        size_t attached_lands = 0;
+        for (const auto& land : real_world.lands) {
+            if (land.cell_id == 0) continue;
+            const auto cell = real_world.cells_by_id.find(land.cell_id);
+            if (cell == real_world.cells_by_id.end() ||
+                land.grid_x != cell->second->grid_x || land.grid_y != cell->second->grid_y ||
+                land.worldspace_id != cell->second->worldspace_id) {
+                std::cerr << argv[argument] << ": LAND owning CELL/worldspace mismatch\n";
+                return 1;
+            }
+            ++attached_lands;
+        }
         std::cout << argv[argument] << ": " << real_world.total_records
                   << " records, " << real_reader.get_type_counts().size()
                   << " record/group types, " << real_world.unhandled_type_counts.size()
@@ -449,6 +479,8 @@ int main(int argc, char** argv) {
         for (const auto& parsed_cell : real_world.cells)
             attached_references += parsed_cell.references.size();
         std::cout << attached_references << " attached references\n";
+        std::cout << "  " << attached_lands << "/" << real_world.lands.size()
+                  << " LAND records attached to CELL coordinates/worldspaces\n";
     }
 
     const fs::path malformed_path = fs::temp_directory_path() / "kagrenac_tes4_bad_compressed_size.esp";

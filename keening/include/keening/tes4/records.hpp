@@ -133,6 +133,7 @@ struct CellRecord {
     bool no_lod_water = false;           // DATA bit 0x08 (FO3/FNV)
     int32_t grid_x = 0;                  // XCLC - exterior grid
     int32_t grid_y = 0;
+    FormID land_id = 0;                  // LAND child record
     uint32_t force_hide_land_flags = 0;  // XCLC third uint32 (FO3/FNV)
     FormID worldspace_id = 0;            // WRLD - parent worldspace
     FormID region_id = 0;                // RGNN - region
@@ -168,8 +169,10 @@ struct CellRecord {
 
 struct LandRecord {
     FormID form_id = 0;                  // FormID
-    int16_t grid_x = 0;                 // GRID - cell grid
-    int16_t grid_y = 0;
+    FormID cell_id = 0;                  // owning CELL child group
+    FormID worldspace_id = 0;            // owning WRLD group
+    int32_t grid_x = 0;                  // inherited from owning exterior CELL
+    int32_t grid_y = 0;
     uint32_t flags = 0;                 // DATA - flags
     float height_offset = 0.0f;         // VHGT - height offset
     std::vector<float> heightmap;       // VHGT - 33x33 height samples
@@ -851,6 +854,8 @@ struct WorldData {
     std::map<FormID, CellRecord*> cells_by_id;
     std::map<std::string, CellRecord*> cells_by_editor_id;
     std::map<std::string, LandRecord*> lands_by_grid;
+    std::map<FormID, LandRecord*> lands_by_id;
+    std::map<FormID, LandRecord*> lands_by_cell_id;
     std::map<FormID, StaticRecord*> statics_by_id;
     std::map<FormID, NPCRecord*> npcs_by_id;
     std::map<FormID, WeaponRecord*> weapons_by_id;
