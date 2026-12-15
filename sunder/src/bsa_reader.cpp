@@ -366,7 +366,7 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
         auto& e=info.files[order[i]];
         const uint64_t next=(i+1<order.size())?info.files[order[i+1]].offset:file_size;
         const uint64_t end=static_cast<uint64_t>(e.offset)+e.size;
-        if(e.offset>=file_size || next<e.offset || next>file_size || end>next){info.error="TES4 BSA file payload outside archive or overlapping another payload";return false;}
+        if(e.offset>file_size || next<e.offset || next>file_size || end>next){info.error="TES4 BSA file payload outside archive or overlapping another payload";return false;}
     }
     return true;
 }

@@ -145,17 +145,19 @@ static std::vector<uint8_t> zlib_payload(const std::vector<uint8_t>& input) {
 
 static void write_test_fo3_bsa(const fs::path& path) {
     const std::string folder = "Meshes";
-    const std::vector<std::string> filenames = {"compressed.nif", "stored.nif"};
+    const std::vector<std::string> filenames = {"compressed.nif", "stored.nif", "empty.txt"};
     const std::vector<std::vector<uint8_t>> payloads = {
         zlib_payload({'N', 'I', 'F', '-', 'C', 'O', 'M', 'P'}),
         {'N', 'I', 'F', '-', 'R', 'A', 'W'},
+        {},
     };
     const uint32_t file_name_length = static_cast<uint32_t>(
-        filenames[0].size() + 1 + filenames[1].size() + 1);
+        filenames[0].size() + 1 + filenames[1].size() + 1 + filenames[2].size() + 1);
     const uint32_t folder_name_length = static_cast<uint32_t>(folder.size() + 1);
-    const uint32_t archive_offset = 36u + 16u + 2u * 16u + 1u + folder_name_length + file_name_length;
+    const uint32_t archive_offset = 36u + 16u + 3u * 16u + 1u + folder_name_length + file_name_length;
     const uint32_t first_payload_offset = archive_offset;
     const uint32_t second_payload_offset = first_payload_offset + static_cast<uint32_t>(payloads[0].size());
+    const uint32_t empty_payload_offset = second_payload_offset + static_cast<uint32_t>(payloads[1].size());
 
     std::vector<uint8_t> bytes;
     bytes.insert(bytes.end(), {'B', 'S', 'A', '\0'});
@@ -163,13 +165,13 @@ static void write_test_fo3_bsa(const fs::path& path) {
     append_u32(bytes, archive_offset);
     append_u32(bytes, 0x4); // Files are compressed unless a file toggles this flag.
     append_u32(bytes, 1); // Folder count.
-    append_u32(bytes, 2); // File count.
+    append_u32(bytes, 3); // File count.
     append_u32(bytes, folder_name_length);
     append_u32(bytes, file_name_length);
     append_u32(bytes, 0);
 
     append_u64(bytes, 0); // Folder hash is not used by path lookup.
-    append_u32(bytes, 2);
+    append_u32(bytes, 3);
     append_u32(bytes, 52); // File-record table offset.
 
     append_u64(bytes, 0);
@@ -178,6 +180,9 @@ static void write_test_fo3_bsa(const fs::path& path) {
     append_u64(bytes, 0);
     append_u32(bytes, static_cast<uint32_t>(payloads[1].size()) | 0x40000000u);
     append_u32(bytes, second_payload_offset);
+    append_u64(bytes, 0);
+    append_u32(bytes, 0x40000000u); // Empty file, explicitly uncompressed.
+    append_u32(bytes, empty_payload_offset);
 
     bytes.push_back(static_cast<uint8_t>(folder_name_length));
     bytes.insert(bytes.end(), folder.begin(), folder.end());
@@ -189,7 +194,7 @@ static void write_test_fo3_bsa(const fs::path& path) {
     for (const auto& payload : payloads)
         bytes.insert(bytes.end(), payload.begin(), payload.end());
 
-    assert(bytes.size() == second_payload_offset + payloads[1].size());
+    assert(bytes.size() == empty_payload_offset);
     std::ofstream out(path, std::ios::binary);
     assert(out);
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
@@ -237,11 +242,12 @@ int main() {
     const sunder::BSAInfo fo3 = sunder::BSAScanner::scan(fo3_bsa.string());
     assert(fo3.type == sunder::BSAType::TES4);
     assert(fo3.version == 104);
-    assert(fo3.files.size() == 2);
+    assert(fo3.files.size() == 3);
     assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\compressed.nif") ==
            std::vector<uint8_t>({'N', 'I', 'F', '-', 'C', 'O', 'M', 'P'}));
     assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\stored.nif") ==
            std::vector<uint8_t>({'N', 'I', 'F', '-', 'R', 'A', 'W'}));
+    assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\empty.txt").empty());
 
     fs::remove_all(root, ec);
     return 0;

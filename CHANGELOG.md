@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Accept TES4 BSA entries with zero payload bytes at the archive end while continuing to reject nonempty out-of-bounds or overlapping payloads.
 - Decode typed TES4 integer and float fields as explicit little-endian values, independent of host byte order.
 - Validate the declared uncompressed size of zlib-compressed TES4 plugin records and decode that size as little-endian; add valid and malformed compressed-record fixtures.
 - Correct Fallout 3's TES4-family game context to expect BSA v104, and add a synthetic FO3 v104 extraction fixture covering zlib-by-default data plus a per-file compression override.
