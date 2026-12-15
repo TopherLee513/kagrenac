@@ -940,14 +940,17 @@ struct QuestRecord {
 struct ScriptRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
-    uint32_t script_flags = 0;         // DATA - script flags
-    uint32_t script_type = 0;          // DATA - type
+    uint32_t script_flags = 0;         // legacy compatibility field; TES4 SCHR has no flags
+    uint32_t script_type = 0;          // SCHR - type
+    uint32_t compiled_size = 0;        // SCHR - compiled bytecode size
     uint32_t num_variables = 0;        // DATA - variable count
     uint32_t num_refs = 0;             // DATA - reference count
-    std::vector<uint8_t> bytecode;     // SCDT - compiled bytecode
+    std::vector<uint8_t> header_data;  // SCHR - preserved raw header
+    std::vector<uint8_t> bytecode;     // SCDA - compiled bytecode
     std::string source_code;           // SCTX - source code
-    std::vector<std::string> variables; // SCVR - variables
-    std::vector<FormID> references;     // SCDT - references
+    std::vector<std::string> variables; // SCVR - local variable names
+    std::vector<std::vector<uint8_t>> variable_data; // SLSD - local variable metadata
+    std::vector<FormID> references;     // SCRO - referenced FormIDs
 };
 
 // ─── AUDIO ─────────────────────────────────────────────────────────────────

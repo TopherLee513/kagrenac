@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Correct TES4-family SCPT parsing: read SCHR counts/type from their defined offsets, retain the raw header and SLSD local metadata, load bytecode from SCDA, collect each SCVR once, and read SCRO FormID references. Synthetic TES4/FO3/FNV fixtures pass; script VM execution remains open.
 - Correct TES4 dialogue decoding: Oblivion DIAL uses its one-byte DATA type, INFO uses the three-byte type/speaker/flags header and QSTI/TPIC links; Fallout DIAL flags and PNAM priority stay game-specific. Synthetic Oblivion dialogue fixture added; dialogue evaluation remains open.
 - Decode FO3/FNV INFO's 16-bit flags separately from Oblivion's one-byte flag field; add synthetic Fallout DIAL flags/priority and INFO linkage/response checks. TRDT response metadata and dialogue execution remain open.
 - Correct TES4 INGR to read weight from DATA and value/flags from ENIT; keep EFID FormIDs, raw EFIT bytes, and associated CTDA conditions instead of interpreting effect data as a numeric pair.

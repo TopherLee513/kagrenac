@@ -611,6 +611,21 @@ int main(int argc, char** argv) {
         file.insert(file.end(), info.begin(), info.end());
     }
 
+    std::vector<uint8_t> script_payload;
+    sub(script_payload, "EDID", str("TestScript"));
+    std::vector<uint8_t> script_header(4, 0);
+    u32(script_header, 1); u32(script_header, 3); u32(script_header, 1); u32(script_header, 0);
+    sub(script_payload, "SCHR", script_header);
+    sub(script_payload, "SCDA", {0xaa, 0xbb, 0xcc});
+    sub(script_payload, "SCTX", str("set myLocal to 1"));
+    std::vector<uint8_t> local_data; u32(local_data, 0); local_data.resize(24, 0);
+    sub(script_payload, "SLSD", local_data);
+    sub(script_payload, "SCVR", str("myLocal"));
+    std::vector<uint8_t> script_reference; u32(script_reference, 0x01000039);
+    sub(script_payload, "SCRO", script_reference);
+    auto script = record("SCPT", 0x0100003c, script_payload);
+    file.insert(file.end(), script.begin(), script.end());
+
     std::vector<uint8_t> npc_payload;
     sub(npc_payload, "EDID", str("ScriptedNpc"));
     std::vector<uint8_t> script_ref;
@@ -913,6 +928,16 @@ int main(int argc, char** argv) {
         assert(info.quest_id == 0x01000039 && info.topic_id == 0x01000038);
         assert(info.response_text == "Fallout response");
     }
+    assert(world.scripts.size() == 1);
+    const auto& parsed_script = world.scripts.front();
+    assert(parsed_script.editor_id == "TestScript");
+    assert(parsed_script.num_refs == 1 && parsed_script.compiled_size == 3);
+    assert(parsed_script.num_variables == 1 && parsed_script.script_type == 0);
+    assert(parsed_script.bytecode == (std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
+    assert(parsed_script.source_code == "set myLocal to 1");
+    assert(parsed_script.variables == (std::vector<std::string>{"myLocal"}));
+    assert(parsed_script.variable_data.size() == 1 && parsed_script.variable_data.front() == local_data);
+    assert(parsed_script.references == (std::vector<keening::FormID>{0x01000039}));
     assert(world.books.size() == 1 && world.books.front().form_id == 0x01000037);
     const auto& parsed_book = world.books.front();
     assert(parsed_book.editor_id == "TestBook" && parsed_book.display_name == "Test Book");

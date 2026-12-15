@@ -824,21 +824,26 @@ bool RecordParser::ingest_script(const ESMRecord& rec, std::vector<ScriptRecord>
     s.form_id = rec.form_id;
     s.editor_id = rec.get_string("EDID");
     s.source_code = rec.get_string("SCTX");
-    if (const auto* data = rec.find("SCHR")) {
-        // SCHR: 20+ bytes of header
-        if (data->data.size() >= 16) {
-            s.script_type = read_uint32(data, 4);
-            s.num_variables = read_uint32(data, 8);
-            s.script_flags = read_uint32(data, 12);
+    if (const auto* header = rec.find("SCHR")) {
+        s.header_data = header->data;
+        // TES4-family SCHR is 20 bytes: four opaque bytes, reference count,
+        // compiled size, variable count, then script type.
+        if (header->data.size() >= 20) {
+            s.num_refs = read_uint32(header, 4);
+            s.compiled_size = read_uint32(header, 8);
+            s.num_variables = read_uint32(header, 12);
+            s.script_type = read_uint32(header, 16);
         }
     }
-    if (const auto* scdt = rec.find("SCDT"))
-        s.bytecode.assign(scdt->data.begin(), scdt->data.end());
-    if (const auto* scvr = rec.find("SCVR"))
-        s.variables.push_back(scvr->as_string());
+    if (const auto* scda = rec.find("SCDA"))
+        s.bytecode.assign(scda->data.begin(), scda->data.end());
     for (const auto& sub : rec.subrecords) {
         if (sub.type == "SCVR")
             s.variables.push_back(sub.as_string());
+        else if (sub.type == "SLSD")
+            s.variable_data.push_back(sub.data);
+        else if (sub.type == "SCRO" && sub.data.size() >= sizeof(uint32_t))
+            s.references.push_back(read_formid(&sub, 0));
     }
     out.push_back(std::move(s));
     return true;
