@@ -791,21 +791,46 @@ bool RecordParser::parse_dialogue_infos(const ESMReader& reader, std::vector<Dia
     return true;
 }
 
-bool RecordParser::ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& out) {
+bool RecordParser::ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& out,
+                                GameId game_id) {
     QuestRecord q;
     q.form_id = rec.form_id;
     q.editor_id = rec.get_string("EDID");
     q.display_name = rec.get_string("FULL");
-    q.quest_text = rec.get_string("NNAM");
+    q.icon_path = rec.get_string("ICON");
+    if (const auto* script = rec.find("SCRI")) q.script_id = read_formid(script, 0);
     if (const auto* data = rec.find("DATA")) {
-        if (data->data.size() >= 4) q.flags = read_int32(data, 0);
-        if (data->data.size() >= 8) q.priority = read_int32(data, 4);
+        if (game_id == GameId::Tes4) {
+            if (!data->data.empty()) q.flags = read_uint8(data, 0);
+            if (data->data.size() >= 2) q.priority = read_uint8(data, 1);
+        } else {
+            if (!data->data.empty()) q.flags = read_uint8(data, 0);
+            if (data->data.size() >= 2) q.priority = read_uint8(data, 1);
+            if (data->data.size() >= 8) q.quest_delay = read_float(data, 4);
+        }
     }
+    QuestStage* current_stage = nullptr;
+    QuestObjective* current_objective = nullptr;
+    uint8_t pending_log_flags = 0;
     for (const auto& sub : rec.subrecords) {
-        if (sub.type == "QOBJ" && sub.data.size() >= 4)
-            q.objectives.push_back(read_formid(&sub, 0));
-        else if (sub.type == "INDX" && sub.data.size() >= 4)
-            q.journal_entries.push_back(read_uint32(&sub, 0));
+        if (sub.type == "INDX" && sub.data.size() >= 2) {
+            q.stages.push_back({read_int16(&sub, 0), {}});
+            current_stage = &q.stages.back();
+            current_objective = nullptr;
+        } else if (sub.type == "QSDT" && !sub.data.empty()) {
+            pending_log_flags = read_uint8(&sub, 0);
+        } else if (sub.type == "CNAM" && current_stage) {
+            current_stage->entries.push_back({pending_log_flags, sub.as_string()});
+            pending_log_flags = 0;
+        } else if (sub.type == "QOBJ" && sub.data.size() >= 4) {
+            q.objectives.push_back({read_int32(&sub, 0), {}, {}});
+            current_objective = &q.objectives.back();
+            current_stage = nullptr;
+        } else if (sub.type == "NNAM" && current_objective) {
+            current_objective->description = sub.as_string();
+        } else if (sub.type == "QSTA" && current_objective && sub.data.size() >= 4) {
+            current_objective->targets.push_back(read_formid(&sub, 0));
+        }
     }
     out.push_back(std::move(q));
     return true;
@@ -813,7 +838,7 @@ bool RecordParser::ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& 
 
 bool RecordParser::parse_quests(const ESMReader& reader, std::vector<QuestRecord>& out) {
     for (const auto* r : reader.records_of_type("QUST"))
-        ingest_quest(*r, out);
+        ingest_quest(*r, out, reader.game_id());
     return true;
 }
 

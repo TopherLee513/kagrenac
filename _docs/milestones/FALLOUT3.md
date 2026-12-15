@@ -6,6 +6,7 @@
 - [x] Parse FO3/FNV CREA sound-event groups and per-sound chance values from CSDT/CSDI/CSDC blocks. Synthetic FO3/FNV fixtures pass. Schema reference: [FO3 CREA](https://tes5edit.github.io/fopdoc/Fallout3/Records/CREA.html).
 - [x] Decode Fallout DIAL type/flags and float PNAM priority plus INFO type/next-speaker/16-bit flags, QSTI/TPIC links, and response text in a synthetic family fixture. Response collections/TRDT, embedded scripts, ordered links, and retail plugin verification remain open. Schema references: [FO3 DIAL](https://tes5edit.github.io/fopdoc/Fallout3/Records/DIAL.html) and [FO3 INFO](https://tes5edit.github.io/fopdoc/Fallout3/Records/INFO.html).
 - [x] Decode TES4-family SCPT SCHR reference/compiled/local counts and script type, preserve its raw header and SLSD local metadata, read SCDA bytecode and SCRO FormIDs, and retain each SCVR name once. Synthetic Oblivion/FO3/FNV fixtures pass; script bytecode interpretation/execution and retail validation remain open. Schema reference: [FO3 script collection](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/Script.html).
+- [x] Decode FO3/FNV QUST flags, priority, delay, signed stage indexes, stage log flags/text, objective indexes/descriptions/targets, and SCRI/ICON links with a synthetic family fixture. Quest-state behavior, embedded result scripts, and retail plugin validation remain open. Schema reference: [FO3 QUST](https://tes5edit.github.io/fopdoc/Fallout3/Records/QUST.html).
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 

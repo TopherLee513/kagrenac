@@ -137,8 +137,8 @@ Tes4RecordRegistry build_tes4_registry() {
     reg.add("INFO", [](const ESMRecord& r, ParseContext& ctx) {
         return ctx.parser.ingest_dialogue_info(r, ctx.world.dialogue_infos, ctx.game_id);
     });
-    add("QUST", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_quest(r, w.quests);
+    reg.add("QUST", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_quest(r, ctx.world.quests, ctx.game_id);
     });
 
     // Scripts / audio / world extras

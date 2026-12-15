@@ -43,6 +43,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Decode selected Oblivion BOOK flags, signed skill, value/weight, text, icons, and script/enchantment/charge/sound links in the synthetic TES4-family fixture.
 - [x] Decode Oblivion DIAL's one-byte DATA type and INFO's type/next-speaker/flags bytes, quest/topic/previous links, response text, and source script in a synthetic fixture. Dialogue condition evaluation and response-order reconstruction remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
 - [x] Decode TES4-family SCPT SCHR reference/compiled/local counts and script type, preserve its raw header and SLSD local metadata, read SCDA bytecode and SCRO FormIDs, and retain each SCVR name once. Synthetic Oblivion/FO3/FNV fixtures pass; interpreting bytecode and executing scripts remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
+- [x] Decode Oblivion QUST's two-byte flags/priority DATA, indexed stages, QSDT/CNAM journal entries, objective indexes/labels/targets, and SCRI/ICON links in the shared synthetic fixture. Quest execution and embedded result scripts remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
 
 ## World and actors
 

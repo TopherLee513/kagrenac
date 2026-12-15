@@ -159,7 +159,8 @@ public:
                          GameId game_id = GameId::Tes4);
     bool ingest_dialogue_info(const ESMRecord& rec, std::vector<DialogueInfoRecord>& out,
                               GameId game_id = GameId::Tes4);
-    bool ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& out);
+    bool ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& out,
+                      GameId game_id = GameId::Tes4);
 
     bool ingest_script(const ESMRecord& rec, std::vector<ScriptRecord>& out);
     bool ingest_sound(const ESMRecord& rec, std::vector<SoundRecord>& out);

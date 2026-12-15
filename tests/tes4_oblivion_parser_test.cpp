@@ -626,6 +626,29 @@ int main(int argc, char** argv) {
     auto script = record("SCPT", 0x0100003c, script_payload);
     file.insert(file.end(), script.begin(), script.end());
 
+    std::vector<uint8_t> quest_payload;
+    sub(quest_payload, "EDID", str("TestQuest"));
+    sub(quest_payload, "FULL", str("A Test Quest"));
+    sub(quest_payload, "ICON", str("Interface\\Quest.dds"));
+    std::vector<uint8_t> quest_script; u32(quest_script, 0x0100003c); sub(quest_payload, "SCRI", quest_script);
+    if (g_extended_tes4_headers) {
+        std::vector<uint8_t> data{0x03, 8, 0, 0}; f32(data, 1.5f); sub(quest_payload, "DATA", data);
+    } else {
+        sub(quest_payload, "DATA", {0x05, 7});
+    }
+    std::vector<uint8_t> stage; u16(stage, 10); sub(quest_payload, "INDX", stage);
+    sub(quest_payload, "QSDT", {0x01});
+    sub(quest_payload, "CNAM", str("First stage journal entry"));
+    stage.clear(); u16(stage, 20); sub(quest_payload, "INDX", stage);
+    sub(quest_payload, "QSDT", {0x02});
+    sub(quest_payload, "CNAM", str("Second stage journal entry"));
+    std::vector<uint8_t> objective; u32(objective, 3); sub(quest_payload, "QOBJ", objective);
+    sub(quest_payload, "NNAM", str("Find the hidden object"));
+    std::vector<uint8_t> target; u32(target, 0x01000040); target.insert(target.end(), 4, 0);
+    sub(quest_payload, "QSTA", target);
+    auto quest = record("QUST", 0x0100003d, quest_payload);
+    file.insert(file.end(), quest.begin(), quest.end());
+
     std::vector<uint8_t> npc_payload;
     sub(npc_payload, "EDID", str("ScriptedNpc"));
     std::vector<uint8_t> script_ref;
@@ -938,6 +961,22 @@ int main(int argc, char** argv) {
     assert(parsed_script.variables == (std::vector<std::string>{"myLocal"}));
     assert(parsed_script.variable_data.size() == 1 && parsed_script.variable_data.front() == local_data);
     assert(parsed_script.references == (std::vector<keening::FormID>{0x01000039}));
+    assert(world.quests.size() == 1);
+    const auto& parsed_quest = world.quests.front();
+    assert(parsed_quest.editor_id == "TestQuest" && parsed_quest.display_name == "A Test Quest");
+    assert(parsed_quest.flags == (g_extended_tes4_headers ? 3 : 5));
+    assert(parsed_quest.priority == (g_extended_tes4_headers ? 8 : 7));
+    assert(parsed_quest.icon_path == "Interface\\Quest.dds");
+    assert(parsed_quest.script_id == 0x0100003c);
+    assert(parsed_quest.stages.size() == 2);
+    assert(parsed_quest.stages[0].index == 10 && parsed_quest.stages[0].entries.size() == 1);
+    assert(parsed_quest.stages[0].entries[0].flags == 1);
+    assert(parsed_quest.stages[0].entries[0].text == "First stage journal entry");
+    assert(parsed_quest.stages[1].index == 20 && parsed_quest.stages[1].entries[0].flags == 2);
+    assert(parsed_quest.objectives.size() == 1 && parsed_quest.objectives[0].index == 3);
+    assert(parsed_quest.objectives[0].description == "Find the hidden object");
+    assert(parsed_quest.objectives[0].targets == (std::vector<keening::FormID>{0x01000040}));
+    assert(parsed_quest.quest_delay == (g_extended_tes4_headers ? 1.5f : 0.0f));
     assert(world.books.size() == 1 && world.books.front().form_id == 0x01000037);
     const auto& parsed_book = world.books.front();
     assert(parsed_book.editor_id == "TestBook" && parsed_book.display_name == "Test Book");

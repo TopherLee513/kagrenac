@@ -924,15 +924,34 @@ struct DialogueInfoRecord {
     std::vector<std::string> conditions; // CTDA - quest conditions
 };
 
+struct QuestLogEntry {
+    uint8_t flags = 0;                  // QSDT - complete/fail flags
+    std::string text;                   // CNAM - journal text
+};
+
+struct QuestStage {
+    int16_t index = 0;                  // INDX - stage index
+    std::vector<QuestLogEntry> entries; // QSDT/CNAM log entry collections
+};
+
+struct QuestObjective {
+    int32_t index = 0;                  // QOBJ - objective index
+    std::string description;            // NNAM - objective label
+    std::vector<FormID> targets;         // QSTA - target references
+};
+
 struct QuestRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     std::string display_name;           // FULL
+    FormID script_id = 0;                // SCRI - quest script
+    TexturePath icon_path;               // ICON
     int32_t flags = 0;                 // DATA - quest flags
     int32_t priority = 0;              // DATA - priority
-    std::vector<FormID> journal_entries; // JOUR - journal entries
+    float quest_delay = 0.0f;            // FO3/FNV DATA - delay
+    std::vector<QuestStage> stages;      // INDX stages and journal log entries
     std::string quest_text;             // QSTN - quest text
-    std::vector<FormID> objectives;     // QOBJ - objectives
+    std::vector<QuestObjective> objectives;
 };
 
 // ─── SCRIPTING ─────────────────────────────────────────────────────────────
