@@ -18,6 +18,7 @@ dependencies. See [architecture](../ARCHITECTURE.md).
 - [x] Read plugin header/master metadata and inspect selected save metadata without treating saves as plugins.
 - [x] Parse TES4 container/GRUP structures and the currently implemented typed record subset.
 - [x] Preserve TES4 header subrecords and per-record GRUP ancestry; decode `XXXX` extended-size subrecords and use the GRUP type (not printable-byte heuristics) to interpret parent labels.
+- [x] Decompress TES4 compressed records with bounded output and require the decoded byte count to match the declared size; cover valid compressed data and mismatched-size rejection in `keening_tes4_oblivion_parser`.
 - [x] Allow explicit TES4-family game identity hints for Oblivion, Fallout 3, and New Vegas when the shared `TES4` magic is ambiguous.
 - [x] Share the raw 32-bit `keening::FormID` between the format-neutral record container and `keening::tes4::FormID`; typed TES4 cell references retain both placed-reference and base-record IDs unchanged.
 - [x] Build and test the Keening core independently of Godot.

@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Validate the declared uncompressed size of zlib-compressed TES4 plugin records and decode that size as little-endian; add valid and malformed compressed-record fixtures.
 - Correct Fallout 3's TES4-family game context to expect BSA v104, and add a synthetic FO3 v104 extraction fixture covering zlib-by-default data plus a per-file compression override.
 - Keep assert-based test setup and checks active in Release builds, align the Wraithguard smoke test with the documented export layout, and fix Godot script typing and EditorPlugin unique-name references exposed by Android export validation.
 - Improve TES4 BSA extraction for Oblivion and Fallout 3 archives: honor the per-file compression toggle, strip the compressed-size prefix before zlib decoding, and safely skip verified embedded path prefixes in v104 archives. Real-install and fixture verification remain outstanding.

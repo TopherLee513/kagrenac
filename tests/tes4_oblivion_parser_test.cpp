@@ -14,6 +14,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <zlib.h>
 
 namespace fs = std::filesystem;
 
@@ -31,6 +32,21 @@ static std::vector<uint8_t> record(const char* type, uint32_t form, const std::v
                                     uint32_t flags = 0) {
     std::vector<uint8_t> b; tag(b,type); u32(b, static_cast<uint32_t>(payload.size()));
     u32(b,flags); u32(b,form); u32(b,0); b.insert(b.end(),payload.begin(),payload.end()); return b;
+}
+
+static std::vector<uint8_t> compressed_record(const char* type, uint32_t form,
+                                               const std::vector<uint8_t>& payload,
+                                               uint32_t declared_size = 0) {
+    uLongf compressed_size = compressBound(static_cast<uLong>(payload.size()));
+    std::vector<uint8_t> compressed(compressed_size);
+    const int result = compress2(compressed.data(), &compressed_size, payload.data(),
+                                 static_cast<uLong>(payload.size()), Z_BEST_SPEED);
+    assert(result == Z_OK);
+    compressed.resize(compressed_size);
+    std::vector<uint8_t> stored;
+    u32(stored, declared_size == 0 ? static_cast<uint32_t>(payload.size()) : declared_size);
+    stored.insert(stored.end(), compressed.begin(), compressed.end());
+    return record(type, form, stored, 0x00040000u);
 }
 
 static std::vector<uint8_t> grup(uint32_t label, uint32_t group_type,
@@ -67,7 +83,7 @@ int main(int argc, char** argv) {
     sub(stat_payload,"FULL",str("Test Static"));
     sub(stat_payload,"MODL",str("Meshes\\Test\\Test.nif"));
     sub_extended(stat_payload, "OBND", std::vector<uint8_t>(70000, 0x5a));
-    auto stat = record("STAT",0x01000001,stat_payload);
+    auto stat = compressed_record("STAT",0x01000001,stat_payload);
 
     // A common TES4 record outside our semantic registry proves that unknown
     // types remain visible to the coverage report rather than being discarded.
@@ -198,6 +214,25 @@ int main(int argc, char** argv) {
         std::cout << attached_references << " attached references\n";
     }
 
+    const fs::path malformed_path = fs::temp_directory_path() / "kagrenac_tes4_bad_compressed_size.esp";
+    std::vector<uint8_t> malformed_file = header;
+    std::vector<uint8_t> malformed_payload;
+    sub(malformed_payload, "EDID", str("BadCompressedSize"));
+    const auto malformed_record = compressed_record(
+        "STAT", 0x01000010, malformed_payload,
+        static_cast<uint32_t>(malformed_payload.size() + 1));
+    const auto malformed_group = grup(fourcc("STAT"), 0, malformed_record);
+    malformed_file.insert(malformed_file.end(), malformed_group.begin(), malformed_group.end());
+    {
+        std::ofstream malformed_out(malformed_path, std::ios::binary);
+        malformed_out.write(reinterpret_cast<const char*>(malformed_file.data()),
+                             static_cast<std::streamsize>(malformed_file.size()));
+    }
+    keening::ESMReader malformed_reader;
+    assert(!malformed_reader.load(malformed_path.string()));
+    assert(malformed_reader.last_error().find("compressed record size mismatch") != std::string::npos);
+
     fs::remove(path);
+    fs::remove(malformed_path);
     return 0;
 }

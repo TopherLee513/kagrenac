@@ -371,8 +371,7 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
             m_error = "TES4 compressed record is missing its uncompressed-size prefix in " + rec.type;
             return false;
         }
-        uint32_t uncomp_size = 0;
-        std::memcpy(&uncomp_size, buf, 4);
+        const uint32_t uncomp_size = read_u32_le(buf);
         if (uncomp_size == 0 || uncomp_size > 64u * 1024u * 1024u) {
             m_error = "TES4 bad uncompressed size in " + rec.type;
             return false;
@@ -380,8 +379,10 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
         std::vector<uint8_t> decoded(uncomp_size);
         uLongf dest_len = uncomp_size;
         int z = kagrenac::inflate_buffer(decoded.data(), &dest_len, buf + 4, static_cast<uLong>(len - 4));
-        if (z != Z_OK) {
-            m_error = "TES4 zlib decompress failed in " + rec.type + " code=" + std::to_string(z);
+        if (z != Z_OK || dest_len != uncomp_size) {
+            m_error = z != Z_OK
+                ? "TES4 zlib decompress failed in " + rec.type + " code=" + std::to_string(z)
+                : "TES4 compressed record size mismatch in " + rec.type;
             return false;
         }
         payload.swap(decoded);
