@@ -174,13 +174,23 @@ struct LandRecord {
     float height_offset = 0.0f;         // VHGT - height offset
     std::vector<float> heightmap;       // VHGT - 33x33 height samples
     std::vector<uint8_t> normals;       // VNML - 33x33 normals
-    std::vector<uint16_t> textures;     // VTEX - 33x33 texture indices
+    std::vector<FormID> textures;       // VTEX - LTEX FormID lookup table
     std::vector<uint8_t> colors;        // VCLR - vertex colors
-    uint32_t texture_count = 0;         // data - texture count
+    struct Layer {
+        FormID texture_id = 0;          // BTXT/ATXT - LTEX
+        uint8_t quadrant = 0;           // 0=BL, 1=BR, 2=TL, 3=TR
+        int16_t layer = 0;
+        bool alpha = false;
+        struct AlphaVertex { uint16_t position = 0; float opacity = 0.0f; };
+        std::vector<AlphaVertex> alpha_vertices; // VTXT
+    };
+    std::vector<int8_t> height_gradients; // VHGT signed row gradients
+    std::vector<Layer> layers;           // BTXT / ATXT + VTXT groups
     bool has_heights = false;
     bool has_normals = false;
     bool has_textures = false;
     bool has_colors = false;
+    bool has_layers = false;
     
     std::string grid_key() const {
         return std::to_string(grid_x) + "_" + std::to_string(grid_y);

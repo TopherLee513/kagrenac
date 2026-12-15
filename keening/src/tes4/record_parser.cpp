@@ -289,63 +289,71 @@ bool RecordParser::parse_cells(const ESMReader& reader, std::vector<CellRecord>&
 }
 
 bool RecordParser::ingest_land(const ESMRecord& rec, std::vector<LandRecord>& out) {
-        LandRecord l;
-        l.form_id = rec.form_id;
-        
-        if (const auto* grid = rec.find("GRID")) {
-            if (grid->data.size() >= 4) {
-                l.grid_x = read_int16(grid, 0);
-                l.grid_y = read_int16(grid, 2);
+    constexpr size_t kVertices = 33u * 33u;
+    LandRecord l;
+    l.form_id = rec.form_id;
+
+    // TES4 LAND has no GRID subrecord. Its owning cell/group context is
+    // retained separately by ESMReader; never infer coordinates from a
+    // nonexistent LAND payload field.
+    if (const auto* data = rec.find("DATA"); data && data->data.size() >= 4)
+        l.flags = read_uint32(data, 0);
+
+    if (const auto* vhgt = rec.find("VHGT"); vhgt && vhgt->data.size() >= 4 + kVertices) {
+        l.height_offset = read_float(vhgt, 0);
+        l.height_gradients.resize(kVertices);
+        for (size_t i = 0; i < kVertices; ++i)
+            l.height_gradients[i] = static_cast<int8_t>(vhgt->data[4 + i]);
+
+        // VHGT stores signed deltas: the first sample of each row is relative
+        // to the first sample of the previous row; remaining samples are
+        // relative to the previous sample in the same row.
+        l.heightmap.resize(kVertices);
+        float row_start = l.height_offset;
+        for (size_t y = 0; y < 33; ++y) {
+            float value = row_start;
+            for (size_t x = 0; x < 33; ++x) {
+                value += static_cast<float>(l.height_gradients[y * 33 + x]);
+                l.heightmap[y * 33 + x] = value * 8.0f;
             }
+            row_start = l.heightmap[y * 33] / 8.0f;
         }
-        
-        if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 8) {
-                l.flags = read_uint32(data, 0);
-                l.texture_count = read_uint32(data, 4);
-            }
+        l.has_heights = true;
+    }
+
+    if (const auto* vnml = rec.find("VNML"); vnml && vnml->data.size() >= kVertices * 3) {
+        l.has_normals = true;
+        l.normals.assign(vnml->data.begin(), vnml->data.begin() + kVertices * 3);
+    }
+    if (const auto* vclr = rec.find("VCLR"); vclr && vclr->data.size() >= kVertices * 3) {
+        l.has_colors = true;
+        l.colors.assign(vclr->data.begin(), vclr->data.begin() + kVertices * 3);
+    }
+    if (const auto* vtex = rec.find("VTEX"); vtex && vtex->data.size() % 4 == 0) {
+        l.has_textures = true;
+        l.textures.reserve(vtex->data.size() / 4);
+        for (size_t offset = 0; offset < vtex->data.size(); offset += 4)
+            l.textures.push_back(read_uint32(vtex, offset));
+    }
+
+    for (size_t i = 0; i < rec.subrecords.size(); ++i) {
+        const auto& sub = rec.subrecords[i];
+        if ((sub.type != "BTXT" && sub.type != "ATXT") || sub.data.size() < 8)
+            continue;
+        LandRecord::Layer layer;
+        layer.texture_id = read_uint32(&sub, 0);
+        layer.quadrant = sub.data[4];
+        layer.layer = read_int16(&sub, 6);
+        layer.alpha = sub.type == "ATXT";
+        if (layer.alpha && i + 1 < rec.subrecords.size() && rec.subrecords[i + 1].type == "VTXT") {
+            const auto& vertices = rec.subrecords[++i];
+            for (size_t offset = 0; offset + 8 <= vertices.data.size(); offset += 8)
+                layer.alpha_vertices.push_back({read_uint16(&vertices, offset), read_float(&vertices, offset + 4)});
         }
-        
-        if (const auto* vhgt = rec.find("VHGT")) {
-            // Oblivion: 33x33 heightmap (1089 samples)
-            if (vhgt->data.size() >= 4 + 33 * 33 * 2) {
-                l.height_offset = read_float(vhgt, 0);
-                l.has_heights = true;
-                l.heightmap.resize(33 * 33);
-                
-                // Read int16 heights (Oblivion uses int16 offsets)
-                for (int i = 0; i < 33 * 33; ++i) {
-                    int16_t h = read_int16(vhgt, 4 + i * 2);
-                    l.heightmap[i] = l.height_offset + (h / 8.0f);
-                }
-            }
-        }
-        
-        if (const auto* vnml = rec.find("VNML")) {
-            // Oblivion: 33x33 normals (1089 samples, 3 bytes each)
-            if (vnml->data.size() >= 33 * 33 * 3) {
-                l.has_normals = true;
-                l.normals.resize(33 * 33 * 3);
-                std::memcpy(l.normals.data(), vnml->data.data(), 33 * 33 * 3);
-            }
-        }
-        
-        if (const auto* vtex = rec.find("VTEX")) {
-            // Oblivion: 33x33 texture indices (1089 samples, 2 bytes each)
-            if (vtex->data.size() >= 33 * 33 * 2) {
-                l.has_textures = true;
-                l.textures.resize(33 * 33);
-                std::memcpy(l.textures.data(), vtex->data.data(), 33 * 33 * 2);
-            }
-        }
-        
-        if (const auto* vclr = rec.find("VCLR")) {
-            // Vertex colors (optional)
-            l.has_colors = true;
-            l.colors.assign(vclr->data.begin(), vclr->data.end());
-        }
-        
-        out.push_back(std::move(l));
+        l.layers.push_back(std::move(layer));
+    }
+    l.has_layers = !l.layers.empty();
+    out.push_back(std::move(l));
     return true;
 }
 

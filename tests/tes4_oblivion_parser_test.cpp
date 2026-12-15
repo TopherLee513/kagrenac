@@ -89,6 +89,41 @@ int main(int argc, char** argv) {
     assert(keening::tes4::RecordParser::read_int32(&little_endian_fields, 4) == -2);
     assert(keening::tes4::RecordParser::read_float(&little_endian_fields, 8) == 1.0f);
 
+    // TES4 LAND stores a 33x33 signed-delta VHGT grid, byte vertex arrays,
+    // an optional FormID texture table, and BTXT/ATXT landscape layers.
+    {
+        keening::tes4::RecordParser land_parser;
+        keening::ESMRecord land_record;
+        land_record.type = "LAND";
+        land_record.form_id = 0x01000055;
+        std::vector<uint8_t> data; u32(data, 0x7); land_record.subrecords.push_back({"DATA", data});
+        std::vector<uint8_t> heights; f32(heights, 1.0f); heights.resize(4 + 33 * 33 + 3, 0);
+        heights[4] = 1; heights[5] = 2; heights[4 + 33] = 3;
+        land_record.subrecords.push_back({"VHGT", heights});
+        land_record.subrecords.push_back({"VNML", std::vector<uint8_t>(33 * 33 * 3, 0x7f)});
+        land_record.subrecords.push_back({"VCLR", std::vector<uint8_t>(33 * 33 * 3, 0x40)});
+        std::vector<uint8_t> texture_ids; u32(texture_ids, 0x01000099);
+        land_record.subrecords.push_back({"VTEX", texture_ids});
+        std::vector<uint8_t> layer; u32(layer, 0x010000aa); layer.insert(layer.end(), {2, 0}); u16(layer, 1);
+        land_record.subrecords.push_back({"ATXT", layer});
+        std::vector<uint8_t> alpha; u16(alpha, 17); u16(alpha, 0); f32(alpha, 0.5f);
+        land_record.subrecords.push_back({"VTXT", alpha});
+        std::vector<keening::tes4::LandRecord> parsed_lands;
+        assert(land_parser.ingest_land(land_record, parsed_lands));
+        assert(parsed_lands.size() == 1);
+        const auto& land = parsed_lands.front();
+        assert(land.form_id == 0x01000055 && land.flags == 0x7);
+        assert(land.height_gradients.size() == 1089 && land.height_gradients[1] == 2);
+        assert(land.heightmap[0] == 16.0f && land.heightmap[1] == 32.0f && land.heightmap[33] == 40.0f);
+        assert(land.has_normals && land.normals.size() == 3267 && land.normals[0] == 0x7f);
+        assert(land.has_colors && land.colors.size() == 3267 && land.colors[0] == 0x40);
+        assert(land.has_textures && land.textures == std::vector<keening::FormID>{0x01000099});
+        assert(land.has_layers && land.layers.size() == 1 && land.layers[0].alpha);
+        assert(land.layers[0].texture_id == 0x010000aa && land.layers[0].quadrant == 2);
+        assert(land.layers[0].alpha_vertices.size() == 1);
+        assert(land.layers[0].alpha_vertices[0].position == 17 && land.layers[0].alpha_vertices[0].opacity == 0.5f);
+    }
+
     std::string fixture_name = "kagrenac_tes4_oblivion_test";
     if (argc > 2 && std::string(argv[1]) == "--family")
         fixture_name += "_" + std::string(argv[2]);
