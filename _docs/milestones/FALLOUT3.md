@@ -2,6 +2,7 @@
 
 - [x] Decode TES4-family MISC `DATA` value/weight fields from the 8-byte payload; synthetic parser assertion passes.
 - [x] Decode Fallout ALCH weight and ENIT value/flags, withdrawal effect, addiction chance, and consume sound; retain paired effect IDs and raw EFIT bytes. Synthetic FO3/FNV layout assertions pass. Schema references: [FO3 ALCH](https://tes5edit.github.io/fopdoc/Fallout3/Records/ALCH.html), [effect subrecords](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/Effect.html).
+- [x] Decode TES4-family SPEL `SPIT` and ENCH `ENIT` headers; retain EFID FormIDs, raw EFIT fields, and associated CTDA bytes. Synthetic family-dispatch fixtures pass. Schema references: [FO3 SPEL](https://tes5edit.github.io/fopdoc/Fallout3/Records/SPEL.html), [FO3 ENCH](https://tes5edit.github.io/fopdoc/Fallout3/Records/ENCH.html), [effect collection](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/Effect.html).
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 

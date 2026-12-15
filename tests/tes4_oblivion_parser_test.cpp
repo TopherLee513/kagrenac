@@ -153,6 +153,53 @@ int main(int argc, char** argv) {
         }
     }
 
+    // SPIT and ENIT use fixed 16-byte headers; effect identity is a separate
+    // EFID FormID, followed by game-specific EFIT and optional CTDA bytes.
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord spell_record;
+        spell_record.type = "SPEL";
+        spell_record.form_id = 0x01000051;
+        spell_record.subrecords.push_back({"EDID", str("TestSpell")});
+        std::vector<uint8_t> spit; u32(spit, 2); u32(spit, 35); u32(spit, 4);
+        spit.push_back(0x11); spit.insert(spit.end(), 3, 0);
+        spell_record.subrecords.push_back({"SPIT", spit});
+        std::vector<uint8_t> effect_id; u32(effect_id, 0x01000052);
+        spell_record.subrecords.push_back({"EFID", effect_id});
+        std::vector<uint8_t> effect_data; u32(effect_data, 9); u32(effect_data, 1);
+        u32(effect_data, 5); u32(effect_data, 2); u32(effect_data, 16);
+        spell_record.subrecords.push_back({"EFIT", effect_data});
+        const std::vector<uint8_t> condition{1, 2, 3, 4, 5};
+        spell_record.subrecords.push_back({"CTDA", condition});
+        std::vector<keening::tes4::SpellRecord> parsed_spells;
+        assert(parser.ingest_spell(spell_record, parsed_spells));
+        assert(parsed_spells.size() == 1);
+        const auto& spell = parsed_spells.front();
+        assert(spell.type == 2 && spell.cost == 35 && spell.level == 4 && spell.flags == 0x11);
+        assert(spell.effects.size() == 1 && spell.effects[0].effect_id == 0x01000052);
+        assert(spell.effects[0].data == effect_data);
+        const std::vector<std::vector<uint8_t>> expected_conditions{condition};
+        assert(spell.effects[0].conditions == expected_conditions);
+
+        keening::ESMRecord enchantment_record;
+        enchantment_record.type = "ENCH";
+        enchantment_record.form_id = 0x01000061;
+        std::vector<uint8_t> enit; u32(enit, 3); u32(enit, 1600); u32(enit, 120);
+        enit.push_back(0x01); enit.insert(enit.end(), 3, 0);
+        enchantment_record.subrecords.push_back({"ENIT", enit});
+        enchantment_record.subrecords.push_back({"EFID", effect_id});
+        enchantment_record.subrecords.push_back({"EFIT", effect_data});
+        std::vector<keening::tes4::EnchantmentRecord> parsed_enchantments;
+        assert(parser.ingest_enchantment(enchantment_record, parsed_enchantments));
+        assert(parsed_enchantments.size() == 1);
+        const auto& enchantment = parsed_enchantments.front();
+        assert(enchantment.type == 3 && enchantment.charge == 1600);
+        assert(enchantment.cost == 120 && enchantment.flags == 0x01);
+        assert(enchantment.effects.size() == 1 &&
+               enchantment.effects[0].effect_id == 0x01000052);
+        assert(enchantment.effects[0].data == effect_data);
+    }
+
     // Oblivion uses legacy 8-byte LVLO rows and packs one list flag into the
     // high bit of LVLD; FO3 uses 12-byte rows and a separate LVLF field.
     {
@@ -1034,7 +1081,7 @@ int main(int argc, char** argv) {
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
         "LVLC", "LVLI", "LVSP", "NPC_", "WEAP", "ARMO", "CLOT", "BOOK",
-        "ALCH", "INGR", "MISC"};
+        "ALCH", "INGR", "MISC", "SPEL", "ENCH"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -1060,7 +1107,9 @@ int main(int argc, char** argv) {
             real_reader.count_of("WEAP") != real_world.weapons.size() ||
             real_reader.count_of("ARMO") != real_world.armors.size() ||
             real_reader.count_of("CLOT") != real_world.clothings.size() ||
-            real_reader.count_of("BOOK") != real_world.books.size()) {
+            real_reader.count_of("BOOK") != real_world.books.size() ||
+            real_reader.count_of("SPEL") != real_world.spells.size() ||
+            real_reader.count_of("ENCH") != real_world.enchantments.size()) {
             std::cerr << argv[argument] << ": item record counts do not match semantic dispatch\n";
             return 1;
         }
@@ -1085,11 +1134,12 @@ int main(int argc, char** argv) {
             attached_references += parsed_cell.references.size();
         std::cout << attached_references << " attached references\n";
         std::cout << "  " << real_world.npcs.size() << " typed NPC records\n";
-        std::cout << "  item counts (ALCH/INGR/MISC/WEAP/ARMO/CLOT/BOOK): "
+        std::cout << "  item/magic counts (ALCH/INGR/MISC/WEAP/ARMO/CLOT/BOOK/SPEL/ENCH): "
                   << real_reader.count_of("ALCH") << "/" << real_reader.count_of("INGR") << "/"
                   << real_reader.count_of("MISC") << "/" << real_reader.count_of("WEAP") << "/"
                   << real_reader.count_of("ARMO") << "/" << real_reader.count_of("CLOT") << "/"
-                  << real_reader.count_of("BOOK") << " (all typed)\n";
+                  << real_reader.count_of("BOOK") << "/" << real_reader.count_of("SPEL") << "/"
+                  << real_reader.count_of("ENCH") << " (all typed)\n";
         std::cout << "  " << attached_lands << "/" << real_world.lands.size()
                   << " LAND records attached to CELL coordinates/worldspaces\n";
         if (!real_world.leveled_lists.empty()) {

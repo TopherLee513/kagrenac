@@ -849,39 +849,32 @@ struct MagicEffectRecord {
 };
 
 struct SpellEffect {
-    uint32_t effect_id = 0;             // EFID - effect ID
-    int32_t magnitude = 0;             // DATA - magnitude
-    int32_t area = 0;                 // DATA - area
-    int32_t duration = 0;              // DATA - duration
-    uint32_t flags = 0;               // DATA - effect flags
-    int32_t range = 0;                // DATA - range type
-    int32_t skill_id = 0;             // DATA - skill
-    int32_t attribute_id = 0;         // DATA - attribute
+    FormID effect_id = 0;              // EFID - magic effect record
+    std::vector<uint8_t> data;         // EFIT - game-specific effect fields
+    std::vector<std::vector<uint8_t>> conditions; // CTDA - effect conditions
 };
 
 struct SpellRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     std::string display_name;           // FULL
-    int32_t type = 0;                  // DATA - spell type
-    int32_t cost = 0;                  // DATA - casting cost
-    int32_t flags = 0;                 // DATA - spell flags
-    std::vector<SpellEffect> effects;   // EFIT - spell effects
+    uint32_t type = 0;                 // SPIT - spell type
+    uint32_t cost = 0;                 // SPIT - cost (unused by FO3/FNV)
+    uint8_t flags = 0;                 // SPIT - flags
+    std::vector<SpellEffect> effects;  // paired EFID/EFIT fields
     FormID script_id = 0;               // SCRI - attached script
-    uint32_t level = 0;                // DATA - spell level
+    uint32_t level = 0;                // SPIT - level (unused by FO3/FNV)
 };
 
 struct EnchantmentRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     std::string display_name;           // FULL
-    std::vector<SpellEffect> effects;   // EFIT - enchantment effects
-    int32_t type = 0;                  // DATA - enchantment type
-    int32_t cost = 0;                  // DATA - cost
-    int32_t flags = 0;                 // DATA - flags
-    int32_t charge = 0;                // DATA - charge
-    int32_t max_charge = 0;            // DATA - max charge
-    int32_t auto_calc = 0;             // DATA - auto-calculate
+    std::vector<SpellEffect> effects;  // paired EFID/EFIT fields
+    uint32_t type = 0;                 // ENIT - enchantment type
+    uint32_t charge = 0;               // ENIT - charge amount
+    uint32_t cost = 0;                 // ENIT - enchantment cost
+    uint8_t flags = 0;                 // ENIT - flags
 };
 
 // ─── DIALOGUE ──────────────────────────────────────────────────────────────

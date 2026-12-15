@@ -951,37 +951,27 @@ bool RecordParser::parse_globals(const ESMReader& reader, std::vector<GlobalReco
 }
 
 bool RecordParser::ingest_spell(const ESMRecord& rec, std::vector<SpellRecord>& out) {
-        SpellRecord s;
-        s.form_id = rec.form_id;
-        s.editor_id = rec.get_string("EDID");
-        s.display_name = rec.get_string("FULL");
-        
-        if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 16) {
-                s.type = read_int32(data, 0);
-                s.cost = read_int32(data, 4);
-                s.flags = read_int32(data, 8);
-                s.level = read_uint32(data, 12);
-            }
+    SpellRecord spell;
+    spell.form_id = rec.form_id;
+    spell.editor_id = rec.get_string("EDID");
+    spell.display_name = rec.get_string("FULL");
+    spell.script_id = read_script_id(rec);
+    if (const auto* spit = rec.find("SPIT"); spit && spit->data.size() >= 16) {
+        spell.type = read_uint32(spit, 0);
+        spell.cost = read_uint32(spit, 4);
+        spell.level = read_uint32(spit, 8);
+        spell.flags = spit->data[12];
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "EFID" && sub.data.size() >= 4) {
+            spell.effects.push_back({read_formid(&sub), {}, {}});
+        } else if (sub.type == "EFIT" && !spell.effects.empty()) {
+            spell.effects.back().data = sub.data;
+        } else if (sub.type == "CTDA" && !spell.effects.empty()) {
+            spell.effects.back().conditions.push_back(sub.data);
         }
-        
-        // Parse effects (EFIT subrecords)
-        for (const auto& sub : rec.subrecords) {
-            if (sub.type == "EFIT") {
-                if (sub.data.size() >= 24) {
-                    SpellEffect e;
-                    e.effect_id = read_uint32(&sub, 0);
-                    e.magnitude = read_int32(&sub, 4);
-                    e.area = read_int32(&sub, 8);
-                    e.duration = read_int32(&sub, 12);
-                    e.range = read_int32(&sub, 16);
-                    e.flags = read_uint32(&sub, 20);
-                    s.effects.push_back(e);
-                }
-            }
-        }
-        
-        out.push_back(std::move(s));
+    }
+    out.push_back(std::move(spell));
     return true;
 }
 
@@ -993,39 +983,26 @@ bool RecordParser::parse_spells(const ESMReader& reader, std::vector<SpellRecord
 }
 
 bool RecordParser::ingest_enchantment(const ESMRecord& rec, std::vector<EnchantmentRecord>& out) {
-        EnchantmentRecord e;
-        e.form_id = rec.form_id;
-        e.editor_id = rec.get_string("EDID");
-        e.display_name = rec.get_string("FULL");
-        
-        if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 24) {
-                e.type = read_int32(data, 0);
-                e.cost = read_int32(data, 4);
-                e.charge = read_int32(data, 8);
-                e.max_charge = read_int32(data, 12);
-                e.flags = read_int32(data, 16);
-                e.auto_calc = read_int32(data, 20);
-            }
+    EnchantmentRecord enchantment;
+    enchantment.form_id = rec.form_id;
+    enchantment.editor_id = rec.get_string("EDID");
+    enchantment.display_name = rec.get_string("FULL");
+    if (const auto* enit = rec.find("ENIT"); enit && enit->data.size() >= 16) {
+        enchantment.type = read_uint32(enit, 0);
+        enchantment.charge = read_uint32(enit, 4);
+        enchantment.cost = read_uint32(enit, 8);
+        enchantment.flags = enit->data[12];
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "EFID" && sub.data.size() >= 4) {
+            enchantment.effects.push_back({read_formid(&sub), {}, {}});
+        } else if (sub.type == "EFIT" && !enchantment.effects.empty()) {
+            enchantment.effects.back().data = sub.data;
+        } else if (sub.type == "CTDA" && !enchantment.effects.empty()) {
+            enchantment.effects.back().conditions.push_back(sub.data);
         }
-        
-        // Parse effects (EFIT subrecords)
-        for (const auto& sub : rec.subrecords) {
-            if (sub.type == "EFIT") {
-                if (sub.data.size() >= 24) {
-                    SpellEffect eff;
-                    eff.effect_id = read_uint32(&sub, 0);
-                    eff.magnitude = read_int32(&sub, 4);
-                    eff.area = read_int32(&sub, 8);
-                    eff.duration = read_int32(&sub, 12);
-                    eff.range = read_int32(&sub, 16);
-                    eff.flags = read_uint32(&sub, 20);
-                    e.effects.push_back(eff);
-                }
-            }
-        }
-        
-        out.push_back(std::move(e));
+    }
+    out.push_back(std::move(enchantment));
     return true;
 }
 
