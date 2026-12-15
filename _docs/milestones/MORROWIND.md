@@ -78,6 +78,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Encumbrance calculations and inventory weight integration
 - [x] Wraithguard resolves RACE, CLAS, BSGN, FACT and SKIL records for character consumers; player birthsign selection and gender remain open
 - [x] Keening parses NPC_ and CREA record data; Wraithguard maps NPC records to portable actor definitions
+- [x] Keening parses TES3 AIDT combat/social values and AI_W/AI_T/AI_F/AI_E/AI_A package payloads for NPC_ and CREA records
 - [x] Render placed creature MODL meshes and NPC race/gender BODY part assemblies when source assets resolve
 - [ ] Complete NPC_/CREA gameplay spawning, AI, and runtime stats from race/class/game rules
 - [ ] Complete NPC head/hair composition, skeletal rigs, and supported idle/locomotion playback; track in [TES3 NPC Rendering and Animation](TES3_NPC_RENDERING_ANIMATION.md)

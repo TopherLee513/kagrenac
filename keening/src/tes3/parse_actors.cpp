@@ -5,9 +5,64 @@
 
 // TES3 domain parser (split from record_parser.cpp)
 #include "keening/tes3/record_parser.hpp"
+#include <algorithm>
 #include <cstring>
 
 namespace keening::tes3 {
+
+void RecordParser::parse_ai_data(const ESMRecord& rec, NPCRecord& actor) {
+    actor.ai_packages.clear();
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "AIDT" && sub.data.size() >= 12) {
+            actor.ai_hello = read_uint16(&sub, 0);
+            actor.ai_fight = read_uint8(&sub, 2);
+            actor.ai_flee = read_uint8(&sub, 3);
+            actor.ai_alarm = read_uint8(&sub, 4);
+            actor.ai_services = read_uint32(&sub, 8);
+            actor.ai_flags = 0;
+        } else if (sub.type == "AI_W" && sub.data.size() >= 14) {
+            AIPackage package;
+            package.type = AIPackage::Wander;
+            package.distance = static_cast<float>(read_int16(&sub, 0));
+            package.duration = static_cast<float>(read_int16(&sub, 2));
+            package.time_of_day = read_uint8(&sub, 4);
+            for (size_t i = 0; i < package.idle_chances.size(); ++i)
+                package.idle_chances[i] = read_uint8(&sub, 5 + i);
+            package.repeat = read_uint8(&sub, 13) != 0;
+            package.flags = read_uint8(&sub, 13);
+            actor.ai_packages.push_back(std::move(package));
+        } else if (sub.type == "AI_T" && sub.data.size() >= 13) {
+            AIPackage package;
+            package.type = AIPackage::Travel;
+            package.target_position = read_vector3(&sub, 0);
+            package.repeat = read_uint8(&sub, 12) != 0;
+            package.flags = read_uint8(&sub, 12);
+            actor.ai_packages.push_back(std::move(package));
+        } else if ((sub.type == "AI_F" || sub.type == "AI_E") && sub.data.size() >= 47) {
+            AIPackage package;
+            package.type = sub.type == "AI_F" ? AIPackage::Follow : AIPackage::Escort;
+            package.target_position = read_vector3(&sub, 0);
+            package.duration = static_cast<float>(read_int16(&sub, 12));
+            const char* id_begin = reinterpret_cast<const char*>(sub.data.data() + 14);
+            const auto* id_end = std::find(id_begin, id_begin + 32, '\0');
+            package.target_id.assign(id_begin, id_end);
+            package.repeat = read_uint8(&sub, 46) != 0;
+            package.flags = read_uint8(&sub, 46);
+            actor.ai_packages.push_back(std::move(package));
+        } else if (sub.type == "AI_A" && sub.data.size() >= 33) {
+            AIPackage package;
+            package.type = AIPackage::Activate;
+            const char* id_begin = reinterpret_cast<const char*>(sub.data.data());
+            const auto* id_end = std::find(id_begin, id_begin + 32, '\0');
+            package.target_id.assign(id_begin, id_end);
+            package.repeat = read_uint8(&sub, 32) != 0;
+            package.flags = read_uint8(&sub, 32);
+            actor.ai_packages.push_back(std::move(package));
+        } else if (sub.type == "CNDT" && !actor.ai_packages.empty()) {
+            actor.ai_packages.back().cell_name = sub.as_string();
+        }
+    }
+}
 
 bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out) {
         NPCRecord n;
@@ -51,37 +106,7 @@ bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out)
                 n.attributes.reputation = read_uint16(npdt, 10);
             }
         }
-        if (const auto* aidt = rec.find("AIDT")) {
-            if (aidt->data.size() >= 12) {
-                n.ai_hello = read_uint8(aidt, 0);
-                n.ai_flags = read_uint32(aidt, 8);
-                n.ai_services = read_uint32(aidt, 4);
-            }
-        }
-        // Parse AI packages
-        for (const auto& sub : rec.subrecords) {
-            if (sub.type == "AI_W") {
-                AIPackage pkg;
-                pkg.type = AIPackage::Wander;
-                if (sub.data.size() >= 8) {
-                    pkg.distance = read_float(&sub, 0);
-                    pkg.duration = read_float(&sub, 4);
-                    pkg.flags = read_uint32(&sub, 8);
-                }
-                n.ai_packages.push_back(pkg);
-            } else if (sub.type == "AI_F") {
-                AIPackage pkg;
-                pkg.type = AIPackage::Fight;
-                n.ai_packages.push_back(pkg);
-            } else if (sub.type == "AI_T") {
-                AIPackage pkg;
-                pkg.type = AIPackage::Travel;
-                if (sub.data.size() >= 12) {
-                    pkg.target_position = read_vector3(&sub, 0);
-                }
-                n.ai_packages.push_back(pkg);
-            }
-        }
+        parse_ai_data(rec, n);
         parse_inventory(rec, n.inventory);
         out.push_back(std::move(n));
     return true;
@@ -133,6 +158,7 @@ bool RecordParser::ingest_creature(const ESMRecord& rec, std::vector<CreatureRec
             c.scale = read_float(xcls, 0);
             c.has_scale = true;
         }
+        parse_ai_data(rec, c);
         for (const auto& sub : rec.subrecords) {
             if (sub.type == "NPCS") c.spell_list.push_back(sub.as_string());
         }

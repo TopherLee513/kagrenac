@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Parse TES3 NPC and creature AIDT combat/social values and AI_W, AI_T, AI_F, AI_E, and AI_A packages using their binary layouts, including idle chances, repeat flags, target IDs, and destination cells; serialize the new NPC fields for portable JSON round trips.
 - Separate touch-only Pause and gameplay-screen buttons into their own editable `TouchHUD` scene; keep the shared HUD's minimap available as a map shortcut and leave desktop/controller access in the main HUD/menu/input paths.
 - Allow touch joystick movement and action buttons to receive independent simultaneous touches; add Attack/Cast touch controls and a future equipment-icon update hook. Move Debug clear of the location notice, size location cards for wrapped text, and add a timed notification stack with quest/health notification entry points.
 - Plan the v0.1.5 Sunder split into focused mesh, image, archive, and video libraries with header/version autodetection, per-module completion evidence, and no Keening game-ID dependency. Add candidate/release gates for Morrowind installation streaming and excluding proprietary game data/assets from artifacts.

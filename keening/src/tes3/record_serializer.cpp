@@ -209,6 +209,9 @@ json RecordSerializer::npc_to_json(const tes3::NPCRecord& npc) {
     j["ai_flags"] = npc.ai_flags;
     j["ai_services"] = npc.ai_services;
     j["ai_hello"] = npc.ai_hello;
+    j["ai_fight"] = npc.ai_fight;
+    j["ai_flee"] = npc.ai_flee;
+    j["ai_alarm"] = npc.ai_alarm;
     j["death_item"] = npc.death_item;
     j["parent"] = npc.parent;
     j["combat_style"] = npc.combat_style;
@@ -221,6 +224,10 @@ json RecordSerializer::npc_to_json(const tes3::NPCRecord& npc) {
         p["duration"] = pkg.duration;
         p["target_position"] = {pkg.target_position.x, pkg.target_position.y, pkg.target_position.z};
         p["target_id"] = pkg.target_id;
+        p["cell_name"] = pkg.cell_name;
+        p["time_of_day"] = pkg.time_of_day;
+        p["idle_chances"] = pkg.idle_chances;
+        p["repeat"] = pkg.repeat;
         packages.push_back(p);
     }
     j["ai_packages"] = packages;
@@ -272,6 +279,9 @@ bool RecordSerializer::npc_from_json(const json& j, tes3::NPCRecord& npc) {
         npc.ai_flags = j.value("ai_flags", 0);
         npc.ai_services = j.value("ai_services", 0);
         npc.ai_hello = j.value("ai_hello", 0);
+        npc.ai_fight = j.value("ai_fight", 30);
+        npc.ai_flee = j.value("ai_flee", 30);
+        npc.ai_alarm = j.value("ai_alarm", 0);
         npc.death_item = j.value("death_item", "");
         npc.parent = j.value("parent", "");
         npc.combat_style = j.value("combat_style", "");
@@ -289,6 +299,13 @@ bool RecordSerializer::npc_from_json(const json& j, tes3::NPCRecord& npc) {
                     pkg.target_position.z = p["target_position"][2].get<float>();
                 }
                 pkg.target_id = p.value("target_id", "");
+                pkg.cell_name = p.value("cell_name", "");
+                pkg.time_of_day = p.value("time_of_day", uint8_t{0});
+                if (p.contains("idle_chances") && p["idle_chances"].is_array()) {
+                    for (size_t i = 0; i < pkg.idle_chances.size() && i < p["idle_chances"].size(); ++i)
+                        pkg.idle_chances[i] = p["idle_chances"][i].get<uint8_t>();
+                }
+                pkg.repeat = p.value("repeat", false);
                 npc.ai_packages.push_back(pkg);
             }
         }

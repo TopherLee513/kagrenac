@@ -440,6 +440,10 @@ struct AIPackage {
     float duration = 0.0f;
     Vector3 target_position;
     EditorID target_id;
+    EditorID cell_name;
+    uint8_t time_of_day = 0;
+    std::array<uint8_t, 8> idle_chances{};
+    bool repeat = false;
     uint32_t flags = 0;
     float chance = 100.0f;
 };
@@ -451,9 +455,12 @@ struct NPCRecord {
     EditorID script_id;                 // SCRI
     NPCAttributes attributes;           // NPDT
     std::array<int32_t, 27> skills = {}; // NPDT
-    uint32_t ai_flags = 0;             // AIDT
     uint32_t ai_services = 0;          // AIDT
-    uint8_t ai_hello = 0;              // AIDT
+    uint16_t ai_hello = 0;             // AIDT
+    uint8_t ai_fight = 30;             // AIDT
+    uint8_t ai_flee = 30;              // AIDT
+    uint8_t ai_alarm = 0;              // AIDT
+    uint32_t ai_flags = 0;             // Reserved compatibility field; TES3 AIDT has no flags word
     uint8_t ai_unknown1 = 0;
     uint8_t ai_unknown2 = 0;
     uint8_t ai_unknown3 = 0;

@@ -114,6 +114,7 @@ public:
     T read_value(const SubRecord* sub, size_t offset = 0);
 
     void parse_inventory(const ESMRecord& rec, std::vector<std::pair<EditorID, int32_t>>& inv);
+    void parse_ai_data(const ESMRecord& rec, NPCRecord& actor);
     void parse_container_items(const ESMRecord& rec, std::vector<ContainerItem>& items);
     void parse_spell_effects(const ESMRecord& rec, const char* sub_type, std::vector<SpellEffect>& effects);
     void parse_cell_references(const ESMRecord& rec, CellRecord& cell);
