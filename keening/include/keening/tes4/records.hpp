@@ -394,8 +394,13 @@ struct ArmorRecord {
     TexturePath icon_path;              // ICON
     float weight = 0.0f;               // DATA - weight
     float value = 0.0f;                // DATA - value
-    uint16_t health = 0;               // DATA - health
-    uint16_t armor_value = 0;          // DATA - armor rating
+    uint32_t health = 0;               // DATA - health
+    uint16_t armor_strength = 0;       // Oblivion DATA strength
+    float armor_rating = 0.0f;         // FO3/FNV DNAM armor rating
+    float damage_threshold = 0.0f;     // FO3/FNV DNAM damage threshold
+    uint32_t biped_flags = 0;          // BMDT biped slot mask
+    uint8_t general_flags = 0;         // BMDT general flags
+    uint16_t armor_flags = 0;          // FO3/FNV DNAM flags
     uint16_t enchantment = 0;          // DATA - enchantment points
     uint16_t flags = 0;                // DATA - flags
     uint8_t body_part = 0;             // DATA - body part
@@ -403,6 +408,17 @@ struct ArmorRecord {
     float durability = 0.0f;           // DATA - durability
     FormID enchantment_id = 0;          // ENAM - enchantment
     FormID script_id = 0;               // SCRI - attached script
+    FormID repair_list_id = 0;          // REPL
+    FormID biped_model_list_id = 0;     // BIPL
+    FormID pickup_sound_id = 0;         // YNAM
+    FormID drop_sound_id = 0;           // ZNAM
+    int32_t equipment_type = 0;         // ETYP
+    ModelPath male_world_model_path;    // MOD2
+    ModelPath female_model_path;       // MOD3
+    ModelPath female_world_model_path; // MOD4
+    TexturePath female_icon_path;      // ICO2
+    TexturePath message_icon_path;     // MICO
+    TexturePath female_message_icon_path; // MIC2
 };
 
 struct ClothingRecord {

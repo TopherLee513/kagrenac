@@ -761,7 +761,8 @@ bool RecordParser::parse_ammunition(const ESMReader& reader,
     return true;
 }
 
-bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& out) {
+bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& out,
+                                GameId game_id) {
         ArmorRecord a;
         a.form_id = rec.form_id;
         a.editor_id = rec.get_string("EDID");
@@ -770,21 +771,43 @@ bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& 
         a.icon_path = rec.get_string("ICON");
         
         if (const auto* data = rec.find("DATA")) {
-            if (data->data.size() >= 20) {
-                a.weight = read_float(data, 0);
-                a.value = read_float(data, 4);
-                a.health = read_uint16(data, 8);
-                a.armor_value = read_uint16(data, 10);
-                a.enchantment = read_uint16(data, 12);
-                a.flags = read_uint16(data, 14);
-                a.body_part = read_uint8(data, 16);
-                a.armor_type = read_uint8(data, 17);
-                a.durability = read_float(data, 18);
+            if (game_id == GameId::Tes4 && data->data.size() >= 14) {
+                a.armor_strength = read_uint16(data, 0);
+                a.value = static_cast<float>(read_uint32(data, 2));
+                a.health = read_uint32(data, 6);
+                a.weight = read_float(data, 10);
+            } else if ((game_id == GameId::Fo3 || game_id == GameId::Fnv) &&
+                       data->data.size() >= 12) {
+                a.value = static_cast<float>(read_int32(data, 0));
+                a.health = static_cast<uint32_t>(read_int32(data, 4));
+                a.weight = read_float(data, 8);
             }
         }
         
-        if (const auto* enam = rec.find("ENAM")) a.enchantment_id = read_formid(enam, 0);
+        if (const auto* bmdt = rec.find("BMDT"); bmdt && bmdt->data.size() >= 4) {
+            a.biped_flags = read_uint32(bmdt, 0);
+            if (bmdt->data.size() >= 5) a.general_flags = read_uint8(bmdt, 4);
+        }
+        if (const auto* dnam = rec.find("DNAM"); dnam && dnam->data.size() >= 8 &&
+            (game_id == GameId::Fo3 || game_id == GameId::Fnv)) {
+            a.armor_rating = static_cast<float>(read_int16(dnam, 0)) / 100.0f;
+            a.armor_flags = read_uint16(dnam, 2);
+            a.damage_threshold = read_float(dnam, 4);
+        }
+        if (const auto* enam = rec.find("EITM")) a.enchantment_id = read_formid(enam);
+        else if (const auto* enam = rec.find("ENAM")) a.enchantment_id = read_formid(enam);
         a.script_id = read_script_id(rec);
+        if (const auto* link = rec.find("REPL")) a.repair_list_id = read_formid(link);
+        if (const auto* link = rec.find("BIPL")) a.biped_model_list_id = read_formid(link);
+        if (const auto* link = rec.find("YNAM")) a.pickup_sound_id = read_formid(link);
+        if (const auto* link = rec.find("ZNAM")) a.drop_sound_id = read_formid(link);
+        if (const auto* link = rec.find("ETYP")) a.equipment_type = read_int32(link);
+        a.male_world_model_path = rec.get_string("MOD2");
+        a.female_model_path = rec.get_string("MOD3");
+        a.female_world_model_path = rec.get_string("MOD4");
+        a.female_icon_path = rec.get_string("ICO2");
+        a.message_icon_path = rec.get_string("MICO");
+        a.female_message_icon_path = rec.get_string("MIC2");
         
         out.push_back(std::move(a));
     return true;
@@ -792,7 +815,7 @@ bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& 
 
 bool RecordParser::parse_armors(const ESMReader& reader, std::vector<ArmorRecord>& out) {
     for (const auto* r : reader.records_of_type("ARMO")) {
-        ingest_armor(*r, out);
+        ingest_armor(*r, out, reader.game_id());
     }
     return true;
 }

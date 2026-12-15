@@ -286,6 +286,34 @@ int main(int argc, char** argv) {
         const auto weapon_group = grup(fourcc("WEAP"), 0,
                                        record("WEAP", 0x01000034, weapon_payload));
         file.insert(file.end(), weapon_group.begin(), weapon_group.end());
+
+        std::vector<uint8_t> armor_payload;
+        sub(armor_payload, "EDID", str("TestArmor"));
+        sub(armor_payload, "FULL", str("Test Armor"));
+        sub(armor_payload, "MODL", str(R"(Armor\Male.nif)"));
+        sub(armor_payload, "MOD2", str(R"(Armor\MaleGround.nif)"));
+        sub(armor_payload, "MOD3", str(R"(Armor\Female.nif)"));
+        sub(armor_payload, "MOD4", str(R"(Armor\FemaleGround.nif)"));
+        sub(armor_payload, "ICON", str(R"(Interface\Armor.dds)"));
+        sub(armor_payload, "ICO2", str(R"(Interface\ArmorFemale.dds)"));
+        sub(armor_payload, "MICO", str(R"(Interface\ArmorMessage.dds)"));
+        sub(armor_payload, "MIC2", str(R"(Interface\ArmorFemaleMessage.dds)"));
+        std::vector<uint8_t> armor_data; u32(armor_data, 250); u32(armor_data, 500);
+        f32(armor_data, 12.75f); sub(armor_payload, "DATA", armor_data);
+        std::vector<uint8_t> biped; u32(biped, 0x00040005); biped.push_back(0xa0);
+        biped.insert(biped.end(), 3, 0); sub(armor_payload, "BMDT", biped);
+        std::vector<uint8_t> armor_dnam; u16(armor_dnam, 1250); u16(armor_dnam, 3);
+        f32(armor_dnam, 8.5f); u32(armor_dnam, 0); sub(armor_payload, "DNAM", armor_dnam);
+        const auto add_armor_link = [&](const char* type, uint32_t form) {
+            std::vector<uint8_t> bytes; u32(bytes, form); sub(armor_payload, type, bytes);
+        };
+        add_armor_link("SCRI", 0x01002101); add_armor_link("EITM", 0x01002102);
+        add_armor_link("REPL", 0x01002103); add_armor_link("BIPL", 0x01002104);
+        add_armor_link("YNAM", 0x01002105); add_armor_link("ZNAM", 0x01002106);
+        std::vector<uint8_t> equipment; u32(equipment, 2); sub(armor_payload, "ETYP", equipment);
+        const auto armor_group = grup(fourcc("ARMO"), 0,
+                                      record("ARMO", 0x01000035, armor_payload));
+        file.insert(file.end(), armor_group.begin(), armor_group.end());
     } else {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
@@ -302,6 +330,16 @@ int main(int argc, char** argv) {
         const auto weapon_group = grup(fourcc("WEAP"), 0,
                                        record("WEAP", 0x01000034, weapon_payload));
         file.insert(file.end(), weapon_group.begin(), weapon_group.end());
+        std::vector<uint8_t> armor_payload;
+        sub(armor_payload, "EDID", str("OblivionArmor"));
+        std::vector<uint8_t> armor_data; u16(armor_data, 9); u32(armor_data, 300);
+        u32(armor_data, 450); f32(armor_data, 18.25f); sub(armor_payload, "DATA", armor_data);
+        std::vector<uint8_t> biped; u32(biped, 0x20); sub(armor_payload, "BMDT", biped);
+        std::vector<uint8_t> armor_enchant; u32(armor_enchant, 0x01002107);
+        sub(armor_payload, "ENAM", armor_enchant);
+        const auto armor_group = grup(fourcc("ARMO"), 0,
+                                      record("ARMO", 0x01000035, armor_payload));
+        file.insert(file.end(), armor_group.begin(), armor_group.end());
     }
 
     std::vector<uint8_t> npc_payload;
@@ -620,6 +658,34 @@ int main(int argc, char** argv) {
         assert(parsed_weapon.max_damage == 9 && parsed_weapon.enchantment == 25);
         assert(parsed_weapon.enchantment_id == 0x01002005);
     }
+    assert(world.armors.size() == 1 && world.armors_by_id.size() == 1);
+    const auto& parsed_armor = world.armors.front();
+    assert(parsed_armor.form_id == 0x01000035);
+    if (g_extended_tes4_headers) {
+        assert(parsed_armor.editor_id == "TestArmor" && parsed_armor.value == 250.0f);
+        assert(parsed_armor.health == 500 && parsed_armor.weight == 12.75f);
+        assert(parsed_armor.armor_rating == 12.5f && parsed_armor.armor_flags == 3);
+        assert(parsed_armor.damage_threshold == 8.5f);
+        assert(parsed_armor.biped_flags == 0x00040005 && parsed_armor.general_flags == 0xa0);
+        assert(parsed_armor.script_id == 0x01002101 && parsed_armor.enchantment_id == 0x01002102);
+        assert(parsed_armor.repair_list_id == 0x01002103 && parsed_armor.biped_model_list_id == 0x01002104);
+        assert(parsed_armor.pickup_sound_id == 0x01002105 && parsed_armor.drop_sound_id == 0x01002106);
+        assert(parsed_armor.equipment_type == 2);
+        assert(parsed_armor.model_path == "Armor\\Male.nif");
+        assert(parsed_armor.male_world_model_path == "Armor\\MaleGround.nif");
+        assert(parsed_armor.female_model_path == "Armor\\Female.nif");
+        assert(parsed_armor.female_world_model_path == "Armor\\FemaleGround.nif");
+        assert(parsed_armor.icon_path == "Interface\\Armor.dds");
+        assert(parsed_armor.female_icon_path == "Interface\\ArmorFemale.dds");
+        assert(parsed_armor.message_icon_path == "Interface\\ArmorMessage.dds");
+        assert(parsed_armor.female_message_icon_path == "Interface\\ArmorFemaleMessage.dds");
+    } else {
+        assert(parsed_armor.editor_id == "OblivionArmor");
+        assert(parsed_armor.armor_strength == 9 && parsed_armor.value == 300.0f);
+        assert(parsed_armor.health == 450 && parsed_armor.weight == 18.25f);
+        assert(parsed_armor.biped_flags == 0x20);
+        assert(parsed_armor.enchantment_id == 0x01002107);
+    }
     if (world.npcs.size() != 1 || world.npcs.front().script_id != 0x01001234 ||
         world.containers.size() != 1 || world.containers.front().script_id != 0) return 14;
     const auto& parsed_npc = world.npcs.front();
@@ -699,7 +765,7 @@ int main(int argc, char** argv) {
         assert(ammo.small_icon_path == "Interface\\Icons\\TestSmall.dds");
         assert(ammo.speed == 2500.0f && ammo.flags == 0x03 && ammo.value == 17 && ammo.clip_rounds == 8);
         assert(ammo.pickup_sound_id == 0x01000101 && ammo.drop_sound_id == 0x01000102);
-        assert(world.total_items == 2); // one AMMO and one WEAP record
+        assert(world.total_items == 3); // one AMMO, one WEAP, and one ARMO record
         if (family_game == keening::GameId::Fnv) {
             assert(ammo.script_id == 0x01000003 && ammo.ammo_effect_id == 0x01000105);
             assert(ammo.projectiles_per_shot == 3 && ammo.projectile_id == 0x01000103);
