@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Extend the synthetic TES4-family v104 BSA fixture to cover embedded-name prefixes for compressed, uncompressed, and empty payloads; reject mismatched embedded paths. Retail BSA compatibility and other flags remain unverified.
 - Correct TES4-family QUST parsing: decode game-specific DATA, store signed stage and objective indexes, associate QSDT/CNAM journal entries with stages, retain objective labels/targets, and read SCRI/ICON; synthetic TES4/FO3/FNV fixtures pass. The installed Oblivion.esm structural scan typed 390 QUST records. Quest execution and embedded result scripts remain open.
 - Correct TES4-family SCPT parsing: read SCHR counts/type from their defined offsets, retain the raw header and SLSD local metadata, load bytecode from SCDA, collect each SCVR once, and read SCRO FormID references. Synthetic TES4/FO3/FNV fixtures pass; script VM execution remains open.
 - Correct TES4 dialogue decoding: Oblivion DIAL uses its one-byte DATA type, INFO uses the three-byte type/speaker/flags header and QSTI/TPIC links; Fallout DIAL flags and PNAM priority stay game-specific. Synthetic Oblivion dialogue fixture added; dialogue evaluation remains open.

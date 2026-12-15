@@ -36,6 +36,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 - [ ] Extract archive parsing/streaming into an independently buildable `sunder_archive` library; keep BSA version detection in this module and return source provenance through the shared Sunder API.
 - [ ] Complete BSA version/flag coverage for Morrowind, Oblivion, FO3, and FNV independently.
+- [x] Test TES4-family v104 embedded-name extraction: matching length-prefixed paths are stripped before decompressing compressed payloads, and uncompressed/empty entries work; mismatched embedded paths are rejected (`sunder_bsa_audio`). Synthetic FO3-style archive only; retail archive compatibility and remaining flags stay open.
 - [ ] Verify case folding, path normalization, duplicate names, compression variants, malformed offsets, empty entries, and large archives.
 - [ ] Specify one resolver precedence policy for loose files, plugin/master archives, and archive conflicts; share it between runtime and tools.
 - [ ] Make archive handles' thread-safety and lifetime contract explicit; add bounded streaming, cancellation, and concurrent-read tests.
