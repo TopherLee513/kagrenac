@@ -104,7 +104,6 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
     constexpr std::pair<std::string_view, std::string_view> marker_models[] = {
         {"DoorMarker", "meshes\\marker_arrow.nif"},
         {"NorthMarker", "meshes\\marker_north.nif"},
-        {"SoundMarker", "meshes\\f\\sound_dummy00.nif"},
         {"PrisonMarker", "meshes\\marker_prison.nif"},
         {"DivineMarker", "meshes\\marker_divine.nif"},
         {"TempleMarker", "meshes\\marker_temple.nif"},

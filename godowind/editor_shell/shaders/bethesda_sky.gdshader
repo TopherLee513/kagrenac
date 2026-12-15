@@ -10,6 +10,7 @@ uniform bool use_weather_sky = false;
 uniform sampler2D moon_texture : source_color, filter_linear, repeat_disable;
 uniform bool use_moon_texture = false;
 uniform bool enhanced_clouds = true;
+uniform bool god_rays_enabled = false;
 uniform float cloud_motion = 0.0018;
 
 float hash_cell(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -95,6 +96,18 @@ void sky() {
 	float sun_dot = max(dot(direction, sun_dir), 0.0);
 	color += vec3(1.0, 0.76, 0.52) * (smoothstep(cos(0.012), cos(0.005), sun_dot)
 		+ pow(sun_dot, 24.0) * 0.10) * daylight;
+	if (god_rays_enabled && daylight > 0.01) {
+		// Stylized sky-space shafts fan out around the sun. Keeping the effect in
+		// the sky shader avoids a full-screen blur pass and its mobile bandwidth cost.
+		vec3 ray_right = normalize(cross(sun_dir, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+		vec3 ray_up = normalize(cross(ray_right, sun_dir));
+		float ray_angle = atan(dot(direction, ray_up), dot(direction, ray_right));
+		float ray_bands = pow(0.5 + 0.5 * cos(ray_angle * 22.0 + sin(ray_angle * 5.0) * 2.2), 9.0);
+		float ray_falloff = smoothstep(cos(0.62), cos(0.035), sun_dot);
+		float horizon_fade = smoothstep(-0.08, 0.18, sun_dir.y);
+		float rays = ray_bands * ray_falloff * horizon_fade * daylight;
+		color += mix(vec3(1.0, 0.57, 0.30), vec3(1.0, 0.86, 0.62), daylight) * rays * 0.17;
+	}
 	float moon_dot = max(dot(direction, -sun_dir), 0.0);
 	float moon_disc = smoothstep(cos(0.010), cos(0.004), moon_dot) * night;
 	if (use_moon_texture && moon_dot > 0.0) {

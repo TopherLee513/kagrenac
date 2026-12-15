@@ -127,7 +127,7 @@ func _build_ui() -> void:
 	terrain_content.add_theme_constant_override("separation", 8)
 	terrain_scroll.add_child(terrain_content)
 	var terrain_hint := Label.new()
-	terrain_hint.text = "Preview streams LAND tiles from the selected load order. Editor baking saves reusable ArrayMesh resources and a PackedScene under res://data_files/<game_id>/Kagrenac.km/terrain/."
+	terrain_hint.text = "Preview streams LAND tiles from the selected load order. Editor baking saves reusable ArrayMesh resources and a PackedScene under res://data_files/<game_id>/terrain/."
 	terrain_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	terrain_content.add_child(terrain_hint)
 
@@ -154,7 +154,7 @@ func _build_ui() -> void:
 	terrain_content.add_child(show_terrain)
 	_output_path = LineEdit.new()
 	_output_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_output_path.placeholder_text = "res://data_files/tes3/Kagrenac.km/terrain"
+	_output_path.placeholder_text = "res://data_files/tes3/terrain"
 	_output_path.text = TerrainBaker.terrain_bake_dir(_game_id)
 	_output_path.editable = false
 	var output_row := HBoxContainer.new()
@@ -221,7 +221,7 @@ func _build_ui() -> void:
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_file_dialog.use_native_dialog = false
+	_file_dialog.use_native_dialog = true
 	_file_dialog.title = "Select Data Files folder"
 	_file_dialog.dir_selected.connect(_on_dir_selected)
 	add_child(_file_dialog)
@@ -311,7 +311,7 @@ func _bake_keening_cache() -> void:
 		_status.text = str(runtime.call("get_last_error"))
 		runtime.free()
 		return
-	var output_path := "res://data_files/%s/Kagrenac.km/Kagrenac.km" % _game_id
+	var output_path := "res://data_files/%s/Kagrenac.km" % _game_id
 	var output := str(runtime.call("bake_keening_world_cache", ProjectSettings.globalize_path(output_path)))
 	if output.is_empty():
 		_status.text = str(runtime.call("get_last_error"))

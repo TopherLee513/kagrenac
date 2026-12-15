@@ -49,6 +49,29 @@ Sunder assets ───┘     reconstructs       realizes Godot resources/scene
 | Godowind | Own Godot scenes, menus, editor workflow, input, presentation, high-level gameplay orchestration, and UI state. Request shared prepared content through the adapter/extension. |
 | Vivec/other consumers | Orchestrate shared Wraithguard operations for CLI/TUI/batch or other frontends without recreating the interpretation pipeline. |
 
+### Sunder sublibraries
+
+As part of the v0.1.5 repository and CMake reorganization, split Sunder's
+format handlers into independently buildable libraries behind a small stable
+Sunder umbrella/API. Initial boundaries are mesh/NIF/KF parsing and conversion,
+image decoding/conversion, archive access (starting with BSA), and video
+container/decoder handling. Audio can become a separate module when its
+supported input and backend boundary are clear. These modules receive bytes or
+streams and return portable values; they do not require Keening to identify the
+game first.
+
+Each handler detects formats from signatures, headers, and version fields,
+then reports the detected format/version and unsupported features. Game-specific
+record meaning and the choice of which asset to load remain outside Sunder.
+Handlers may expose feature/build options so a consumer can omit unneeded
+modules. The default CMake graph should allow building a focused handler and
+its tests without recompiling unrelated handlers. Keep dependency versions,
+licenses, optional codec backends, ABI guarantees, and platform support explicit.
+“Feature complete” is per handler and format/version matrix, with independent
+fixtures, malformed-input coverage, deterministic output checks, and recorded
+platform evidence; extracting source into a new target alone does not complete
+the handler. Toolchain/ABI changes may still require rebuilding artifacts.
+
 ## Planned work
 
 ### 1. Baseline and ownership map

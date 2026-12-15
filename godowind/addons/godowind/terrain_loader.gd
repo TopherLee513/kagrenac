@@ -44,6 +44,8 @@ static func load_settings() -> Dictionary:
 		"screen_brightness": 1.0,
 		"cell_shading": false,
 		"enhanced_shaders": false,
+		"terrain_effects": false,
+		"ground_coverage": false,
 		"save_path": "",
 		"selected_save": "",
 	}
@@ -69,6 +71,8 @@ static func load_settings() -> Dictionary:
 	data["screen_brightness"] = clampf(float(cfg.get_value("display", "screen_brightness", 1.0)), 0.0, 2.0)
 	data["cell_shading"] = bool(cfg.get_value("display", "cell_shading", false))
 	data["enhanced_shaders"] = bool(cfg.get_value("display", "enhanced_shaders", false))
+	data["terrain_effects"] = bool(cfg.get_value("display", "terrain_effects", false))
+	data["ground_coverage"] = bool(cfg.get_value("display", "ground_coverage", false))
 	data["save_path"] = str(cfg.get_value("game", "save_path", ""))
 	data["selected_save"] = str(cfg.get_value("game", "selected_save", ""))
 	return data
@@ -96,6 +100,8 @@ static func save_settings(data: Dictionary) -> void:
 	cfg.set_value("display", "screen_brightness", clampf(float(data.get("screen_brightness", 1.0)), 0.0, 2.0))
 	cfg.set_value("display", "cell_shading", bool(data.get("cell_shading", false)))
 	cfg.set_value("display", "enhanced_shaders", bool(data.get("enhanced_shaders", false)))
+	cfg.set_value("display", "terrain_effects", bool(data.get("terrain_effects", false)))
+	cfg.set_value("display", "ground_coverage", bool(data.get("ground_coverage", false)))
 	cfg.save(CONFIG_PATH)
 
 

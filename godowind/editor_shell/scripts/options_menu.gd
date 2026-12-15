@@ -17,7 +17,9 @@ var _brightness_value: Label
 var _cel_shading_toggle: CheckButton
 var _enhanced_shaders_toggle: CheckButton
 var _enhanced_clouds_toggle: CheckButton
+var _god_rays_toggle: CheckButton
 var _terrain_effects_toggle: CheckButton
+var _ground_coverage_toggle: CheckButton
 var _options_status: Label
 var _cell_radius: SpinBox
 
@@ -150,12 +152,24 @@ func _ready() -> void:
 	_enhanced_clouds_toggle.tooltip_text = "Adds layered cloud banks and intermittent lightning during thunderstorms."
 	_enhanced_clouds_toggle.toggled.connect(_preview_shader_settings)
 	box.add_child(_enhanced_clouds_toggle)
+	_god_rays_toggle = CheckButton.new()
+	_god_rays_toggle.name = "GodRaysToggle"
+	_god_rays_toggle.text = "Sun shafts (god rays)"
+	_god_rays_toggle.tooltip_text = "Adds a lightweight, stylized fan of light around the sun in the enhanced sky."
+	_god_rays_toggle.toggled.connect(_preview_shader_settings)
+	box.add_child(_god_rays_toggle)
 	_terrain_effects_toggle = CheckButton.new()
 	_terrain_effects_toggle.name = "TerrainEffectsToggle"
-	_terrain_effects_toggle.text = "Terrain grass and dust detail"
-	_terrain_effects_toggle.tooltip_text = "Adds slope-aware grass motion and material-tinted drifting dust detail."
+	_terrain_effects_toggle.text = "Material-tinted terrain dust"
+	_terrain_effects_toggle.tooltip_text = "Adds subtle drifting dust to dry terrain. Ground coverage has its own toggle."
 	_terrain_effects_toggle.toggled.connect(_preview_shader_settings)
 	box.add_child(_terrain_effects_toggle)
+	_ground_coverage_toggle = CheckButton.new()
+	_ground_coverage_toggle.name = "GroundCoverageToggle"
+	_ground_coverage_toggle.text = "Ground coverage prototype (grass + dandelions)"
+	_ground_coverage_toggle.tooltip_text = "Paints a lightweight procedural grass and dandelion coverage test onto suitable flat terrain. Independent of water, fire, rain, and cel shading."
+	_ground_coverage_toggle.toggled.connect(_preview_shader_settings)
+	box.add_child(_ground_coverage_toggle)
 	var terrain_heading := Label.new()
 	terrain_heading.text = "World loading"
 	terrain_heading.theme_type_variation = &"SectionLabel"
@@ -215,7 +229,9 @@ func open(settings: Dictionary) -> void:
 	_cel_shading_toggle.button_pressed = bool(settings.get("cell_shading", false))
 	_enhanced_shaders_toggle.button_pressed = bool(settings.get("enhanced_shaders", false))
 	_enhanced_clouds_toggle.button_pressed = bool(settings.get("enhanced_clouds", true))
+	_god_rays_toggle.button_pressed = bool(settings.get("god_rays", false))
 	_terrain_effects_toggle.button_pressed = bool(settings.get("terrain_effects", false))
+	_ground_coverage_toggle.button_pressed = bool(settings.get("ground_coverage", false))
 	_update_render_distance_label(_render_distance_slider.value)
 	_update_saturation_label(_saturation_slider.value)
 	_update_brightness_label(_brightness_slider.value)
@@ -241,7 +257,9 @@ func _collect_settings() -> Dictionary:
 		"cell_shading": _cel_shading_toggle.button_pressed,
 		"enhanced_shaders": _enhanced_shaders_toggle.button_pressed,
 		"enhanced_clouds": _enhanced_clouds_toggle.button_pressed,
+		"god_rays": _god_rays_toggle.button_pressed,
 		"terrain_effects": _terrain_effects_toggle.button_pressed,
+		"ground_coverage": _ground_coverage_toggle.button_pressed,
 		"radius": int(_cell_radius.value),
 	}
 

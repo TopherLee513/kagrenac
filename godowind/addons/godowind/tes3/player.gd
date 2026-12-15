@@ -5,6 +5,9 @@ const kJumpBufferSeconds := 0.18
 const kCoyoteTimeSeconds := 0.12
 
 signal footstep_requested(position: Vector3)
+signal attack_requested
+signal cast_requested
+signal health_changed(current: float, previous: float)
 
 ## TES3 player controller and portable actor-state snapshot.
 ## Speeds are Godot metres per second; the adapter supplies TES3 GMST values.
@@ -23,7 +26,13 @@ signal footstep_requested(position: Vector3)
 	"Mercantile": 5, "Speechcraft": 5, "Hand-to-hand": 5,
 }
 @export var level: int = 1
-@export var health: float = 30.0
+@export var max_health: float = 30.0
+@export var health: float = 30.0:
+	set(value):
+		var previous := health
+		health = clampf(value, 0.0, max_health)
+		if not is_equal_approx(previous, health):
+			health_changed.emit(health, previous)
 @export var magicka: float = 30.0
 @export var fatigue: float = 30.0
 @export var base_walk_speed: float = 3.0
@@ -79,6 +88,16 @@ func set_touch_jump(pressed: bool) -> void:
 	touch_jump = pressed
 	if pressed:
 		_jump_buffer_seconds = kJumpBufferSeconds
+
+
+func request_attack() -> void:
+	if active:
+		attack_requested.emit()
+
+
+func request_cast() -> void:
+	if active:
+		cast_requested.emit()
 
 
 func _physics_process(delta: float) -> void:

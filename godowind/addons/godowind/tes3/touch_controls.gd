@@ -4,6 +4,8 @@ class_name TES3TouchControls
 const TOUCH_DEBUG_ICON = preload("res://icons/touch_debug.svg")
 const TOUCH_USE_ICON = preload("res://icons/touch_use.svg")
 const TOUCH_JUMP_ICON = preload("res://icons/touch_jump.svg")
+const TOUCH_ATTACK_ICON = preload("res://icons/touch_attack.svg")
+const TOUCH_CAST_ICON = preload("res://icons/touch_cast.svg")
 
 const MOVE_STICK_SIZE := Vector2(150.0, 150.0)
 const MOVE_STICK_MARGIN := 30.0
@@ -13,6 +15,8 @@ signal look_changed(delta: Vector2)
 signal jump_pressed
 signal jump_released
 signal use_pressed
+signal attack_pressed
+signal cast_pressed
 signal debug_pressed
 signal unlock_pressed
 signal free_camera_exit_requested
@@ -24,11 +28,14 @@ var _stick_base: Panel
 var _stick_knob: Panel
 var _jump_button: Button
 var _use_button: Button
+var _attack_button: Button
+var _cast_button: Button
 var _debug_button: Button
 var _unlock_button: Button
 var _free_camera_exit_button: Button
 var _ascend_button: Button
 var _descend_button: Button
+var _button_touches: Dictionary = {}
 var _stick_touch := -1
 var _look_touch := -1
 var _stick_origin := Vector2.ZERO
@@ -54,10 +61,14 @@ func _ready() -> void:
 		_debug_button.icon = TOUCH_DEBUG_ICON
 		_use_button.icon = TOUCH_USE_ICON
 		_jump_button.icon = TOUCH_JUMP_ICON
-		for button in [_debug_button, _use_button, _jump_button]:
+		_attack_button.icon = TOUCH_ATTACK_ICON
+		_cast_button.icon = TOUCH_CAST_ICON
+		for button in _all_buttons():
+			button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			button.add_theme_font_size_override("font_size", 14)
+			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+			button.add_theme_font_size_override("font_size", 12)
+			button.add_theme_constant_override("icon_max_width", 34)
 	_root.visible = false
 
 
@@ -67,6 +78,11 @@ func set_gameplay_active(active: bool) -> void:
 		return
 	_root.visible = should_show
 	if not should_show:
+		for button in _button_touches.values():
+			if is_instance_valid(button):
+				_handle_button_up(button)
+				button.set_pressed_no_signal(false)
+		_button_touches.clear()
 		_stick_touch = -1
 		_look_touch = -1
 		_set_stick_home()
@@ -78,6 +94,15 @@ func set_gameplay_active(active: bool) -> void:
 
 func set_map_control(control: Control) -> void:
 	_map_control = control
+
+
+func set_equipped_action_icons(weapon_icon: Texture2D, magic_icon: Texture2D, magic_name: String = "spell") -> void:
+	if weapon_icon != null:
+		_attack_button.icon = weapon_icon
+		_attack_button.tooltip_text = "Attack with equipped weapon"
+	if magic_icon != null:
+		_cast_button.icon = magic_icon
+		_cast_button.tooltip_text = "Use equipped %s or enchantment" % magic_name
 
 
 func _build_stick() -> void:
@@ -98,7 +123,7 @@ func _build_stick() -> void:
 
 
 func _build_buttons() -> void:
-	_debug_button = _button("Debug", Vector2(-88, 140), Vector2(-12, 198), Control.PRESET_TOP_RIGHT)
+	_debug_button = _button("Debug", Vector2(70, 76), Vector2(158, 134), Control.PRESET_TOP_LEFT)
 	_debug_button.tooltip_text = "Toggle runtime diagnostics"
 	_debug_button.pressed.connect(debug_pressed.emit)
 	_unlock_button = _button("Unlock", Vector2(30, 170), Vector2(130, 230), Control.PRESET_TOP_LEFT)
@@ -107,8 +132,11 @@ func _build_buttons() -> void:
 	_use_button = _button("Use", Vector2(-178, -132), Vector2(-88, -42), Control.PRESET_BOTTOM_RIGHT)
 	_use_button.pressed.connect(use_pressed.emit)
 	_jump_button = _button("Jump", Vector2(-94, -232), Vector2(-18, -142), Control.PRESET_BOTTOM_RIGHT)
-	_jump_button.button_down.connect(jump_pressed.emit)
-	_jump_button.button_up.connect(jump_released.emit)
+	_jump_button.tooltip_text = "Jump"
+	_attack_button = _button("Attack", Vector2(-280, -132), Vector2(-190, -42), Control.PRESET_BOTTOM_RIGHT)
+	_attack_button.tooltip_text = "Attack with equipped weapon"
+	_cast_button = _button("Cast", Vector2(-280, -232), Vector2(-190, -142), Control.PRESET_BOTTOM_RIGHT)
+	_cast_button.tooltip_text = "Cast equipped spell or enchantment"
 	_free_camera_exit_button = _button("Exit Cam", Vector2(-148, 88), Vector2(-18, 142), Control.PRESET_TOP_RIGHT)
 	_free_camera_exit_button.visible = false
 	_free_camera_exit_button.pressed.connect(free_camera_exit_requested.emit)
@@ -153,6 +181,8 @@ func set_free_camera_mode(enabled: bool) -> void:
 	_descend_button.visible = enabled
 	_use_button.visible = not enabled
 	_jump_button.visible = not enabled
+	_attack_button.visible = not enabled
+	_cast_button.visible = not enabled
 	_unlock_button.visible = _debug_mode and not enabled
 	if enabled:
 		jump_released.emit()
@@ -173,7 +203,12 @@ func _input(event: InputEvent) -> void:
 		if touch.pressed:
 			if _map_control != null and _map_control.visible and _map_control.get_global_rect().has_point(touch.position):
 				return
-			if _is_over_button(touch.position):
+			var action_button := _button_at(touch.position)
+			if action_button != null:
+				_button_touches[touch.index] = action_button
+				action_button.set_pressed_no_signal(true)
+				_handle_button_down(action_button)
+				get_viewport().set_input_as_handled()
 				return
 			if touch.position.x < get_viewport().get_visible_rect().size.x * 0.5 and _stick_touch < 0:
 				_stick_touch = touch.index
@@ -191,6 +226,14 @@ func _input(event: InputEvent) -> void:
 			elif _look_touch < 0:
 				_look_touch = touch.index
 		else:
+			if _button_touches.has(touch.index):
+				var action_button := _button_touches[touch.index] as Button
+				_button_touches.erase(touch.index)
+				if is_instance_valid(action_button):
+					action_button.set_pressed_no_signal(false)
+					_handle_button_up(action_button)
+				get_viewport().set_input_as_handled()
+				return
 			if touch.index == _stick_touch:
 				_stick_touch = -1
 				_set_stick_home()
@@ -200,18 +243,43 @@ func _input(event: InputEvent) -> void:
 				_look_touch = -1
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
-		if drag.index == _stick_touch:
+		if _button_touches.has(drag.index):
+			get_viewport().set_input_as_handled()
+		elif drag.index == _stick_touch:
 			_update_stick(drag.position)
 		elif drag.index == _look_touch:
 			look_changed.emit(drag.relative)
 
 
-func _is_over_button(point: Vector2) -> bool:
-	for button in [_debug_button, _use_button, _jump_button, _unlock_button,
-		_free_camera_exit_button, _ascend_button, _descend_button]:
+func _button_at(point: Vector2) -> Button:
+	for button in _all_buttons():
 		if button.visible and button.get_global_rect().has_point(point):
-			return true
-	return false
+			return button
+	return null
+
+
+func _all_buttons() -> Array[Button]:
+	return [_debug_button, _use_button, _jump_button, _attack_button, _cast_button,
+		_unlock_button, _free_camera_exit_button, _ascend_button, _descend_button]
+
+
+func _handle_button_down(button: Button) -> void:
+	match button.name:
+		"Jump": jump_pressed.emit()
+		"Use": use_pressed.emit()
+		"Attack": attack_pressed.emit()
+		"Cast": cast_pressed.emit()
+		"Debug": debug_pressed.emit()
+		"Unlock": unlock_pressed.emit()
+		"ExitCam": free_camera_exit_requested.emit()
+		"Up": free_camera_vertical_changed.emit(1.0)
+		"Down": free_camera_vertical_changed.emit(-1.0)
+
+
+func _handle_button_up(button: Button) -> void:
+	match button.name:
+		"Jump": jump_released.emit()
+		"Up", "Down": free_camera_vertical_changed.emit(0.0)
 
 
 func _update_stick(point: Vector2) -> void:

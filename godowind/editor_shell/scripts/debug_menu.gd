@@ -3,8 +3,6 @@ class_name KagrenacDebugMenu
 
 signal play_video_requested(path: String)
 signal stop_video_requested
-signal storage_access_requested
-
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const MAX_ARCHIVE_ROWS := 3000
 
@@ -197,35 +195,22 @@ func _make_dialog(dialog_title: String, filters: PackedStringArray) -> FileDialo
 	dialog.title = dialog_title
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
-	dialog.use_native_dialog = false
+	dialog.use_native_dialog = true
 	dialog.filters = filters
-	dialog.add_theme_font_size_override("font_size", 20)
-	dialog.get_ok_button().custom_minimum_size.y = 54
-	dialog.get_cancel_button().custom_minimum_size.y = 54
 	add_child(dialog)
 	return dialog
 
 
-func _has_file_access() -> bool:
-	if Loader.has_shared_storage_access():
-		return true
-	storage_access_requested.emit()
-	return false
-
-
 func _browse_video() -> void:
-	if _has_file_access():
-		_open_maximized_picker(_video_dialog)
+	_open_maximized_picker(_video_dialog)
 
 
 func _browse_bsa() -> void:
-	if _has_file_access():
-		_open_maximized_picker(_bsa_dialog)
+	_open_maximized_picker(_bsa_dialog)
 
 
 func _browse_dds() -> void:
-	if _has_file_access():
-		_open_maximized_picker(_dds_dialog)
+	_open_maximized_picker(_dds_dialog)
 
 
 func _open_maximized_picker(dialog: FileDialog) -> void:

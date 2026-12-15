@@ -82,6 +82,8 @@ func show_target(walking: bool, target: Dictionary, action: String = "",
 	if is_item:
 		_update_icon(str(target.get("id", "")), str(target.get("icon_path", "")), runtime)
 	_stats.visible = is_item and (target.has("weight") or target.has("value"))
+	if bool(target.get("locked", false)):
+		_stats.visible = true
 	if _stats.visible:
 		var parts := PackedStringArray()
 		if target.has("weight"):
@@ -89,6 +91,8 @@ func show_target(walking: bool, target: Dictionary, action: String = "",
 			parts.append("Weight  %s" % weight)
 		if target.has("value"):
 			parts.append("Value  %d" % roundi(float(target["value"])))
+		if bool(target.get("locked", false)):
+			parts.append("Lock  %d" % int(target.get("lock_level", 0)))
 		_stats.text = "     ".join(parts)
 	_debug_details.visible = debug_view
 	if debug_view:
@@ -127,7 +131,9 @@ func _update_icon(item_id: String, icon_path: String, runtime: Node) -> void:
 	_last_icon_id = item_id
 	_last_icon_path = icon_path
 	var image: Image
-	if runtime != null and runtime.has_method("load_item_icon") and not item_id.is_empty():
+	if runtime != null and not icon_path.is_empty() and runtime.has_method("load_asset_image"):
+		image = runtime.load_asset_image(icon_path)
+	if (image == null or image.is_empty()) and runtime != null and runtime.has_method("load_item_icon") and not item_id.is_empty():
 		image = runtime.load_item_icon(item_id)
 	if image != null and not image.is_empty():
 		_icon.texture = ImageTexture.create_from_image(image)

@@ -304,15 +304,24 @@ Use matching Godot export templates and enable **Extensions Support** and **Thre
 ## Android game-data selection and permissions
 
 On Android, select `Morrowind.esm` or `Oblivion.esm` directly in the launcher.
-Godowind validates the TES3/TES4 file header and uses that file's parent as the
-Data Files path. Shared storage access is still required because the runtime
-reads sibling plugins, archives, and assets through filesystem paths; SAF
-`content://` URIs are not supported by the current runtime. If Android does not
-open the access prompt, enable **Settings → Apps → Godowind → Special app
-access → All files access**, return to the app, and select the master file from
-shared storage. The export declares `MANAGE_EXTERNAL_STORAGE` and
-`READ_EXTERNAL_STORAGE`; this broad access is intended for sideload/debug builds.
-A Play-distributed build should use a scoped directory-grant importer instead.
+The install picker opens at the remembered Data Files path when available; the
+save picker opens at the remembered save directory. File dialogs request the
+platform-native picker. Godot 4.4+ supports native Android file dialogs; this
+project currently targets Godot 4.3, where Android falls back to Godot's built-in
+dialog until the engine and `godot-cpp` API are upgraded together. The Android
+native picker has not been device-tested in this checkout.
+
+Godowind validates the TES3/TES4 master header and uses that file's parent as
+the Data Files path. Reading sibling plugins, archives, and assets still
+requires Android **All files access** because the current runtime uses ordinary
+filesystem paths; SAF `content://` URIs are not supported. The launcher no
+longer hides behind `OS.request_permissions()` at startup: Android's
+`MANAGE_EXTERNAL_STORAGE` special access cannot be granted by that runtime
+permission API. Enable **Settings → Apps → Godowind → Special app access → All
+files access** before scanning or loading the game. The export declares
+`MANAGE_EXTERNAL_STORAGE` and `READ_EXTERNAL_STORAGE`; this broad access is
+intended for sideload/debug builds. A Play-distributed build should use a
+scoped directory-grant importer instead.
 
 ## API documentation
 

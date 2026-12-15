@@ -91,6 +91,8 @@ public:
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
+    /** Append a TES3 ESS as the final world-data layer after selected plugins. */
+    bool append_save_overlay(const godot::String& save_path);
 
     /** Bake TES3 load-order data to a Keening container. Empty output_path uses runtime user:// storage. */
     godot::String bake_keening_world_cache(const godot::String& output_path = {});

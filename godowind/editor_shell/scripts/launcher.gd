@@ -3,7 +3,6 @@ extends Control
 signal save_path_changed(path: String)
 signal save_selected(path: String)
 signal save_load_requested(path: String)
-signal storage_access_requested
 
 const MASTER_ICON := preload("res://icons/master.svg")
 const PLUGIN_ICON := preload("res://icons/plugin.svg")
@@ -62,15 +61,6 @@ var _compact_layout := false
 
 
 func _ready() -> void:
-	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
-		# Ask for declared Android storage permissions before building the
-		# launcher tabs and creating the world/runtime bridge.
-		hide()
-		if not OS.request_permissions():
-			await get_tree().on_request_permissions_result
-		show()
-		if not Loader.has_shared_storage_access():
-			status_label.text = "Godowind needs Android All files access to browse game files and BSA archives. Enable it in Settings → Apps → Godowind → Special app access → All files access, then return here."
 	game_choice.add_item("Morrowind")
 	game_choice.set_item_metadata(0, "tes3")
 	game_choice.add_item("Oblivion")
@@ -95,6 +85,10 @@ func _ready() -> void:
 	_plugins.item_selected.connect(_inspect_selection)
 	_plugins.item_edited.connect(_inspect_toggled)
 	_browser_tabs.tab_changed.connect(_on_browser_tab_changed)
+	if OS.get_name() == "Android":
+		var tab_bar := _browser_tabs.get_tab_bar()
+		tab_bar.custom_minimum_size.y = 56.0
+		tab_bar.add_theme_font_size_override("font_size", 19)
 	_save_path_edit.text_submitted.connect(_on_save_path_submitted)
 	_save_list.item_selected.connect(_on_save_item_selected)
 	_save_list.item_activated.connect(_confirm_save_selection)
@@ -107,7 +101,7 @@ func _ready() -> void:
 	_save_dialog.title = "Choose Save Files folder"
 	_save_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_save_dialog.use_native_dialog = false
+	_save_dialog.use_native_dialog = true
 	_configure_picker(_save_dialog)
 	_save_dialog.dir_selected.connect(_on_save_directory_selected)
 	add_child(_save_dialog)
@@ -168,10 +162,16 @@ func _hide_plugin_info() -> void:
 
 func _configure_picker(dialog: FileDialog) -> void:
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
-	dialog.use_native_dialog = false
-	dialog.add_theme_font_size_override("font_size", 20)
-	dialog.get_ok_button().custom_minimum_size.y = 54
-	dialog.get_cancel_button().custom_minimum_size.y = 54
+	# Use the platform picker where the running Godot DisplayServer implements
+	# it. Native Android dialogs are available in Godot 4.4+; 4.3 falls back to
+	# Godot's custom picker, so Android export/runtime validation must use 4.4+.
+	dialog.use_native_dialog = true
+	if OS.get_name() == "Android" and int(Engine.get_version_info().get("minor", 0)) < 4:
+		# Godot 4.3 has no native Android dialog and falls back to this control.
+		# Keep its touch targets usable until the project moves to 4.4+.
+		dialog.add_theme_font_size_override("font_size", 22)
+		dialog.get_ok_button().custom_minimum_size.y = 72.0
+		dialog.get_cancel_button().custom_minimum_size.y = 72.0
 
 
 func _setup_debug_menu() -> void:
@@ -180,7 +180,6 @@ func _setup_debug_menu() -> void:
 	_debug_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_debug_menu.play_video_requested.connect(_play_debug_video)
 	_debug_menu.stop_video_requested.connect(_stop_debug_video)
-	_debug_menu.storage_access_requested.connect(func() -> void: storage_access_requested.emit())
 	_browser_tabs.add_child(_debug_menu)
 	_browser_tabs.set_tab_title(0, "Game")
 	_browser_tabs.set_tab_title(1, "Saves")
@@ -436,6 +435,37 @@ func selected_plugins() -> PackedStringArray:
 	return selected
 
 
+func select_save_plugins(required_plugins: PackedStringArray) -> PackedStringArray:
+	var available: Dictionary = {}
+	var root := _plugins.get_root()
+	if root != null:
+		var item := root.get_first_child()
+		while item != null:
+			var metadata: Dictionary = item.get_metadata(2)
+			var filename := str(metadata.get("filename", ""))
+			if not filename.is_empty():
+				available[filename.to_lower()] = item
+			item = item.get_next()
+	var missing := PackedStringArray()
+	for requested in required_plugins:
+		var name := str(requested).get_file()
+		var found: TreeItem = available.get(name.to_lower())
+		if found == null:
+			missing.append(name)
+			continue
+		found.set_checked(0, true)
+	if _build_menu != null:
+		_build_menu.set_selected_plugins(selected_plugins())
+	return missing
+
+
+func show_save_browser() -> void:
+	_browser_tabs.current_tab = 1
+	var item := _save_list.get_selected()
+	if item != null:
+		_inspect_save_path(str(item.get_metadata(0)))
+
+
 func _inspect_selection() -> void:
 	_show_plugin(_plugins.get_selected())
 
@@ -486,10 +516,6 @@ func _show_plugin(item: TreeItem) -> void:
 
 
 func _open_save_dialog() -> void:
-	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
-		storage_access_requested.emit()
-		_save_status.text = "Allow Godowind's all-files access in Android Settings, then tap Choose Save Folder again."
-		return
 	var current_path := _save_path_edit.text.strip_edges()
 	if not current_path.is_empty() and DirAccess.dir_exists_absolute(current_path):
 		_save_dialog.current_dir = current_path
@@ -532,6 +558,8 @@ func _inspect_save_path(path: String) -> void:
 	for plugin in info.get("required_plugins", PackedStringArray()):
 		dependencies.append(str(plugin))
 	_masters.text = "\n".join(dependencies) if not dependencies.is_empty() else "Not recorded"
+	var missing_plugins := select_save_plugins(PackedStringArray(dependencies))
+	_save_status.text = "Missing plugins: %s" % ", ".join(missing_plugins) if not missing_plugins.is_empty() else "Save plugin references selected."
 	_save_thumbnail.texture = null
 	var screenshot: PackedByteArray = info.get("screenshot_jpeg", PackedByteArray())
 	if not screenshot.is_empty():

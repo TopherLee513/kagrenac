@@ -157,7 +157,7 @@ func _bake_cells() -> void:
 		_progress.value += 1
 		if int(_progress.value) % 4 == 0:
 			await get_tree().process_frame
-	_status.text = "Cell bake finished: %d saved, %d skipped. Output: user://data_files/%s/Kagrenac.km/scenes/" % [saved, skipped, _game_id]
+	_status.text = "Cell bake finished: %d saved, %d skipped. Output: user://data_files/%s/cells/" % [saved, skipped, _game_id]
 	_finish_operation()
 
 

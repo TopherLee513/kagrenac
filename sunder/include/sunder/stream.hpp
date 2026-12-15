@@ -69,6 +69,8 @@ ByteStreamPtr stream_bsa_entry(const std::string& bsa_path, const std::string& i
 // ---------------------------------------------------------------------------
 
 ByteStreamPtr stream_file(const std::string& input_path);
+/** Wrap already-read bytes as a seekable stream. */
+ByteStreamPtr stream_bytes(std::vector<std::uint8_t> bytes);
 
 // ---------------------------------------------------------------------------
 // Media / mesh (decode may be lazy or full-buffer depending on backend)

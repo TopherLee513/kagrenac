@@ -96,7 +96,7 @@ func _run() -> void:
 	tile.add_child(mesh_instance)
 	terrain.add_child(tile)
 	var cache_root := TerrainBaker.terrain_bake_dir("tes3")
-	if cache_root != "res://data_files/tes3/Kagrenac.km/terrain":
+	if cache_root != "res://data_files/tes3/terrain":
 		_fail("editor terrain bake did not use the canonical per-game project path")
 		return
 	var output := "%s/terrain_smoke_%d" % [cache_root, Time.get_ticks_usec()]

@@ -1,0 +1,73 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/book_reader.gd" id="1_script"]
+[ext_resource type="Theme" path="res://themes/launcher_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://themes/menu_panel.tres" id="3_panel"]
+
+[node name="BookReader" type="CanvasLayer"]
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.015, 0.012, 0.009, 0.94)
+
+[node name="BookPanel" type="PanelContainer" parent="Backdrop"]
+unique_name_in_owner = true
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -380.0
+offset_top = -350.0
+offset_right = 380.0
+offset_bottom = 350.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+theme_override_styles/panel = ExtResource("3_panel")
+
+[node name="Content" type="VBoxContainer" parent="Backdrop/BookPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Backdrop/BookPanel/Content"]
+layout_mode = 2
+
+[node name="BookTitle" type="Label" parent="Backdrop/BookPanel/Content/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PanelHeading"
+autowrap_mode = 2
+
+[node name="CloseButton" type="Button" parent="Backdrop/BookPanel/Content/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 48)
+layout_mode = 2
+text = "Close"
+
+[node name="Rule" type="HSeparator" parent="Backdrop/BookPanel/Content"]
+layout_mode = 2
+
+[node name="BookScroll" type="ScrollContainer" parent="Backdrop/BookPanel/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BookText" type="RichTextLabel" parent="Backdrop/BookPanel/Content/BookScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/default_color = Color(0.91, 0.87, 0.77, 1)
+theme_override_font_sizes/normal_font_size = 18
+bbcode_enabled = false
+text = ""
+fit_content = true
+scroll_active = false

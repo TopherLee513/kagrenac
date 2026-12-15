@@ -33,7 +33,10 @@ migration. See [architecture](../ARCHITECTURE.md) and
 ## World
 
 - [x] Stream TES3 exterior LAND grids, build terrain meshes with collision, and assemble placed cell references
-- [x] Classify TES3 editor markers by purpose and keep their placeholder geometry in Debug View; sound and door placeholders use BSA-supported marker assets (real-install visual verification remains open)
+- [x] Classify TES3 editor markers by purpose and keep marker visuals in Debug View; use `marker_arrow.nif` for placed door markers, synthesize a small sound marker dot, and resolve linked sound records to Godot audio nodes (real-install visual/audio verification remains open)
+- [ ] Audit every marker NIF and reference use against vanilla plugins and representative mods; verify marker transforms and visible debug behavior in-game
+- [ ] Validate NIF collision-node conversion against grass, clutter, doors, collision markers, and actor bodies; ensure ordinary visual geometry never becomes collision implicitly
+- [ ] Convert parsed TES3 PGRD points/connections into Godot navigation data when NPC movement is implemented; preserve grid connectivity and avoid generating navigation before actor AI is ready
 - [x] Render an interior overhead minimap and orient it from the cell NorthMarker (Godot gameplay verification remains open)
 - [x] Load interior cells and create supported static references through Godowind's runtime loader
 - [ ] Verify baked/streamed terrain texture, material, collision parity, and adjacent seams on a real install
@@ -140,6 +143,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Hit chance, damage and armor rules
 - [ ] Blocking and fatigue
 - [ ] Magic and effects
+- [ ] Detect-item effects (Find Key, Find Enchantment) and minimap reveal markers
 - [ ] Enchanting
 - [ ] Alchemy
 - [ ] Diseases and cures
@@ -151,6 +155,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Merchant and travel services
 - [ ] TES3 scripts and opcode coverage
 - [ ] Quests and journal
+- [ ] Show lock levels for locked doors and containers in interaction UI
 - [ ] Resting and waiting
 - [ ] Save/load and persistent world state
 

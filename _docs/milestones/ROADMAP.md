@@ -63,15 +63,25 @@ sequencing are in [`DEV_V0.1.5.md`](DEV_V0.1.5.md).
    adapter/GDExtension/Godowind paths. Record real-install and device evidence
    separately from synthetic tests.
 9. **Continue the v0.1.5 repository/build refactor.** After API ownership is
-   stable, reorganize component source roots and CMake targets, preserve
-   dependency/build output isolation, and keep scripts as thin CI/fast-run
-   wrappers.
+   stable, reorganize component source roots and CMake targets, split Sunder
+   into independently buildable mesh, image, archive, and video handlers,
+   preserve dependency/build output isolation, and keep scripts as thin
+   CI/fast-run wrappers. Each handler autodetects its own format/version from
+   file headers rather than requiring Keening to identify a game.
 10. **Consolidate consumers and begin Workshop.** Share CLI/TUI/GUI workflows,
     preserve Vivec compatibility, continue the Godowind module split, and build
     the optional desktop Workshop vertical slice over shared libraries.
 11. **Finish documentation/API reference organization.** Keep one index and
     canonical milestone per concern, document public contracts, and validate
     generated API output before publishing it.
+
+12. **Promote the beta through explicit release gates.** First verify full
+   Morrowind world exploration streamed from a user-selected installation;
+   verify Debug artifacts after candidate acceptance on `dev`; then build and
+   verify Release artifacts from `main`. Release binaries must not contain
+   proprietary Bethesda game data/assets. Keep user-supplied game files outside
+   source, build, test, and package outputs, and use synthetic or independently
+   licensed fixtures for CI.
 
 The boundary migration comes first so subsequent repository moves, application
 consolidation, and Workshop work preserve the reusable pipeline instead of

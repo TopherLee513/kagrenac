@@ -110,6 +110,6 @@ stretch_mode = 5
 unique_name_in_owner = true
 file_mode = 0
 access = 2
-use_native_dialog = false
+use_native_dialog = true
 filters = PackedStringArray("*.png ; PNG image", "*.jpg,*.jpeg ; JPEG image", "*.webp ; WebP image")
 title = "Open a scan of the Morrowind GOTY paper map"

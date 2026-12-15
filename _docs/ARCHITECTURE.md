@@ -33,7 +33,7 @@ requiring Kagrenac's reconstruction policy to live in Godot runtime code.
 | Layer | Owns | Must not own |
 |---|---|---|
 | Keening | ESM/ESP containers, record decoding, game-specific record meaning, load order, overrides, serialization | Asset decoding, engine objects, rendering policy |
-| Sunder | BSA and loose-file access, asset provenance, bounded NIF/KF/image/audio/video decoding and portable conversion | Plugin semantics, world/gameplay interpretation, Godot nodes |
+| Sunder | BSA and loose-file access, asset provenance, bounded NIF/KF/image/audio/video decoding and portable conversion; planned independent mesh, image, archive, and video handler libraries autodetect format/version from headers | Plugin semantics, world/gameplay interpretation, Godot nodes |
 | Wraithguard core | Reconstructing effective game content from Keening and Sunder; cells, references, actors, dependencies, transforms, diagnostics, and stream/bake plans | Godot headers, `godot-cpp`, scene-tree lifecycle, platform UI |
 | Wraithguard-Godot adapter | Godot-aware realization of Wraithguard output: Godot resources/scenes, coordinate conversion, Godot serialization, and adapter-facing load requests | Duplicating game interpretation, plugin parsing, or Sunder decoders |
 | GDExtension | Thin ABI bridge: expose stable calls/types, validate and marshal inputs, invoke the adapter, return resources/results/errors, manage Godot object lifetime | Reconstructing cells/worlds, choosing game semantics, scanning plugins or archives, duplicating caches/resolvers |

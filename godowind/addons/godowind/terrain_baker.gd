@@ -14,7 +14,7 @@ static func load_order_bake_root(game_id: String) -> String:
 		normalized_game = "fnv"
 	if normalized_game not in ["tes3", "tes4", "fo3", "fnv"]:
 		return ""
-	return "res://data_files/%s/Kagrenac.km" % normalized_game
+	return "res://data_files/%s" % normalized_game
 
 
 static func terrain_bake_dir(game_id: String) -> String:

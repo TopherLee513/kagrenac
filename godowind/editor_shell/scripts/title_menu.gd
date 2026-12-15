@@ -1,6 +1,7 @@
 extends VBoxContainer
 
 signal new_game_requested
+signal load_game_requested
 signal options_requested
 signal credits_requested
 signal return_requested
@@ -21,6 +22,7 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 3)
 	theme = preload("res://themes/menu_theme.tres")
 	_new_game = _add_button("New Game", new_game_requested.emit)
+	_add_button("Load Game", load_game_requested.emit)
 	_options = _add_button("Options", options_requested.emit)
 	_add_button("Credits", credits_requested.emit)
 	_add_button("Return to Launcher", return_requested.emit)

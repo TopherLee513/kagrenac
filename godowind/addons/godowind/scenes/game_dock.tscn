@@ -1,0 +1,88 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/godowind/editor_game_dock.gd" id="1"]
+
+[node name="Game and Data" type="VBoxContainer"]
+custom_minimum_size = Vector2(360, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+script = ExtResource("1")
+
+[node name="LoadOrderPane" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 5
+
+[node name="Heading" type="Label" parent="LoadOrderPane"]
+layout_mode = 2
+text = "Game Selection / Load Order"
+
+[node name="GameChoice" type="OptionButton" parent="LoadOrderPane"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PathRow" type="HBoxContainer" parent="LoadOrderPane"]
+layout_mode = 2
+
+[node name="DataFilesPath" type="LineEdit" parent="LoadOrderPane/PathRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Game folder or Data Files"
+
+[node name="BrowseButton" type="Button" parent="LoadOrderPane/PathRow"]
+layout_mode = 2
+text = "Browse…"
+
+[node name="LoadOrder" type="ItemList" parent="LoadOrderPane"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+select_mode = 1
+
+[node name="LoadOrderButtons" type="HBoxContainer" parent="LoadOrderPane"]
+layout_mode = 2
+
+[node name="ScanButton" type="Button" parent="LoadOrderPane/LoadOrderButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Save / Rescan"
+
+[node name="RefreshScenesButton" type="Button" parent="LoadOrderPane/LoadOrderButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Refresh CELL list"
+
+[node name="DataFilesPane" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 2
+theme_override_constants/separation = 5
+
+[node name="DataFilesHeading" type="Label" parent="DataFilesPane"]
+layout_mode = 2
+text = "BSA Archives / Loose Data Files"
+
+[node name="MountedArchives" type="ItemList" parent="DataFilesPane"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+
+[node name="LooseFiles" type="Tree" parent="DataFilesPane"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+columns = 1
+
+[node name="GameStatus" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+text = "Choose a game install and load order."
+
+[node name="DataFilesPicker" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "Select Data Files folder"
+file_mode = 2
+access = 2
+use_native_dialog = true

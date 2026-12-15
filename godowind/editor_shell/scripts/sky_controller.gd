@@ -53,6 +53,11 @@ func set_clouds_enabled(enabled: bool) -> void:
 		_material.set_shader_parameter("enhanced_clouds", enabled)
 
 
+func set_god_rays_enabled(enabled: bool) -> void:
+	if _material != null:
+		_material.set_shader_parameter("god_rays_enabled", enabled)
+
+
 func load_game_sky_assets() -> void:
 	if _runtime == null or not _runtime.has_method("load_asset_image"):
 		return
@@ -82,12 +87,12 @@ func _load_texture(path: String) -> Image:
 func _select_weather_texture(weather_id: int) -> void:
 	if _runtime == null or _material == null:
 		return
-	var paths := ["Textures/Tx_Sky_Clear.dds", "Textures/Tx_Sky_Cloudy.dds",
+	var paths := PackedStringArray(["Textures/Tx_Sky_Clear.dds", "Textures/Tx_Sky_Cloudy.dds",
 		"Textures/Tx_Sky_Foggy.dds", "Textures/Tx_Sky_Overcast.dds",
 		"Textures/Tx_Sky_Rainy.dds", "Textures/Tx_Sky_Thunder.dds",
 		"Textures/Tx_Sky_Ashstorm.dds", "Textures/Tx_Sky_Blight.dds",
-		"Textures/Tx_BM_Sky_Snow.dds", "Textures/Tx_BM_Sky_Blizzard.dds"]
-	var path := paths[clampi(weather_id, 0, paths.size() - 1)]
+		"Textures/Tx_BM_Sky_Snow.dds", "Textures/Tx_BM_Sky_Blizzard.dds"])
+	var path: String = paths[clampi(weather_id, 0, paths.size() - 1)]
 	var image: Image = _load_texture(path)
 	_material.set_shader_parameter("use_weather_sky", image != null)
 	if image != null:

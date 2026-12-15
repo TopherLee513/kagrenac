@@ -235,6 +235,10 @@ ByteStreamPtr stream_file(const std::string& input_path) {
     return s;
 }
 
+ByteStreamPtr stream_bytes(std::vector<std::uint8_t> bytes) {
+    return std::make_unique<MemoryByteStream>(std::move(bytes));
+}
+
 ByteStreamPtr stream_nif(const std::string& input_path) {
     return stream_file(input_path);
 }

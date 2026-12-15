@@ -498,6 +498,6 @@ stretch_mode = 6
 unique_name_in_owner = true
 file_mode = 0
 access = 2
-use_native_dialog = false
+use_native_dialog = true
 filters = PackedStringArray("*.esm ; Game master plugin")
 title = "Select game master .esm"

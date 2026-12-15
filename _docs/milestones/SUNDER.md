@@ -7,6 +7,14 @@ to Wraithguard; keep reusable world reconstruction out of Godowind's extension
 and keep Godot resource creation in the optional adapter. See
 [architecture](../ARCHITECTURE.md).
 
+During the v0.1.5 repository reorganization, split format handling into focused,
+independently buildable Sunder libraries (initially mesh/NIF/KF, images,
+archives/BSA, and video). Each handler detects its own container/format and
+version from the input header; Keening does not supply the expected game or
+format. Keep Sunder's portable values and public API independent of Godot.
+Focused targets should let developers build and validate one handler without
+rebuilding unrelated handlers, subject to normal toolchain and ABI rebuilds.
+
 ## Current verified baseline
 
 - [x] Read/index supported BSA variants, stream and extract entries, and report archive errors.
@@ -24,6 +32,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 ## Archives and resolution
 
+- [ ] Extract archive parsing/streaming into an independently buildable `sunder_archive` library; keep BSA version detection in this module and return source provenance through the shared Sunder API.
 - [ ] Complete BSA version/flag coverage for Morrowind, Oblivion, FO3, and FNV independently.
 - [ ] Verify case folding, path normalization, duplicate names, compression variants, malformed offsets, empty entries, and large archives.
 - [ ] Specify one resolver precedence policy for loose files, plugin/master archives, and archive conflicts; share it between runtime and tools.
@@ -42,12 +51,23 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 ## Images, audio, and video
 
-- [ ] Support all image formats actually found in target games, including palette/alpha/color-space/normal-map cases; emit PNG/JPEG as requested.
+- [ ] Extract image decoding/conversion into an independently buildable `sunder_image` library with header/version autodetection and a documented portable pixel/image API.
+- [ ] Inventory image formats and variants used from Morrowind through Starfield; support each documented format/version and relevant palette, alpha, color-space, mip, and normal-map cases, with reproducible fixtures and a compatibility matrix.
 - [ ] Define JPEG quality, metadata, color-space, alpha-loss, and output-path behavior.
 - [ ] Add sound decoding/transcoding as a Sunder capability where it is reusable; gameplay sound selection/playback stays in Wraithguard/Godowind.
-- [ ] Verify BIK variants and FFmpeg pixel/audio behavior against known fixtures; OGV is currently the evidenced target.
-- [ ] Add MP4 only when FFmpeg configuration and redistribution obligations are documented and tested.
+- [ ] Extract video/container dispatch into an independently buildable `sunder_video` library; detect BIK, OGV, MP4, AVI, and MKV from signatures/container headers and report version/codec support without a Keening game ID.
+- [ ] Define per-container video/audio codec coverage and validate BIK variants plus FFmpeg-backed decode/convert behavior against licensed or independently created fixtures; OGV is currently the evidenced conversion target.
+- [ ] Add MP4, AVI, and MKV support only with documented codec/backend configuration, redistribution obligations, and verified fixtures; container recognition alone is not decode support.
 - [ ] Keep optional format backends isolated so portable builds do not inherit desktop-only or ABI-incompatible libraries.
+
+## Modular library layout — `dev-v0.1.5`
+
+- [ ] Extract NIF/KF mesh reading and conversion into an independently buildable mesh library with its own API, dependencies, tests, and format/version matrix.
+- [ ] Extract image reading/conversion, BSA/archive handling, and video reading into separate Sunder libraries; keep the umbrella target convenient for consumers that want all modules.
+- [ ] Ensure each focused target configures and builds without unrelated module dependencies; preserve shared byte-stream/provenance primitives in a small common layer.
+- [ ] Record stable API/ABI policy, versioning, dependency licenses, optional codec backends, supported platforms, and what forces a rebuild.
+- [ ] Define a completion record per module: supported-format matrix, positive/negative fixtures, malformed-input/fuzz coverage, deterministic output checks, performance limits, and platform/build evidence.
+- [ ] Keep proprietary Bethesda game files and assets out of source distributions, build products, test fixtures, and release artifacts. Use synthetic or independently licensed fixtures for validation.
 
 ## Export and platform support
 

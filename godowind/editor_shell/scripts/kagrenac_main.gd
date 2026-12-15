@@ -8,6 +8,7 @@ const InspectionHud = preload("res://scripts/inspection_hud.gd")
 const HudScene = preload("res://scenes/hud.tscn")
 const WorldMapScene = preload("res://scenes/world_map.tscn")
 const GameplayScreens = preload("res://scripts/gameplay_screens.gd")
+const BookReaderScene = preload("res://scenes/book_reader.tscn")
 const HUD_ICON_ATLAS: Texture2D = preload("res://icons/hud_icons.png")
 const Launcher = preload("res://scripts/launcher.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
@@ -20,6 +21,7 @@ const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const CharacterCreation = preload("res://addons/godowind/tes3/character_creation.gd")
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
+const TouchHudScene = preload("res://scenes/touch_hud.tscn")
 const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
 const DoorActivator = preload("res://addons/godowind/tes3/door_activator.gd")
 const WorldClock = preload("res://scripts/world_clock.gd")
@@ -131,15 +133,16 @@ var _sky_controller: Node
 var _water_material: ShaderMaterial
 var _enhanced_shaders_enabled := false
 var _terrain_effects_enabled := false
+var _ground_coverage_enabled := false
 var _opened_inventory: Array = []
 var _opened_inventory_owner := ""
 var _pause_menu: PauseMenu
 var _nif_schema_loader: NifSchemaLoader
 var _touch_controls: TouchControls
+var _touch_hud: GodowindTouchHUD
 var _options_from_pause := false
 var _paused_was_on_foot := false
 var _android_storage_granted := false
-var _pending_storage_action := Callable()
 
 
 func set_launcher_menu(value: Node) -> void:
@@ -166,7 +169,6 @@ func _ready() -> void:
 	# to load, so users can still correct their setup from the UI.
 	game_choice.item_selected.connect(_on_game_selected)
 	menu.browse_button.pressed.connect(_browse_install)
-	menu.storage_access_requested.connect(_request_android_storage_access)
 	menu.scan_button.pressed.connect(_rescan_plugins)
 	menu.start_button.pressed.connect(_start_game)
 	menu.options_button.pressed.connect(_open_options)
@@ -174,10 +176,11 @@ func _ready() -> void:
 	file_dialog.title = "Select %s.esm" % ("Oblivion" if game_id == "tes4" else "Morrowind")
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	file_dialog.use_native_dialog = false
-	file_dialog.add_theme_font_size_override("font_size", 20)
-	file_dialog.get_ok_button().custom_minimum_size.y = 56
-	file_dialog.get_cancel_button().custom_minimum_size.y = 56
+	file_dialog.use_native_dialog = true
+	if OS.get_name() == "Android" and int(Engine.get_version_info().get("minor", 0)) < 4:
+		file_dialog.add_theme_font_size_override("font_size", 22)
+		file_dialog.get_ok_button().custom_minimum_size.y = 72.0
+		file_dialog.get_cancel_button().custom_minimum_size.y = 72.0
 	file_dialog.filters = PackedStringArray(["*.esm ; Game master plugin"])
 	file_dialog.file_selected.connect(_install_plugin_selected)
 	menu.save_path_changed.connect(_on_save_path_changed)
@@ -186,7 +189,6 @@ func _ready() -> void:
 	if OS.get_name() == "Android":
 		_android_storage_granted = Loader.has_shared_storage_access()
 		get_window().focus_entered.connect(_refresh_android_storage_access)
-		get_tree().on_request_permissions_result.connect(_on_android_permission_result)
 	var configured_path := install_path
 	_settings = Loader.load_settings()
 	game_id = str(_settings.get("game_id", game_id))
@@ -233,6 +235,7 @@ func _ready() -> void:
 	if menu.visible:
 		_hud_root.hide()
 		_touch_controls.hide()
+		_touch_hud.hide()
 	add_child(loading)
 	loading.process_mode = Node.PROCESS_MODE_PAUSABLE
 	center_x = int(_settings.get("grid_x", center_x))
@@ -289,6 +292,8 @@ func _load_save_file(path: String) -> void:
 	if not bool(save.get("readable", false)) or not bool(save.get("has_player_transform", false)):
 		menu.status_label.text = str(save.get("error", "Save file has no readable player location."))
 		return
+	var missing_save_plugins: PackedStringArray = menu.select_save_plugins(save.get("required_plugins", PackedStringArray()))
+	_capture()
 	if not _nif_schema_loader.is_ready():
 		menu.status_label.text = "Preparing the NIF asset schema..."
 		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
@@ -303,6 +308,9 @@ func _load_save_file(path: String) -> void:
 		loading.hide()
 		menu.status_label.text = runtime.get_last_error()
 		return
+	var save_overlay_loaded := false
+	if str(save.get("format", "")) == "Morrowind ESS":
+		save_overlay_loaded = runtime.append_save_overlay(path)
 	runtime.unload_cells()
 	runtime.unload_terrain()
 	var cell: Node3D
@@ -347,7 +355,12 @@ func _load_save_file(path: String) -> void:
 	if _sky_controller != null:
 		_sky_controller.load_game_sky_assets()
 	_begin_walk(godot_position, godot_yaw)
-	menu.status_label.text = "Loaded %s at %s." % [str(save.get("character_name", "Player")), str(save.get("current_cell", "saved location"))]
+	var load_note := "Loaded %s at %s." % [str(save.get("character_name", "Player")), str(save.get("current_cell", "saved location"))]
+	if not missing_save_plugins.is_empty():
+		load_note += " Missing plugins ignored: %s." % ", ".join(missing_save_plugins)
+	if str(save.get("format", "")) == "Morrowind ESS" and not save_overlay_loaded:
+		load_note += " Save-state records were not appended: %s" % runtime.get_last_error()
+	menu.status_label.text = load_note
 
 
 func _on_game_selected(index: int) -> void:
@@ -376,18 +389,6 @@ func _restore_install_path(configured_path: String = "") -> void:
 	install_path_edit.text = install_path
 
 
-func _request_android_storage_access() -> void:
-	if Loader.has_shared_storage_access():
-		return
-	status_label.text = "Godowind needs Android All files access to browse game files and BSA archives. Enable it in Settings → Apps → Godowind → Special app access → All files access, then return here."
-	OS.request_permissions()
-
-
-func _on_android_permission_result(permission: String, _granted: bool) -> void:
-	if permission.ends_with("EXTERNAL_STORAGE"):
-		_refresh_android_storage_access.call_deferred()
-
-
 func _refresh_android_storage_access() -> void:
 	var granted := Loader.has_shared_storage_access()
 	if granted == _android_storage_granted:
@@ -400,17 +401,7 @@ func _refresh_android_storage_access() -> void:
 			_restore_install_path()
 		menu.refresh_default_save_directory()
 	_refresh_plugins()
-	if granted and _pending_storage_action.is_valid():
-		var action := _pending_storage_action
-		_pending_storage_action = Callable()
-		action.call()
-
-
 func _browse_install() -> void:
-	if not Loader.has_shared_storage_access():
-		_pending_storage_action = _browse_install
-		_request_android_storage_access()
-		return
 	var current := install_path_edit.text.strip_edges()
 	if DirAccess.dir_exists_absolute(current):
 		file_dialog.current_dir = current
@@ -472,7 +463,12 @@ func _refresh_plugins() -> void:
 	if path.is_empty():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
 		menu.set_build_context(game_id, "", PackedStringArray())
-		status_label.text = "Select %s.esm to locate the game's Data Files." % ("Oblivion" if game_id == "tes4" else "Morrowind") if Loader.has_shared_storage_access() else "Grant Android All files access, then select the game's .esm master file."
+		status_label.text = "Select %s.esm to locate the game's Data Files. Android needs All files access afterward to scan and load game assets." % ("Oblivion" if game_id == "tes4" else "Morrowind") if OS.get_name() == "Android" else "Select %s.esm to locate the game's Data Files." % ("Oblivion" if game_id == "tes4" else "Morrowind")
+		return
+	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
+		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
+		menu.set_build_context(game_id, path, PackedStringArray())
+		status_label.text = "Master file location remembered. Enable Android All files access to scan sibling plugins and BSA archives."
 		return
 	if not is_instance_valid(runtime):
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
@@ -535,6 +531,9 @@ func _start_game() -> void:
 	var path := install_path_edit.text.strip_edges()
 	if path.is_empty():
 		status_label.text = "Select the game's .esm master file first."
+		return
+	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
+		status_label.text = "Enable Settings → Apps → Godowind → Special app access → All files access before loading game files."
 		return
 	status_label.text = "Reading plugins the way the game does..."
 	if not _nif_schema_loader.is_ready():
@@ -706,6 +705,7 @@ func _show_title_menu() -> void:
 	menu.visible = false
 	_hud_root.hide()
 	_touch_controls.hide()
+	_touch_hud.hide()
 	video_layer.visible = false
 	title_layer.visible = true
 	_on_foot = false
@@ -799,9 +799,11 @@ func _apply_visual_options(settings: Dictionary) -> void:
 		_visual_effects.apply_settings(settings)
 	_enhanced_shaders_enabled = bool(settings.get("enhanced_shaders", false))
 	_terrain_effects_enabled = bool(settings.get("terrain_effects", false))
+	_ground_coverage_enabled = bool(settings.get("ground_coverage", false))
 	if _sky_controller != null:
 		_sky_controller.set_enabled(_enhanced_shaders_enabled or bool(settings.get("enhanced_clouds", true)))
 		_sky_controller.set_clouds_enabled(bool(settings.get("enhanced_clouds", true)))
+		_sky_controller.set_god_rays_enabled(bool(settings.get("god_rays", false)))
 	weather_effects.call("set_enhanced_rain", _enhanced_shaders_enabled)
 	_apply_terrain_shaders()
 	_apply_fire_effects($World/Cells)
@@ -1042,6 +1044,8 @@ func _physics_process(_delta: float) -> void:
 		action = "Locked  ·  U Unlock" if debug_mode else "Locked"
 	elif detail.get("kind") == "door":
 		action = "E  Close" if target.get_meta("kagrenac_open", false) else "E  Open"
+	elif detail.get("kind") == "item" and detail.has("book_text"):
+		action = "E  Read"
 	elif detail.get("kind") == "container" or (detail.get("kind") == "activator" and bool(detail.get("has_inventory", false))):
 		action = "E  Open"
 	elif detail.get("kind") == "activator":
@@ -1064,6 +1068,8 @@ func _try_use() -> void:
 		return
 	if detail.get("kind") == "door":
 		_activate_door(target)
+	elif detail.get("kind") == "item" and detail.has("book_text"):
+		_open_book(str(detail.get("name", "Book")), str(detail["book_text"]))
 	elif detail.get("kind") in ["container", "activator"] and bool(detail.get("has_inventory", false)):
 		_opened_inventory = detail.get("inventory", [])
 		_opened_inventory_owner = str(detail.get("name", "Container"))
@@ -1209,6 +1215,17 @@ func _apply_weather_for_cell(cell_data) -> void:
 	_apply_terrain_ground_cover()
 
 
+func _debug_next_weather() -> void:
+	if not debug_mode:
+		_pause_menu.show_message("Enable Debug View to use weather testing.")
+		return
+	_active_weather = (_active_weather + 1) % WeatherRules.WEATHER_NAMES.size()
+	var anchor: Node3D = player if _on_foot and is_instance_valid(player) else camera
+	weather_effects.call("set_weather", _active_weather, not _in_interior, anchor)
+	_update_day_night(0.0)
+	_pause_menu.show_message("Test weather: %s" % WeatherRules.WEATHER_NAMES[_active_weather])
+
+
 func _apply_terrain_shaders() -> void:
 	for water in terrain.find_children("CELL_Water", "MeshInstance3D", true, false):
 		var water_mesh := water as MeshInstance3D
@@ -1234,7 +1251,7 @@ func _apply_terrain_ground_cover() -> void:
 		if material == null:
 			continue
 		material.set_shader_parameter("snow_strength", snow_amount)
-		material.set_shader_parameter("enhanced_ground_cover", _terrain_effects_enabled)
+		material.set_shader_parameter("enhanced_ground_cover", _ground_coverage_enabled)
 		material.set_shader_parameter("dust_strength", 1.0 if _terrain_effects_enabled else 0.0)
 
 
@@ -1296,6 +1313,7 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	menu.visible = false
 	_hud_root.visible = _hud_enabled
 	_touch_controls.show()
+	_set_touch_gameplay_active(true)
 	title_layer.visible = false
 	camera.reparent(player)
 	camera.position = Vector3(0, 1.45, 0)
@@ -1305,13 +1323,27 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	player.velocity = Vector3.ZERO
 	player.global_position = pos + Vector3(0, 0.25, 0)
 	player.rotation = Vector3(0, yaw, 0)
+	call_deferred("_snap_player_to_ground")
 	_yaw = player.rotation.y
 	if not _hud_enabled:
 		_hide_hud_message()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if _touch_controls != null:
-		_touch_controls.set_gameplay_active(true)
 	_update_cell_hud()
+
+
+func _snap_player_to_ground() -> void:
+	if not is_instance_valid(player):
+		return
+	await get_tree().physics_frame
+	if not is_instance_valid(player):
+		return
+	var from := player.global_position + Vector3.UP * 3.0
+	var to := player.global_position - Vector3.UP * 20.0
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		player.global_position.y = float(hit.position.y) + 0.02
 
 
 func _on_touch_look(delta: Vector2) -> void:
@@ -1353,6 +1385,16 @@ func _build_player() -> void:
 	player.name = "Player"
 	player.configure(runtime, camera)
 	player.footstep_requested.connect(Callable(runtime, "play_footstep"))
+	player.attack_requested.connect(func() -> void:
+		if is_instance_valid(_hud_root): _hud_root.show_notification("Attack received. Equipped-weapon combat is not implemented yet.")
+	)
+	player.cast_requested.connect(func() -> void:
+		if is_instance_valid(_hud_root): _hud_root.show_notification("Cast received. Spell and enchantment effects are not implemented yet.")
+	)
+	player.health_changed.connect(func(current: float, _previous: float) -> void:
+		if _on_foot and is_instance_valid(_hud_root):
+			_hud_root.notify_health_update(current, player.max_health)
+	)
 	player.collision_layer = 0
 	player.collision_mask = 0
 	var shape := CollisionShape3D.new()
@@ -1419,6 +1461,7 @@ func _build_title() -> void:
 	menu_video_art = _make_video_art()
 	_title_menu = TitleMenu.new()
 	_title_menu.new_game_requested.connect(_new_game)
+	_title_menu.load_game_requested.connect(_open_save_launcher)
 	_title_menu.options_requested.connect(_open_options)
 	_title_menu.credits_requested.connect(_play_credits)
 	_title_menu.return_requested.connect(func() -> void:
@@ -1468,6 +1511,7 @@ func _build_pause_menu() -> void:
 	_pause_menu.free_camera_requested.connect(_pause_toggle_free_camera)
 	_pause_menu.hud_toggle_requested.connect(_pause_toggle_hud)
 	_pause_menu.bake_cell_requested.connect(_bake_current_cell_scene)
+	_pause_menu.debug_weather_requested.connect(_debug_next_weather)
 	_pause_menu.quit_requested.connect(quit_game)
 	add_child(_pause_menu)
 
@@ -1479,6 +1523,8 @@ func _build_touch_controls() -> void:
 	_touch_controls.jump_pressed.connect(func() -> void: player.set_touch_jump(true))
 	_touch_controls.jump_released.connect(func() -> void: player.set_touch_jump(false))
 	_touch_controls.use_pressed.connect(_try_use)
+	_touch_controls.attack_pressed.connect(player.request_attack)
+	_touch_controls.cast_pressed.connect(player.request_cast)
 	_touch_controls.debug_pressed.connect(_toggle_debug_mode)
 	_touch_controls.unlock_pressed.connect(_debug_unlock_target)
 	_touch_controls.free_camera_exit_requested.connect(func() -> void: _set_free_camera(false))
@@ -1486,6 +1532,19 @@ func _build_touch_controls() -> void:
 	add_child(_touch_controls)
 	_touch_controls.set_free_camera_mode(_free_camera_enabled)
 	_touch_controls.set_debug_mode(debug_mode)
+	_touch_hud = TouchHudScene.instantiate() as GodowindTouchHUD
+	_touch_hud.pause_requested.connect(_open_pause_menu)
+	_touch_hud.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
+	_touch_hud.player_requested.connect(func(): _open_gameplay_screen("Player"))
+	_touch_hud.spells_requested.connect(func(): _open_gameplay_screen("Spells"))
+	add_child(_touch_hud)
+
+
+func _set_touch_gameplay_active(active: bool) -> void:
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_active(active)
+	if _touch_hud != null:
+		_touch_hud.set_gameplay_active(active and _hud_enabled and not _free_camera_enabled)
 
 
 func _build_hud() -> void:
@@ -1493,10 +1552,6 @@ func _build_hud() -> void:
 	if _hud_root == null:
 		push_error("Could not instantiate the HUD scene.")
 		return
-	_hud_root.pause_requested.connect(_open_pause_menu)
-	_hud_root.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
-	_hud_root.player_requested.connect(func(): _open_gameplay_screen("Player"))
-	_hud_root.spells_requested.connect(func(): _open_gameplay_screen("Spells"))
 	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_hud_root)
 	_minimap = _hud_root.minimap
@@ -1720,8 +1775,7 @@ func _toggle_world_map() -> void:
 		_world_map.set_map_data(runtime.list_exterior_cells(), player.global_position)
 	_world_map.set_paper_map_path(str(_settings.get("paper_map_path", "")))
 	_hud_root.hide()
-	if _touch_controls != null:
-		_touch_controls.set_gameplay_active(false)
+	_set_touch_gameplay_active(false)
 	_world_map.show()
 	_world_map.focus_close_button()
 	get_tree().paused = true
@@ -1739,8 +1793,7 @@ func _close_world_map() -> void:
 		Loader.save_settings(_settings)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if _touch_controls != null:
-		_touch_controls.set_gameplay_active(_on_foot and not _free_camera_enabled)
+	_set_touch_gameplay_active(_on_foot and not _free_camera_enabled)
 
 
 func _build_gameplay_screens() -> void:
@@ -1760,8 +1813,7 @@ func _open_gameplay_screen(page: String) -> void:
 		return
 	if _gameplay_screen_from_pause:
 		_pause_menu.hide()
-	if _touch_controls != null:
-		_touch_controls.set_gameplay_active(false)
+	_set_touch_gameplay_active(false)
 	if player != null:
 		player.active = false
 	_hud_root.hide()
@@ -1804,8 +1856,7 @@ func _close_gameplay_screen() -> void:
 	_hud_root.visible = _hud_enabled
 	if _on_foot and player != null:
 		player.active = true
-	if _touch_controls != null:
-		_touch_controls.set_gameplay_active(_on_foot and not _free_camera_enabled)
+	_set_touch_gameplay_active(_on_foot and not _free_camera_enabled)
 	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
@@ -1911,7 +1962,7 @@ func _process(delta: float) -> void:
 	if _touch_controls != null:
 		var touch_active := _on_foot and not get_tree().paused \
 			and (_options_layer == null or not _options_layer.visible)
-		_touch_controls.set_gameplay_active(touch_active)
+		_set_touch_gameplay_active(touch_active)
 		_touch_controls.set_free_camera_mode(_free_camera_enabled)
 		if not touch_active and player != null:
 			player.set_touch_movement(Vector2.ZERO)
@@ -1974,10 +2025,10 @@ func _update_minimap(delta: float) -> void:
 	_minimap_clock = 0.2
 	if _in_interior:
 		_minimap.update_interior(player.global_position, player.global_rotation.y,
-			get_viewport().world_3d, _interior_north_direction())
+			get_viewport().world_3d, _interior_north_direction(), _loaded_door_pois())
 	else:
 		_minimap.update_map(player.global_position, player.global_rotation.y,
-			_loaded_exterior_grids(), _loaded_door_pois())
+			_loaded_exterior_grids(), _loaded_door_pois(), get_viewport().world_3d)
 
 
 func _interior_north_direction() -> Vector3:
@@ -1985,7 +2036,7 @@ func _interior_north_direction() -> Vector3:
 		for node in cell.find_children("*", "Node3D", true, false):
 			if str(node.get_meta("kagrenac_marker_purpose", "")) != "north":
 				continue
-			var direction := -node.global_transform.basis.z
+			var direction: Vector3 = -node.global_transform.basis.z
 			direction.y = 0.0
 			if direction.length_squared() > 0.001:
 				return direction.normalized()
@@ -2085,8 +2136,7 @@ func _is_pause_event(event: InputEvent) -> bool:
 
 func _open_pause_menu() -> void:
 	_paused_was_on_foot = _on_foot
-	if _touch_controls != null:
-		_touch_controls.set_gameplay_active(false)
+	_set_touch_gameplay_active(false)
 	if player != null:
 		player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2101,8 +2151,7 @@ func _resume_game() -> void:
 	if _paused_was_on_foot and player != null:
 		player.active = not _free_camera_enabled
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		if _touch_controls != null:
-			_touch_controls.set_gameplay_active(true)
+		_set_touch_gameplay_active(true)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_paused_was_on_foot = false
@@ -2119,7 +2168,32 @@ func _pause_save_game() -> void:
 
 
 func _pause_load_game() -> void:
-	_pause_menu.show_message("Save loading is not available yet. Save inspection is available in the launcher.")
+	_pause_main_menu()
+	_open_save_launcher()
+
+
+func _open_save_launcher() -> void:
+	get_tree().paused = false
+	_on_foot = false
+	if player != null:
+		player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if title_layer != null:
+		title_layer.hide()
+	menu.show()
+	menu.call("show_save_browser")
+
+
+func _open_book(title: String, text: String) -> void:
+	var reader := BookReaderScene.instantiate() as GodowindBookReader
+	reader.closed.connect(func() -> void:
+		reader.queue_free()
+		if is_instance_valid(player): player.active = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
+	add_child(reader)
+	reader.open_book(title, text)
+	if is_instance_valid(player): player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _pause_toggle_free_camera() -> void:
@@ -2156,8 +2230,7 @@ func _set_free_camera(enabled: bool) -> void:
 		player.active = true
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_streamed_grid = Vector2i(2147483647, 2147483647)
-	if _touch_controls != null:
-		_touch_controls.set_gameplay_active(_on_foot)
+	_set_touch_gameplay_active(_on_foot)
 	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
 
 
@@ -2168,6 +2241,7 @@ func _pause_toggle_hud() -> void:
 			_hide_hud_message()
 		_update_clock_hud()
 	_update_cell_hud()
+	_set_touch_gameplay_active(_on_foot and not get_tree().paused)
 	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
 
 

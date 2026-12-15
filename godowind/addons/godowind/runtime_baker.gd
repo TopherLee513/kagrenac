@@ -10,6 +10,8 @@ static func cache_scene_path(game_id: String, plugin_name: String, scene_name: S
 	var scene := _safe_component(scene_name, true)
 	if plugin.is_empty() or scene.is_empty():
 		return ""
+	if plugin.to_lower() == "kagrenac.km":
+		return "user://data_files/%s/cells/%s.tscn" % [game, scene]
 	return "user://data_files/%s/%s/scenes/%s.tscn" % [game, plugin, scene]
 
 

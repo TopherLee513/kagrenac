@@ -8,13 +8,36 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Separate touch-only Pause and gameplay-screen buttons into their own editable `TouchHUD` scene; keep the shared HUD's minimap available as a map shortcut and leave desktop/controller access in the main HUD/menu/input paths.
+- Allow touch joystick movement and action buttons to receive independent simultaneous touches; add Attack/Cast touch controls and a future equipment-icon update hook. Move Debug clear of the location notice, size location cards for wrapped text, and add a timed notification stack with quest/health notification entry points.
+- Plan the v0.1.5 Sunder split into focused mesh, image, archive, and video libraries with header/version autodetection, per-module completion evidence, and no Keening game-ID dependency. Add candidate/release gates for Morrowind installation streaming and excluding proprietary game data/assets from artifacts.
+- Add optional sun shafts (god rays) to the enhanced sky, with a separate saved setting and a low-bandwidth sky-shader implementation.
+- Add a Load Game entry to the title menu that opens the existing save browser.
+- Add an in-game book reader with scrolling text and a close button, using parsed TES3 BOOK text.
+- Add a Debug View weather cycle for testing each TES3 weather type.
+- Render exterior and interior minimaps from the live 3D world, cull actors and small pickup items from the map camera, and overlay destination door markers in both modes.
+- Resolve TES3 light marker NIF placements to Godot point lights; identify `EditorMarker.NIF` as the model referenced by vanilla `Sound_*` activators, use a small generated red Debug View dot instead of assuming `sound_dummy00.nif` is the marker, and avoid playing one-shot sounds on cell load.
+- Restrict world collision to NIF collision geometry, doors/transitions, actors, and explicit collision-marker records; remove the extra synthesized door arrow so placed DoorMarker references control their own position and orientation. Snap player placement to nearby ground after the physics world updates.
+- Show lock level in the crosshair details for locked doors and containers; track Find Key and Find Enchantment minimap reveals as planned spell effects.
+- Append parsed TES3 ESS records after the selected plugin layers, auto-select referenced plugins that are present, and report missing save dependencies while continuing without them.
+- Move the book reader layout into an editable `.tscn` scene.
+- Catalog TES3 marker NIFs from installed Morrowind BSA files and verify their use against vanilla ESM records. Keep PGRD/PathPoint-to-navigation-mesh generation planned for the NPC navigation milestone.
+
+- Fix `.km` sidecar path construction and move TES3 world-cache discovery and serialization from `runtime.cpp` into `runtime_cache.cpp`.
+- Split the Godowind EditorPlugin into prebuilt Game/Data and Scene Builder docks; CELL records can be baked as project `.tscn` scenes, and the full Morrowind load-order rebuild writes `data_files/<game_id>/Kagrenac.km` plus CELL scenes.
+- Prefer readable project `res://data_files/<game_id>/*.km` and runtime `user://data_files/<game_id>/*.km` world files and baked loose assets, with source ESM/BSA data as fallback.
+- Request native platform file dialogs for game, save, debug, terrain, and map file selection; defer Android storage guidance until game data is scanned or loaded instead of requesting runtime permissions at launcher startup. Godot 4.3's Android picker fallback remains until the engine/API is upgraded to 4.4+.
+- Add an independent optional terrain ground-coverage shader test with procedural grass tufts and sparse dandelion blooms; keep material-tinted dust controlled separately.
+- Fix Godot 4.3 GDScript type inference in the interior NorthMarker direction and weather-sky texture lookup.
+- Version the next Android debug APK as `0.1.3` and make the export fail unless the APK contains the Godowind GDExtension descriptor, arm64 shared library, and FFmpeg dependency.
+
 - Parse vanilla TES3 ESS player level, class, live attributes, cell/grid, and
   saved transform; add a launcher Load Selected Save action that loads the
   selected plugin world and places the player at that saved location. Begin a
   reusable TES3 character creation profile/catalog framework.
-- Use the Morrowind sound dummy mesh for SoundMarker debug visuals, avoid a
-  duplicate door marker, and lower the interior minimap camera with full color
-  and north orientation derived from the cell's NorthMarker.
+- Use a generated Debug View dot for sound markers rather than assuming the
+  female-body-path `sound_dummy00.nif` is a sound marker; avoid duplicate door
+  arrows and derive interior minimap north from the cell's NorthMarker.
 - Rework the enhanced sky with correctly oriented equirectangular cloud mapping,
   layered weather clouds, thunderstorm flashes, and Morrowind nebula textures
   loaded from the selected Data Files/BSA. Add separate cloud and terrain

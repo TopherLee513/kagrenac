@@ -1,19 +1,11 @@
 extends CanvasLayer
 class_name GodowindHUD
 
-signal pause_requested
-signal inventory_requested
-signal player_requested
-signal spells_requested
-
-const TOUCH_PAUSE_ICON = preload("res://icons/touch_pause.svg")
-const TOUCH_INVENTORY_ICON = preload("res://icons/touch_inventory.svg")
-const TOUCH_PLAYER_ICON = preload("res://icons/touch_player.svg")
-const TOUCH_SPELLS_ICON = preload("res://icons/touch_spells.svg")
-
 @onready var location_card: PanelContainer = %LocationCard
 @onready var location_icon: TextureRect = %LocationIcon
 @onready var location_label: Label = %LocationLabel
+@onready var notification_card: PanelContainer = %NotificationCard
+@onready var notification_list: VBoxContainer = %NotificationList
 @onready var world_status_card: PanelContainer = %WorldStatusCard
 @onready var day_night_icon: TextureRect = %DayNightIcon
 @onready var phase_label: Label = %PhaseLabel
@@ -22,69 +14,99 @@ const TOUCH_SPELLS_ICON = preload("res://icons/touch_spells.svg")
 @onready var weather_icon: TextureRect = %WeatherIcon
 @onready var weather_label: Label = %WeatherLabel
 @onready var debug_label: Label = %DebugHud
-@onready var widget_layer: Control = %HUDWidgets
 @onready var minimap: GodowindMiniMap = %Minimap
 var _location_notice_remaining := 0.0
-var _touch_pause: Button
-var _touch_screen_row: HBoxContainer
-
-
+var _location_layout_revision := 0
+var _notifications: Array[Dictionary] = []
 func _ready() -> void:
-	var has_touch := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
-	_touch_pause = _make_touch_button("Pause", TOUCH_PAUSE_ICON, pause_requested.emit)
-	_touch_pause.text = ""
-	_touch_pause.tooltip_text = "Pause"
-	_touch_pause.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_touch_pause.position = Vector2(12, 76)
-	_touch_pause.size = Vector2(46, 46)
-	# Pause is part of the shared HUD on desktop and touch layouts. Desktop users
-	# can still use the normal pause action, while this keeps the control visible.
-	_touch_pause.visible = true
-	widget_layer.add_child(_touch_pause)
-	_touch_screen_row = HBoxContainer.new()
-	_touch_screen_row.name = "TouchScreenButtons"
-	_touch_screen_row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_touch_screen_row.anchor_left = 0.5
-	_touch_screen_row.anchor_right = 0.5
-	_touch_screen_row.offset_left = -194
-	_touch_screen_row.offset_right = 194
-	_touch_screen_row.offset_top = -62
-	_touch_screen_row.offset_bottom = -8
-	_touch_screen_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_touch_screen_row.add_theme_constant_override("separation", 8)
-	_touch_screen_row.mouse_filter = Control.MOUSE_FILTER_PASS
-	_touch_screen_row.visible = has_touch
-	widget_layer.add_child(_touch_screen_row)
-	_touch_screen_row.add_child(_make_touch_button("Inventory", TOUCH_INVENTORY_ICON, inventory_requested.emit, true))
-	_touch_screen_row.add_child(_make_touch_button("Player", TOUCH_PLAYER_ICON, player_requested.emit, true))
-	_touch_screen_row.add_child(_make_touch_button("Spells", TOUCH_SPELLS_ICON, spells_requested.emit, true))
-
-
-func _make_touch_button(label: String, icon: Texture2D, action: Callable, compact := false) -> Button:
-	var button := Button.new()
-	button.text = label
-	button.icon = icon
-	button.tooltip_text = label
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(50 if compact else 46, 50 if compact else 46)
-	button.add_theme_font_size_override("font_size", 12)
-	button.add_theme_stylebox_override("normal", preload("res://themes/menu_panel.tres"))
-	button.pressed.connect(action)
-	return button
+	location_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notification_card.hide()
 
 
 func _process(delta: float) -> void:
-	if _location_notice_remaining <= 0.0:
-		return
-	_location_notice_remaining = maxf(0.0, _location_notice_remaining - delta)
-	if _location_notice_remaining == 0.0:
-		location_card.hide()
+	if _location_notice_remaining > 0.0:
+		_location_notice_remaining = maxf(0.0, _location_notice_remaining - delta)
+		if _location_notice_remaining == 0.0:
+			location_card.hide()
+	for index in range(_notifications.size() - 1, -1, -1):
+		_notifications[index].remaining = float(_notifications[index].remaining) - delta
+		if float(_notifications[index].remaining) <= 0.0:
+			var expired := _notifications[index].label as Label
+			if is_instance_valid(expired): expired.queue_free()
+			_notifications.remove_at(index)
+	notification_card.visible = not _notifications.is_empty()
 
 
 func show_location_notice(text: String, duration: float = 4.0) -> void:
 	location_label.text = text
 	_location_notice_remaining = maxf(0.0, duration)
 	location_card.visible = _location_notice_remaining > 0.0
+	_fit_location_card()
+
+
+func show_notification(text: String, duration: float = 5.0) -> void:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", Color("#eee0bd"))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.custom_minimum_size.x = 252.0
+	if _notifications.size() >= 4:
+		var oldest := _notifications.pop_front()
+		var oldest_label := oldest.label as Label
+		if is_instance_valid(oldest_label): oldest_label.queue_free()
+	notification_list.add_child(label)
+	_notifications.append({"label": label, "remaining": maxf(duration, 0.5)})
+	notification_card.show()
+	_layout_notification_card()
+
+
+func notify_quest_update(title: String, detail: String = "") -> void:
+	var message := "Quest updated: %s" % title
+	if not detail.is_empty():
+		message += "\n" + detail
+	show_notification(message, 8.0)
+
+
+func notify_health_update(current: float, maximum: float) -> void:
+	show_notification("Health: %d / %d" % [roundi(current), roundi(maximum)], 4.0)
+
+
+func _fit_location_card() -> void:
+	_location_layout_revision += 1
+	var revision := _location_layout_revision
+	var max_width := maxf(170.0, get_viewport().get_visible_rect().size.x - 24.0)
+	location_label.custom_minimum_size.x = 0.0
+	var text_width := location_label.get_minimum_size().x
+	var card_width := clampf(text_width + 66.0, 170.0, minf(420.0, max_width))
+	var label_width := card_width - 66.0
+	location_label.custom_minimum_size.x = label_width
+	if location_card.anchor_right >= 0.99:
+		location_card.offset_left = -12.0 - card_width
+		location_card.offset_right = -12.0
+	else:
+		location_card.offset_left = 18.0
+		location_card.offset_right = 18.0 + card_width
+	await get_tree().process_frame
+	if revision != _location_layout_revision:
+		return
+	var card_top := location_card.offset_top
+	location_card.offset_bottom = card_top + maxf(44.0, location_label.get_combined_minimum_size().y + 14.0)
+	_layout_notification_card()
+
+
+func _layout_notification_card() -> void:
+	if notification_card == null:
+		return
+	notification_card.anchor_left = 1.0
+	notification_card.anchor_right = 1.0
+	notification_card.anchor_top = 0.0
+	notification_card.anchor_bottom = 0.0
+	notification_card.offset_left = -292.0
+	notification_card.offset_right = -12.0
+	notification_card.offset_top = location_card.offset_bottom + 8.0
+	notification_card.offset_bottom = notification_card.offset_top + notification_card.get_combined_minimum_size().y
 
 
 func hide_location_notice() -> void:
@@ -109,7 +131,7 @@ func apply_touch_layout() -> void:
 	location_card.offset_left = -144.0
 	location_card.offset_top = 148.0
 	location_card.offset_right = -12.0
-	location_card.offset_bottom = 188.0
+	location_card.offset_bottom = 194.0
 	location_icon.custom_minimum_size = Vector2(18, 18)
 	location_label.add_theme_font_size_override("font_size", 10)
 	location_card.add_theme_constant_override("margin_left", 5)
@@ -132,3 +154,12 @@ func apply_touch_layout() -> void:
 	date_label.add_theme_font_size_override("font_size", 8)
 	phase_label.add_theme_font_size_override("font_size", 8)
 	weather_label.add_theme_font_size_override("font_size", 9)
+	debug_label.anchor_left = 0.0
+	debug_label.anchor_right = 0.0
+	debug_label.anchor_top = 1.0
+	debug_label.anchor_bottom = 1.0
+	debug_label.offset_left = 12.0
+	debug_label.offset_right = 300.0
+	debug_label.offset_top = -220.0
+	debug_label.offset_bottom = -8.0
+	_fit_location_card()

@@ -33,6 +33,13 @@ float value_noise(vec2 p) {
 		mix(terrain_hash(cell + vec2(0.0, 1.0)), terrain_hash(cell + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+float blade_shape(vec2 p, float width, float height) {
+	float taper = mix(width, 0.0, clamp(p.y / max(height, 0.001), 0.0, 1.0));
+	float side = abs(p.x - 0.5);
+	return (1.0 - smoothstep(taper - 0.025, taper + 0.025, side))
+		* (1.0 - smoothstep(height - 0.03, height + 0.03, p.y));
+}
+
 void vertex() {
 	v_weights = CUSTOM0;
 	v_layers = CUSTOM1;
@@ -58,12 +65,35 @@ void fragment() {
 
 	if (enhanced_ground_cover) {
 		float green = smoothstep(0.015, 0.09, color.g - max(color.r, color.b));
+		float suitable_soil = smoothstep(0.12, 0.30, color.g) * (1.0 - smoothstep(0.38, 0.62, max(color.r, color.b)));
+		float ground_mask = max(green, suitable_soil * 0.58) * flat_mask;
+		float distance_fade = 1.0 - smoothstep(7.0, 26.0, length(VERTEX));
+		// Small repeated tufts give this independent option a useful coverage
+		// preview without spawning geometry or changing collision.
+		vec2 tuft_grid = v_world_xz * 2.8;
+		vec2 tuft_cell = floor(tuft_grid);
+		vec2 tuft_uv = fract(tuft_grid);
+		float tuft_seed = terrain_hash(tuft_cell);
+		float tuft_visible = step(0.48, tuft_seed) * ground_mask * distance_fade;
 		float wind = sin(dot(v_world_xz, vec2(0.41, 0.25)) + TIME * 1.6);
-		float blades = sin(v_world_xz.x * 23.0 + sin(v_world_xz.y * 13.0) + wind * 0.9);
-		float distance_fade = 1.0 - smoothstep(8.0, 30.0, length(VERTEX));
-		color *= 1.0 + (blades * 0.10 + wind * 0.05) * green * flat_mask * distance_fade;
-		// A restrained dry-soil shimmer breaks up large ash/sand flats without
-		// painting unrelated rock textures with a uniform overlay.
+		float blade_a = blade_shape(tuft_uv + vec2(wind * 0.035, 0.0), 0.20, 0.78);
+		float blade_b = blade_shape(tuft_uv + vec2(-0.22 + wind * 0.025, -0.05), 0.16, 0.57);
+		float blade_c = blade_shape(tuft_uv + vec2(0.23 + wind * 0.02, -0.08), 0.15, 0.52);
+		float blades = max(blade_a, max(blade_b, blade_c)) * tuft_visible;
+		color = mix(color, mix(color, vec3(0.20, 0.38, 0.14), 0.48 + 0.08 * wind), blades * 0.62);
+		// A sparse golden flower head and short stem reads as dandelion cover
+		// from the top view while remaining a terrain material test.
+		vec2 flower_center = vec2(0.36 + terrain_hash(tuft_cell + vec2(7.0, 3.0)) * 0.28, 0.33);
+		float flower_radius = mix(0.035, 0.065, terrain_hash(tuft_cell + vec2(2.0, 9.0)));
+		float flower = 1.0 - smoothstep(flower_radius * 0.72, flower_radius, distance(tuft_uv, flower_center));
+		float stem = blade_shape(tuft_uv + vec2(flower_center.x - 0.5, -0.02), 0.035, 0.30);
+		float bloom_density = step(0.84, terrain_hash(tuft_cell + vec2(13.0, 5.0)));
+		color = mix(color, vec3(0.28, 0.42, 0.16), stem * tuft_visible * bloom_density * 0.52);
+		color = mix(color, vec3(0.96, 0.78, 0.20), flower * tuft_visible * bloom_density * 0.85);
+	}
+	if (dust_strength > 0.0) {
+		// Keep the legacy dust option independent from the ground-cover test.
+		float green = smoothstep(0.015, 0.09, color.g - max(color.r, color.b));
 		float dry_material = smoothstep(0.10, 0.28, color.r - color.g * 0.72)
 			* (1.0 - smoothstep(0.18, 0.36, green));
 		float dust = smoothstep(0.64, 0.88, value_noise(v_world_xz * 0.72 + vec2(TIME * 0.11, -TIME * 0.07)));

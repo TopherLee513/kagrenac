@@ -8,6 +8,8 @@ promotion details in [`../RELEASING.md`](../RELEASING.md).
 ## Candidate branch → `dev`
 
 - [ ] Candidate source and base commits are recorded.
+- [ ] Full Morrowind world exploration streams from a user-selected local Data Files installation, including exterior/interior transitions and representative terrain/assets; record unverified cases separately.
+- [ ] Inspect candidate source, caches, test inputs, packages, and build outputs to confirm no proprietary Bethesda plugins, archives, meshes, textures, audio, video, or other game assets are included. The user supplies their own installation at runtime.
 - [ ] Linux Debug binaries/libraries build; required CTest suites pass.
 - [ ] Godowind Linux package launches with the matching extension.
 - [ ] Android Debug APK exports, passes signature/content checks, installs, and
@@ -30,6 +32,7 @@ promotion details in [`../RELEASING.md`](../RELEASING.md).
 - [ ] APK signing identity, signature, packaged native libraries, and upgrade
   behavior are checked.
 - [ ] Release runtime checks and remaining limitations are recorded.
+- [ ] Repeat the artifact inspection to confirm no proprietary Bethesda game data/assets were introduced by the release build or packaging workflow.
 - [ ] Version/tag policy and the release workflow's branch-ancestry check are
   verified before publishing a GitHub Release.
 

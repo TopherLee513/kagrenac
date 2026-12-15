@@ -298,8 +298,12 @@ func _populate_inventory(items: Array) -> void:
 		row.set_text(4, str(item.get("count", 1)))
 		row.set_metadata(0, item)
 		var icon: Texture2D = item.get("icon", null)
-		if icon == null and _runtime != null and _runtime.has_method("load_item_icon"):
-			var image: Image = _runtime.load_item_icon(str(item.get("id", "")))
+		var image: Image
+		var icon_path := str(item.get("icon_path", ""))
+		if icon == null and not icon_path.is_empty() and _runtime != null and _runtime.has_method("load_asset_image"):
+			image = _runtime.load_asset_image(icon_path)
+		if (icon == null or image == null or image.is_empty()) and _runtime != null and _runtime.has_method("load_item_icon"):
+			image = _runtime.load_item_icon(str(item.get("id", "")))
 			if image != null and not image.is_empty():
 				icon = ImageTexture.create_from_image(image)
 		if icon != null: row.set_icon(0, icon)
