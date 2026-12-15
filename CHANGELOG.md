@@ -8,7 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Record the `dev-v0.1.5` alpha/beta split. Alpha keeps the current source tree. Beta will move the C++ modules under `kagrenac/` and split Keening and Sunder into subprojects that still produce `libkeening.a` and `libsunder.a`. Fallout 3 and New Vegas stay on one TES4-family pipeline.
+- Record the `dev-v0.1.5` alpha/beta split. Alpha keeps the current source tree. Beta will move the C++ modules under `kagrenac/` and split Keening and Sunder into subprojects that still produce `libkeening.a` and `libsunder.a`. `sunder-archive` owns `.bsa` files and loose Data Files. Fallout 3 and New Vegas stay on one TES4-family pipeline.
 - Extend the synthetic TES4-family v104 BSA fixture to cover embedded-name prefixes for compressed, uncompressed, and empty payloads; reject mismatched embedded paths. Retail BSA compatibility and other flags remain unverified.
 - Correct TES4-family QUST parsing: decode game-specific DATA, store signed stage and objective indexes, associate QSDT/CNAM journal entries with stages, retain objective labels/targets, and read SCRI/ICON; synthetic TES4/FO3/FNV fixtures pass. The installed Oblivion.esm structural scan typed 390 QUST records. Quest execution and embedded result scripts remain open.
 - Correct TES4-family SCPT parsing: read SCHR counts/type from their defined offsets, retain the raw header and SLSD local metadata, load bytecode from SCDA, collect each SCVR once, and read SCRO FormID references. Synthetic TES4/FO3/FNV fixtures pass; script VM execution remains open.

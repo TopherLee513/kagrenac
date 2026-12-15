@@ -73,10 +73,11 @@ sequencing are in [`DEV_V0.1.5.md`](DEV_V0.1.5.md).
 9. **Reorganize sources on `dev-v0.1.5-beta`.** After this alpha is built and
    tested, move the C++ modules under `kagrenac/` and split Sunder and Keening
    into subproject folders and CMake object libraries. The linked results stay
-   `libsunder.a` and `libkeening.a`. Sunder's planned folders are mesh
-   (RapidXML and `nif.xml`, with a possible TES3 / TES4-family split), image
-   (stb), video (FFmpeg), audio (likely the same FFmpeg backend, once that
-   boundary is real), and archives. Keening's planned folders are core, TES3,
+   `libsunder.a` and `libkeening.a`. Sunder's planned subprojects are
+   `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh` (RapidXML
+   and `nif.xml`, with a possible TES3 / TES4-family split), `sunder-image`
+   (stb), `sunder-video` (FFmpeg), and `sunder-audio` (likely the same FFmpeg
+   backend, once that boundary is real). Keening's planned folders are core, TES3,
    and TES4. Fallout 3 and New Vegas stay on the TES4-family parser; Wraithguard
    applies the game difference when it is asked for one of those games.
    Handlers still detect format and version from file headers. See the

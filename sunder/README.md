@@ -1,6 +1,6 @@
 # Sunder
 
-Sunder owns BSA/loose-file streams, asset provenance, and asset parsing/conversion. It does not interpret plugin record semantics or create Godot nodes/resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract. The beta layout in [`DEV_V0.1.5.md`](../_docs/milestones/DEV_V0.1.5.md#beta-source-layout) moves this tree to `kagrenac/sunder/` and splits archive, mesh, image, video, and audio folders without changing `libsunder.a`. Namespaces are in the [namespace map](../_docs/NAMESPACE_MAP.md).
+Sunder owns BSA/loose-file streams, asset provenance, and asset parsing/conversion. It does not interpret plugin record semantics or create Godot nodes/resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract. The beta layout in [`DEV_V0.1.5.md`](../_docs/milestones/DEV_V0.1.5.md#beta-source-layout) moves this tree to `kagrenac/sunder/` and splits `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh`, `sunder-image`, `sunder-video`, and `sunder-audio` without changing `libsunder.a`. Namespaces are in the [namespace map](../_docs/NAMESPACE_MAP.md).
 
 Sunder is Kagrenac's archive and asset library. It reads BSA files and loose
 assets, resolves asset sources, decodes supported Gamebryo data, and converts

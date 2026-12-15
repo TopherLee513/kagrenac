@@ -35,9 +35,12 @@ sunder                           archives, asset resolution, image, video, glTF
 ```
 
 Image, video, DDS, TGA, BIK, and the asset resolver are `sunder`, not child
-namespaces. The beta folders `archive`, `image`, `video`, and `audio` are
-directories and CMake object libraries. They still archive into `libsunder.a`
-and should not rename these namespaces just to match the folder.
+namespaces. The beta directories `sunder-archive`, `sunder-image`,
+`sunder-video`, and `sunder-audio` are CMake object libraries. They still
+archive into `libsunder.a` and should not rename these namespaces just to
+match the folder. `sunder-archive` owns `.bsa` reads and loose Data Files
+lookup. It returns bytes and provenance. The other subprojects decode those
+bytes.
 
 `sunder::nif` is the mesh parser. RapidXML and `nif.xml` belong with it. A
 later TES3 versus TES4-family split can be a directory split inside mesh.
@@ -66,7 +69,7 @@ They do not require a second Keening or Sunder library.
 | Today | Beta directory | Namespace stays |
 |---|---|---|
 | `keening/` | `kagrenac/keening/{core,tes3,tes4}` | `keening`, `keening::tes3`, `keening::tes4` |
-| `sunder/` | `kagrenac/sunder/{archive,mesh,image,video,audio}` | `sunder`, `sunder::nif`, `sunder::scene`, `sunder::terrain`, `sunder::tes3` |
+| `sunder/` | `kagrenac/sunder/{sunder-archive,sunder-mesh,sunder-image,sunder-video,sunder-audio}` | `sunder`, `sunder::nif`, `sunder::scene`, `sunder::terrain`, `sunder::tes3` |
 | `wraithguard/` | `kagrenac/wraithguard/` | `wraithguard`, `wraithguard::types`, `wraithguard::tes3`, `wraithguard::godot_types` |
 
 Linked artifacts stay `libkeening.a` and `libsunder.a`.

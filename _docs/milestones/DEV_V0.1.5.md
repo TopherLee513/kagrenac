@@ -66,11 +66,11 @@ kagrenac/
     tes3/                 Morrowind records and MWScript
     tes4/                 Oblivion, Fallout 3, and New Vegas records
   sunder/
-    archive/              BSA and loose-file resolution
-    mesh/                 NIF/KF; RapidXML and nif.xml
-    image/                stb-backed image decode and conversion
-    video/                FFmpeg-backed video conversion
-    audio/                planned; likely shares the FFmpeg backend
+    sunder-archive/       .bsa archives and loose Data Files
+    sunder-mesh/          NIF/KF; RapidXML and nif.xml
+    sunder-image/         stb-backed image decode and conversion
+    sunder-video/         FFmpeg-backed video conversion
+    sunder-audio/         planned; likely shares the FFmpeg backend
   wraithguard/
     core/
     adapters/godot/
@@ -86,12 +86,15 @@ subprojects archive into the existing `keening` target and `libkeening.a`.
 Consumers keep today's link lines. A subproject may compile on its own for
 focused tests, but that does not publish a second stable ABI.
 
-`sunder/mesh` owns NIF and KF parsing. It may later split into TES3 and
-TES4-family mesh code. The TES4-family half covers Oblivion, Fallout 3, and
-New Vegas. `sunder/image` owns the stb image path. `sunder/video` owns the
-FFmpeg video path. `sunder/audio` is the open question: BSA already returns
-audio bytes, and a decoder module should share FFmpeg with video only if that
-is the real backend. `sunder/archive` owns BSA version detection and provenance.
+`sunder-archive` owns `.bsa` files and loose Data Files. It indexes and
+streams archive entries, finds loose files under a Data Files directory, and
+returns bytes plus provenance. It does not decode those bytes into meshes,
+images, or audio. `sunder-mesh` owns NIF and KF parsing. It may later split
+into TES3 and TES4-family mesh code. The TES4-family half covers Oblivion,
+Fallout 3, and New Vegas. `sunder-image` owns the stb image path.
+`sunder-video` owns the FFmpeg video path. `sunder-audio` is the open
+question: archive and loose-file reads already return audio bytes, and a
+decoder module should share FFmpeg with video only if that is the real backend.
 
 Each handler still detects format and version from signatures and headers.
 Keening does not pre-identify the file format. Game-specific record meaning

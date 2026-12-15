@@ -8,10 +8,11 @@ and keep Godot resource creation in the optional adapter. See
 [architecture](../ARCHITECTURE.md).
 
 The `dev-v0.1.5-beta` move puts Sunder under `kagrenac/sunder/` and splits it
-into CMake subprojects that still archive to `libsunder.a`. Planned folders:
-`archive`, `mesh` (RapidXML and `nif.xml`; TES3 and TES4-family may split
-later), `image` (stb), `video` (FFmpeg), and `audio` (likely the same FFmpeg
-backend). Each handler detects container, format, and version from the input
+into CMake subprojects that still archive to `libsunder.a`. Planned
+subprojects: `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh`
+(RapidXML and `nif.xml`; TES3 and TES4-family may split later),
+`sunder-image` (stb), `sunder-video` (FFmpeg), and `sunder-audio` (likely the
+same FFmpeg backend). Each handler detects container, format, and version from the input
 header. Keening does not supply the expected game or format. Fallout 3 and
 New Vegas share the TES4-family mesh and archive path. See
 [beta source layout](DEV_V0.1.5.md#beta-source-layout).
@@ -35,7 +36,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 ## Archives and resolution
 
-- [ ] Move archive parsing and streaming into `kagrenac/sunder/archive` during the beta layout. Keep BSA version detection there and return provenance through the same `sunder` API and `libsunder.a`.
+- [ ] Move BSA parsing and loose Data Files lookup into `kagrenac/sunder/sunder-archive` during the beta layout. That subproject returns bytes and provenance through the same `sunder` API and `libsunder.a`. Decoding stays in the mesh, image, video, and audio subprojects.
 - [ ] Complete BSA version/flag coverage for Morrowind, Oblivion, FO3, and FNV independently.
 - [x] Test TES4-family v104 embedded-name extraction: matching length-prefixed paths are stripped before decompressing compressed payloads, and uncompressed/empty entries work; mismatched embedded paths are rejected (`sunder_bsa_audio`). Synthetic FO3-style archive only; retail archive compatibility and remaining flags stay open.
 - [ ] Verify case folding, path normalization, duplicate names, compression variants, malformed offsets, empty entries, and large archives.
@@ -55,19 +56,19 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 ## Images, audio, and video
 
-- [ ] Move image decoding and conversion into `kagrenac/sunder/image` (stb) with header/version autodetection and the current portable pixel/image API.
+- [ ] Move image decoding and conversion into `kagrenac/sunder/sunder-image` (stb) with header/version autodetection and the current portable pixel/image API.
 - [ ] Inventory image formats and variants used from Morrowind through Starfield; support each documented format/version and relevant palette, alpha, color-space, mip, and normal-map cases, with reproducible fixtures and a compatibility matrix.
 - [ ] Define JPEG quality, metadata, color-space, alpha-loss, and output-path behavior.
 - [ ] Add sound decoding/transcoding as a Sunder capability where it is reusable; gameplay sound selection/playback stays in Wraithguard/Godowind.
-- [ ] Move video and container dispatch into `kagrenac/sunder/video` (FFmpeg). Detect BIK, OGV, MP4, AVI, and MKV from signatures and container headers, and report version/codec support without a Keening game ID.
+- [ ] Move video and container dispatch into `kagrenac/sunder/sunder-video` (FFmpeg). Detect BIK, OGV, MP4, AVI, and MKV from signatures and container headers, and report version/codec support without a Keening game ID.
 - [ ] Define per-container video/audio codec coverage and validate BIK variants plus FFmpeg-backed decode/convert behavior against licensed or independently created fixtures; OGV is currently the evidenced conversion target.
 - [ ] Add MP4, AVI, and MKV support only with documented codec/backend configuration, redistribution obligations, and verified fixtures; container recognition alone is not decode support.
 - [ ] Keep optional format backends isolated so portable builds do not inherit desktop-only or ABI-incompatible libraries.
 
 ## Modular library layout — `dev-v0.1.5-beta`
 
-- [ ] Move NIF/KF reading and conversion into `kagrenac/sunder/mesh`, with RapidXML and `nif.xml` owned by that subproject. A later TES3 versus TES4-family split is allowed inside mesh. The TES4-family half includes Oblivion, Fallout 3, and New Vegas.
-- [ ] Move image, archive, video, and audio sources into their subproject folders. Audio may share video's FFmpeg backend once that boundary is explicit. All of them still link as `libsunder.a`.
+- [ ] Move NIF/KF reading and conversion into `kagrenac/sunder/sunder-mesh`, with RapidXML and `nif.xml` owned by that subproject. A later TES3 versus TES4-family split is allowed inside mesh. The TES4-family half includes Oblivion, Fallout 3, and New Vegas.
+- [ ] Move image, archive, video, and audio sources into `sunder-image`, `sunder-archive`, `sunder-video`, and `sunder-audio`. `sunder-archive` owns `.bsa` files and loose Data Files. Audio may share video's FFmpeg backend once that boundary is explicit. All of them still link as `libsunder.a`.
 - [ ] Let a subproject's tests build without compiling unrelated handlers. Preserve shared byte-stream and provenance primitives in a small common layer. Do not publish extra stable static libraries.
 - [ ] Record stable API/ABI policy, versioning, dependency licenses, optional codec backends, supported platforms, and what forces a rebuild.
 - [ ] Define a completion record per module: supported-format matrix, positive/negative fixtures, malformed-input/fuzz coverage, deterministic output checks, performance limits, and platform/build evidence.
