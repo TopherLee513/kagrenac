@@ -1033,7 +1033,8 @@ int main(int argc, char** argv) {
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
-        "LVLC", "LVLI", "LVSP", "NPC_"};
+        "LVLC", "LVLI", "LVSP", "NPC_", "WEAP", "ARMO", "CLOT", "BOOK",
+        "ALCH", "INGR", "MISC"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -1051,6 +1052,16 @@ int main(int argc, char** argv) {
         }
         if (real_reader.count_of("NPC_") != real_world.npcs.size()) {
             std::cerr << argv[argument] << ": NPC_ semantic count does not match selected records\n";
+            return 1;
+        }
+        if (real_reader.count_of("ALCH") != real_world.alchemies.size() ||
+            real_reader.count_of("INGR") != real_world.ingredients.size() ||
+            real_reader.count_of("MISC") != real_world.misc_items.size() ||
+            real_reader.count_of("WEAP") != real_world.weapons.size() ||
+            real_reader.count_of("ARMO") != real_world.armors.size() ||
+            real_reader.count_of("CLOT") != real_world.clothings.size() ||
+            real_reader.count_of("BOOK") != real_world.books.size()) {
+            std::cerr << argv[argument] << ": item record counts do not match semantic dispatch\n";
             return 1;
         }
         size_t attached_lands = 0;
@@ -1074,6 +1085,11 @@ int main(int argc, char** argv) {
             attached_references += parsed_cell.references.size();
         std::cout << attached_references << " attached references\n";
         std::cout << "  " << real_world.npcs.size() << " typed NPC records\n";
+        std::cout << "  item counts (ALCH/INGR/MISC/WEAP/ARMO/CLOT/BOOK): "
+                  << real_reader.count_of("ALCH") << "/" << real_reader.count_of("INGR") << "/"
+                  << real_reader.count_of("MISC") << "/" << real_reader.count_of("WEAP") << "/"
+                  << real_reader.count_of("ARMO") << "/" << real_reader.count_of("CLOT") << "/"
+                  << real_reader.count_of("BOOK") << " (all typed)\n";
         std::cout << "  " << attached_lands << "/" << real_world.lands.size()
                   << " LAND records attached to CELL coordinates/worldspaces\n";
         if (!real_world.leveled_lists.empty()) {
