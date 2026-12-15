@@ -259,8 +259,9 @@ bool Scene::parse(Document& document, std::string& error) {
             return false;
         }
         // Older Gamebryo streams can have zero-dword alignment padding before
-        // un-sized blocks. Prefer the schema at the current boundary, except
-        // generic 10.0.1.0 files whose first zero dword is commonly padding.
+        // un-sized blocks. Generic 10.0.1.0 files commonly pad even when a
+        // zero name would also schema-skip. 10.0.1.2 is handled after a real
+        // parse failure so a legitimate zero field is not skipped.
         const bool generic_10_stream = document.version() == 0x0A000100u &&
                                        document.user_version_2() == 0;
         if (generic_10_stream && document.modern_block_table() &&
@@ -310,21 +311,45 @@ bool Scene::parse(Document& document, std::string& error) {
             r.seek(block.data_end - document.body_offset());
         } else if (document.modern_block_table()) {
             const size_t local_offset = r.tell();
-            ok = parse_bethesda_block(i, block.type, r, error);
-            if (!ok) {
-                const std::string semantic_error = error;
-                std::string schema_error;
+            const size_t absolute_start = document.body_offset() + local_offset;
+            // 10.0.1.2 exports insert a zero dword before every block. An
+            // empty name is the same dword, so a named block still "parses"
+            // if that pad is read as the name. When the shifted parse also
+            // succeeds, keep it: the following-block score ties on these files.
+            const bool legacy_pad = document.version() == 0x0A000102u &&
+                absolute_start + 4 <= document.data().size() &&
+                document.data()[absolute_start] == 0 && document.data()[absolute_start + 1] == 0 &&
+                document.data()[absolute_start + 2] == 0 && document.data()[absolute_start + 3] == 0;
+            auto parse_aligned = [&](size_t padding, std::string& parse_error) -> bool {
+                r.seek(local_offset + padding);
+                block.header_offset = absolute_start + padding;
+                block.data_offset = absolute_start + padding;
+                if (parse_bethesda_block(i, block.type, r, parse_error)) return true;
+                const std::string semantic_error = parse_error;
                 Reader fallback = document.reader(block.data_offset);
+                std::string schema_error;
                 if (schema.skip_block(fallback, block.type, document.version(), schema_error,
                                       document.user_version(), document.user_version_2())) {
                     diagnostics_[i] = "schema-skipped after semantic decoder failure: " + semantic_error;
-                    error.clear();
-                    ok = true;
-                    r.seek(block.data_offset + fallback.tell() - document.body_offset());
-                } else {
-                    r.seek(local_offset);
-                    error = semantic_error + "; schema fallback failed: " + schema_error;
+                    parse_error.clear();
+                    r.seek(local_offset + padding + fallback.tell());
+                    return true;
                 }
+                r.seek(local_offset);
+                parse_error = semantic_error + "; schema fallback failed: " + schema_error;
+                return false;
+            };
+            if (!legacy_pad) {
+                ok = parse_aligned(0, error);
+            } else if (parse_aligned(4, error)) {
+                ok = true;
+            } else if (parse_aligned(0, error)) {
+                ok = true;
+            } else {
+                ok = false;
+                r.seek(local_offset);
+                block.header_offset = absolute_start;
+                block.data_offset = absolute_start;
             }
             block.data_end = document.body_offset() + r.tell();
             block.data_size = block.data_end - block.data_offset;
@@ -915,7 +940,26 @@ bool Scene::skip_property(const std::string& type, Reader& r, std::string& error
     if(type=="NiZBufferProperty"){uint16_t flags=0;if(!r.u16(flags)){error=r.error();return false;}if(document_->version()>=0x0401000Cu){uint32_t func=0;if(!r.u32(func)){error=r.error();return false;}}return true;}
     if(type=="NiVertexColorProperty"){uint16_t flags=0;uint32_t source=0,lighting=0;if(!r.u16(flags)||!r.u32(source)||!r.u32(lighting)){error=r.error();return false;}return true;}
     if(type=="NiShadeProperty"||type=="NiSpecularProperty"||type=="NiWireframeProperty"||type=="NiDitherProperty"){uint16_t flags=0;return r.u16(flags);}
-    if(type=="NiStencilProperty"){uint16_t flags=0;uint8_t enabled=0;uint32_t func=0,ref=0,mask=0,fail=0,zfail=0,pass=0;uint32_t draw=0;if(!r.u16(flags)||!r.u8(enabled)||!r.u32(func)||!r.u32(ref)||!r.u32(mask)||!r.u32(fail)||!r.u32(zfail)||!r.u32(pass)){error=r.error();return false;}if(old&&!r.u32(draw)){error=r.error();return false;}return true;}
+    if(type=="NiStencilProperty"){
+        const uint32_t version = document_->version();
+        // 20.1.0.3 packs stencil state into a flag word plus ref/mask.
+        if (version >= 0x14010003u) {
+            uint16_t flags = 0; uint32_t ref = 0, mask = 0;
+            if (!r.u16(flags) || !r.u32(ref) || !r.u32(mask)) { error = r.error(); return false; }
+            return true;
+        }
+        // Flags exist only through 10.0.1.2. Draw Mode remains through 20.0.0.5,
+        // so Oblivion and 10.2 files are enabled + seven uints with no flag word.
+        uint16_t flags = 0; uint8_t enabled = 0;
+        uint32_t func = 0, ref = 0, mask = 0, fail = 0, zfail = 0, pass = 0, draw = 0;
+        if (version <= 0x0A000102u && !r.u16(flags)) { error = r.error(); return false; }
+        if (!r.u8(enabled) || !r.u32(func) || !r.u32(ref) || !r.u32(mask) ||
+            !r.u32(fail) || !r.u32(zfail) || !r.u32(pass) || !r.u32(draw)) {
+            error = r.error(); return false;
+        }
+        (void)old;
+        return true;
+    }
     error="unsupported property block "+type;return false;
 }
 
@@ -1318,7 +1362,30 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         for(uint32_t p=0;p<partitions;++p){uint16_t nv=0,nt=0,nb=0,ns=0,nw=0;if(!r.u16(nv)||!r.u16(nt)||!r.u16(nb)||!r.u16(ns)||!r.u16(nw)){error=r.error();return false;}if(!r.skip(static_cast<size_t>(nb)*2))return false;bool has_map=false;if(!r.boolean(has_map,false))return false;if(has_map&&!r.skip(static_cast<size_t>(nv)*2))return false;bool has_weights=false;if(!r.boolean(has_weights,false))return false;if(has_weights&&!r.skip(static_cast<size_t>(nv)*nw*4))return false;std::vector<uint16_t> lens(ns);for(auto& x:lens)if(!r.u16(x))return false;for(auto x:lens)if(!r.skip(static_cast<size_t>(x)*2))return false;if(ns==0){if(!r.skip(static_cast<size_t>(nt)*6))return false;}bool has_indices=false;if(!r.boolean(has_indices,false))return false;if(has_indices&&!r.skip(static_cast<size_t>(nv)*nw))return false;}
         return true;
     }
-    if(is_controller_type(type)) { if(type=="NiKeyframeData"||type=="NiTransformData"){ std::string serr; if(nif::NifSchema::instance().skip_block(r,type,document_->version(),serr,document_->user_version(),document_->user_version_2())) return true; error=serr; return false; } return parse_controller(index,type,r,error,false); }
+    if (type == "NiKeyframeData" || type == "NiTransformData") {
+        std::string schema_error;
+        if (nif::NifSchema::instance().skip_block(r, type, document_->version(), schema_error,
+                                                   document_->user_version(), document_->user_version_2()))
+            return true;
+        error = schema_error;
+        return false;
+    }
+    if (is_controller_type(type)) {
+        // Only these two Bethesda-era controller bodies share the compact
+        // NiTimeController + data-ref layout decoded above. ControllerManager,
+        // ControllerSequence, MultiTargetTransformController, and the many
+        // other controller subclasses append different fields. Treating every
+        // name containing "Controller" as that layout silently left bytes in
+        // the stream and shifted every following un-sized block.
+        if (type == "NiKeyframeController" || type == "NiTransformController")
+            return parse_controller(index, type, r, error, false);
+        std::string schema_error;
+        if (nif::NifSchema::instance().skip_block(r, type, document_->version(), schema_error,
+                                                   document_->user_version(), document_->user_version_2()))
+            return true;
+        error = schema_error;
+        return false;
+    }
     if(type=="NiCamera"){Node tmp; if(!parse_object_net(r,&tmp,error))return false; const bool oldcam=document_->version()<V_10_0_1_0; if(!read_av_transform_and_properties(r,tmp,document_->version(),oldcam,error))return false; if(!oldcam){uint16_t flags=0;bool ortho=false;if(!r.u16(flags)||!r.skip(6*4)||!r.boolean(ortho,false)||!r.skip(5*4))return false;}else{if(!r.skip(6*4+5*4))return false;} int32_t scene=-1;if(!read_ref(r,scene))return false;uint32_t n=0;if(!r.u32(n))return false;if(!oldcam&&!r.u32(n))return false;return true;}
     if(type=="NiBoolData"){return skip_key_group(r,1);}
     if(type=="NiFloatData"){return skip_key_group(r,4);}
@@ -1333,7 +1400,16 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         if (!r.sized_string(name) || !r.sized_string(value)) { error=r.error(); return false; }
         return true;
     }
-    if(type=="NiTextKeyExtraData"){int32_t next=-1;uint32_t count=0;if(!read_ref(r,next)||!r.u32(count)||count>MAX_ARRAY){error=r.error();return false;}for(uint32_t i=0;i<count;++i){float t=0;std::string s;if(!r.f32(t)||!r.sized_string(s))return false;}return true;}
+    if(type=="NiTextKeyExtraData"){
+        // NiExtraData carries a name from 10.0.1.0. The Next Extra Data link
+        // exists only through 4.2.2.0, which the Morrowind parser still reads.
+        std::string name; uint32_t count=0;
+        if(!r.sized_string(name)||!r.u32(count)||count>MAX_ARRAY){
+            error=r.error().empty()?"invalid NiTextKeyExtraData":r.error(); return false;
+        }
+        for(uint32_t i=0;i<count;++i){float t=0;std::string s;if(!r.f32(t)||!r.sized_string(s)){error=r.error();return false;}}
+        return true;
+    }
     if(type.rfind("Ni",0)==0 && type.find("Property")!=std::string::npos) return skip_property(type,r,error,false);
     // Schema decoding safely advances unsupported blocks even in Oblivion's
     // un-sized block streams. When no schema path is available, a block-size

@@ -1,10 +1,12 @@
 # `dev-v0.1.5` reconstruction and Godot boundary
 
-**Status: planned.** No architecture item in this document should be checked
-off until implementation and verification evidence exist. This milestone
-reorganizes responsibilities across Wraithguard, its Godot adapter, the
-GDExtension, and Godowind, then continues the requested repository, build, and
-application refactor on those stable boundaries.
+**Alpha status: in progress.** `dev-v0.1.5-alpha4` keeps today's source layout.
+Build and test that branch before opening `dev-v0.1.5-beta`. The beta is the
+source move described under [Beta source layout](#beta-source-layout). No
+architecture checkbox below is complete until its implementation and
+verification exist. The Wraithguard, adapter, GDExtension, and Godowind
+responsibility move is still planned and is separate from the beta directory
+split.
 
 ## Goal
 
@@ -49,28 +51,67 @@ Sunder assets ───┘     reconstructs       realizes Godot resources/scene
 | Godowind | Own Godot scenes, menus, editor workflow, input, presentation, high-level gameplay orchestration, and UI state. Request shared prepared content through the adapter/extension. |
 | Vivec/other consumers | Orchestrate shared Wraithguard operations for CLI/TUI/batch or other frontends without recreating the interpretation pipeline. |
 
-### Sunder sublibraries
+### Beta source layout
 
-As part of the v0.1.5 repository and CMake reorganization, split Sunder's
-format handlers into independently buildable libraries behind a small stable
-Sunder umbrella/API. Initial boundaries are mesh/NIF/KF parsing and conversion,
-image decoding/conversion, archive access (starting with BSA), and video
-container/decoder handling. Audio can become a separate module when its
-supported input and backend boundary are clear. These modules receive bytes or
-streams and return portable values; they do not require Keening to identify the
-game first.
+Do this on `dev-v0.1.5-beta`, after the alpha branch has been built and tested.
+The move is organizational. Presets, installed library names, and the bytes
+those libraries export stay the same.
 
-Each handler detects formats from signatures, headers, and version fields,
-then reports the detected format/version and unsupported features. Game-specific
-record meaning and the choice of which asset to load remain outside Sunder.
-Handlers may expose feature/build options so a consumer can omit unneeded
-modules. The default CMake graph should allow building a focused handler and
-its tests without recompiling unrelated handlers. Keep dependency versions,
-licenses, optional codec backends, ABI guarantees, and platform support explicit.
-“Feature complete” is per handler and format/version matrix, with independent
-fixtures, malformed-input coverage, deterministic output checks, and recorded
-platform evidence; extracting source into a new target alone does not complete
-the handler. Toolchain/ABI changes may still require rebuilding artifacts.
+Put the C++ modules under `kagrenac/`:
+
+```text
+kagrenac/
+  keening/
+    core/                 container, load order, shared record IO
+    tes3/                 Morrowind records and MWScript
+    tes4/                 Oblivion, Fallout 3, and New Vegas records
+  sunder/
+    archive/              BSA and loose-file resolution
+    mesh/                 NIF/KF; RapidXML and nif.xml
+    image/                stb-backed image decode and conversion
+    video/                FFmpeg-backed video conversion
+    audio/                planned; likely shares the FFmpeg backend
+  wraithguard/
+    core/
+    adapters/godot/
+```
+
+Godowind stays the Godot project. Vivec stays the CLI/TUI. `third_party/`,
+`_docs/`, `tests/`, and `cmake/` stay at the repository root unless a subproject
+needs a private fixture.
+
+Sunder subprojects are CMake object libraries (or equivalent) that archive into
+the existing `sunder` target. The link product remains `libsunder.a`. Keening
+subprojects archive into the existing `keening` target and `libkeening.a`.
+Consumers keep today's link lines. A subproject may compile on its own for
+focused tests, but that does not publish a second stable ABI.
+
+`sunder/mesh` owns NIF and KF parsing. It may later split into TES3 and
+TES4-family mesh code. The TES4-family half covers Oblivion, Fallout 3, and
+New Vegas. `sunder/image` owns the stb image path. `sunder/video` owns the
+FFmpeg video path. `sunder/audio` is the open question: BSA already returns
+audio bytes, and a decoder module should share FFmpeg with video only if that
+is the real backend. `sunder/archive` owns BSA version detection and provenance.
+
+Each handler still detects format and version from signatures and headers.
+Keening does not pre-identify the file format. Game-specific record meaning
+stays in Keening. Choosing which asset to load stays in Wraithguard.
+
+Fallout 3 and New Vegas share the Keening `tes4` parser and the Sunder
+TES4-family asset path. Their milestone checklists stay separate so New Vegas
+differences remain visible, but the code pipeline is one TES4-family pipeline.
+Wraithguard asks for Oblivion, Fallout 3, or New Vegas, and the shared parser
+applies that game's field differences. Do not fork a second Fallout library
+unless a format really diverges.
+
+The current namespace tree is recorded in
+[`NAMESPACE_MAP.md`](../NAMESPACE_MAP.md). The beta move should keep those
+namespace names. `keening/core` headers already live in namespace `keening`,
+not `keening::core`.
+
+“Feature complete” stays per format and version, with fixtures, malformed-input
+coverage, deterministic output checks, and recorded platform evidence. Moving
+a file into `kagrenac/` does not complete a handler.
 
 ## Planned work
 
@@ -197,9 +238,12 @@ a time; it does not wait for every source directory to move.
 
 - [ ] Map source ownership and CMake target dependencies before moving files;
   keep migration aliases for existing consumers.
-- [ ] Organize C++ components under a stable `kagrenac/` source root, with
-  Wraithguard core and its Godot adapter in distinct directories. Keep Godowind
-  as the Godot export project/shell and place the GDExtension bridge separately.
+- [ ] Move C++ components under `kagrenac/` as specified in
+  [Beta source layout](#beta-source-layout). Keep Wraithguard core and its
+  Godot adapter in distinct directories. Keep Godowind as the Godot export
+  project and the GDExtension bridge separate from portable reconstruction.
+  The move must leave `libsunder.a`, `libkeening.a`, and the Godot build
+  products indistinguishable from the alpha builds.
 - [ ] Keep configure/build trees under `_build/<platform>/<preset>`, platform
   dependency builds isolated by ABI, shared dependency source checkouts cached
   once, installs under `_prefix/<platform>`, and Godot exports under

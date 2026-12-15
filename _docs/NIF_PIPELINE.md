@@ -41,6 +41,13 @@ and the complete non-Godot build completed successfully.
 
 A synthetic TES3 4.0.0.2 triangle and synthetic Gamebryo 20.0.0.4 triangle both parsed and exported to glTF successfully.
 
+A 200-mesh retail Oblivion sample, mostly Gamebryo 20.0.0.4 with some 10.2.0.0
+and two NetImmerse 10.0.1.2 files, now parses 200/200 through `Document::parse`
+and `Scene::parse`. That run did not export glTF. 10.0.1.2 blocks may be
+preceded by a zero dword, and Havok material at that version is one uint.
+Versions through 20.0.0.4 have no per-block size table, so one bad field length
+still desynchronizes later blocks.
+
 ## Schema layer
 
 Sunder vendors `third_party/nif.xml` from NifTools as the format schema and uses a small RapidXML-compatible loader (`sunder::nif::Schema`) to expose NIF type definitions, inheritance metadata, and field declarations to native C++ tooling. The schema is deliberately separate from the binary reader: conversion still produces strongly typed Sunder scene data, while schema metadata provides a single maintained description of the serialized format and better diagnostics.

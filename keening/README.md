@@ -1,6 +1,6 @@
 # Keening
 
-Keening owns plugin/save containers, TES record parsing, load order, and record semantics. It stays engine-neutral and does not read BSA internals or create Godot resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract.
+Keening owns plugin/save containers, TES record parsing, load order, and record semantics. It stays engine-neutral and does not read BSA internals or create Godot resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract. The beta layout moves this tree to `kagrenac/keening/{core,tes3,tes4}` and still links `libkeening.a`. Oblivion, Fallout 3, and New Vegas stay in `tes4`. Namespaces are in the [namespace map](../_docs/NAMESPACE_MAP.md).
 
 Keening is Kagrenac's plugin-data library. It reads ESM/ESP containers, parses
 game records into typed C++ data, applies plugin layers, and supports native

@@ -33,7 +33,7 @@ requiring Kagrenac's reconstruction policy to live in Godot runtime code.
 | Layer | Owns | Must not own |
 |---|---|---|
 | Keening | ESM/ESP containers, record decoding, game-specific record meaning, load order, overrides, serialization | Asset decoding, engine objects, rendering policy |
-| Sunder | BSA and loose-file access, asset provenance, bounded NIF/KF/image/audio/video decoding and portable conversion; planned independent mesh, image, archive, and video handler libraries autodetect format/version from headers | Plugin semantics, world/gameplay interpretation, Godot nodes |
+| Sunder | BSA and loose-file access, asset provenance, bounded NIF/KF/image/audio/video decoding and portable conversion. The beta layout splits this into archive, mesh, image, video, and audio folders that still produce `libsunder.a`. Handlers autodetect format and version from headers. Fallout 3 and New Vegas share the TES4-family path | Plugin semantics, world/gameplay interpretation, Godot nodes |
 | Wraithguard core | Reconstructing effective game content from Keening and Sunder; cells, references, actors, dependencies, transforms, diagnostics, and stream/bake plans | Godot headers, `godot-cpp`, scene-tree lifecycle, platform UI |
 | Wraithguard-Godot adapter | Godot-aware realization of Wraithguard output: Godot resources/scenes, coordinate conversion, Godot serialization, and adapter-facing load requests | Duplicating game interpretation, plugin parsing, or Sunder decoders |
 | GDExtension | Thin ABI bridge: expose stable calls/types, validate and marshal inputs, invoke the adapter, return resources/results/errors, manage Godot object lifetime | Reconstructing cells/worlds, choosing game semantics, scanning plugins or archives, duplicating caches/resolvers |
@@ -77,8 +77,15 @@ modules move.
 ## Build and support claims
 
 Keening, Sunder, and Wraithguard core remain independently buildable. Building
-the Wraithguard-Godot adapter or GDExtension is optional. Game-family and
-platform support are separate axes; a shared container or successful target
-definition is not proof of whole-game or console support. See the
+the Wraithguard-Godot adapter or GDExtension is optional. Until
+`dev-v0.1.5-beta`, those libraries still live at the repository root
+(`keening/`, `sunder/`, `wraithguard/`). The beta moves them under `kagrenac/`
+without changing the linked artifacts. Current C++ namespaces are listed in
+the [namespace map](NAMESPACE_MAP.md).
+
+Game-family and platform support are separate axes. Fallout 3 and New Vegas
+share Keening's TES4 parser and Sunder's TES4-family assets; Wraithguard
+selects the game. A shared container or successful target definition is not
+proof of whole-game or console support. See the
 [capability matrix](CAPABILITY_MATRIX.md), [roadmap](milestones/ROADMAP.md),
 and [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md).

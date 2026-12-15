@@ -22,6 +22,11 @@ Start with the [documentation index](_docs/README.md). The planned
 the Wraithguard-Godot adapter the Godot realization boundary, and the
 GDExtension a minimal bridge. This is a plan, not a completed refactor. See
 the [architecture](_docs/ARCHITECTURE.md) and [v0.1.5 plan](_docs/milestones/DEV_V0.1.5.md).
+`dev-v0.1.5-alpha4` is the branch to build and test. The following beta branch
+moves these C++ modules under `kagrenac/` and splits Keening and Sunder into
+subprojects that still produce the same static libraries. Current namespaces
+are in the [namespace map](_docs/NAMESPACE_MAP.md).
+
 The index also links to the [build guide](_docs/BUILD.md),
 [release plan](_docs/RELEASING.md), current [roadmap](_docs/milestones/ROADMAP.md),
 and component checklists. Milestones distinguish code present from behavior

@@ -276,6 +276,136 @@ int main(int argc, char** argv) {
         std::cerr << "Zero-rotation NiKeyframeData misread: " << error << '\n';
         return 1;
     }
+
+    // Oblivion NiStencilProperty has no flag word and keeps Draw Mode.
+    // A following material name catches a two-byte short read.
+    std::vector<uint8_t> stencil_nif;
+    const std::string stencil_header = "Gamebryo File Format, Version 20.0.0.4\n";
+    stencil_nif.insert(stencil_nif.end(), stencil_header.begin(), stencil_header.end());
+    append_u32(stencil_nif, 0x14000004u);
+    stencil_nif.push_back(1);
+    append_u32(stencil_nif, 11);
+    append_u32(stencil_nif, 2);
+    append_u32(stencil_nif, 11);
+    const auto append_stencil_export = [&stencil_nif](const std::string& value) {
+        stencil_nif.push_back(static_cast<uint8_t>(value.size() + 1));
+        stencil_nif.insert(stencil_nif.end(), value.begin(), value.end());
+        stencil_nif.push_back(0);
+    };
+    append_stencil_export("author");
+    append_stencil_export("process");
+    append_stencil_export("export");
+    stencil_nif.push_back(2); stencil_nif.push_back(0);
+    const auto append_type_name = [&](const std::string& name) {
+        append_u32(stencil_nif, static_cast<uint32_t>(name.size()));
+        stencil_nif.insert(stencil_nif.end(), name.begin(), name.end());
+    };
+    append_type_name("NiStencilProperty");
+    append_type_name("NiMaterialProperty");
+    stencil_nif.push_back(0); stencil_nif.push_back(0);
+    stencil_nif.push_back(1); stencil_nif.push_back(0);
+    append_u32(stencil_nif, 0);
+    const auto append_named_net = [&](const std::string& name) {
+        append_u32(stencil_nif, static_cast<uint32_t>(name.size()));
+        stencil_nif.insert(stencil_nif.end(), name.begin(), name.end());
+        append_u32(stencil_nif, 0);
+        append_u32(stencil_nif, 0xffffffffu);
+    };
+    append_named_net("");
+    stencil_nif.push_back(1); // Stencil enabled.
+    for (int field = 0; field < 7; ++field) append_u32(stencil_nif, field == 6 ? 3u : 0u);
+    append_named_net("Mat");
+    for (int component = 0; component < 12; ++component) append_u32(stencil_nif, 0);
+    append_u32(stencil_nif, 0x41200000u); // Glossiness 10.
+    append_u32(stencil_nif, 0x3f800000u); // Alpha 1.
+    append_u32(stencil_nif, 1);
+    append_u32(stencil_nif, 0);
+    sunder::nif::Document stencil_document;
+    sunder::nif::Scene stencil_scene;
+    if (!stencil_document.parse(stencil_nif, error) ||
+        !stencil_scene.parse(stencil_document, error) ||
+        stencil_scene.materials().size() != 1) {
+        std::cerr << "Oblivion NiStencilProperty/NiMaterialProperty alignment failed: "
+                  << error << '\n';
+        return 1;
+    }
+
+    // Manager-controlled blend interpolators omit the manual interp block.
+    // Reading it would consume the following extra-data name.
+    std::vector<uint8_t> blend;
+    blend.push_back(1); // Flags: manager controlled.
+    blend.push_back(0); // Empty interpolator array.
+    append_u32(blend, 0); // Weight threshold.
+    sunder::nif::Reader blend_reader(blend);
+    if (!schema.skip_block(blend_reader, "NiBlendTransformInterpolator", 0x0A020000u,
+                           error, 11, 11) || blend_reader.tell() != blend.size()) {
+        std::cerr << "Manager-controlled NiBlendTransformInterpolator over-read at "
+                  << blend_reader.tell() << "/" << blend.size() << ": " << error << '\n';
+        return 1;
+    }
+
+    // 10.0.1.2 HavokMaterial is one uint. The later Oblivion enum is absent,
+    // and bhkNiTriStripsShape has no Scale vector until 10.1.0.0.
+    std::vector<uint8_t> strips_shape;
+    append_u32(strips_shape, 0);
+    append_u32(strips_shape, 0x3dcccccdu);
+    for (int i = 0; i < 20; ++i) strips_shape.push_back(0);
+    append_u32(strips_shape, 1);
+    append_u32(strips_shape, 1);
+    append_u32(strips_shape, 2);
+    append_u32(strips_shape, 1);
+    append_u32(strips_shape, 1);
+    sunder::nif::Reader strips_reader(strips_shape);
+    if (!schema.skip_block(strips_reader, "bhkNiTriStripsShape", 0x0A000102u,
+                           error, 0, 3) || strips_reader.tell() != strips_shape.size()) {
+        std::cerr << "10.0.1.2 bhkNiTriStripsShape size "
+                  << strips_reader.tell() << "/" << strips_shape.size() << ": " << error << '\n';
+        return 1;
+    }
+
+    // 10.0.1.2 Oblivion exports insert one zero dword before the first block.
+    std::vector<uint8_t> legacy_node;
+    const std::string legacy_header = "NetImmerse File Format, Version 10.0.1.2\n";
+    legacy_node.insert(legacy_node.end(), legacy_header.begin(), legacy_header.end());
+    append_u32(legacy_node, 0x0A000102u);
+    append_u32(legacy_node, 1);
+    append_u32(legacy_node, 3);
+    const auto append_legacy_export = [&legacy_node](const std::string& value) {
+        legacy_node.push_back(static_cast<uint8_t>(value.size() + 1));
+        legacy_node.insert(legacy_node.end(), value.begin(), value.end());
+        legacy_node.push_back(0);
+    };
+    append_legacy_export("author");
+    append_legacy_export("process");
+    append_legacy_export("export");
+    legacy_node.push_back(1); legacy_node.push_back(0);
+    append_u32(legacy_node, 6);
+    legacy_node.insert(legacy_node.end(), {'N','i','N','o','d','e'});
+    legacy_node.push_back(0); legacy_node.push_back(0);
+    append_u32(legacy_node, 0);
+    append_u32(legacy_node, 0); // Alignment padding.
+    const std::string legacy_name(40, 'R');
+    append_u32(legacy_node, static_cast<uint32_t>(legacy_name.size()));
+    legacy_node.insert(legacy_node.end(), legacy_name.begin(), legacy_name.end());
+    append_u32(legacy_node, 0);
+    append_u32(legacy_node, 0xffffffffu);
+    legacy_node.push_back(0); legacy_node.push_back(0);
+    for (int i = 0; i < 48; ++i) legacy_node.push_back(0); // Translation and rotation.
+    append_u32(legacy_node, 0x3f800000u);
+    append_u32(legacy_node, 0);
+    append_u32(legacy_node, 0xffffffffu);
+    append_u32(legacy_node, 0);
+    append_u32(legacy_node, 0);
+    append_u32(legacy_node, 1);
+    append_u32(legacy_node, 0);
+    sunder::nif::Document legacy_document;
+    sunder::nif::Scene legacy_scene;
+    if (!legacy_document.parse(legacy_node, error) ||
+        !legacy_scene.parse(legacy_document, error) ||
+        legacy_scene.nodes().empty() || legacy_scene.nodes().front().name != legacy_name) {
+        std::cerr << "10.0.1.2 padded NiNode parse failed: " << error << '\n';
+        return 1;
+    }
     sunder::scene::Scene source;
     sunder::scene::Material foliage;
     foliage.alpha_mode = sunder::scene::AlphaMode::Mask;

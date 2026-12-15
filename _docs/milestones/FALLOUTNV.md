@@ -8,6 +8,10 @@ GDExtension should not become an FNV-specific reconstruction layer. Follow the
 planned [`dev-v0.1.5` boundary](DEV_V0.1.5.md) while verifying FNV
 independently from Oblivion and FO3.
 
+New Vegas does not get its own parser pipeline. It uses the Fallout 3 / TES4
+family path in [FALLOUT3.md](FALLOUT3.md) and records only the differences
+below. Wraithguard asks for New Vegas when those differences must apply.
+
 ## Foundation
 
 ### Shared asset/container preflight (verified; not full game support)

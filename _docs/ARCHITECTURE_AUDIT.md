@@ -6,7 +6,10 @@ This audit follows the source files from game install and plugin selection throu
 
 The intended ownership for `dev-v0.1.5` is defined by
 [`ARCHITECTURE.md`](ARCHITECTURE.md) and
-[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md). The current
+[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md). Alpha still uses the
+root `keening/`, `sunder/`, and `wraithguard/` directories. The beta branch
+moves them under `kagrenac/` without changing this audit's ownership rules.
+The current
 `godowind/src/runtime.cpp` responsibilities below describe the implementation
 today, not the desired endpoint: reusable reconstruction should move to
 Wraithguard core, Godot realization to the Wraithguard-Godot adapter, and the

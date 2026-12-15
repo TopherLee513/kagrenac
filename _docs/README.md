@@ -13,9 +13,13 @@ and verification evidence.
   Keening/Sunder → Wraithguard → Godot handoff.
 - [Roadmap](milestones/ROADMAP.md) — milestone order and project acceptance
   criteria.
-- [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md) — planned Wraithguard
-  reconstruction, adapter, minimal GDExtension, three-part Godowind split, and
-  repository/build reorganization.
+- [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md) — alpha keeps the current
+  tree; beta moves C++ modules under `kagrenac/` and splits Keening and Sunder
+  without changing `libkeening.a` or `libsunder.a`. The same plan covers
+  Wraithguard reconstruction, the adapter, the minimal GDExtension, and the
+  three-part Godowind split.
+- [Namespace map](NAMESPACE_MAP.md) — current `keening`, `sunder`, and
+  `wraithguard` namespaces.
 - [Capability matrix](CAPABILITY_MATRIX.md) — implemented behavior, evidence,
   and limits.
 - [Changelog](../CHANGELOG.md) — user-visible changes by release state.
@@ -63,8 +67,9 @@ sync with the `dev-v0.1.5` plan.
 ## Game and product plans
 
 - [Oblivion](milestones/OBLIVION.md), [Fallout 3](milestones/FALLOUT3.md),
-  and [Fallout: New Vegas](milestones/FALLOUTNV.md) — separate game-specific
-  support gates.
+  and [Fallout: New Vegas](milestones/FALLOUTNV.md) — shared TES4-family
+  parsing. Fallout 3 and New Vegas use one pipeline; New Vegas lists only its
+  differences. Each game still has its own support gate.
 - [Construction Set successor](milestones/CONSTRUCTION_SET.md) — separate
   future editor scope.
 - [Settings initialization](milestones/SETTINGS_INIT.md) — installation data,

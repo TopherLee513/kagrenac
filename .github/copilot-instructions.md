@@ -4,8 +4,8 @@ Kagrenac is a C++20 TES data and asset toolchain with Godot as one client. Prior
 
 ## Module boundaries
 
-- Keening reads plugin records and world data. Keep it independent of rendering engines.
-- Sunder reads archives and media and converts meshes, images, terrain, and audio/video. Keep it independent of Godot and Keening semantics.
+- Keening reads plugin records and world data. Keep it independent of rendering engines. Fallout 3 and New Vegas share the TES4 parser; do not add a separate Fallout library unless a format diverges.
+- Sunder reads archives and media and converts meshes, images, terrain, and audio/video. Keep it independent of Godot and Keening semantics. The planned beta split still links one `libsunder.a`.
 - Wraithguard builds converted data and Godot project resources. Godot-specific builders belong at the adapter boundary.
 - Godowind is the Godot GDExtension and runtime. Its stream path reads the user's game installation; do not bake or extract assets in stream mode.
 - Vivec is the CLI/TUI and optional Raylib GUI over the same libraries and commands.

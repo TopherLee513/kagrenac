@@ -2,8 +2,13 @@
 
 See the [architecture](../_docs/ARCHITECTURE.md) for the target ownership
 boundaries, the [v0.1.5 plan](../_docs/milestones/DEV_V0.1.5.md) for planned
-migration work, and the [pipeline audit](../_docs/ARCHITECTURE_AUDIT.md) for
-current implementation findings.
+migration work, the [namespace map](../_docs/NAMESPACE_MAP.md) for current C++
+namespaces, and the [pipeline audit](../_docs/ARCHITECTURE_AUDIT.md) for
+current implementation findings. The beta move places this tree at
+`kagrenac/wraithguard/` and does not rename `wraithguard::tes3` or
+`wraithguard::godot_types`. Fallout 3 and New Vegas differences are selected
+here when a caller asks for one of those games; they do not get a second
+parser in Keening or Sunder.
 
 Wraithguard is Kagrenac's portable reconstruction layer with an optional Godot
 adapter. It joins Keening's effective records to Sunder's resolved and decoded

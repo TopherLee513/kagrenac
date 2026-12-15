@@ -16,6 +16,12 @@ GDExtension should not become a Fallout-specific reconstruction layer. Follow
 the planned [`dev-v0.1.5` boundary](DEV_V0.1.5.md) while verifying FO3
 independently from Oblivion and FNV.
 
+Fallout 3 and New Vegas share Keening's `tes4` parser and Sunder's TES4-family
+asset path. This checklist is the shared Fallout support milestone. New Vegas
+differences stay in [FALLOUTNV.md](FALLOUTNV.md). Wraithguard selects Fallout 3
+or New Vegas when it requests records and assets; that selection applies field
+differences inside the shared pipeline instead of building a second library.
+
 ## Foundation
 
 ### Shared asset/container preflight (verified; not full game support)

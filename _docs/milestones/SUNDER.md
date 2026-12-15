@@ -7,13 +7,14 @@ to Wraithguard; keep reusable world reconstruction out of Godowind's extension
 and keep Godot resource creation in the optional adapter. See
 [architecture](../ARCHITECTURE.md).
 
-During the v0.1.5 repository reorganization, split format handling into focused,
-independently buildable Sunder libraries (initially mesh/NIF/KF, images,
-archives/BSA, and video). Each handler detects its own container/format and
-version from the input header; Keening does not supply the expected game or
-format. Keep Sunder's portable values and public API independent of Godot.
-Focused targets should let developers build and validate one handler without
-rebuilding unrelated handlers, subject to normal toolchain and ABI rebuilds.
+The `dev-v0.1.5-beta` move puts Sunder under `kagrenac/sunder/` and splits it
+into CMake subprojects that still archive to `libsunder.a`. Planned folders:
+`archive`, `mesh` (RapidXML and `nif.xml`; TES3 and TES4-family may split
+later), `image` (stb), `video` (FFmpeg), and `audio` (likely the same FFmpeg
+backend). Each handler detects container, format, and version from the input
+header. Keening does not supply the expected game or format. Fallout 3 and
+New Vegas share the TES4-family mesh and archive path. See
+[beta source layout](DEV_V0.1.5.md#beta-source-layout).
 
 ## Current verified baseline
 
@@ -34,7 +35,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 ## Archives and resolution
 
-- [ ] Extract archive parsing/streaming into an independently buildable `sunder_archive` library; keep BSA version detection in this module and return source provenance through the shared Sunder API.
+- [ ] Move archive parsing and streaming into `kagrenac/sunder/archive` during the beta layout. Keep BSA version detection there and return provenance through the same `sunder` API and `libsunder.a`.
 - [ ] Complete BSA version/flag coverage for Morrowind, Oblivion, FO3, and FNV independently.
 - [x] Test TES4-family v104 embedded-name extraction: matching length-prefixed paths are stripped before decompressing compressed payloads, and uncompressed/empty entries work; mismatched embedded paths are rejected (`sunder_bsa_audio`). Synthetic FO3-style archive only; retail archive compatibility and remaining flags stay open.
 - [ ] Verify case folding, path normalization, duplicate names, compression variants, malformed offsets, empty entries, and large archives.
@@ -54,20 +55,20 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 
 ## Images, audio, and video
 
-- [ ] Extract image decoding/conversion into an independently buildable `sunder_image` library with header/version autodetection and a documented portable pixel/image API.
+- [ ] Move image decoding and conversion into `kagrenac/sunder/image` (stb) with header/version autodetection and the current portable pixel/image API.
 - [ ] Inventory image formats and variants used from Morrowind through Starfield; support each documented format/version and relevant palette, alpha, color-space, mip, and normal-map cases, with reproducible fixtures and a compatibility matrix.
 - [ ] Define JPEG quality, metadata, color-space, alpha-loss, and output-path behavior.
 - [ ] Add sound decoding/transcoding as a Sunder capability where it is reusable; gameplay sound selection/playback stays in Wraithguard/Godowind.
-- [ ] Extract video/container dispatch into an independently buildable `sunder_video` library; detect BIK, OGV, MP4, AVI, and MKV from signatures/container headers and report version/codec support without a Keening game ID.
+- [ ] Move video and container dispatch into `kagrenac/sunder/video` (FFmpeg). Detect BIK, OGV, MP4, AVI, and MKV from signatures and container headers, and report version/codec support without a Keening game ID.
 - [ ] Define per-container video/audio codec coverage and validate BIK variants plus FFmpeg-backed decode/convert behavior against licensed or independently created fixtures; OGV is currently the evidenced conversion target.
 - [ ] Add MP4, AVI, and MKV support only with documented codec/backend configuration, redistribution obligations, and verified fixtures; container recognition alone is not decode support.
 - [ ] Keep optional format backends isolated so portable builds do not inherit desktop-only or ABI-incompatible libraries.
 
-## Modular library layout — `dev-v0.1.5`
+## Modular library layout — `dev-v0.1.5-beta`
 
-- [ ] Extract NIF/KF mesh reading and conversion into an independently buildable mesh library with its own API, dependencies, tests, and format/version matrix.
-- [ ] Extract image reading/conversion, BSA/archive handling, and video reading into separate Sunder libraries; keep the umbrella target convenient for consumers that want all modules.
-- [ ] Ensure each focused target configures and builds without unrelated module dependencies; preserve shared byte-stream/provenance primitives in a small common layer.
+- [ ] Move NIF/KF reading and conversion into `kagrenac/sunder/mesh`, with RapidXML and `nif.xml` owned by that subproject. A later TES3 versus TES4-family split is allowed inside mesh. The TES4-family half includes Oblivion, Fallout 3, and New Vegas.
+- [ ] Move image, archive, video, and audio sources into their subproject folders. Audio may share video's FFmpeg backend once that boundary is explicit. All of them still link as `libsunder.a`.
+- [ ] Let a subproject's tests build without compiling unrelated handlers. Preserve shared byte-stream and provenance primitives in a small common layer. Do not publish extra stable static libraries.
 - [ ] Record stable API/ABI policy, versioning, dependency licenses, optional codec backends, supported platforms, and what forces a rebuild.
 - [ ] Define a completion record per module: supported-format matrix, positive/negative fixtures, malformed-input/fuzz coverage, deterministic output checks, performance limits, and platform/build evidence.
 - [ ] Keep proprietary Bethesda game files and assets out of source distributions, build products, test fixtures, and release artifacts. Use synthetic or independently licensed fixtures for validation.
@@ -102,4 +103,5 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 | `dev-v0.1.5-alpha2` working tree | `vivec scan-assets` indexed all 17 installed Oblivion base-game and official DLC BSA archives (147,629 entries); a direct Sunder extraction probe decoded five sampled NIF payloads from `Oblivion - Meshes.bsa`. Synthetic v103/v104 regression fixtures also pass. | Retail Oblivion indexing and sampled extraction only; FO3 remains synthetic-only, and archive flags, complete extraction, and mesh conversion coverage remain open. |
 | `dev-v0.1.0` baseline | Desktop CTest suite: 14/14 passed before candidate-specific parser work | NIF full fidelity, broad game/version coverage, MP4, safe extraction manifest, and device/console validation remain open |
 | `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed TES3 and TES4-family fixtures, including Oblivion-style v103 uncompressed data and a Fallout 3-style v104 fixture covering default zlib compression, a per-file uncompressed override, and a zero-byte entry at end-of-archive. | Synthetic fixtures only; retail Oblivion/FO3 archives, remaining flags, malformed-input coverage, and broad BSA compatibility remain open. |
-| `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` verifies Bethesda stream-version-aware schema selection, Oblivion `NiTexturingProperty`, FO3/Oblivion Havok material alternatives, and a synthetic Oblivion `NiTriStripsData` scene. A retail Oblivion BSA sample converted 178/200 selected NIF scenes. | Selected-sample evidence only; full Oblivion/FO3/FNV block coverage, old 10.0.1.0 layouts, animation, textures, and retail FO3 validation remain open. |
+| `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` verifies Bethesda stream-version-aware schema selection, Oblivion `NiTexturingProperty`, FO3/Oblivion Havok material alternatives, and a synthetic Oblivion `NiTriStripsData` scene. A retail Oblivion BSA sample converted 178/200 selected NIF scenes. | Historical alpha2 result. Superseded for parse count by the alpha4 row. |
+| `dev-v0.1.5-alpha4` working tree | `sunder_nif_schema` passes, including 20.0.0.4 stencil/material, manager-controlled blend interpolator, 10.0.1.2 padded NiNode, and 10.0.1.2 `bhkNiTriStripsShape` fixtures. The same 200-mesh retail sample parses 200/200 through `Document::parse` and `Scene::parse`. | Parse only. glTF export of that sample was not run. Full Oblivion/FO3/FNV block coverage, animation, textures, and retail FO3 meshes remain open. |

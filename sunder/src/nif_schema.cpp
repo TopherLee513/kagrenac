@@ -10,6 +10,7 @@
 #include <cctype>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <sstream>
 #include <rapidxml/rapidxml.hpp>
 
@@ -133,6 +134,9 @@ bool NifSchema::version_in_range(uint32_t file_version, const std::string& since
 bool NifSchema::field_active(const SchemaField& f, uint32_t file_version,
                              uint32_t user_version, uint32_t bs_stream_version) const {
     if (!version_in_range(file_version, f.since, f.until)) return false;
+    // nif.xml lists both HavokMaterial.Unknown Int (until 10.0.1.2) and the
+    // Oblivion material enum (BSVER < 16). Retail 10.0.1.2 writes one uint.
+    if (f.type == "OblivionHavokMaterial" && file_version <= 0x0A000102u) return false;
     if (!f.vercond.empty()) {
         const std::string& vc = f.vercond;
         auto version_value = [](const std::string& token) {
@@ -415,61 +419,64 @@ int64_t NifSchema::eval_length(const std::string& expr,
 bool NifSchema::eval_cond(const std::string& cond,
                           const std::unordered_map<std::string, int64_t>& vars) const {
     if (cond.empty()) return true;
-    std::string c = trim(cond);
 
-    // Support: "Name", "Name != 0", "Name == N", "Name #GT# N", "Name #LT# N"
-    auto get_var = [&](const std::string& name) -> std::optional<int64_t> {
-        int64_t v = eval_length(name, vars);
-        if (v < 0 && vars.find(name) == vars.end()) return std::nullopt;
-        return v;
+    // Unknown operands keep the field. Under-reading an unsized block shifts
+    // every later block, which is worse than retaining an optional field.
+    std::function<std::optional<bool>(std::string)> evaluate = [&](std::string value)
+        -> std::optional<bool> {
+        value = trim(std::move(value));
+        while (value.size() >= 2 && value.front() == '(' && value.back() == ')') {
+            int depth = 0;
+            bool wraps_all = true;
+            for (size_t i = 0; i < value.size(); ++i) {
+                if (value[i] == '(') ++depth;
+                else if (value[i] == ')') --depth;
+                if (depth == 0 && i + 1 < value.size()) { wraps_all = false; break; }
+            }
+            if (!wraps_all) break;
+            value = trim(value.substr(1, value.size() - 2));
+        }
+        if (!value.empty() && value.front() == '!') {
+            const auto inner = evaluate(value.substr(1));
+            if (!inner) return std::nullopt;
+            return !*inner;
+        }
+
+        const auto split_top = [&](const std::string& op)
+            -> std::optional<std::pair<std::string, std::string>> {
+            int depth = 0;
+            for (size_t i = 0; i + op.size() <= value.size(); ++i) {
+                if (value[i] == '(') ++depth;
+                else if (value[i] == ')') --depth;
+                else if (depth == 0 && value.compare(i, op.size(), op) == 0) {
+                    return std::make_pair(trim(value.substr(0, i)),
+                                          trim(value.substr(i + op.size())));
+                }
+            }
+            return std::nullopt;
+        };
+        for (const auto& op : {std::string(" #GTE# "), std::string(" #LTE# "),
+                               std::string(" #GT# "), std::string(" #LT# "),
+                               std::string(" != "), std::string(" == ")}) {
+            const auto parts = split_top(op);
+            if (!parts) continue;
+            const int64_t lhs = eval_length(parts->first, vars);
+            const int64_t rhs = eval_length(parts->second, vars);
+            if (lhs < 0 || rhs < 0) return std::nullopt;
+            if (op == " #GTE# ") return lhs >= rhs;
+            if (op == " #LTE# ") return lhs <= rhs;
+            if (op == " #GT# ") return lhs > rhs;
+            if (op == " #LT# ") return lhs < rhs;
+            if (op == " != ") return lhs != rhs;
+            return lhs == rhs;
+        }
+        const int64_t bare = eval_length(value, vars);
+        if (bare < 0) return std::nullopt;
+        return bare != 0;
     };
 
-    auto split_op = [&](const std::string& op) -> std::optional<std::pair<std::string, std::string>> {
-        size_t p = c.find(op);
-        if (p == std::string::npos) return std::nullopt;
-        return std::make_pair(trim(c.substr(0, p)), trim(c.substr(p + op.size())));
-    };
-
-    if (auto p = split_op(" #GT# ")) {
-        auto a = get_var(p->first);
-        int64_t b = eval_length(p->second, vars);
-        if (!a) return true; // unknown → keep field (OpenMW is stricter; we prefer not to under-read)
-        return *a > b;
-    }
-    if (auto p = split_op(" #GTE# ")) {
-        auto a = get_var(p->first);
-        int64_t b = eval_length(p->second, vars);
-        if (!a) return true;
-        return *a >= b;
-    }
-    if (auto p = split_op(" #LT# ")) {
-        auto a = get_var(p->first);
-        int64_t b = eval_length(p->second, vars);
-        if (!a) return true;
-        return *a < b;
-    }
-    if (auto p = split_op(" #LTE# ")) {
-        auto a = get_var(p->first);
-        int64_t b = eval_length(p->second, vars);
-        if (!a) return true;
-        return *a <= b;
-    }
-    if (auto p = split_op(" != ")) {
-        auto a = get_var(p->first);
-        int64_t b = eval_length(p->second, vars);
-        if (!a) return true;
-        return *a != b;
-    }
-    if (auto p = split_op(" == ")) {
-        auto a = get_var(p->first);
-        int64_t b = eval_length(p->second, vars);
-        if (!a) return true;
-        return *a == b;
-    }
-    // bare "Has Foo" style — treat as != 0 if known
-    auto a = get_var(c);
-    if (a) return *a != 0;
-    return true;
+    const auto result = evaluate(cond);
+    return result ? *result : true;
 }
 
 bool NifSchema::skip_field(Reader& r, const SchemaField& f, uint32_t file_version,

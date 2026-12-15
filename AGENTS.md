@@ -4,6 +4,8 @@
 
 Kagrenac is a C++20 toolchain organized into focused modules. `keening/` handles plugin parsing and world data; `sunder/` handles archives and asset conversion; `vivec/` provides the CLI/TUI; `wraithguard/` bridges data to Godot resources; and `godowind/` contains the optional Godot extension/runtime. Public headers live in each module's `include/`, with implementations in `src/`. Tests are in `tests/`; shared CMake dependency setup is in `cmake/`; project documentation is in `_docs/`. Godot demo/add-on content is under `_godot/` and `godowind/`.
 
+`dev-v0.1.5-beta` will move those C++ modules under `kagrenac/` and split Keening and Sunder into subprojects. Until that branch exists, keep editing the root module directories above. The linked libraries stay `libkeening.a` and `libsunder.a`. The current namespace tree is `_docs/NAMESPACE_MAP.md`.
+
 ## Build, Test, and Development Commands
 
 - `./scripts/build.sh` configures and builds the default desktop setup.

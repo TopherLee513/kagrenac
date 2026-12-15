@@ -6,6 +6,12 @@ For the planned `dev-v0.1.5` handoff, keep Keening authoritative for plugin
 record meaning and expose data to Wraithguard without adding asset or engine
 dependencies. See [architecture](../ARCHITECTURE.md).
 
+The beta layout moves Keening to `kagrenac/keening/` and groups sources as
+`core`, `tes3`, and `tes4`. Oblivion, Fallout 3, and New Vegas stay in `tes4`.
+The linked library remains `libkeening.a`. Public namespaces stay as they are
+in the [namespace map](../NAMESPACE_MAP.md): core types are `keening`, not
+`keening::core`.
+
 ## Current verified baseline
 
 - [x] Read TES3 plugin headers, records, subrecords, and preserve raw record data for round-trip writing.
