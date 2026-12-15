@@ -15,6 +15,18 @@ constexpr uint32_t V_10_0_1_8 = 0x0A000108u;
 constexpr uint32_t V_20_0_0_3 = 0x14000003u;
 constexpr uint32_t V_20_2_0_5 = 0x14020005u;
 constexpr uint32_t MAX_BLOCKS = 1000000u;
+
+bool has_bs_stream_header(uint32_t version, uint32_t user_version) {
+    if (version == 0x0A000102u) return true;
+    const bool supported_header_version = version == 0x14020007u || version == 0x14000005u ||
+        (version >= 0x0A010000u && version <= 0x14000004u);
+    return supported_header_version && user_version >= 3;
+}
+
+bool skip_export_string(Reader& reader) {
+    uint8_t length = 0;
+    return reader.u8(length) && reader.skip(length);
+}
 }
 
 bool Document::parse(const std::vector<uint8_t>& data, std::string& error) {
@@ -40,6 +52,29 @@ bool Document::parse(const std::vector<uint8_t>& data, std::string& error) {
         if (!r.u32(user_version_)) { error = "missing NIF user version"; return false; }
     }
     if (!r.u32(num_blocks_) || num_blocks_ > MAX_BLOCKS) { error = "invalid NIF block count"; return false; }
+
+    // Bethesda inserts BSStreamHeader between Num Blocks and Num Block Types
+    // for selected Gamebryo versions. Its BS Version identifies the concrete
+    // layout variant (for example, 11 for Oblivion and 34 for FO3/FNV).
+    if (has_bs_stream_header(version_, user_version_)) {
+        if (!r.u32(user_version_2_)) { error = "missing NIF Bethesda stream version"; return false; }
+        if (!skip_export_string(r)) { error = "truncated NIF Bethesda author string"; return false; }
+        if (user_version_2_ > 130 && !r.skip(4)) {
+            error = "truncated NIF Bethesda stream header integer";
+            return false;
+        }
+        if (user_version_2_ < 131 && !skip_export_string(r)) {
+            error = "truncated NIF Bethesda process string";
+            return false;
+        }
+        if (!skip_export_string(r)) { error = "truncated NIF Bethesda export string"; return false; }
+        if (user_version_2_ >= 103 && !skip_export_string(r)) {
+            error = "truncated NIF Bethesda filepath string";
+            return false;
+        }
+    } else {
+        user_version_2_ = 0;
+    }
 
     format_ = NifFormat::Unknown;
     if (version_ == 0x04000002u || header_string_.find("4.0.0.2") != std::string::npos)

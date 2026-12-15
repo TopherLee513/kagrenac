@@ -84,5 +84,6 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies parsing Oblivion `20.0.0.5` Bethesda stream version 11 and the conditional export-string layout. | Synthetic header only; no retail mesh or scene conversion coverage is established. |
 | `dev-v0.1.5-alpha2` working tree | `keening_tes4_oblivion_parser` synthetic fixture verifies explicit little-endian TES4 record FormID and compression flag, plus the plugin header size returned by `probe_esm`. | Parser foundation only; no host big-endian run or retail plugin corpus verification. |
 | | | |

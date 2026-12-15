@@ -33,6 +33,7 @@ public:
     NifFormat format() const noexcept { return format_; }
     uint32_t version() const noexcept { return version_; }
     uint32_t user_version() const noexcept { return user_version_; }
+    uint32_t user_version_2() const noexcept { return user_version_2_; }
     Endian endian() const noexcept { return endian_; }
     const std::string& header_string() const noexcept { return header_string_; }
     const std::vector<uint8_t>& data() const noexcept { return data_; }
@@ -57,6 +58,7 @@ private:
     std::string header_string_;
     uint32_t version_ = 0;
     uint32_t user_version_ = 0;
+    uint32_t user_version_2_ = 0;
     uint32_t num_blocks_ = 0;
     std::vector<std::string> block_types_;
     std::vector<uint16_t> block_type_indices_;

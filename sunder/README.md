@@ -66,6 +66,12 @@ format version in the supported range is not a claim that every block or
 animation is implemented. Unsupported blocks must remain bounded so later
 blocks are not desynchronized.
 
+The document header reader also decodes the Bethesda stream-version field and
+conditional export strings for synthetic Oblivion `20.0.0.5` and FO3/FNV
+`20.2.0.7` headers. This keeps the block table aligned and exposes the stream
+version; it does not establish full scene or asset compatibility for either
+game.
+
 Other focused interfaces include DDS/image conversion, KF conversion,
 `sunder::tes3::GLTFExporter` for supplied terrain data, and `BikConverter` for
 BIK-to-OGV when FFmpeg is available. Browser/Wasm builds disable video
