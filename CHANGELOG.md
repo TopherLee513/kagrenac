@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add a TES4-family load-order FormID resolver that validates MAST ordering and maps plugin-local master slots to canonical plugin/object identities. Synthetic and ESMReader integration tests pass; an installed Oblivion scan resolved 1,047,466 placement base references but found ten record IDs with undeclared slots in Oblivion.esm, so full master resolution remains open.
 - Parse Bethesda NIF geometry fields in schema order, select schema alternatives using file/user/BS stream versions, and keep block offsets consistent between file and payload readers. A retail Oblivion `Oblivion - Meshes.bsa` sample now converts 178 of 200 selected NIF scenes; synthetic tests cover triangle strips, TES4 texturing fields, and Oblivion/FO3 Havok material conditions. Remaining retail failures keep broad TES4 NIF support open.
 - Validate the TES4 record/GRUP walk against an installed Oblivion.esm and 10 official DLC ESPs using filtered record-body parsing; report selected records and cell-reference coverage while leaving full TES4 semantics and FormID/master resolution open.
 - Parse TES4 BSA folder-name/file-record blocks and adjusted folder offsets in their archive order, then read the shared filename table. Real Oblivion scanning now indexes all 17 installed base/DLC archives (147,629 entries); five sampled NIFs extracted successfully. FO3 remains synthetic-fixture verified.

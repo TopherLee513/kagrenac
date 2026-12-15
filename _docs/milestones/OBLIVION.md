@@ -25,7 +25,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
 
 - [x] Traverse TES4 record headers and nested GRUPs while retaining parent-cell context; validate on the installed Oblivion master and filtered official DLC plugin scans. Unsupported record semantics remain open.
-- [ ] FormID and master resolution
+- [ ] Full FormID/master/override resolution (a basic MAST-slot resolver exists; see verification log)
 - [x] Decode bounded zlib-compressed TES4 records and reject mismatched declared sizes (`keening_tes4_oblivion_parser` synthetic fixtures).
 - [ ] Overrides
 - [ ] Oblivion BSA and NIF variants
@@ -89,4 +89,5 @@ record bodies were parsed, so this does not establish broad compatibility.
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies parsing Oblivion `20.0.0.5` Bethesda stream version 11 and the conditional export-string layout. | Synthetic header only; no retail mesh or scene conversion coverage is established. |
 | `dev-v0.1.5-alpha2` working tree | Corrected Bethesda block offset handling, parsed TES4 geometry in schema field order, and made schema alternatives depend on file/user/BS stream versions. Synthetic tests cover triangle strips, Oblivion texturing, and Oblivion/FO3 Havok material layouts. The retail `Oblivion - Meshes.bsa` audit converted 178 of 200 selected NIF scenes (89%). | Sampling one archive is not broad NIF/KF coverage; 22/200 samples still fail, including older Gamebryo 10.0.1.0 files and several texture/animation blocks. Full NIF conversion remains open. |
 | `dev-v0.1.5-alpha2` working tree | `keening_tes4_oblivion_parser` synthetic fixture verifies explicit little-endian TES4 record FormID and compression flag, plus the plugin header size returned by `probe_esm`. | Parser foundation only; no host big-endian run or retail plugin corpus verification. |
+| `dev-v0.1.5-alpha2` working tree | Added a TES4 MAST-slot resolver with load-order validation, raw FormID preservation, canonical owner/object IDs, and source-plugin encoding; synthetic slot/ordering cases and an ESMReader integration fixture pass. An installed Oblivion plus ten official DLC scan resolved 1,047,466 of 1,047,466 inspected non-null REFR/ACHR/ACRE `NAME` base references. | The same scan found 10 REFR record FormIDs in Oblivion.esm using slot `01` although its header declares no masters. Their meaning is not established; full FormID semantics, overrides, and the unexplained IDs remain open. |
 | | | |

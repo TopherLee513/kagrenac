@@ -14,3 +14,4 @@
 #include "keening/core/plugin.hpp"
 #include "keening/core/game_context.hpp"
 #include "keening/core/record_registry.hpp"
+#include "keening/core/tes4_form_id_resolver.hpp"

@@ -5,6 +5,7 @@
 #include "keening/core/esm_reader.hpp"
 #include "keening/core/game_reader.hpp"
 #include "keening/core/game_context.hpp"
+#include "keening/core/tes4_form_id_resolver.hpp"
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -158,6 +159,25 @@ int main(int argc, char** argv) {
     assert((statics.front()->flags & 0x00040000u) != 0);
     assert(statics.front()->find("OBND") != nullptr);
     assert(statics.front()->find("OBND")->data.size() == 70000);
+
+    keening::Tes4FormIdResolver form_ids;
+    std::string error;
+    assert(form_ids.add_plugin("Oblivion.esm", {}, error));
+    assert(form_ids.add_plugin(reader, error));
+    const auto resolved_stat = form_ids.resolve(1, statics.front()->form_id);
+    assert(resolved_stat);
+    assert(resolved_stat->plugin_name == fs::path(path).stem().string());
+    assert(resolved_stat->object_id == 1);
+    assert(resolved_stat->load_order_form_id == statics.front()->form_id);
+    const auto base_reference = reader.records_of_type("REFR").front()->find("NAME");
+    assert(base_reference && base_reference->data.size() == 4);
+    const uint32_t base_raw = static_cast<uint32_t>(base_reference->data[0]) |
+        (static_cast<uint32_t>(base_reference->data[1]) << 8) |
+        (static_cast<uint32_t>(base_reference->data[2]) << 16) |
+        (static_cast<uint32_t>(base_reference->data[3]) << 24);
+    const auto resolved_base = form_ids.resolve(1, base_raw);
+    assert(resolved_base && resolved_base->plugin_name == "Oblivion.esm");
+    assert(resolved_base->object_id == 0x123u);
 
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3, keening::GameId::Fnv}) {
         keening::ESMReader hinted_reader;
