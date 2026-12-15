@@ -41,6 +41,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Decode selected Oblivion ARMO strength/value/health/weight, BMDT slot flags, model variants, and enchantment link in a synthetic fixture; worn-armor assembly remains open.
 - [x] Decode selected Oblivion CLOT value/weight, BMDT slot flags, gender-specific models/icons, and enchantment/script links; fixture also guards the 8-byte DATA boundary.
 - [x] Decode selected Oblivion BOOK flags, signed skill, value/weight, text, icons, and script/enchantment/charge/sound links in the synthetic TES4-family fixture.
+- [x] Decode Oblivion DIAL's one-byte DATA type and INFO's type/next-speaker/flags bytes, quest/topic/previous links, response text, and source script in a synthetic fixture. Dialogue condition evaluation and response-order reconstruction remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
 
 ## World and actors
 

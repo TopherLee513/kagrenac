@@ -729,44 +729,49 @@ bool RecordParser::parse_magic_effects(const ESMReader& reader, std::vector<Magi
 
 // ─── Dialogue / quests ──────────────────────────────────────────────────────
 
-bool RecordParser::ingest_dialogue(const ESMRecord& rec, std::vector<DialogueRecord>& out) {
+bool RecordParser::ingest_dialogue(const ESMRecord& rec, std::vector<DialogueRecord>& out, GameId game_id) {
     DialogueRecord d;
     d.form_id = rec.form_id;
     d.editor_id = rec.get_string("EDID");
     d.display_name = rec.get_string("FULL");
     if (const auto* data = rec.find("DATA")) {
-        if (data->data.size() >= 1) d.type = static_cast<int32_t>(read_uint8(data, 0));
-        if (data->data.size() >= 4) d.priority = read_int32(data, 0);
+        if (!data->data.empty()) d.type = read_uint8(data, 0);
+        if (game_id != GameId::Tes4 && data->data.size() >= 2)
+            d.flags = read_uint8(data, 1);
     }
+    if (game_id != GameId::Tes4)
+        if (const auto* priority = rec.find("PNAM"); priority && priority->data.size() >= 4)
+            d.priority = read_float(priority, 0);
     out.push_back(std::move(d));
     return true;
 }
 
 bool RecordParser::parse_dialogue(const ESMReader& reader, std::vector<DialogueRecord>& out) {
     for (const auto* r : reader.records_of_type("DIAL"))
-        ingest_dialogue(*r, out);
+        ingest_dialogue(*r, out, reader.game_id());
     return true;
 }
 
-bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<DialogueInfoRecord>& out) {
+bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<DialogueInfoRecord>& out, GameId game_id) {
     DialogueInfoRecord i;
     i.form_id = rec.form_id;
     i.response_text = rec.get_string("NAM1");
-    if (i.response_text.empty()) i.response_text = rec.get_string("TRDT");
     i.result_script = rec.get_string("SCTX");
     if (const auto* data = rec.find("DATA")) {
-        if (data->data.size() >= 12) {
-            i.type = read_int32(data, 0);
-            i.flags = read_int32(data, 4);
-            i.condition_value = read_float(data, 8);
-        }
+        if (!data->data.empty()) i.type = read_uint8(data, 0);
+        if (data->data.size() >= 2) i.next_speaker = read_uint8(data, 1);
+        if (data->data.size() >= 3) i.flags = read_uint8(data, 2);
     }
+    if (const auto* qsti = rec.find("QSTI")) i.quest_id = read_formid(qsti, 0);
+    if (const auto* tpic = rec.find("TPIC")) i.topic_id = read_formid(tpic, 0);
     if (const auto* pnam = rec.find("PNAM")) i.previous_info = read_formid(pnam, 0);
     if (const auto* nnam = rec.find("NNAM")) i.next_info = read_formid(nnam, 0);
     if (const auto* anam = rec.find("ANAM")) i.actor = read_formid(anam, 0);
     if (const auto* cnam = rec.find("CNAM")) i.cell = read_formid(cnam, 0);
     if (const auto* fnam = rec.find("FNAM")) i.faction = read_formid(fnam, 0);
-    if (const auto* tnam = rec.find("TNAM")) i.topic = read_formid(tnam, 0);
+    if (game_id == GameId::Tes4) {
+        if (const auto* name = rec.find("NAME")) i.topic = read_formid(name, 0);
+    } else if (const auto* tnam = rec.find("TNAM")) i.topic = read_formid(tnam, 0);
     if (const auto* snam = rec.find("SNAM")) i.sound = read_formid(snam, 0);
     for (const auto& sub : rec.subrecords) {
         if (sub.type == "CTDA")
@@ -778,7 +783,7 @@ bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<Dialog
 
 bool RecordParser::parse_dialogue_infos(const ESMReader& reader, std::vector<DialogueInfoRecord>& out) {
     for (const auto* r : reader.records_of_type("INFO"))
-        ingest_dialogue_info(*r, out);
+        ingest_dialogue_info(*r, out, reader.game_id());
     return true;
 }
 

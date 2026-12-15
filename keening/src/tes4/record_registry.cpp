@@ -131,11 +131,11 @@ Tes4RecordRegistry build_tes4_registry() {
     });
 
     // Dialogue / quests
-    add("DIAL", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_dialogue(r, w.dialogues);
+    reg.add("DIAL", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_dialogue(r, ctx.world.dialogues, ctx.game_id);
     });
-    add("INFO", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_dialogue_info(r, w.dialogue_infos);
+    reg.add("INFO", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_dialogue_info(r, ctx.world.dialogue_infos, ctx.game_id);
     });
     add("QUST", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_quest(r, w.quests);

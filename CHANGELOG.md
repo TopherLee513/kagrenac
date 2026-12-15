@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Correct TES4 dialogue decoding: Oblivion DIAL uses its one-byte DATA type, INFO uses the three-byte type/speaker/flags header and QSTI/TPIC links; Fallout DIAL flags and PNAM priority stay game-specific. Synthetic Oblivion dialogue fixture added; dialogue evaluation remains open.
 - Correct TES4 INGR to read weight from DATA and value/flags from ENIT; keep EFID FormIDs, raw EFIT bytes, and associated CTDA conditions instead of interpreting effect data as a numeric pair.
 - Preserve Fallout creature sound groups from repeated CSDT/CSDI/CSDC blocks, including per-sound chance values.
 - Decode TES4-family SPEL `SPIT` and ENCH `ENIT` headers and associate each EFIT payload and CTDA condition with its preceding EFID FormID; effect bytes remain raw until game-specific semantic fields are implemented. Synthetic parser fixtures cover all three family dispatch configurations.

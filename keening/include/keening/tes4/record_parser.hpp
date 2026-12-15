@@ -155,8 +155,10 @@ public:
     bool ingest_spell(const ESMRecord& rec, std::vector<SpellRecord>& out);
     bool ingest_enchantment(const ESMRecord& rec, std::vector<EnchantmentRecord>& out);
 
-    bool ingest_dialogue(const ESMRecord& rec, std::vector<DialogueRecord>& out);
-    bool ingest_dialogue_info(const ESMRecord& rec, std::vector<DialogueInfoRecord>& out);
+    bool ingest_dialogue(const ESMRecord& rec, std::vector<DialogueRecord>& out,
+                         GameId game_id = GameId::Tes4);
+    bool ingest_dialogue_info(const ESMRecord& rec, std::vector<DialogueInfoRecord>& out,
+                              GameId game_id = GameId::Tes4);
     bool ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& out);
 
     bool ingest_script(const ESMRecord& rec, std::vector<ScriptRecord>& out);

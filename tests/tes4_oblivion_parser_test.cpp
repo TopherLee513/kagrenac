@@ -577,6 +577,25 @@ int main(int argc, char** argv) {
                                  record("BOOK", 0x01000037, book_payload));
     file.insert(file.end(), book_group.begin(), book_group.end());
 
+    if (!g_extended_tes4_headers) {
+        std::vector<uint8_t> dialogue_payload;
+        sub(dialogue_payload, "EDID", str("TestDialogue"));
+        sub(dialogue_payload, "FULL", str("Test Topic"));
+        sub(dialogue_payload, "DATA", {5}); // Oblivion DIAL DATA is a single type byte.
+        auto dialogue = record("DIAL", 0x01000038, dialogue_payload);
+        file.insert(file.end(), dialogue.begin(), dialogue.end());
+
+        std::vector<uint8_t> info_payload;
+        sub(info_payload, "DATA", {5, 1, 0x09}); // Type, next speaker, response flags.
+        std::vector<uint8_t> link; u32(link, 0x01000039); sub(info_payload, "QSTI", link);
+        link.clear(); u32(link, 0x01000038); sub(info_payload, "TPIC", link);
+        link.clear(); u32(link, 0x0100003a); sub(info_payload, "PNAM", link);
+        sub(info_payload, "NAM1", str("Synthetic response"));
+        sub(info_payload, "SCTX", str("SetStage TestQuest 10"));
+        auto info = record("INFO", 0x0100003b, info_payload);
+        file.insert(file.end(), info.begin(), info.end());
+    }
+
     std::vector<uint8_t> npc_payload;
     sub(npc_payload, "EDID", str("ScriptedNpc"));
     std::vector<uint8_t> script_ref;
@@ -858,6 +877,18 @@ int main(int argc, char** argv) {
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
     if (!parser.parse_all(reader, world)) return 13;
+    if (!g_extended_tes4_headers) {
+        assert(world.dialogues.size() == 1);
+        assert(world.dialogues.front().type == 5 && world.dialogues.front().flags == 0);
+        assert(world.dialogues.front().display_name == "Test Topic");
+        assert(world.dialogue_infos.size() == 1);
+        const auto& info = world.dialogue_infos.front();
+        assert(info.type == 5 && info.next_speaker == 1 && info.flags == 0x09);
+        assert(info.quest_id == 0x01000039 && info.topic_id == 0x01000038);
+        assert(info.previous_info == 0x0100003a);
+        assert(info.response_text == "Synthetic response");
+        assert(info.result_script == "SetStage TestQuest 10");
+    }
     assert(world.books.size() == 1 && world.books.front().form_id == 0x01000037);
     const auto& parsed_book = world.books.front();
     assert(parsed_book.editor_id == "TestBook" && parsed_book.display_name == "Test Book");

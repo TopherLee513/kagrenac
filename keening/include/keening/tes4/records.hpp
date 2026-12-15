@@ -898,15 +898,16 @@ struct DialogueRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     int32_t type = 0;                  // DATA - dialogue type
-    FormID topic_id = 0;                // DATA - topic ID
-    int32_t priority = 0;              // DATA - priority
+    uint8_t flags = 0;                   // DATA - Fallout topic flags
+    float priority = 0.0f;               // PNAM - Fallout topic priority
     std::vector<FormID> info_ids;       // INFO - info record IDs
     std::string display_name;           // FULL
 };
 
 struct DialogueInfoRecord {
     FormID form_id = 0;                  // FormID
-    FormID topic_id = 0;                // TOPIC - topic ID
+    FormID quest_id = 0;                 // QSTI - owning quest
+    FormID topic_id = 0;                 // TPIC - owning topic
     FormID previous_info = 0;           // PNAM - previous info
     FormID next_info = 0;               // NNAM - next info
     std::string result_script;          // SCPT - result script
@@ -917,10 +918,9 @@ struct DialogueInfoRecord {
     FormID sound = 0;                   // SNAM - sound
     std::string response_text;          // TRDT - response text
     std::string previous_text;          // PNAM - previous text
-    int32_t flags = 0;                 // DATA - flags
-    int32_t type = 0;                  // DATA - type
-    float condition_value = 0.0f;      // DATA - condition value
-    int32_t condition_function = 0;    // DATA - condition function
+    uint8_t type = 0;                    // DATA - dialogue type
+    uint8_t next_speaker = 0;             // DATA - Oblivion next speaker
+    uint8_t flags = 0;                    // DATA - response flags
     std::vector<std::string> conditions; // CTDA - quest conditions
 };
 
