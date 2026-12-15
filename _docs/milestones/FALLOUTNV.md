@@ -19,6 +19,7 @@ independently from Oblivion and FO3.
 - [ ] New Vegas record and flag differences
 - [ ] Asset format differences
 - [ ] Weapon and ammunition records
+- [x] Decode selected AMMO DATA, DAT2 projectile/consumption fields, YNAM/ZNAM, SCRI, and RCIL links (`keening_fnv_dispatch`, synthetic fixture)
 - [ ] NPC and companion records
 - [ ] Dialogue, script and quest differences
 - [ ] Factions, perks, challenges and recipes
@@ -60,6 +61,7 @@ independently from Oblivion and FO3.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.5-alpha3` working tree | Shared TES4 parser decodes selected FNV AMMO fields, including FNV-only DAT2 projectile count/reference, weight, consumed-ammo reference/percentage, plus script and ammo-effect links. Synthetic FNV dispatch fixture passes. Schema: [xEdit FNV AMMO](https://tes5edit.github.io/fopdoc/FalloutNV/Records/AMMO.html). | Synthetic fixture only; retail FNV validation and complete weapon/ammunition behavior remain open. |
 | `dev-v0.1.5-alpha2` working tree | Shared ESMReader fixture verifies New Vegas 24-byte record headers and group tails, including retained form-version and version-control bytes. | Synthetic layout coverage only; New Vegas retail plugin semantics and load-order behavior remain open. |
 | `dev-v0.1.5-alpha2` working tree | Shared TES4 CELL parser has a New Vegas synthetic fixture for XCLC flags, XCLL fog power, region lists, water metadata, image-space/climate/encounter/acoustic/music references, and ownership. | Synthetic shared-layout coverage; New Vegas-specific deviations and retail records remain open. |
 | `dev-v0.1.5-alpha2` working tree | Shared WRLD parser has a New Vegas synthetic fixture for parent flags, bounds, map/LOD water, defaults, image space, music, and resource paths. Schema reference: [xEdit FNV WRLD definition](https://tes5edit.github.io/fopdoc/FalloutNV/Records/WRLD.html). | Synthetic shared-layout coverage; New Vegas-specific deviations and retail records remain open. |

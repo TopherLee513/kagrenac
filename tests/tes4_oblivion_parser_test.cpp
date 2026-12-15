@@ -228,6 +228,28 @@ int main(int argc, char** argv) {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
         append_leveled_list("LVLN", 0x01000032);
+        std::vector<uint8_t> ammo_payload;
+        sub(ammo_payload, "EDID", str("TestAmmo"));
+        sub(ammo_payload, "FULL", str("Test Ammunition"));
+        sub(ammo_payload, "MODL", str("Meshes\\Ammo\\Test.nif"));
+        sub(ammo_payload, "ICON", str("Interface\\Icons\\Test.dds"));
+        sub(ammo_payload, "MICO", str("Interface\\Icons\\TestSmall.dds"));
+        std::vector<uint8_t> ammo_data;
+        f32(ammo_data, 2500.0f); ammo_data.push_back(0x03); ammo_data.insert(ammo_data.end(), 3, 0);
+        u32(ammo_data, 17); ammo_data.push_back(8); sub(ammo_payload, "DATA", ammo_data);
+        std::vector<uint8_t> ammo_id; u32(ammo_id, 0x01000101); sub(ammo_payload, "YNAM", ammo_id);
+        ammo_id.clear(); u32(ammo_id, 0x01000102); sub(ammo_payload, "ZNAM", ammo_id);
+        if (family_game == keening::GameId::Fnv) {
+            sub(ammo_payload, "SCRI", std::vector<uint8_t>{0x03, 0, 0, 1});
+            std::vector<uint8_t> ammo_data2;
+            u32(ammo_data2, 3); u32(ammo_data2, 0x01000103); f32(ammo_data2, 0.75f);
+            u32(ammo_data2, 0x01000104); f32(ammo_data2, 0.5f);
+            sub(ammo_payload, "DAT2", ammo_data2);
+            ammo_id.clear(); u32(ammo_id, 0x01000105); sub(ammo_payload, "RCIL", ammo_id);
+        }
+        const auto ammo_group = grup(fourcc("AMMO"), 0,
+                                     record("AMMO", 0x01000033, ammo_payload));
+        file.insert(file.end(), ammo_group.begin(), ammo_group.end());
     } else {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
@@ -506,6 +528,27 @@ int main(int argc, char** argv) {
         assert(parsed_npc.hair_color == 0x0038220c);
     }
     assert(world.statics.size() == 1);
+    if (g_extended_tes4_headers) {
+        assert(world.ammunition.size() == 1 && world.ammunition_by_id.size() == 1);
+        const auto& ammo = world.ammunition.front();
+        assert(ammo.form_id == 0x01000033 && ammo.editor_id == "TestAmmo");
+        assert(ammo.display_name == "Test Ammunition" && ammo.model_path == "Meshes\\Ammo\\Test.nif");
+        assert(ammo.icon_path == "Interface\\Icons\\Test.dds");
+        assert(ammo.small_icon_path == "Interface\\Icons\\TestSmall.dds");
+        assert(ammo.speed == 2500.0f && ammo.flags == 0x03 && ammo.value == 17 && ammo.clip_rounds == 8);
+        assert(ammo.pickup_sound_id == 0x01000101 && ammo.drop_sound_id == 0x01000102);
+        assert(world.total_items == 1);
+        if (family_game == keening::GameId::Fnv) {
+            assert(ammo.script_id == 0x01000003 && ammo.ammo_effect_id == 0x01000105);
+            assert(ammo.projectiles_per_shot == 3 && ammo.projectile_id == 0x01000103);
+            assert(ammo.weight == 0.75f && ammo.consumed_ammo_id == 0x01000104);
+            assert(ammo.consumed_percentage == 0.5f);
+        } else {
+            assert(ammo.script_id == 0 && ammo.ammo_effect_id == 0 && ammo.projectiles_per_shot == 0);
+        }
+    } else {
+        assert(world.ammunition.empty());
+    }
     assert(world.leveled_lists.size() == 3);
     assert(world.leveled_lists_by_id.size() == 3);
     const auto creature_list = world.leveled_lists_by_id.at(0x01000030);

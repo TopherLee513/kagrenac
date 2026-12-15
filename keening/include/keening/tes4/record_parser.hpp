@@ -47,6 +47,7 @@ public:
 
     // Items
     bool parse_weapons(const ESMReader& reader, std::vector<WeaponRecord>& out);
+    bool parse_ammunition(const ESMReader& reader, std::vector<AmmunitionRecord>& out);
     bool parse_armors(const ESMReader& reader, std::vector<ArmorRecord>& out);
     bool parse_clothings(const ESMReader& reader, std::vector<ClothingRecord>& out);
     bool parse_books(const ESMReader& reader, std::vector<BookRecord>& out);
@@ -122,6 +123,8 @@ public:
     bool ingest_activator(const ESMRecord& rec, std::vector<ActivatorRecord>& out);
     bool ingest_light(const ESMRecord& rec, std::vector<LightRecord>& out);
     bool ingest_weapon(const ESMRecord& rec, std::vector<WeaponRecord>& out);
+    bool ingest_ammunition(const ESMRecord& rec, std::vector<AmmunitionRecord>& out,
+                           GameId game_id);
     bool ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& out);
     bool ingest_clothing(const ESMRecord& rec, std::vector<ClothingRecord>& out);
     bool ingest_book(const ESMRecord& rec, std::vector<BookRecord>& out);

@@ -7,8 +7,9 @@
 #pragma once
 
 /**
- * Complete TES4 (Oblivion) record definitions
- * Supports: Oblivion.esm, Shivering Isles, all official DLCs, and mods
+ * Typed TES4-family record definitions. Only the explicitly documented and
+ * tested subrecords in each type are decoded; raw records remain available in
+ * ESMReader for fields that do not yet have semantic coverage.
  */
 
 #include "keening/tes4/types.hpp"
@@ -431,6 +432,29 @@ struct MiscRecord {
     float value = 0.0f;                // DATA - value
     uint32_t flags = 0;                // DATA - flags
     FormID script_id = 0;               // SCRI - attached script
+};
+
+struct AmmunitionRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    std::string short_name;
+    ModelPath model_path;
+    TexturePath icon_path;
+    TexturePath small_icon_path;
+    float speed = 0.0f;                  // DATA
+    uint8_t flags = 0;                   // DATA
+    int32_t value = 0;                   // DATA
+    uint8_t clip_rounds = 0;             // DATA
+    FormID pickup_sound_id = 0;          // YNAM
+    FormID drop_sound_id = 0;            // ZNAM
+    FormID script_id = 0;                // SCRI (FNV)
+    FormID ammo_effect_id = 0;           // RCIL (FNV)
+    uint32_t projectiles_per_shot = 0;   // DAT2 (FNV)
+    FormID projectile_id = 0;            // DAT2 (FNV)
+    float weight = 0.0f;                 // DAT2 (FNV)
+    FormID consumed_ammo_id = 0;         // DAT2 (FNV)
+    float consumed_percentage = 0.0f;    // DAT2 (FNV)
 };
 
 /** One entry in a TES4-family leveled list. */
@@ -881,6 +905,7 @@ struct WorldData {
     
     // Items
     std::vector<WeaponRecord> weapons;
+    std::vector<AmmunitionRecord> ammunition;
     std::vector<ArmorRecord> armors;
     std::vector<ClothingRecord> clothings;
     std::vector<BookRecord> books;
@@ -930,6 +955,7 @@ struct WorldData {
     std::map<FormID, StaticRecord*> statics_by_id;
     std::map<FormID, NPCRecord*> npcs_by_id;
     std::map<FormID, WeaponRecord*> weapons_by_id;
+    std::map<FormID, AmmunitionRecord*> ammunition_by_id;
     std::map<FormID, ArmorRecord*> armors_by_id;
     std::map<FormID, CreatureRecord*> creatures_by_id;
     std::map<FormID, ContainerRecord*> containers_by_id;

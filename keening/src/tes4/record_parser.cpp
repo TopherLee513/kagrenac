@@ -653,6 +653,49 @@ bool RecordParser::parse_weapons(const ESMReader& reader, std::vector<WeaponReco
     return true;
 }
 
+bool RecordParser::ingest_ammunition(const ESMRecord& rec,
+                                     std::vector<AmmunitionRecord>& out,
+                                     GameId game_id) {
+    if (game_id != GameId::Fo3 && game_id != GameId::Fnv) return false;
+
+    AmmunitionRecord ammo;
+    ammo.form_id = rec.form_id;
+    ammo.editor_id = rec.get_string("EDID");
+    ammo.display_name = rec.get_string("FULL");
+    ammo.short_name = rec.get_string("ONAM");
+    ammo.model_path = rec.get_string("MODL");
+    ammo.icon_path = rec.get_string("ICON");
+    ammo.small_icon_path = rec.get_string("MICO");
+    if (const auto* data = rec.find("DATA")) {
+        if (data->data.size() >= 4) ammo.speed = read_float(data, 0);
+        if (data->data.size() >= 5) ammo.flags = read_uint8(data, 4);
+        if (data->data.size() >= 12) ammo.value = read_int32(data, 8);
+        if (data->data.size() >= 13) ammo.clip_rounds = read_uint8(data, 12);
+    }
+    if (const auto* sound = rec.find("YNAM")) ammo.pickup_sound_id = read_formid(sound);
+    if (const auto* sound = rec.find("ZNAM")) ammo.drop_sound_id = read_formid(sound);
+    if (game_id == GameId::Fnv) {
+        ammo.script_id = read_script_id(rec);
+        if (const auto* effect = rec.find("RCIL")) ammo.ammo_effect_id = read_formid(effect);
+        if (const auto* data2 = rec.find("DAT2")) {
+            if (data2->data.size() >= 4) ammo.projectiles_per_shot = read_uint32(data2, 0);
+            if (data2->data.size() >= 8) ammo.projectile_id = read_formid(data2, 4);
+            if (data2->data.size() >= 12) ammo.weight = read_float(data2, 8);
+            if (data2->data.size() >= 16) ammo.consumed_ammo_id = read_formid(data2, 12);
+            if (data2->data.size() >= 20) ammo.consumed_percentage = read_float(data2, 16);
+        }
+    }
+    out.push_back(std::move(ammo));
+    return true;
+}
+
+bool RecordParser::parse_ammunition(const ESMReader& reader,
+                                    std::vector<AmmunitionRecord>& out) {
+    for (const auto* rec : reader.records_of_type("AMMO"))
+        ingest_ammunition(*rec, out, reader.game_id());
+    return true;
+}
+
 bool RecordParser::ingest_armor(const ESMRecord& rec, std::vector<ArmorRecord>& out) {
         ArmorRecord a;
         a.form_id = rec.form_id;
@@ -1017,7 +1060,7 @@ bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
 
     world.total_objects = world.statics.size() + world.containers.size() +
                           world.doors.size() + world.activators.size() + world.lights.size();
-    world.total_items = world.weapons.size() + world.armors.size() +
+    world.total_items = world.weapons.size() + world.ammunition.size() + world.armors.size() +
                         world.clothings.size() + world.books.size() +
                         world.alchemies.size() + world.ingredients.size() +
                         world.misc_items.size();
@@ -1035,6 +1078,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.statics_by_id.clear();
     world.npcs_by_id.clear();
     world.weapons_by_id.clear();
+    world.ammunition_by_id.clear();
     world.armors_by_id.clear();
     world.creatures_by_id.clear();
     world.containers_by_id.clear();
@@ -1076,6 +1120,9 @@ void RecordParser::build_indexes(WorldData& world) {
     for (auto& w : world.weapons) {
         world.weapons_by_id[w.form_id] = &w;
     }
+
+    for (auto& ammo : world.ammunition)
+        world.ammunition_by_id[ammo.form_id] = &ammo;
     
     for (auto& a : world.armors) {
         world.armors_by_id[a.form_id] = &a;
