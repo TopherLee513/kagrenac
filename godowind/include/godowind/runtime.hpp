@@ -211,6 +211,14 @@ public:
     /** Still menu art, textures/menu_morrowind. Empty image if it is not in the archives. */
     godot::Ref<godot::Image> load_menu_background();
 
+    /**
+     * Godot user path for the Vvardenfell paper map,
+     * `user://data_files/tes3/Morrowind-300.jpg`.
+     */
+    godot::String user_world_map_path() const;
+    /** HTTPS source for that 300 dpi scan. */
+    godot::String world_map_source_url() const;
+
     /** Loose loading-screen art from the install's Splash folder. */
     godot::PackedStringArray list_splash_images() const;
 

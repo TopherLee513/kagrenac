@@ -24,6 +24,9 @@ differences inside the shared pipeline instead of building a second library.
 
 ## Foundation
 
+- [x] Expose Fallout 3 in the Godowind game selector, store its install path separately, validate `Fallout3.esm` as TES4, and default the scanned load order to that master. The starting-cell gameplay path remains blocked on TES4 runtime parsing/scene construction.
+- [ ] Load Fallout3.esm into a playable Vault 101 start cell with collision, a player controller, and working door locks/transitions.
+
 ### Shared asset/container preflight (verified; not full game support)
 
 - [x] Identify the TES4-family BSA header and Fallout 3 v104 archive; verify default zlib compression and a per-file uncompressed override with a synthetic archive (`sunder_bsa_audio`). This does not establish compatibility with retail archives or all v104 flags.

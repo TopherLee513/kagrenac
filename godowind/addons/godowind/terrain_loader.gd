@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Shared Morrowind/Oblivion menu settings and terrain-camera helper.
+## Shared Bethesda game settings and terrain-camera helper.
 ## The running scene and the editor dock both use user://godowind.cfg.
 
 const CONFIG_PATH := "user://godowind.cfg"
@@ -22,7 +22,11 @@ static func normalize_game_id(game_id: String) -> String:
 
 
 static func install_key(game_id: String) -> String:
-	return "oblivion_install" if normalize_game_id(game_id) == "tes4" else "morrowind_install"
+	match normalize_game_id(game_id):
+		"tes4": return "oblivion_install"
+		"fo3": return "fallout3_install"
+		"fnv": return "falloutnv_install"
+		_: return "morrowind_install"
 
 
 static func load_settings() -> Dictionary:
@@ -30,6 +34,8 @@ static func load_settings() -> Dictionary:
 		"game_id": "tes3",
 		"morrowind_install": "",
 		"oblivion_install": "",
+		"fallout3_install": "",
+		"falloutnv_install": "",
 		"plugins": PackedStringArray(),
 		"grid_x": -2,
 		"grid_y": -9,
@@ -55,6 +61,8 @@ static func load_settings() -> Dictionary:
 	data["game_id"] = normalize_game_id(str(cfg.get_value("game", "active", "tes3")))
 	data["morrowind_install"] = str(cfg.get_value("game", "morrowind_install", ""))
 	data["oblivion_install"] = str(cfg.get_value("game", "oblivion_install", ""))
+	data["fallout3_install"] = str(cfg.get_value("game", "fallout3_install", ""))
+	data["falloutnv_install"] = str(cfg.get_value("game", "falloutnv_install", ""))
 	var plugins: Variant = cfg.get_value("game", "selected_plugins", PackedStringArray())
 	if plugins is PackedStringArray:
 		data["plugins"] = plugins
@@ -84,6 +92,8 @@ static func save_settings(data: Dictionary) -> void:
 	cfg.set_value("game", "active", normalize_game_id(str(data.get("game_id", "tes3"))))
 	cfg.set_value("game", "morrowind_install", str(data.get("morrowind_install", "")))
 	cfg.set_value("game", "oblivion_install", str(data.get("oblivion_install", "")))
+	cfg.set_value("game", "fallout3_install", str(data.get("fallout3_install", "")))
+	cfg.set_value("game", "falloutnv_install", str(data.get("falloutnv_install", "")))
 	cfg.set_value("game", "selected_plugins", data.get("plugins", PackedStringArray()))
 	cfg.set_value("game", "save_path", str(data.get("save_path", "")))
 	cfg.set_value("game", "selected_save", str(data.get("selected_save", "")))
@@ -128,7 +138,8 @@ static func has_shared_storage_access() -> bool:
 
 
 static func find_install_path(game_id: String, configured_path: String) -> String:
-	var title := "Oblivion" if normalize_game_id(game_id) == "tes4" else "Morrowind"
+	var id := normalize_game_id(game_id)
+	var title := {"tes4": "Oblivion", "fo3": "Fallout 3", "fnv": "Fallout New Vegas"}.get(id, "Morrowind")
 	var candidates := PackedStringArray([configured_path, OS.get_environment("DATA_FILES_PATH")])
 	var roots := PackedStringArray([ProjectSettings.globalize_path("user://")])
 	if OS.get_name() == "Android":
@@ -157,8 +168,9 @@ static func find_install_path(game_id: String, configured_path: String) -> Strin
 
 
 static func is_valid_master_file(path: String, game_id: String) -> bool:
-	var expected_name := "oblivion.esm" if normalize_game_id(game_id) == "tes4" else "morrowind.esm"
-	var expected_header := "TES4" if normalize_game_id(game_id) == "tes4" else "TES3"
+	var id := normalize_game_id(game_id)
+	var expected_name := {"tes4": "oblivion.esm", "fo3": "fallout3.esm", "fnv": "falloutnv.esm"}.get(id, "morrowind.esm")
+	var expected_header := "TES3" if id == "tes3" else "TES4"
 	if path.get_file().to_lower() != expected_name:
 		return false
 	var master := FileAccess.open(path, FileAccess.READ)
@@ -174,9 +186,10 @@ static func data_files_path(path: String) -> String:
 
 
 static func preferred_plugins(game_id: String, scanned: PackedStringArray) -> PackedStringArray:
-	var names := PackedStringArray(["Oblivion.esm"])
-	if normalize_game_id(game_id) != "tes4":
-		names = PackedStringArray(["Morrowind.esm", "Tribunal.esm", "Bloodmoon.esm"])
+	var id := normalize_game_id(game_id)
+	var names := PackedStringArray([{"tes4": "Oblivion.esm", "fo3": "Fallout3.esm", "fnv": "FalloutNV.esm"}.get(id, "Morrowind.esm")])
+	if id == "tes3":
+		names.append_array(PackedStringArray(["Tribunal.esm", "Bloodmoon.esm"]))
 	var out := PackedStringArray()
 	for wanted in names:
 		for plugin in scanned:

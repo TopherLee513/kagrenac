@@ -4,12 +4,15 @@ signal save_path_changed(path: String)
 signal save_selected(path: String)
 signal save_load_requested(path: String)
 
+const SPLASH_TEXTURE := preload("res://splash.png")
 const MASTER_ICON := preload("res://icons/master.svg")
 const PLUGIN_ICON := preload("res://icons/plugin.svg")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const DebugMenu = preload("res://scripts/debug_menu.gd")
 const BuildMenu = preload("res://scripts/launcher_build_menu.gd")
+const GAME_IDS := PackedStringArray(["tes3", "tes4", "fo3"])
 
+@onready var background: TextureRect = %Background
 @onready var status_label: Label = %Status
 @onready var install_path_edit: LineEdit = %InstallPath
 @onready var game_choice: OptionButton = %GameChoice
@@ -60,11 +63,17 @@ var _build_menu: KagrenacLauncherBuildMenu
 var _compact_layout := false
 
 
+func set_background_texture(texture: Texture2D) -> void:
+	if background == null or texture == null:
+		return
+	background.texture = texture
+
+
+func reset_background() -> void:
+	set_background_texture(SPLASH_TEXTURE)
+
+
 func _ready() -> void:
-	game_choice.add_item("Morrowind")
-	game_choice.set_item_metadata(0, "tes3")
-	game_choice.add_item("Oblivion")
-	game_choice.set_item_metadata(1, "tes4")
 	game_choice.select(0)
 	_setup_debug_menu()
 	_setup_build_menu()

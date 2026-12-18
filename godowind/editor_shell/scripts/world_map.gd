@@ -1,6 +1,8 @@
 extends CanvasLayer
 class_name GodowindWorldMap
 
+const PaperMapView = preload("res://scripts/paper_map_view.gd")
+
 signal close_requested
 
 @onready var _canvas: GodowindWorldMapCanvas = %MapCanvas
@@ -8,7 +10,7 @@ signal close_requested
 @onready var _close_button: Button = %CloseMap
 @onready var _scan_button: Button = %ViewPaperMap
 @onready var _scan_dialog: FileDialog = %PaperMapDialog
-@onready var _scan_texture: TextureRect = %PaperMapTexture
+@onready var _paper: PaperMapView = %PaperMap
 @onready var _map_root: Control = %MapRoot
 const EXPLORED_MAP_PATH := "user://world_map_explored.cfg"
 var _explored := {}
@@ -22,6 +24,8 @@ func _ready() -> void:
 	_close_button.pressed.connect(close_requested.emit)
 	_scan_button.pressed.connect(_toggle_paper_map)
 	_scan_dialog.file_selected.connect(_load_paper_map)
+	_paper.atlas_requested.connect(_show_atlas)
+	_paper.file_requested.connect(_open_paper_map_dialog)
 	_scan_dialog.add_theme_font_size_override("font_size", 20)
 	_scan_dialog.min_size = Vector2i(480, 360)
 	_scan_dialog.get_ok_button().custom_minimum_size.y = 52
@@ -49,6 +53,7 @@ func set_map_data(exterior_cells: PackedStringArray, player_position: Vector3) -
 		_cell_entries.append({"grid": grid, "name": cell_id, "map_color": 0, "has_map_color": false, "pois": []})
 	record_explored(player_position)
 	_canvas.update_map(_cell_entries, player_position, _explored)
+	_paper.set_player_position(player_position)
 	if grids.is_empty():
 		_summary.text = "No exterior cell coordinates are available."
 		return
@@ -72,6 +77,7 @@ func set_world_map_data(cell_data: Array, player_position: Vector3) -> void:
 		grids.append(grid)
 	record_explored(player_position)
 	_canvas.update_map(_cell_entries, player_position, _explored)
+	_paper.set_player_position(player_position)
 	if grids.is_empty():
 		_summary.text = "No exterior cell coordinates are available."
 		return
@@ -110,22 +116,34 @@ func _load_explored() -> void:
 
 
 func set_paper_map_path(path: String) -> void:
-	if path.is_empty() or not FileAccess.file_exists(path):
+	if not path.is_empty() and FileAccess.file_exists(path):
+		_paper.load_file(path)
 		return
-	_load_paper_map(path, false)
+	if not _paper.has_image():
+		var installed: String = PaperMapView.installed_map_path()
+		if not installed.is_empty():
+			_paper.load_file(installed)
 
 
 func _toggle_paper_map() -> void:
-	if _scan_texture.visible:
-		_scan_texture.hide()
-		_map_root.show()
-		_scan_button.text = "Paper Map"
-	elif _scan_texture.texture != null:
-		_scan_texture.show()
-		_map_root.hide()
-		_scan_button.text = "Return to atlas"
-	else:
-		_open_paper_map_dialog()
+	if _paper.visible:
+		_show_atlas()
+		return
+	if not _paper.has_image() and not _paper.load_installed_default():
+		_paper.show_downloads()
+	_show_paper()
+
+
+func _show_paper() -> void:
+	_map_root.hide()
+	_paper.show()
+	_scan_button.text = "Return to atlas"
+
+
+func _show_atlas() -> void:
+	_paper.hide()
+	_map_root.show()
+	_scan_button.text = "Paper Map"
 
 
 func _open_paper_map_dialog() -> void:
@@ -136,21 +154,12 @@ func _open_paper_map_dialog() -> void:
 
 
 func _load_paper_map(path: String, display: bool = true) -> void:
-	var image := Image.new()
-	var error := image.load(path)
-	if error != OK:
-		_summary.text = "Could not open map scan (%s)." % error_string(error)
+	if not _paper.load_file(path):
+		_summary.text = "Could not open that map image."
+		_show_paper()
 		return
-	var longest_side := maxi(image.get_width(), image.get_height())
-	if longest_side > 4096:
-		var scale := 4096.0 / float(longest_side)
-		image.resize(roundi(image.get_width() * scale), roundi(image.get_height() * scale), Image.INTERPOLATE_LANCZOS)
-	_scan_texture.texture = ImageTexture.create_from_image(image)
-	_scan_texture.set_meta("paper_map_path", path)
 	if display:
-		_scan_texture.show()
-		_map_root.hide()
-		_scan_button.text = "Return to atlas"
+		_show_paper()
 
 
 func _input(event: InputEvent) -> void:
@@ -158,10 +167,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			if _scan_texture.visible:
-				_scan_texture.hide()
-				_map_root.show()
-				_scan_button.text = "Paper Map"
+			if _paper.visible:
+				_show_atlas()
 				get_viewport().set_input_as_handled()
 			else:
 				close_requested.emit()
@@ -169,4 +176,4 @@ func _input(event: InputEvent) -> void:
 
 
 func paper_map_path() -> String:
-	return str(_scan_texture.get_meta("paper_map_path", ""))
+	return _paper.loaded_path()

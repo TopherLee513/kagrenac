@@ -135,7 +135,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Two-inventory transfer screen
 - [x] TES3 exterior minimap with loaded cells and player heading
 - [ ] Local map
-- [x] TES3 exterior world map as an independent screen, populated from parsed CELL map colors/grid and door destinations; includes touch minimap access, Close control, explored-cell fog, and optional paper-map scan. Android device verification and real-install map coverage remain pending.
+- [x] TES3 exterior world map as an independent screen, populated from parsed CELL map colors/grid and door destinations; includes touch minimap access, Close control, explored-cell fog, and an optional paper-map scan with zoom, pan, and a cell grid. Godowind downloads the 300 dpi scan into `user://data_files/tes3/Morrowind-300.jpg` when that file is missing. Android device verification and real-install map coverage remain pending.
 - [ ] Journal and dialogue UI
 
 ## Gameplay

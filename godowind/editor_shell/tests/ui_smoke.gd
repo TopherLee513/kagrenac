@@ -1,5 +1,6 @@
 extends SceneTree
 
+const PaperMapScript = preload("res://scripts/paper_map_view.gd")
 const HudScene = preload("res://scenes/hud.tscn")
 const WorldMapScene = preload("res://scenes/world_map.tscn")
 const GameplayScreens = preload("res://scripts/gameplay_screens.gd")
@@ -44,14 +45,26 @@ func _run() -> void:
 	world_map.close_requested.connect(func() -> void: close_requested[0] = true)
 	world_map._close_button.pressed.emit()
 	assert(close_requested[0], "The map close control must emit its close request")
+	assert(PaperMapScript.MAP_300_URL == "https://dn721601.ca.archive.org/0/items/morrowind-map/Morrowind-300.jpg")
+	assert(PaperMapScript.MAP_PATH == "user://data_files/tes3/Morrowind-300.jpg")
+	var balmora := Vector2(-22130.61 / 8192.0, -8582.79 / 8192.0)
+	var balmora_px: Vector2 = PaperMapScript.cell_to_pixel(balmora, Vector2(5409, 6298))
+	assert(absf(balmora_px.x - 1950.0) < 0.2 and absf(balmora_px.y - 4140.0) < 0.2, "Balmora should land on the fitted paper-map pixel")
+	var wolverine := Vector2(148881.7 / 8192.0, 28453.79 / 8192.0)
+	var wolverine_px: Vector2 = PaperMapScript.cell_to_pixel(wolverine, Vector2(5409, 6298))
+	assert(absf(wolverine_px.x - 4730.0) < 0.2 and absf(wolverine_px.y - 3550.0) < 0.2, "Wolverine Hall should land on the fitted paper-map pixel")
+	var doubled: Vector2 = PaperMapScript.cell_to_pixel(balmora, Vector2(10818, 12596))
+	assert(absf(doubled.x / balmora_px.x - 2.0) < 0.01, "The 600 dpi scan is double the 300 dpi grid")
+	var round_trip: Vector2 = PaperMapScript.pixel_to_cell(balmora_px, Vector2(5409, 6298))
+	assert(absf(round_trip.x - balmora.x) < 0.001 and absf(round_trip.y - balmora.y) < 0.001, "Cell coordinates should round-trip through the paper map")
 
 	var screens: CanvasLayer = GameplayScreens.new()
 	root.add_child(screens)
 	await process_frame
 	screens.open("Inventory", {})
-	assert(screens.visible and screens._tabs.current_tab == 0, "Inventory must open as the active gameplay screen")
+	assert(screens.visible and screens._current_page == "Inventory", "Inventory must open as the active gameplay screen")
 	screens.open("Player", {"location": "Balmora", "time": "08:00", "date": "16 Hearthfire", "weather": "Clear"})
-	assert(screens._tabs.current_tab == 1, "Player must replace Inventory in the shared screen layer")
+	assert(screens._current_page == "Player", "Player must replace Inventory in the shared screen layer")
 
 	var minimap = MiniMap.new()
 	root.add_child(minimap)

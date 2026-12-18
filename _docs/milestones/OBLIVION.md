@@ -47,6 +47,8 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 ## World and actors
 
+- [x] Expose Oblivion in the Godowind game selector, save its install path, validate `Oblivion.esm`, and default the plugin list to the base master. Starting-cell gameplay remains unavailable until TES4 runtime cell construction is implemented.
+- [ ] Load the Imperial Prison starting cell with collision, a player controller, and working door locks/transitions.
 - [ ] Exterior worldspaces
 - [ ] Interiors
 - [ ] Terrain and distant LOD

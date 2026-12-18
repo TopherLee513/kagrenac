@@ -1,5 +1,7 @@
 extends Node3D
 
+const GAME_IDS := PackedStringArray(["tes3", "tes4", "fo3"])
+
 signal activator_used(object_id: String, script_id: String)
 signal actor_interacted(object_id: String, actor_kind: String)
 
@@ -61,6 +63,9 @@ var launcher_menu: Node
 var runtime: Node3D
 var morrowind_ini
 var _settings := {}
+var _launcher_music_key := ""
+var _launcher_art_key := ""
+var _launcher_bsa_key := ""
 var _yaw := 0.0
 var _pitch := -0.3
 var _fly_speed := 20.0
@@ -173,7 +178,7 @@ func _ready() -> void:
 	menu.start_button.pressed.connect(_start_game)
 	menu.options_button.pressed.connect(_open_options)
 	menu.exit_button.pressed.connect(_exit_game)
-	file_dialog.title = "Select %s.esm" % ("Oblivion" if game_id == "tes4" else "Morrowind")
+	file_dialog.title = "Select %s.esm" % _game_master_name()
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.use_native_dialog = true
@@ -254,8 +259,8 @@ func _select_game(id: String) -> void:
 	game_id = Loader.normalize_game_id(id)
 	if _sky_controller != null:
 		_sky_controller.set_game(game_id)
-	for i in game_choice.item_count:
-		if str(game_choice.get_item_metadata(i)) == game_id:
+	for i in mini(game_choice.item_count, GAME_IDS.size()):
+		if GAME_IDS[i] == game_id:
 			game_choice.select(i)
 			return
 
@@ -365,7 +370,9 @@ func _load_save_file(path: String) -> void:
 
 func _on_game_selected(index: int) -> void:
 	_capture()
-	game_id = str(game_choice.get_item_metadata(index))
+	if index < 0 or index >= GAME_IDS.size():
+		return
+	game_id = GAME_IDS[index]
 	_settings["game_id"] = game_id
 	_restore_install_path()
 	menu.refresh_debug_menu()
@@ -373,13 +380,17 @@ func _on_game_selected(index: int) -> void:
 		menu.refresh_default_save_directory(true)
 	_refresh_plugins()
 	if game_id != "tes3":
-		status_label.text = "Oblivion's install path is saved. Terrain streaming is Morrowind LAND and LTEX for now."
+		status_label.text = "%s install path is saved. Runtime cell streaming is currently Morrowind-only." % _game_master_name()
+
+
+func _game_master_name() -> String:
+	return {"tes4": "Oblivion", "fo3": "Fallout3", "fnv": "FalloutNV"}.get(game_id, "Morrowind")
 
 
 func _restore_install_path(configured_path: String = "") -> void:
 	install_path = Loader.install_path_for(_settings)
 	if not install_path.is_empty() and Loader.has_shared_storage_access():
-		if not Loader.is_valid_master_file(install_path.path_join("Oblivion.esm" if game_id == "tes4" else "Morrowind.esm"), game_id):
+		if not Loader.is_valid_master_file(install_path.path_join(_game_master_name() + ".esm"), game_id):
 			install_path = ""
 	if install_path.is_empty():
 		install_path = Loader.find_install_path(game_id, configured_path)
@@ -413,8 +424,8 @@ func _browse_install() -> void:
 			file_dialog.current_dir = documents
 		else:
 			file_dialog.current_dir = ProjectSettings.globalize_path("res://")
-	file_dialog.title = "Select %s.esm" % ("Oblivion" if game_id == "tes4" else "Morrowind")
-	file_dialog.filters = PackedStringArray(["*.esm ; %s master plugin" % ("Oblivion" if game_id == "tes4" else "Morrowind")])
+	file_dialog.title = "Select %s.esm" % _game_master_name()
+	file_dialog.filters = PackedStringArray(["*.esm ; %s master plugin" % _game_master_name()])
 	file_dialog.size = Vector2i(get_viewport().get_visible_rect().size * 0.96)
 	file_dialog.popup_centered_ratio(0.96)
 
@@ -442,8 +453,8 @@ func _install_plugin_selected(path: String) -> void:
 	if path.begins_with("content://"):
 		status_label.text = "Android returned a document URI. Godowind needs filesystem access; enable All files access and select the master file from shared storage."
 		return
-	var expected_name := "oblivion.esm" if game_id == "tes4" else "morrowind.esm"
-	var expected_header := "TES4" if game_id == "tes4" else "TES3"
+	var expected_name := _game_master_name().to_lower() + ".esm"
+	var expected_header := "TES3" if game_id == "tes3" else "TES4"
 	if not FileAccess.file_exists(path) or path.get_file().to_lower() != expected_name:
 		status_label.text = "Select %s from the game's Data Files folder." % expected_name.capitalize()
 		return
@@ -463,7 +474,8 @@ func _refresh_plugins() -> void:
 	if path.is_empty():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
 		menu.set_build_context(game_id, "", PackedStringArray())
-		status_label.text = "Select %s.esm to locate the game's Data Files. Android needs All files access afterward to scan and load game assets." % ("Oblivion" if game_id == "tes4" else "Morrowind") if OS.get_name() == "Android" else "Select %s.esm to locate the game's Data Files." % ("Oblivion" if game_id == "tes4" else "Morrowind")
+		_clear_launcher_atmosphere()
+		status_label.text = "Select %s.esm to locate the game's Data Files. Android needs All files access afterward to scan and load game assets." % _game_master_name() if OS.get_name() == "Android" else "Select %s.esm to locate the game's Data Files." % _game_master_name()
 		return
 	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
@@ -509,12 +521,50 @@ func _refresh_plugins() -> void:
 			ordered.append(plugin)
 	menu.populate_plugins(ordered, enabled, plugin_headers)
 	menu.set_build_context(game_id, resolved_path, enabled)
+	_present_launcher_install(resolved_path)
 	if plugins.is_empty():
 		status_label.text = "Folder is accessible, but no .esm, .esp, or .omwaddon files were found in %s." % resolved_path
 	elif game_id == "tes3":
 		status_label.text = "%d plugin files found." % plugins.size()
 	else:
-		status_label.text = "New Game is currently supported only for Morrowind."
+		status_label.text = "%s plugins can be selected and inspected; gameplay loading is currently Morrowind-only." % _game_master_name()
+
+
+func _present_launcher_install(resolved_path: String) -> void:
+	var key := "%s\n%s" % [game_id, resolved_path]
+	if game_id == "tes3" and _launcher_bsa_key != key:
+		runtime.open_bsa("Morrowind.bsa")
+		_launcher_bsa_key = key
+	if _launcher_music_key != key:
+		if game_id == "tes3":
+			runtime.play_background_music("Music/Special/Morrowind Title.mp3")
+		else:
+			runtime.stop_background_music()
+		_launcher_music_key = key
+	if _launcher_art_key == key:
+		return
+	var art: Image = null
+	if game_id == "tes3":
+		art = runtime.load_menu_background()
+	if art == null or art.is_empty():
+		var splashes: PackedStringArray = runtime.list_splash_images()
+		if not splashes.is_empty():
+			art = runtime.load_splash_image(splashes[0])
+	if art != null and not art.is_empty():
+		menu.set_background_texture(ImageTexture.create_from_image(art))
+	else:
+		menu.reset_background()
+	_launcher_art_key = key
+
+
+func _clear_launcher_atmosphere() -> void:
+	_launcher_music_key = ""
+	_launcher_art_key = ""
+	_launcher_bsa_key = ""
+	if is_instance_valid(runtime):
+		runtime.stop_background_music()
+	if menu != null:
+		menu.reset_background()
 
 
 func _selected_plugins() -> PackedStringArray:
@@ -535,7 +585,7 @@ func _start_game() -> void:
 	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
 		status_label.text = "Enable Settings → Apps → Godowind → Special app access → All files access before loading game files."
 		return
-	status_label.text = "Reading plugins the way the game does..."
+	status_label.text = "Reading %s plugins..." % _game_master_name()
 	if not _nif_schema_loader.is_ready():
 		status_label.text = "Downloading and validating the NIF schema..."
 		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
@@ -546,7 +596,7 @@ func _start_game() -> void:
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
 	if game_id != "tes3":
-		status_label.text = "The intro and New Game path are Morrowind for now."
+		status_label.text = "%s plugins can be selected and inspected, but gameplay loading is not implemented yet." % _game_master_name()
 		return
 	var logo_path := str(runtime.find_video_path("bethesda logo.bik"))
 	if not logo_path.is_empty():

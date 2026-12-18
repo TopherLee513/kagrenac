@@ -21,6 +21,8 @@ var _item_name: Label
 var _item_stats: Label
 var _item_preview_note: Label
 var _player_page: Control
+var _attributes_list: VBoxContainer
+var _skills_list: VBoxContainer
 var _spells_page: Control
 var _page_buttons: Array[Button] = []
 var _profile: Dictionary = {}
@@ -180,6 +182,7 @@ func _build_player_page() -> Control:
 	page.name = "Player"
 	page.add_theme_constant_override("separation", 24)
 	var summary := VBoxContainer.new()
+	summary.name = "Summary"
 	summary.custom_minimum_size.x = 240
 	page.add_child(summary)
 	var level_label := Label.new()
@@ -200,8 +203,10 @@ func _build_player_page() -> Control:
 	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_theme_constant_override("separation", 22)
 	page.add_child(columns)
-	columns.add_child(_make_stat_list("Attributes"))
-	columns.add_child(_make_stat_list("Skills"))
+	var attributes_column := _make_stat_list("Attributes")
+	var skills_column := _make_stat_list("Skills")
+	columns.add_child(attributes_column)
+	columns.add_child(skills_column)
 	return page
 
 
@@ -215,12 +220,17 @@ func _make_stat_list(title: String) -> VBoxContainer:
 	heading.add_theme_color_override("font_color", Color("#cbb98f"))
 	column.add_child(heading)
 	var scroll := ScrollContainer.new()
+	scroll.name = "ScrollContainer"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.name = title + "List"
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
+	if title == "Attributes":
+		_attributes_list = list
+	else:
+		_skills_list = list
 	return column
 
 
@@ -258,14 +268,12 @@ func open(page_name: String, profile: Dictionary, runtime: Node = null) -> void:
 
 
 func _populate_profile() -> void:
-	var level := _player_page.get_node("Level") as Label
+	var level := _player_page.get_node("Summary/Level") as Label
 	level.text = "Level %d" % int(_profile.get("level", 1))
 	for stat in ["Health", "Magicka", "Fatigue"]:
-		(_player_page.get_node(stat) as Label).text = "%s  %s" % [stat, str(_profile.get(stat.to_lower(), 0))]
-	var attributes_list := _player_page.get_node("Attributes/ScrollContainer/AttributesList") as VBoxContainer
-	var skills_list := _player_page.get_node("Skills/ScrollContainer/SkillsList") as VBoxContainer
-	_fill_stat_list(attributes_list, _profile.get("attributes", {}))
-	_fill_stat_list(skills_list, _profile.get("skills", {}))
+		(_player_page.get_node("Summary/" + stat) as Label).text = "%s  %s" % [stat, str(_profile.get(stat.to_lower(), 0))]
+	_fill_stat_list(_attributes_list, _profile.get("attributes", {}))
+	_fill_stat_list(_skills_list, _profile.get("skills", {}))
 
 
 func _fill_stat_list(parent: VBoxContainer, values: Dictionary) -> void:

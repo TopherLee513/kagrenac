@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/world_map.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/world_map_canvas.gd" id="2_canvas"]
 [ext_resource type="Theme" path="res://themes/launcher_theme.tres" id="3_theme"]
+[ext_resource type="Script" path="res://scripts/paper_map_view.gd" id="4_paper"]
 
 [node name="WorldMap" type="CanvasLayer"]
 layer = 30
@@ -89,22 +90,17 @@ text = "North is up. Gold squares are explored. Towns and doors are marked when 
 autowrap_mode = 3
 theme_type_variation = &"SupportingText"
 
-[node name="PaperMapTexture" type="TextureRect" parent="MapRoot"]
+[node name="PaperMap" type="Control" parent="."]
 unique_name_in_owner = true
 visible = false
-layout_mode = 1
+layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 18.0
-offset_top = 18.0
-offset_right = -18.0
-offset_bottom = -18.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
+mouse_filter = 0
+script = ExtResource("4_paper")
 
 [node name="PaperMapDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
@@ -112,4 +108,4 @@ file_mode = 0
 access = 2
 use_native_dialog = true
 filters = PackedStringArray("*.png ; PNG image", "*.jpg,*.jpeg ; JPEG image", "*.webp ; WebP image")
-title = "Open a scan of the Morrowind GOTY paper map"
+title = "Open a Vvardenfell paper map"

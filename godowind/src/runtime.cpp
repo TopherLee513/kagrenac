@@ -1,3 +1,4 @@
+#include <wraithguard/core/tes3_world_map.hpp>
 #include <wraithguard/tes3_transform.hpp>
 /**
  * @file runtime.cpp
@@ -481,6 +482,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("find_video_path", "filename"), &GodowindRuntime::find_video_path);
     ClassDB::bind_method(D_METHOD("menu_video_path"), &GodowindRuntime::menu_video_path);
     ClassDB::bind_method(D_METHOD("load_menu_background"), &GodowindRuntime::load_menu_background);
+    ClassDB::bind_method(D_METHOD("user_world_map_path"), &GodowindRuntime::user_world_map_path);
+    ClassDB::bind_method(D_METHOD("world_map_source_url"), &GodowindRuntime::world_map_source_url);
     ClassDB::bind_method(D_METHOD("list_splash_images"), &GodowindRuntime::list_splash_images);
     ClassDB::bind_method(D_METHOD("load_splash_image", "path"), &GodowindRuntime::load_splash_image);
     ClassDB::bind_method(D_METHOD("convert_bik_to_ogv", "bik_path"), &GodowindRuntime::convert_bik_to_ogv);

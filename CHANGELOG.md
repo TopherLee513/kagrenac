@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add a scene-authored Fallout 3 launcher choice and persist/validate separate Oblivion, Fallout 3, and New Vegas install paths. TES4-family gameplay loading is still pending.
+- Guard Morrowind-only test executables when configuring a TES4-only build; the independent TES4 build now compiles and its 11 CTest cases pass.
+- Fix Player screen profile bindings and align the UI smoke test with the current screen navigation model.
 - Decode Fallout 3 ANIO animated-object records and their IDLE links; the installed retail `Fallout3.esm` audit dispatches all 101 records.
 - Decode Fallout 3 VTYP voice definitions and flags in Keening; the installed retail `Fallout3.esm` audit dispatches all 75 records.
 - Decode Fallout 3 AVIF actor-value metadata in Keening, including names, descriptions, and UI icons; the installed retail `Fallout3.esm` audit dispatches all 60 records.
@@ -16,7 +19,11 @@ and the linked game and library checklists.
 - Decode Fallout 3 NOTE identity, quest and asset links, preserving the ambiguous TNAM payload; the installed retail `Fallout3.esm` audit dispatches all 840 NOTE records.
 - Decode Fallout 3 IDLE records in Keening, including animation group/timing fields and related-idle links; the installed retail `Fallout3.esm` audit dispatches all 1,247 records. KF playback remains open.
 - Decode Fallout 3 navigation mesh records in Keening, including packed geometry and door/external links; the installed retail `Fallout3.esm` audit dispatches all 7,198 NAVM records. Runtime navigation remains open.
+- Keep Sunder's terrain and NIF geometry in engine-neutral source units, with explicit unit-scale options for glTF output. Move TES3-to-meter/Godot scaling into the Wraithguard Godot adapter so Godowind consumes adapter-owned transforms.
+- Add a direct Vivec BSA-to-glTF batch path for TES4-family archives. Sunder now reads modern NIF string-table references, 32-bit Bethesda scene flags, and FO3 material layouts; 15 selected retail Fallout 3 marker meshes convert successfully.
+- Add zoom, pan, and a cell grid to the Vvardenfell paper map. Godowind downloads the square-pixel 300 dpi scan and installs it as `user://data_files/tes3/Morrowind-300.jpg`. Choosing a Morrowind Data Files folder plays the title music and shows menu or splash art in the launcher.
 - Read TES4 numeric subrecord fields without `std::bit_cast`. Android NDK r25 provides `<bit>` but does not declare `std::bit_cast`, so those reads now copy the assembled little-endian bits.
+- Improve TES4 NIF block alignment for Oblivion and Fallout 3, including skin partitions, Bethesda texture descriptors, and FO3 animation-controller fields. Synthetic alignment tests pass; stratified retail mesh samples convert 294/300 Oblivion and 300/300 Fallout 3 files, with remaining Oblivion gaps recorded in the milestone checklists.
 - Record the beta refactor audit: one Sunder archive index, one NIF scene product, one Wraithguard preparation path for bake and streaming, and a Kagrenac-GX split into game generation, world management, and gameplay.
 - Record the `dev-v0.1.5` alpha/beta split. Alpha keeps the current source tree. Beta will move the C++ modules under `kagrenac/` and split Keening and Sunder into subprojects that still produce `libkeening.a` and `libsunder.a`. `sunder-archive` owns `.bsa` files and loose Data Files. Fallout 3 and New Vegas stay on one TES4-family pipeline.
 - Extend the synthetic TES4-family v104 BSA fixture to cover embedded-name prefixes for compressed, uncompressed, and empty payloads; reject mismatched embedded paths. Retail BSA compatibility and other flags remain unverified.
