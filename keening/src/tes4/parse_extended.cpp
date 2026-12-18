@@ -85,6 +85,73 @@ bool RecordParser::parse_pathgrids(const ESMReader& reader, std::vector<Pathgrid
     return true;
 }
 
+bool RecordParser::ingest_navmesh(const ESMRecord& rec, std::vector<NavmeshRecord>& out) {
+    NavmeshRecord navmesh;
+    navmesh.form_id = rec.form_id;
+    navmesh.editor_id = rec.get_string("EDID");
+    if (const auto* data = rec.find("DATA"); data && data->data.size() >= 24) {
+        navmesh.cell_id = read_formid(data, 0);
+        navmesh.declared_vertex_count = read_uint32(data, 4);
+        navmesh.declared_triangle_count = read_uint32(data, 8);
+        navmesh.declared_external_connection_count = read_uint32(data, 12);
+        navmesh.declared_cover_count = read_uint32(data, 16);
+        navmesh.declared_door_count = read_uint32(data, 20);
+    }
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "NVVX") {
+            const size_t count = std::min<size_t>(navmesh.declared_vertex_count, sub.data.size() / 12);
+            navmesh.vertices.reserve(count);
+            for (size_t i = 0; i < count; ++i)
+                navmesh.vertices.push_back(read_vector3(&sub, i * 12));
+        } else if (sub.type == "NVTR") {
+            const size_t count = std::min<size_t>(navmesh.declared_triangle_count, sub.data.size() / 16);
+            navmesh.triangles.reserve(count);
+            for (size_t i = 0; i < count; ++i) {
+                const size_t offset = i * 16;
+                NavmeshRecord::Triangle triangle;
+                for (size_t j = 0; j < 3; ++j)
+                    triangle.vertices[j] = static_cast<int16_t>(read_uint16(&sub, offset + j * 2));
+                for (size_t j = 0; j < 3; ++j)
+                    triangle.edge_neighbors[j] = static_cast<int16_t>(read_uint16(&sub, offset + 6 + j * 2));
+                triangle.flags = read_uint32(&sub, offset + 12);
+                navmesh.triangles.push_back(triangle);
+            }
+        } else if (sub.type == "NVCA") {
+            const size_t count = std::min<size_t>(navmesh.declared_cover_count, sub.data.size() / 2);
+            navmesh.cover_data.reserve(count);
+            for (size_t i = 0; i < count; ++i)
+                navmesh.cover_data.push_back(static_cast<int16_t>(read_uint16(&sub, i * 2)));
+        } else if (sub.type == "NVDP") {
+            const size_t count = std::min<size_t>(navmesh.declared_door_count, sub.data.size() / 8);
+            navmesh.doors.reserve(count);
+            for (size_t i = 0; i < count; ++i) {
+                const size_t offset = i * 8;
+                NavmeshRecord::Door door;
+                door.reference_id = read_formid(&sub, offset);
+                door.data = read_uint16(&sub, offset + 4);
+                door.unused = {sub.data[offset + 6], sub.data[offset + 7]};
+                navmesh.doors.push_back(door);
+            }
+        } else if (sub.type == "NVEX") {
+            const size_t count = std::min<size_t>(navmesh.declared_external_connection_count, sub.data.size() / 10);
+            navmesh.external_connections.reserve(count);
+            for (size_t i = 0; i < count; ++i) {
+                const size_t offset = i * 10;
+                NavmeshRecord::ExternalConnection connection;
+                std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>(offset), 4, connection.unknown.begin());
+                connection.navmesh_id = read_formid(&sub, offset + 4);
+                connection.triangle = read_uint16(&sub, offset + 8);
+                navmesh.external_connections.push_back(connection);
+            }
+        } else if (sub.type == "NVGD") {
+            navmesh.unknown_grid_data = sub.data;
+        }
+    }
+    out.push_back(std::move(navmesh));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

@@ -253,6 +253,40 @@ struct PathgridRecord {
     std::vector<uint32_t> edges;        // PGRC - edge connections
 };
 
+// Fallout 3/FNV navigation mesh record. Keep the record's packed triangle,
+// door, and external-link fields available without imposing runtime meaning.
+struct NavmeshRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    FormID cell_id = 0;
+    uint32_t declared_vertex_count = 0;
+    uint32_t declared_triangle_count = 0;
+    uint32_t declared_external_connection_count = 0;
+    uint32_t declared_cover_count = 0;
+    uint32_t declared_door_count = 0;
+    struct Triangle {
+        std::array<int16_t, 3> vertices{};
+        std::array<int16_t, 3> edge_neighbors{};
+        uint32_t flags = 0;
+    };
+    struct Door {
+        FormID reference_id = 0;
+        uint16_t data = 0;
+        std::array<uint8_t, 2> unused{};
+    };
+    struct ExternalConnection {
+        std::array<uint8_t, 4> unknown{};
+        FormID navmesh_id = 0;
+        uint16_t triangle = 0;
+    };
+    std::vector<Vector3> vertices;
+    std::vector<Triangle> triangles;
+    std::vector<int16_t> cover_data;
+    std::vector<Door> doors;
+    std::vector<ExternalConnection> external_connections;
+    std::vector<uint8_t> unknown_grid_data;
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1034,6 +1068,7 @@ struct WorldData {
     std::vector<TextureSetRecord> texture_sets;
     std::vector<RegionRecord> regions;
     std::vector<PathgridRecord> pathgrids;
+    std::vector<NavmeshRecord> navmeshes;
     std::vector<LtexRecord> ltex;
     
     // Objects

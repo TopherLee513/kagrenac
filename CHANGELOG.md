@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode Fallout 3 navigation mesh records in Keening, including packed geometry and door/external links; the installed retail `Fallout3.esm` audit dispatches all 7,198 NAVM records. Runtime navigation remains open.
 - Read TES4 numeric subrecord fields without `std::bit_cast`. Android NDK r25 provides `<bit>` but does not declare `std::bit_cast`, so those reads now copy the assembled little-endian bits.
 - Record the beta refactor audit: one Sunder archive index, one NIF scene product, one Wraithguard preparation path for bake and streaming, and a Kagrenac-GX split into game generation, world management, and gameplay.
 - Record the `dev-v0.1.5` alpha/beta split. Alpha keeps the current source tree. Beta will move the C++ modules under `kagrenac/` and split Keening and Sunder into subprojects that still produce `libkeening.a` and `libsunder.a`. `sunder-archive` owns `.bsa` files and loose Data Files. Fallout 3 and New Vegas stay on one TES4-family pipeline.

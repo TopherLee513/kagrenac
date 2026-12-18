@@ -37,6 +37,7 @@ differences inside the shared pipeline instead of building a second library.
 - [x] Decode selected FO3 WEAP DATA, DNAM, and CRDT fields with game-specific layouts (`keening_fo3_dispatch`, synthetic fixture); retail validation and weapon behavior remain open.
 - [x] Decode selected FO3 ARMO DATA, DNAM armor rating/threshold, BMDT flags, model/icon variants, and linked records (`keening_fo3_dispatch`, synthetic fixture); actor wear/rendering remains open.
 - [x] Decode FO3 BOOK 10-byte DATA (flags, signed skill, value, weight), text, icons, script, and pickup/drop sounds in `keening_fo3_dispatch`; retail validation remains open.
+- [x] Decode FO3 NAVM DATA counts, vertices, packed triangles, cover data, door references, external connections, and opaque grid payloads. Synthetic NAVM payload and FO3 dispatch fixtures pass; a full audit typed all 7,198 NAVM records in the installed Fallout3.esm. Link resolution and navgraph/pathfinding behavior remain open. Schema: [FO3 NAVM](https://tes5edit.github.io/fopdoc/Fallout3/Records/NAVM.html).
 
 - [ ] Record groups and FormIDs
 - [ ] Master dependencies and overrides
@@ -46,7 +47,7 @@ differences inside the shared pipeline instead of building a second library.
 - [ ] Skeletons and animations
 - [ ] Worldspaces and terrain
 - [ ] Interiors
-- [ ] NAVM
+- [x] FO3 NAVM record decoding (see scoped coverage and remaining navgraph work above).
 - [ ] NPCs and creatures
 - [ ] Terminals and dialogue
 - [ ] Audio, radio and lip data
@@ -93,6 +94,7 @@ differences inside the shared pipeline instead of building a second library.
 |---|---|---|
 | Working tree | All 16 installed Fallout 3 GOTY v104 BSAs index successfully; 20-entry compressed/uncompressed samples extracted 320/321 files. | `Fallout - Misc.bsa` entry `menus/s.txt` declares four output bytes but its stored zlib stream is incomplete; remaining archive contents and all v104 flags are not exhaustively validated. |
 | Working tree | Sunder converts 300/300 NIFs from a stratified sample of the installed `Fallout - Meshes.bsa` to glTF. A synthetic 20.2.0.7 fixture verifies the FO3 `NiTexturingProperty` layout ends after its fixed texture/decal slots; `NiControllerSequence` and `NiFloatExtraDataController` alignment fixtures also pass. | Sample only; other stream versions, KF coverage, and the rest of the archive remain open. |
+| Working tree | Keening's full audit of the installed Fallout 3 GOTY `Fallout3.esm` (718,951 records) dispatches all 7,198 NAVM records to typed `NavmeshRecord` values. The semantic audit reports `navmeshes=7198`; synthetic FO3 packed-field and registry-dispatch tests pass. | Retail record dispatch/count verified; NAVM link semantics and runtime navigation/pathfinding are not implemented. No proprietary game data was added to the repository. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies FO3 `20.2.0.7` stream version 34 and its filepath export-string field before the block table. | Synthetic header only; FO3 NIF block semantics and retail asset conversion remain open. |
 | `dev-v0.1.5-alpha2` working tree | Shared TES4 parser fixture checks little-endian stream header decoding for FormID, compressed flag, and plugin header size; this code is shared by FO3. | Synthetic parser coverage only; FO3-specific record semantics and retail plugin verification remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed with a synthetic v104 archive containing default-compressed and per-file-uncompressed assets; `keening_fo3_dispatch` confirms FO3 selects BSA v104. | Synthetic-only archive layout and payload verification; retail Fallout 3 BSA inspection and full flag coverage remain open. |
@@ -110,5 +112,6 @@ differences inside the shared pipeline instead of building a second library.
 | `dev-v0.1.5-alpha3` working tree | Shared WEAP parser decodes selected FO3 DATA base damage/clip fields, DNAM weapon parameters, and CRDT critical data; `keening_fo3_dispatch` passes. Schema: [xEdit FO3 WEAP](https://tes5edit.github.io/fopdoc/Fallout3/Records/WEAP.html). | Synthetic fixture only; retail Fallout 3 validation, linked model/animation behavior, and weapon runtime remain open. |
 | `dev-v0.1.5-alpha3` working tree | FO3 ARMO parsing verifies 12-byte DATA value/health/weight, DNAM rating/flags/threshold, BMDT biped/general flags, model/icon variants, and selected repair, biped-list, sound, script, and enchantment links. Schema: [xEdit FO3 ARMO](https://tes5edit.github.io/fopdoc/Fallout3/Records/ARMO.html) and [BMDT](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/BMDT.html). | Synthetic fixture only; no retail FO3 validation or equipment/body reconstruction. |
 | `dev-v0.1.5-alpha3` working tree | Shared BOOK parser verifies FO3's 10-byte DATA (`flags`, signed skill, int32 value, float weight), text, large/small icons, script and pickup/drop sound links. Schema: [xEdit FO3 BOOK](https://tes5edit.github.io/fopdoc/Fallout3/Records/BOOK.html). | Synthetic-only coverage; no retail plugin audit, actual book asset sampling, or Pip-Boy presentation. |
+| Working tree | Keening now recognizes FO3 `NAVM` records and decodes declared counts, vertices, packed triangle vertex/edge/flag fields, cover data, door references, external connections, and opaque grid bytes. A synthetic fixture verifies the field decoding; installed `Fallout3.esm` contains 7,198 NAVM records, which the full-plugin audit dispatches into typed records. Schema: [xEdit FO3 NAVM](https://tes5edit.github.io/fopdoc/Fallout3/Records/NAVM.html). | Parser retains the fields without resolving links or constructing navigation graphs. Full NAVM semantic validation and NPC/creature pathfinding remain open. |
 | `dev-v0.1.5-alpha4` working tree | Sunder retains the Bethesda NIF string table, resolves string references, reads stream-version 34 AV flags as 32-bit, and decodes FO3's conditional NiMaterialProperty layout. Synthetic `sunder_nif_schema` passes; 15/15 root marker meshes in the installed `Fallout - Meshes.bsa` convert to glTF with the direct `--bsa --game fo3` Vivec path. | Selected marker NIFs only; the rest of the retail FO3 mesh archive, KF animation, materials/textures, and runtime integration remain unaudited. No proprietary assets were copied into the repo. |
 | | | |

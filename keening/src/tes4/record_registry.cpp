@@ -154,6 +154,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("PGRD", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_pathgrid(r, w.pathgrids);
     });
+    add("NAVM", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_navmesh(r, w.navmeshes);
+    });
     add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ltex(r, w.ltex);
     });

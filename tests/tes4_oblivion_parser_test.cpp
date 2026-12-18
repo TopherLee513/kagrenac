@@ -104,6 +104,59 @@ int main(int argc, char** argv) {
         assert(parsed_misc.front().weight == 0.75f);
     }
 
+    // FO3 NAVM packed arrays are decoded according to DATA counts while
+    // retaining the fields needed by later navigation/runtime stages.
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord nav_record;
+        nav_record.type = "NAVM";
+        nav_record.form_id = 0x01000050;
+        nav_record.subrecords.push_back({"EDID", str("TestNavmesh")});
+        std::vector<uint8_t> data;
+        u32(data, 0x01000051); u32(data, 3); u32(data, 1);
+        u32(data, 1); u32(data, 2); u32(data, 1);
+        nav_record.subrecords.push_back({"DATA", data});
+        std::vector<uint8_t> vertices;
+        f32(vertices, 1.0f); f32(vertices, 2.0f); f32(vertices, 3.0f);
+        f32(vertices, 4.0f); f32(vertices, 5.0f); f32(vertices, 6.0f);
+        f32(vertices, 7.0f); f32(vertices, 8.0f); f32(vertices, 9.0f);
+        nav_record.subrecords.push_back({"NVVX", vertices});
+        std::vector<uint8_t> triangles;
+        u16(triangles, 0); u16(triangles, 1); u16(triangles, 2);
+        u16(triangles, 0xffff); u16(triangles, 4); u16(triangles, 0xffff);
+        u32(triangles, 0x12345678);
+        nav_record.subrecords.push_back({"NVTR", triangles});
+        std::vector<uint8_t> cover; u16(cover, 7); u16(cover, 9);
+        nav_record.subrecords.push_back({"NVCA", cover});
+        std::vector<uint8_t> door; u32(door, 0x01000052); u16(door, 3);
+        door.push_back(0xaa); door.push_back(0xbb);
+        nav_record.subrecords.push_back({"NVDP", door});
+        std::vector<uint8_t> external{1, 2, 3, 4};
+        u32(external, 0x01000053); u16(external, 6);
+        nav_record.subrecords.push_back({"NVEX", external});
+        nav_record.subrecords.push_back({"NVGD", {0xde, 0xad}});
+
+        std::vector<keening::tes4::NavmeshRecord> navmeshes;
+        assert(parser.ingest_navmesh(nav_record, navmeshes));
+        assert(navmeshes.size() == 1);
+        const auto& parsed = navmeshes.front();
+        assert(parsed.form_id == 0x01000050 && parsed.editor_id == "TestNavmesh");
+        assert(parsed.cell_id == 0x01000051);
+        assert(parsed.declared_vertex_count == 3 && parsed.vertices.size() == 3);
+        assert(parsed.vertices[2].x == 7.0f && parsed.vertices[2].z == 9.0f);
+        assert(parsed.triangles.size() == 1);
+        assert(parsed.triangles[0].vertices[2] == 2);
+        assert(parsed.triangles[0].edge_neighbors[0] == -1);
+        assert(parsed.triangles[0].flags == 0x12345678);
+        assert(parsed.cover_data == (std::vector<int16_t>{7, 9}));
+        assert(parsed.doors.size() == 1 && parsed.doors[0].reference_id == 0x01000052);
+        assert(parsed.doors[0].data == 3 && parsed.doors[0].unused[1] == 0xbb);
+        assert(parsed.external_connections.size() == 1);
+        assert(parsed.external_connections[0].navmesh_id == 0x01000053);
+        assert(parsed.external_connections[0].triangle == 6);
+        assert(parsed.unknown_grid_data == (std::vector<uint8_t>{0xde, 0xad}));
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -866,6 +919,16 @@ int main(int argc, char** argv) {
     world_record.insert(world_record.end(), world_children.begin(), world_children.end());
     auto world_group = grup(fourcc("WRLD"), 0, world_record);
     file.insert(file.end(),world_group.begin(),world_group.end());
+    if (g_extended_tes4_headers) {
+        std::vector<uint8_t> navmesh_payload;
+        sub(navmesh_payload, "EDID", str("FamilyNavmesh"));
+        std::vector<uint8_t> navmesh_data;
+        u32(navmesh_data, 0x01000088); u32(navmesh_data, 0); u32(navmesh_data, 0);
+        u32(navmesh_data, 0); u32(navmesh_data, 0); u32(navmesh_data, 0);
+        sub(navmesh_payload, "DATA", navmesh_data);
+        const auto navmesh = record("NAVM", 0x01000089, navmesh_payload);
+        file.insert(file.end(), navmesh.begin(), navmesh.end());
+    }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
 
@@ -1248,6 +1311,12 @@ int main(int argc, char** argv) {
     assert(world.cells[0].references[0].base_form_id == 0x00000123);
     assert(world.unhandled_type_counts.at("KEYM") == 1);
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
+    if (g_extended_tes4_headers) {
+        assert(world.navmeshes.size() == 1);
+        assert(world.navmeshes.front().form_id == 0x01000089);
+        assert(world.navmeshes.front().cell_id == 0x01000088);
+        assert(world.unhandled_type_counts.find("NAVM") == world.unhandled_type_counts.end());
+    }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";
     if (family_dispatch) {
