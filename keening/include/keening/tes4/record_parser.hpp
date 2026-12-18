@@ -171,6 +171,7 @@ public:
     bool ingest_note(const ESMRecord& rec, std::vector<NoteRecord>& out);
     bool ingest_terminal(const ESMRecord& rec, std::vector<TerminalRecord>& out);
     bool ingest_idle_marker(const ESMRecord& rec, std::vector<IdleMarkerRecord>& out);
+    bool ingest_actor_value_info(const ESMRecord& rec, std::vector<ActorValueInfoRecord>& out);
     bool ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out);
 
     // Placed references — attach into parent CELL via rec.parent_form_id

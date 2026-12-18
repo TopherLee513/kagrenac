@@ -284,6 +284,20 @@ bool RecordParser::ingest_idle_marker(const ESMRecord& rec, std::vector<IdleMark
     return true;
 }
 
+bool RecordParser::ingest_actor_value_info(const ESMRecord& rec,
+                                           std::vector<ActorValueInfoRecord>& out) {
+    ActorValueInfoRecord value;
+    value.form_id = rec.form_id;
+    value.editor_id = rec.get_string("EDID");
+    value.display_name = rec.get_string("FULL");
+    value.description = rec.get_string("DESC");
+    value.icon_path = rec.get_string("ICON");
+    value.small_icon_path = rec.get_string("MICO");
+    value.short_name = rec.get_string("ANAM");
+    out.push_back(std::move(value));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

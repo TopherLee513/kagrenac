@@ -947,7 +947,8 @@ int cmd_audit(const CommandArgs& args) {
                   << " idle_animations=" << world.idle_animations.size()
                   << " notes=" << world.notes.size()
                   << " terminals=" << world.terminals.size()
-                  << " idle_markers=" << world.idle_markers.size() << "\n";
+                  << " idle_markers=" << world.idle_markers.size()
+                  << " actor_value_info=" << world.actor_value_info.size() << "\n";
         if (world.unhandled_type_counts.empty()) {
             std::cout << "Unhandled record types: none\n";
         } else {

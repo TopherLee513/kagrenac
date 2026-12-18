@@ -357,6 +357,16 @@ struct IdleMarkerRecord {
     std::vector<std::vector<uint8_t>> raw_animation_blocks;
 };
 
+struct ActorValueInfoRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    std::string description;
+    std::string icon_path;
+    std::string small_icon_path;
+    std::string short_name;
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1143,6 +1153,7 @@ struct WorldData {
     std::vector<NoteRecord> notes;
     std::vector<TerminalRecord> terminals;
     std::vector<IdleMarkerRecord> idle_markers;
+    std::vector<ActorValueInfoRecord> actor_value_info;
     std::vector<LtexRecord> ltex;
     
     // Objects

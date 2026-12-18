@@ -169,6 +169,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("IDLM", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_idle_marker(r, w.idle_markers);
     });
+    add("AVIF", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_actor_value_info(r, w.actor_value_info);
+    });
     add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ltex(r, w.ltex);
     });

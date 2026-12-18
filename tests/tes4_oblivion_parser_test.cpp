@@ -305,6 +305,29 @@ int main(int argc, char** argv) {
         assert(parsed.raw_animation_blocks.size() == 1);
     }
 
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord actor_value_record;
+        actor_value_record.type = "AVIF";
+        actor_value_record.form_id = 0x01000066;
+        actor_value_record.subrecords.push_back({"EDID", str("ActionPoints")});
+        actor_value_record.subrecords.push_back({"FULL", str("Action Points")});
+        actor_value_record.subrecords.push_back({"DESC", str("Points used for actions")});
+        actor_value_record.subrecords.push_back({"ICON", str("Textures\\AP.dds")});
+        actor_value_record.subrecords.push_back({"MICO", str("Textures\\APSmall.dds")});
+        actor_value_record.subrecords.push_back({"ANAM", str("AP")});
+        std::vector<keening::tes4::ActorValueInfoRecord> values;
+        assert(parser.ingest_actor_value_info(actor_value_record, values));
+        assert(values.size() == 1);
+        assert(values.front().form_id == 0x01000066);
+        assert(values.front().editor_id == "ActionPoints");
+        assert(values.front().display_name == "Action Points");
+        assert(values.front().description == "Points used for actions");
+        assert(values.front().icon_path == "Textures\\AP.dds");
+        assert(values.front().small_icon_path == "Textures\\APSmall.dds");
+        assert(values.front().short_name == "AP");
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -1105,6 +1128,12 @@ int main(int argc, char** argv) {
         sub(marker_payload, "IDLA", marker_animation);
         const auto marker = record("IDLM", 0x01000093, marker_payload);
         file.insert(file.end(), marker.begin(), marker.end());
+        std::vector<uint8_t> actor_value_payload;
+        sub(actor_value_payload, "EDID", str("FamilyActorValue"));
+        sub(actor_value_payload, "FULL", str("Family Actor Value"));
+        sub(actor_value_payload, "ANAM", str("FAV"));
+        const auto actor_value = record("AVIF", 0x01000094, actor_value_payload);
+        file.insert(file.end(), actor_value.begin(), actor_value.end());
     }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
@@ -1506,6 +1535,9 @@ int main(int argc, char** argv) {
         assert(world.idle_markers.size() == 1 && world.idle_markers.front().form_id == 0x01000093);
         assert(world.idle_markers.front().animation_ids == (std::vector<uint32_t>{0x01000090}));
         assert(world.unhandled_type_counts.find("IDLM") == world.unhandled_type_counts.end());
+        assert(world.actor_value_info.size() == 1);
+        assert(world.actor_value_info.front().form_id == 0x01000094);
+        assert(world.unhandled_type_counts.find("AVIF") == world.unhandled_type_counts.end());
     }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";
