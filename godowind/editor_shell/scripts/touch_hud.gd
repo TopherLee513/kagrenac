@@ -11,10 +11,10 @@ const INVENTORY_ICON = preload("res://icons/touch_inventory.svg")
 const PLAYER_ICON = preload("res://icons/touch_player.svg")
 const SPELLS_ICON = preload("res://icons/touch_spells.svg")
 
-@onready var pause_button: Button = %TouchPauseButton
-@onready var inventory_button: Button = %TouchInventoryButton
-@onready var player_button: Button = %TouchPlayerButton
-@onready var spells_button: Button = %TouchSpellsButton
+@onready var pause_button: Button = %PauseButton
+@onready var inventory_button: Button = %InventoryButton
+@onready var player_button: Button = %PlayerButton
+@onready var spells_button: Button = %SpellsButton
 
 
 func _ready() -> void:

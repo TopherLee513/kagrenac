@@ -1,6 +1,6 @@
 extends Node3D
 
-const GAME_IDS := PackedStringArray(["tes3", "tes4", "fo3"])
+const GAME_IDS := ["tes3", "tes4", "fo3"]
 
 signal activator_used(object_id: String, script_id: String)
 signal actor_interacted(object_id: String, actor_kind: String)

@@ -6,6 +6,7 @@ const WorldMapScene = preload("res://scenes/world_map.tscn")
 const GameplayScreens = preload("res://scripts/gameplay_screens.gd")
 const MiniMap = preload("res://scripts/minimap.gd")
 const LoadingScreen = preload("res://scripts/loading_screen.gd")
+const TouchHudScene = preload("res://scenes/touch_hud.tscn")
 
 
 func _initialize() -> void:
@@ -27,6 +28,12 @@ func _run() -> void:
 	assert(hud.location_card.visible, "A cell/region transition should show a brief location notice")
 	hud._process(0.2)
 	assert(not hud.location_card.visible, "Location notice should hide after its short timeout")
+
+	var touch_hud = TouchHudScene.instantiate()
+	root.add_child(touch_hud)
+	await process_frame
+	assert(touch_hud.pause_button != null and touch_hud.inventory_button != null, "Touch HUD buttons must resolve from the authored scene")
+	assert(touch_hud.player_button != null and touch_hud.spells_button != null, "Touch HUD action buttons must resolve from the authored scene")
 
 	var world_map: GodowindWorldMap = WorldMapScene.instantiate()
 	root.add_child(world_map)

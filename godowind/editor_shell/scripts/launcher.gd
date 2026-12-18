@@ -10,7 +10,7 @@ const PLUGIN_ICON := preload("res://icons/plugin.svg")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const DebugMenu = preload("res://scripts/debug_menu.gd")
 const BuildMenu = preload("res://scripts/launcher_build_menu.gd")
-const GAME_IDS := PackedStringArray(["tes3", "tes4", "fo3"])
+const GAME_IDS := ["tes3", "tes4", "fo3"]
 
 @onready var background: TextureRect = %Background
 @onready var status_label: Label = %Status
