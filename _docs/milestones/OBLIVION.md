@@ -47,7 +47,8 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 ## World and actors
 
-- [x] Expose Oblivion in the Godowind game selector, save its install path, validate `Oblivion.esm`, and default the plugin list to the base master. Starting-cell gameplay remains unavailable until TES4 runtime cell construction is implemented.
+- [x] Expose Oblivion in the Godowind game selector, save its install path, validate `Oblivion.esm`, and default the plugin list to the base master.
+- [x] Build `ImperialDungeon01` from the installed Oblivion.esm in the Godot runtime smoke test: 434 placed references, 371 decoded visuals, 12 collision bodies, and an `XMarkerHeading` spawn reference. Nine locked doors were discovered, and the shared debug-unlock helper clears their locked state. Player targeting, movement, transitions, full lighting, and visual play remain unverified.
 - [ ] Load the Imperial Prison starting cell with collision, a player controller, and working door locks/transitions.
 - [ ] Exterior worldspaces
 - [ ] Interiors
@@ -94,6 +95,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 ## Verification log
 
+| Working tree | Godot headless runtime smoke test loaded the installed `Oblivion.esm`, built `ImperialDungeon01` (434 references, 371 visuals, 12 colliders), found its `XMarkerHeading` spawn marker, and passed the debug-unlock helper on nine locked doors. | Scene construction and lock-state helper are verified; player targeting/movement, actual door opening and transitions, music, full collision quality, visual inspection, and performance remain open. |
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
 | Working tree | All 17 installed Oblivion v103 BSAs index successfully; representative compressed/uncompressed extraction samples pass 444/444. The audit includes the formerly rejected `Oblivion - Voices2.bsa`, where zero-length records share offsets with payload entries. | Representative samples only; remaining archive flags, all-entry extraction, and full-format support remain open. |

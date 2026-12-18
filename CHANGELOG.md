@@ -8,7 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Add a scene-authored Fallout 3 launcher choice and persist/validate separate Oblivion, Fallout 3, and New Vegas install paths. TES4-family gameplay loading is still pending.
+- Add scene-authored Oblivion and Fallout 3 launcher choices and persist/validate separate install paths. An experimental TES4 runtime path can load the installed Oblivion Imperial Prison and Fallout 3 Vault 101 demo CELLs, build placed meshes/collision, and seed the existing player controller; the combined gameplay/doors milestone remains open pending interactive validation.
 - Guard Morrowind-only test executables when configuring a TES4-only build; the independent TES4 build now compiles and its 11 CTest cases pass.
 - Fix Player screen profile bindings and align the UI smoke test with the current screen navigation model.
 - Decode Fallout 3 ANIO animated-object records and their IDLE links; the installed retail `Fallout3.esm` audit dispatches all 101 records.

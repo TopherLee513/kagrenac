@@ -1097,6 +1097,10 @@ bool RecordParser::parse_all(const std::string& plugin_path, WorldData& world) {
 
 bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
     world = WorldData{};
+    return parse_layer(reader, world);
+}
+
+bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
     ParseContext ctx{world, *this, reader.game_id()};
     const auto& registry = tes4_record_registry();
     const auto is_placed_reference = [](const ESMRecord& record) {
@@ -1117,19 +1121,19 @@ bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
     // Keep explicit coverage information for real-world Oblivion plugins.
     // Unknown record types are intentionally not treated as parse failures: the
     // format-agnostic ESMReader still retains their raw records losslessly.
-    world.unhandled_type_counts.clear();
     for (const auto& [type, count] : reader.get_type_counts()) {
         if (type != "GRUP" && !registry.has(type))
-            world.unhandled_type_counts[type] = count;
+            world.unhandled_type_counts[type] += count;
     }
 
-    world.total_records = reader.get_records().size();
+    world.total_records += reader.get_records().size();
     world.version = static_cast<uint32_t>(reader.get_hedr().version);
     world.author = reader.get_hedr().author;
     world.description = reader.get_hedr().description;
 
-    for (const auto& master : reader.get_hedr().masters) {
-        world.masters.push_back(master.name);
+    if (world.masters.empty()) {
+        for (const auto& master : reader.get_hedr().masters)
+            world.masters.push_back(master.name);
     }
 
     world.total_objects = world.statics.size() + world.containers.size() +

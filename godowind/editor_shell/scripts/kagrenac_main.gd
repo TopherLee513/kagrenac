@@ -596,7 +596,7 @@ func _start_game() -> void:
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
 	if game_id != "tes3":
-		status_label.text = "%s plugins can be selected and inspected, but gameplay loading is not implemented yet." % _game_master_name()
+		await _start_tes4_test_cell()
 		return
 	var logo_path := str(runtime.find_video_path("bethesda logo.bik"))
 	if not logo_path.is_empty():
@@ -612,6 +612,35 @@ func _start_game() -> void:
 			return
 		title_status.text = runtime.get_last_error()
 	await _open_title_menu_after_logo()
+
+
+func _start_tes4_test_cell() -> void:
+	var cell_id := "ImperialDungeon01" if game_id == "tes4" else "Vault101Demo"
+	status_label.text = "Loading %s test start cell…" % _game_master_name()
+	loading.reset_images()
+	await loading.present(runtime, "Loading %s" % cell_id)
+	if not runtime.load_game(_selected_plugins()):
+		loading.hide()
+		status_label.text = runtime.get_last_error()
+		return
+	runtime.unload_cells()
+	runtime.unload_terrain()
+	var cell: Node3D = runtime.load_cell_into(cell_id, $World/Cells)
+	if cell == null:
+		loading.hide()
+		status_label.text = runtime.get_last_error()
+		return
+	_interior_cell = cell_id
+	_in_interior = true
+	_attach_cell_data(cell)
+	_set_interior_mood(cell)
+	loading.hide()
+	if _sky_controller != null:
+		_sky_controller.load_game_sky_assets()
+	var spawn: Vector3 = cell.get_meta("kagrenac_player_start_position", Vector3(0.0, 1.8, 0.0))
+	var yaw := float(cell.get_meta("kagrenac_player_start_yaw", 0.0))
+	_begin_walk(spawn, yaw)
+	status_label.text = "%s test cell loaded. Use the normal movement controls; debug U unlocks a targeted locked door." % _game_master_name()
 
 
 func _open_title_menu_after_logo() -> void:

@@ -24,7 +24,8 @@ differences inside the shared pipeline instead of building a second library.
 
 ## Foundation
 
-- [x] Expose Fallout 3 in the Godowind game selector, store its install path separately, validate `Fallout3.esm` as TES4, and default the scanned load order to that master. The starting-cell gameplay path remains blocked on TES4 runtime parsing/scene construction.
+- [x] Expose Fallout 3 in the Godowind game selector, store its install path separately, validate `Fallout3.esm` as TES4, and default the scanned load order to that master.
+- [x] Build `Vault101Demo` from the installed Fallout3.esm in the Godot runtime smoke test: 539 placed references, 367 decoded visuals, and 22 collision bodies. Three locked doors were discovered, and the shared debug-unlock helper clears their locked state. The cell has no `XMarkerHeading`; current test spawning falls back to the cell origin and needs in-game validation.
 - [ ] Load Fallout3.esm into a playable Vault 101 start cell with collision, a player controller, and working door locks/transitions.
 
 ### Shared asset/container preflight (verified; not full game support)
@@ -100,6 +101,7 @@ differences inside the shared pipeline instead of building a second library.
 
 ## Verification log
 
+| Working tree | Godot headless runtime smoke test loaded the installed `Fallout3.esm`, built `Vault101Demo` (539 references, 367 visuals, 22 colliders), and passed the shared debug-unlock helper on three locked doors. | Scene construction and lock-state helper are verified. There was no `XMarkerHeading`, so spawn uses the cell-origin fallback; player targeting/movement, actual door opening and transitions, visual inspection, sound, and gameplay start sequence remain unverified. |
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
 | Working tree | All 16 installed Fallout 3 GOTY v104 BSAs index successfully; 20-entry compressed/uncompressed samples extracted 320/321 files. | `Fallout - Misc.bsa` entry `menus/s.txt` declares four output bytes but its stored zlib stream is incomplete; remaining archive contents and all v104 flags are not exhaustively validated. |

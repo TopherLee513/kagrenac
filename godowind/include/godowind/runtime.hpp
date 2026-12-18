@@ -37,6 +37,7 @@
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <keening/tes3/world_data.hpp>
+#include <keening/tes4/records.hpp>
 
 #include <map>
 #include <memory>
@@ -254,6 +255,7 @@ private:
     std::string m_plugin_path;
     std::vector<std::string> m_plugin_load_order;
     keening::tes3::WorldData m_world;
+    keening::tes4::WorldData m_tes4_world;
     wraithguard::tes3::ModelIndex m_model_index;
     bool m_world_loaded = false;
     bool m_debug_mode = false;
@@ -276,6 +278,8 @@ private:
     std::unordered_map<std::string, std::vector<uint8_t>> m_prefetched_asset_bytes;
 
     bool prepare_load_order(const godot::PackedStringArray& selected_plugins);
+
+    godot::Node3D* load_tes4_cell_into(const godot::String& cell_id, godot::Node3D* parent);
 
     const keening::tes3::CellRecord* find_cell(const std::string& id) const;
     const keening::tes3::LightRecord* find_light(const std::string& id) const;

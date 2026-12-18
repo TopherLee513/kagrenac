@@ -61,6 +61,7 @@
 #include <keening/esm_reader.hpp>
 #include <keening/plugin.hpp>
 #include <keening/tes3/record_parser.hpp>
+#include <keening/tes4/record_parser.hpp>
 #include <keening/tes3/morrowind_ini.hpp>
 #include <sunder/bik_converter.hpp>
 #include <sunder/stream.hpp>
@@ -831,12 +832,17 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
         return false;
     };
     if (selected_plugins.is_empty()) {
-        if (!take_named("morrowind.esm")) {
-            m_last_error = "Morrowind.esm was not found; select a supported game plugin.";
+        const char* master = m_game_id == "tes4" ? "oblivion.esm"
+            : m_game_id == "fo3" ? "fallout3.esm"
+            : m_game_id == "fnv" ? "falloutnv.esm" : "morrowind.esm";
+        if (!take_named(master)) {
+            m_last_error = std::string(master) + " was not found; select the game's master plugin.";
             return false;
         }
-        take_named("tribunal.esm");
-        take_named("bloodmoon.esm");
+        if (m_game_id == "tes3") {
+            take_named("tribunal.esm");
+            take_named("bloodmoon.esm");
+        }
     } else {
         for (int i = 0; i < selected_plugins.size(); ++i) {
             const std::string wanted = lower_copy(gd_to_std(selected_plugins[i]));
@@ -865,7 +871,7 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
     std::vector<std::string> configured;
     const fs::path ini = fs::path(m_data_files).parent_path() / "Morrowind.ini";
     keening::tes3::MorrowindIni ini_reader;
-    if (ini_reader.load(ini.string())) {
+    if (m_game_id == "tes3" && ini_reader.load(ini.string())) {
         std::vector<std::pair<int, std::string>> entries;
         if (const auto it = ini_reader.sections().find("Game Files"); it != ini_reader.sections().end()) {
             for (const auto& [key, value] : it->second) {
@@ -927,12 +933,14 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
     };
     std::vector<std::string> normalized_order;
     std::set<std::string> pinned;
-    for (const char* fixed_name : k_morrowind_base_order) {
-        for (const auto& name : ordered) {
-            if (lower_copy(name) == fixed_name) {
-                normalized_order.push_back(name);
-                pinned.insert(fixed_name);
-                break;
+    if (m_game_id == "tes3") {
+        for (const char* fixed_name : k_morrowind_base_order) {
+            for (const auto& name : ordered) {
+                if (lower_copy(name) == fixed_name) {
+                    normalized_order.push_back(name);
+                    pinned.insert(fixed_name);
+                    break;
+                }
             }
         }
     }
@@ -957,7 +965,46 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_footstep_sound_cursor = 0;
     m_prefetched_asset_bytes.clear();
     m_world = keening::tes3::WorldData{};
+    m_tes4_world = keening::tes4::WorldData{};
     m_model_index = {};
+    if (m_game_id != "tes3") {
+        if (m_game_id != "tes4" && m_game_id != "fo3" && m_game_id != "fnv") {
+            m_last_error = "Unknown game id '" + m_game_id + "'.";
+            return false;
+        }
+        if (!prepare_load_order(selected_plugins)) return false;
+        keening::tes4::RecordParser tes4_parser;
+        int loaded = 0;
+        bool semantic_ok = true;
+        for (const auto& name : m_plugin_load_order) {
+            const fs::path path = fs::path(m_data_files) / name;
+            keening::ESMReader reader;
+            const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
+                : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
+            if (!reader.load(path.string(), game)) {
+                m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
+                return false;
+            }
+            semantic_ok = tes4_parser.parse_layer(reader, m_tes4_world) && semantic_ok;
+            ++loaded;
+        }
+        keening::tes4::RecordParser::build_indexes(m_tes4_world);
+        mount_all_bsas();
+        m_world_loaded = loaded > 0 && !m_tes4_world.cells.empty();
+        if (!m_world_loaded) {
+            m_last_error = "Selected TES4-family plugins did not provide parsed CELL records.";
+            return false;
+        }
+        if (!semantic_ok)
+            godot::UtilityFunctions::push_warning("Godowind: some non-startup TES4-family records had unsupported or malformed semantic fields; parsed cells remain available for test loading.");
+        godot::UtilityFunctions::print("GodowindRuntime: loaded TES4-family plugins=", loaded,
+            " cells=", static_cast<int64_t>(m_tes4_world.cells.size()),
+            " statics=", static_cast<int64_t>(m_tes4_world.statics.size()),
+            " doors=", static_cast<int64_t>(m_tes4_world.doors.size()),
+            " archives=", static_cast<int64_t>(m_bsas.size()));
+        m_last_error.clear();
+        return true;
+    }
     BakedWorldCache baked_cache;
     if (load_baked_world_cache(m_game_id, selected_plugins, baked_cache)) {
         m_world = std::move(baked_cache.world);
@@ -1316,8 +1363,19 @@ bool GodowindRuntime::mount_all_bsas() {
         if (m_bsa_path.empty()) m_bsa_path = path.string();
     };
 
-    // TES3 normally pairs plugins and BSAs. Mount only selected plugins and
-    // their masters; unrelated add-on archives would waste memory and startup time.
+    // TES3 pairs plugins and BSAs. Later games use a game-wide archive set
+    // (for example Fallout - Meshes.bsa), so mount all available archives in
+    // stable filename order and let Sunder resolve the requested asset path.
+    if (m_game_id != "tes3") {
+        for (const auto& [key, path] : available) {
+            (void)key;
+            mount(path);
+        }
+        return !m_bsas.empty();
+    }
+
+    // Mount selected TES3 plugins and their masters only; unrelated archives
+    // would waste memory and startup time.
     for (const auto& plugin : m_plugin_load_order) {
         const std::string stem = lower_copy(fs::path(plugin).stem().string() + ".bsa");
         auto it = available.find(stem);
@@ -1820,6 +1878,185 @@ std::vector<uint8_t> GodowindRuntime::take_prefetched_asset_bytes(const std::str
     return {};
 }
 
+godot::Node3D* GodowindRuntime::load_tes4_cell_into(
+    const godot::String& cell_id, godot::Node3D* parent) {
+    const std::string requested = gd_to_std(cell_id);
+    auto found = m_tes4_world.cells_by_editor_id.find(requested);
+    if (found == m_tes4_world.cells_by_editor_id.end()) {
+        found = std::find_if(m_tes4_world.cells_by_editor_id.begin(), m_tes4_world.cells_by_editor_id.end(),
+            [&](const auto& entry) { return lower_copy(entry.first) == lower_copy(requested); });
+    }
+    if (found == m_tes4_world.cells_by_editor_id.end() || found->second == nullptr) {
+        m_last_error = "TES4-family CELL not found: " + requested;
+        return nullptr;
+    }
+    const auto& cell = *found->second;
+    auto* cell_root = memnew(godot::Node3D);
+    cell_root->set_name(std_to_gd("Cell_" + sanitize_node_name(cell.editor_id)));
+    cell_root->set_meta("kagrenac_cell", std_to_gd(cell.editor_id));
+    cell_root->set_meta("kagrenac_interior", cell.is_interior);
+    cell_root->set_meta("tes4_form_id", static_cast<int64_t>(cell.form_id));
+    if (parent != nullptr) parent->add_child(cell_root);
+
+    godot::Ref<wraithguard::AssetBuilder> builder;
+    builder.instantiate();
+    std::unordered_map<keening::tes4::FormID, std::string> models;
+    std::unordered_map<keening::tes4::FormID, std::string> names;
+    std::set<keening::tes4::FormID> door_ids;
+    std::set<keening::tes4::FormID> light_ids;
+    for (const auto& record : m_tes4_world.statics) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.containers) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.doors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; door_ids.insert(record.form_id); }
+    for (const auto& record : m_tes4_world.activators) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.lights) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; light_ids.insert(record.form_id); }
+    for (const auto& record : m_tes4_world.weapons) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.armors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.clothings) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+
+    godot::Vector3 player_start(0.0f, 1.8f, 0.0f);
+    float player_yaw = 0.0f;
+    bool has_player_start = false;
+    int placed = 0;
+    int rendered = 0;
+    int colliders = 0;
+    for (const auto& ref : cell.references) {
+        const auto name_it = names.find(ref.base_form_id);
+        const auto model_it = models.find(ref.base_form_id);
+        const std::string object_name = name_it == names.end() ? ref.object_id : name_it->second;
+        const std::string model_path = model_it == models.end() ? std::string{} : model_it->second;
+        const auto model_key = lower_copy(model_path);
+        const bool marker = model_key.find("marker") != std::string::npos;
+        const bool door = door_ids.count(ref.base_form_id) != 0;
+        const bool light = light_ids.count(ref.base_form_id) != 0;
+        const godot::Vector3 position(ref.position.x / 70.0f, ref.position.z / 70.0f,
+                                      -ref.position.y / 70.0f);
+        const godot::Vector3 euler(ref.rotation.x, ref.rotation.z, -ref.rotation.y);
+        const float object_scale = ref.scale > 0.0f ? ref.scale : 1.0f;
+        godot::Basis basis = godot::Basis::from_euler(euler).scaled(godot::Vector3(object_scale, object_scale, object_scale));
+        const godot::Transform3D transform(basis, position);
+
+        if (!has_player_start && cell.editor_id == (m_game_id == "tes4" ? "ImperialDungeon01" : "Vault101Demo")
+            && object_name == "XMarkerHeading") {
+            player_start = position + godot::Vector3(0.0f, 1.8f, 0.0f);
+            player_yaw = -ref.rotation.z;
+            has_player_start = true;
+        }
+        if (marker && !m_debug_mode) continue;
+
+        auto* object_root = memnew(godot::Node3D);
+        object_root->set_name(std_to_gd("Ref_" + sanitize_node_name(ref.object_id)));
+        object_root->set_transform(transform);
+        object_root->set_meta("tes4_ref_form_id", static_cast<int64_t>(ref.ref_form_id));
+        object_root->set_meta("tes4_base_form_id", static_cast<int64_t>(ref.base_form_id));
+
+        godot::Ref<godot::ArrayMesh> mesh;
+        if (!model_path.empty() && builder.is_valid()) {
+            const auto cache_key = wraithguard::normalize_asset_path(model_path);
+            if (const auto cached = m_nif_mesh_cache.find(cache_key); cached != m_nif_mesh_cache.end()) {
+                mesh = cached->second;
+            } else {
+                auto stream = open_asset_stream(model_path);
+                if (stream && stream->good()) {
+                    const auto bytes = stream->read_all();
+                    godot::PackedByteArray packed;
+                    packed.resize(static_cast<int64_t>(bytes.size()));
+                    if (!bytes.empty()) std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
+                    mesh = builder->build_nif_bytes_with_textures(packed, std_to_gd(model_path),
+                        [&](const std::string& texture_path) {
+                            auto texture_stream = open_asset_stream(texture_path);
+                            return texture_stream && texture_stream->good()
+                                ? texture_stream->read_all() : std::vector<uint8_t>{};
+                        });
+                    if (mesh.is_valid()) m_nif_mesh_cache.emplace(cache_key, mesh);
+                }
+            }
+        }
+
+        if (mesh.is_valid() && mesh->get_surface_count() > 0) {
+            auto* visual = memnew(godot::MeshInstance3D);
+            visual->set_name("Visual");
+            visual->set_mesh(mesh);
+            visual->set_meta("nif_decoded", true);
+            visual->set_meta("modl", std_to_gd(model_path));
+            object_root->add_child(visual);
+            ++rendered;
+        } else if (!model_path.empty()) {
+            object_root->set_meta("nif_decode_error", "Asset missing, unreadable, or unsupported: " + std_to_gd(model_path));
+        }
+
+        if (light) {
+            for (const auto& record : m_tes4_world.lights) {
+                if (record.form_id != ref.base_form_id) continue;
+                auto* point = memnew(godot::OmniLight3D);
+                point->set_name("PointLight");
+                point->set_color(godot::Color(record.color.r, record.color.g, record.color.b, 1.0f));
+                point->set_param(godot::Light3D::PARAM_RANGE, std::max(record.radius / 70.0f, 0.1f));
+                object_root->add_child(point);
+                break;
+            }
+        }
+
+        const godot::PackedVector3Array faces = mesh.is_valid() ? collision_faces_for(mesh) : godot::PackedVector3Array{};
+        const bool solid = !marker && (door || !faces.is_empty());
+        if (solid) {
+            auto* body = memnew(godot::StaticBody3D);
+            body->set_name("CollisionAndInteraction");
+            body->set_collision_layer(3);
+            body->set_collision_mask(0);
+            body->set_meta("kagrenac_debug_collision", true);
+            auto* collision = memnew(godot::CollisionShape3D);
+            collision->set_meta("kagrenac_debug_collision", true);
+            collision->set_visible(m_debug_mode);
+            if (!faces.is_empty()) {
+                godot::Ref<godot::ConcavePolygonShape3D> shape;
+                shape.instantiate();
+                shape->set_faces(faces);
+                collision->set_shape(shape);
+            } else {
+                godot::Ref<godot::BoxShape3D> shape;
+                shape.instantiate();
+                shape->set_size(godot::Vector3(0.8f, 1.8f, 0.15f));
+                collision->set_position(godot::Vector3(0.0f, 0.9f, 0.0f));
+                collision->set_shape(shape);
+            }
+            body->add_child(collision);
+            if (door) {
+                godot::Dictionary detail;
+                detail["kind"] = "door";
+                detail["name"] = std_to_gd(object_name);
+                detail["id"] = std_to_gd(ref.object_id);
+                detail["lock_id"] = std_to_gd(std::to_string(ref.ref_form_id));
+                detail["locked"] = ref.lock_level > 0;
+                detail["lock_level"] = ref.lock_level;
+                detail["key_id"] = static_cast<int64_t>(ref.lock_key_id);
+                body->set_meta("kagrenac_inspection", detail);
+                body->set_meta("kagrenac_door_mesh", object_root->get_node_or_null("Visual"));
+                body->set_meta("kagrenac_closed_yaw", euler.y);
+                body->set_meta("kagrenac_open", false);
+                body->set_meta("kagrenac_door_busy", false);
+            }
+            object_root->add_child(body);
+            object_root->set_meta("kagrenac_collision", true);
+            ++colliders;
+        }
+        if (marker) {
+            object_root->set_meta("kagrenac_marker", true);
+            object_root->set_visible(m_debug_mode);
+        }
+        cell_root->add_child(object_root);
+        ++placed;
+    }
+    cell_root->set_meta("kagrenac_player_start_position", player_start);
+    cell_root->set_meta("kagrenac_player_start_yaw", player_yaw);
+    if (std::find(m_loaded_roots.begin(), m_loaded_roots.end(), cell_root) == m_loaded_roots.end())
+        m_loaded_roots.push_back(cell_root);
+    godot::UtilityFunctions::print("GodowindRuntime: built TES4 test cell ", std_to_gd(cell.editor_id),
+        " placed=", placed, " rendered=", rendered, " colliders=", colliders,
+        " start_marker=", has_player_start);
+    m_last_error.clear();
+    return cell_root;
+}
+
 godot::Node3D* GodowindRuntime::load_cell(const godot::String& cell_id) {
     return load_cell_into(cell_id, this);
 }
@@ -1862,6 +2099,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         if (instance != nullptr) instance->queue_free();
         godot::UtilityFunctions::push_warning("GodowindRuntime: baked CELL scene root is not Node3D; using source records: " + baked_path);
     }
+
+    if (m_game_id != "tes3")
+        return load_tes4_cell_into(cell_id, parent);
 
     std::string id = gd_to_std(cell_id);
     const keening::tes3::CellRecord* cell = find_cell(id);
@@ -3046,11 +3286,11 @@ godot::String GodowindRuntime::get_status() const {
 }
 
 int GodowindRuntime::get_cell_count() const {
-    return static_cast<int>(m_world.cells.size());
+    return static_cast<int>(m_game_id == "tes3" ? m_world.cells.size() : m_tes4_world.cells.size());
 }
 
 int GodowindRuntime::get_static_count() const {
-    return static_cast<int>(m_world.statics.size());
+    return static_cast<int>(m_game_id == "tes3" ? m_world.statics.size() : m_tes4_world.statics.size());
 }
 
 int GodowindRuntime::get_land_count() const {

@@ -30,6 +30,8 @@ public:
 
     bool parse_all(const std::string& plugin_path, WorldData& world);
     bool parse_all(const ESMReader& reader, WorldData& world);
+    /** Append one plugin layer to existing records and rebuild lookup indexes. */
+    bool parse_layer(const ESMReader& reader, WorldData& world);
 
     // World Building
     bool parse_worldspaces(const ESMReader& reader, std::vector<WorldspaceRecord>& out);
