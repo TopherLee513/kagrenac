@@ -421,15 +421,28 @@ bool TES4BSAParser::parse_file(const std::string& path, BSAInfo& info) {
             ++file_index;
         }
     }
-    // File records give the stored block size. Validate that each bounded block
-    // fits before the next payload; offsets may have padding between blocks.
+    // File records give the stored block size. Empty files may share the
+    // offset of a following payload, and multiple names may alias one payload,
+    // so validate ranges by distinct start offset rather than treating every
+    // record as the next payload boundary.
     std::vector<uint32_t> order(files); for(uint32_t i=0;i<files;++i)order[i]=i;
-    std::sort(order.begin(),order.end(),[&](uint32_t a,uint32_t b){return info.files[a].offset<info.files[b].offset;});
-    for(size_t i=0;i<order.size();++i){
-        auto& e=info.files[order[i]];
-        const uint64_t next=(i+1<order.size())?info.files[order[i+1]].offset:file_size;
-        const uint64_t end=static_cast<uint64_t>(e.offset)+e.size;
-        if(e.offset>file_size || next<e.offset || next>file_size || end>next){info.error="TES4 BSA file payload outside archive or overlapping another payload";return false;}
+    std::sort(order.begin(),order.end(),[&](uint32_t a,uint32_t b){
+        if(info.files[a].offset!=info.files[b].offset) return info.files[a].offset<info.files[b].offset;
+        return info.files[a].size>info.files[b].size;
+    });
+    for(size_t i=0;i<order.size();){
+        const uint32_t start=info.files[order[i]].offset;
+        if(start>file_size){info.error="TES4 BSA file payload outside archive or overlapping another payload";return false;}
+        uint64_t group_end=start;
+        size_t group_end_index=i;
+        while(group_end_index<order.size() && info.files[order[group_end_index]].offset==start){
+            const auto& entry=info.files[order[group_end_index]];
+            group_end=std::max(group_end,static_cast<uint64_t>(entry.offset)+entry.size);
+            ++group_end_index;
+        }
+        const uint64_t next=group_end_index<order.size()?info.files[order[group_end_index]].offset:file_size;
+        if(next>file_size || next<start || group_end>next){info.error="TES4 BSA file payload outside archive or overlapping another payload";return false;}
+        i=group_end_index;
     }
     return true;
 }

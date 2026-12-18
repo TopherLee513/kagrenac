@@ -131,6 +131,48 @@ static void write_test_tes4_bsa(const fs::path& path) {
     assert(out);
 }
 
+static void write_test_tes4_bsa_with_empty_offset_alias(const fs::path& path) {
+    const std::string folder = "Sound";
+    const std::string payload_name = "Test.wav";
+    const std::string empty_name = "Empty.wav";
+    const std::vector<uint8_t> payload = {'A','U','D','I','O'};
+    const uint32_t filename_table_size = static_cast<uint32_t>(payload_name.size() + 1 + empty_name.size() + 1);
+    const uint32_t payload_offset = 36u + 16u + 1u + static_cast<uint32_t>(folder.size() + 1) +
+                                   2u * 16u + filename_table_size;
+    std::vector<uint8_t> bytes;
+    bytes.insert(bytes.end(), {'B','S','A','\0'});
+    append_u32(bytes, 103);
+    append_u32(bytes, 36);
+    append_u32(bytes, 0);
+    append_u32(bytes, 1);
+    append_u32(bytes, 2);
+    append_u32(bytes, static_cast<uint32_t>(folder.size() + 1));
+    append_u32(bytes, filename_table_size);
+    append_u32(bytes, 0);
+    append_u64(bytes, 0);
+    append_u32(bytes, 2);
+    append_u32(bytes, 52u + filename_table_size);
+    bytes.push_back(static_cast<uint8_t>(folder.size() + 1));
+    bytes.insert(bytes.end(), folder.begin(), folder.end());
+    bytes.push_back('\0');
+    append_u64(bytes, 0);
+    append_u32(bytes, static_cast<uint32_t>(payload.size()));
+    append_u32(bytes, payload_offset);
+    append_u64(bytes, 0);
+    append_u32(bytes, 0); // The empty file intentionally aliases the next payload offset.
+    append_u32(bytes, payload_offset);
+    bytes.insert(bytes.end(), payload_name.begin(), payload_name.end());
+    bytes.push_back('\0');
+    bytes.insert(bytes.end(), empty_name.begin(), empty_name.end());
+    bytes.push_back('\0');
+    bytes.insert(bytes.end(), payload.begin(), payload.end());
+    assert(bytes.size() == payload_offset + payload.size());
+    std::ofstream out(path, std::ios::binary);
+    assert(out);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    assert(out);
+}
+
 static std::vector<uint8_t> zlib_payload(const std::vector<uint8_t>& input) {
     uLongf compressed_size = compressBound(static_cast<uLong>(input.size()));
     std::vector<uint8_t> compressed(compressed_size);
@@ -251,6 +293,14 @@ int main() {
     assert(tes4.file_index.count("sound/test.wav") == 1);
     const auto tes4_sound = sunder::BSAScanner::extract(tes4_bsa.string(), "Sound\\Test.wav");
     assert(tes4_sound == tes4_payload);
+
+    const fs::path tes4_empty_alias_bsa = root / "Oblivion - Empty Alias.bsa";
+    write_test_tes4_bsa_with_empty_offset_alias(tes4_empty_alias_bsa);
+    const sunder::BSAInfo tes4_empty_alias = sunder::BSAScanner::scan(tes4_empty_alias_bsa.string());
+    assert(tes4_empty_alias.files.size() == 2);
+    assert(sunder::BSAScanner::extract(tes4_empty_alias_bsa.string(), "Sound\\Test.wav") ==
+           std::vector<uint8_t>({'A','U','D','I','O'}));
+    assert(sunder::BSAScanner::extract(tes4_empty_alias_bsa.string(), "Sound\\Empty.wav").empty());
 
     const fs::path fo3_bsa = root / "Fallout3 - Test.bsa";
     write_test_fo3_bsa(fo3_bsa);

@@ -20,6 +20,7 @@ New Vegas share the TES4-family mesh and archive path. See
 ## Current verified baseline
 
 - [x] Read/index supported BSA variants, stream and extract entries, and report archive errors.
+- [x] Validate TES4 v103/v104 indexing against the installed Oblivion and Fallout 3 GOTY archives: all 17 Oblivion and 16 FO3 BSAs parse; sampled extraction succeeds for 444/444 Oblivion and 320/321 FO3 files. A single FO3 `Fallout - Misc.bsa` entry (`menus/s.txt`) has an incomplete zlib stream and remains unresolved; this is not full archive or flag coverage.
 - [x] Resolve asset paths across loose files and archives while retaining source provenance.
 - [x] Read supported TES3 and selected later Gamebryo NIF data through bounded reader/document/scene layers.
 - [x] Decode conditional Bethesda stream-header fields and expose the secondary stream version in synthetic Oblivion `20.0.0.5` and FO3/FNV `20.2.0.7` NIF headers (`sunder_nif_schema`). This verifies header layout only, not full scene decoding.
@@ -42,6 +43,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunde
 - [ ] Move BSA parsing and loose Data Files lookup into `kagrenac/sunder/sunder-archive` during the beta layout. That subproject returns bytes and provenance through the same `sunder` API and `libsunder.a`. Decoding stays in the mesh, image, video, and audio subprojects.
 - [ ] Complete BSA version/flag coverage for Morrowind, Oblivion, FO3, and FNV independently.
 - [x] Test TES4-family v104 embedded-name extraction: matching length-prefixed paths are stripped before decompressing compressed payloads, and uncompressed/empty entries work; mismatched embedded paths are rejected (`sunder_bsa_audio`). Synthetic FO3-style archive only; retail archive compatibility and remaining flags stay open.
+- [x] Permit zero-length TES4 BSA entries to share a payload offset with the next nonempty entry, while checking nonempty extents for overlap. Synthetic alias fixture passes; this also allows the installed Oblivion `Voices2.bsa` archive to index.
 - [ ] Verify case folding, path normalization, duplicate names, compression variants, malformed offsets, empty entries, and large archives.
 - [ ] Specify one resolver precedence policy for loose files, plugin/master archives, and archive conflicts; share it between runtime and tools.
 - [ ] Make archive handles' thread-safety and lifetime contract explicit; add bounded streaming, cancellation, and concurrent-read tests.

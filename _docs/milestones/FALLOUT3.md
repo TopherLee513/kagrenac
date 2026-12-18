@@ -91,6 +91,7 @@ differences inside the shared pipeline instead of building a second library.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| Working tree | All 16 installed Fallout 3 GOTY v104 BSAs index successfully; 20-entry compressed/uncompressed samples extracted 320/321 files. | `Fallout - Misc.bsa` entry `menus/s.txt` declares four output bytes but its stored zlib stream is incomplete; remaining archive contents and all v104 flags are not exhaustively validated. |
 | Working tree | Sunder converts 300/300 NIFs from a stratified sample of the installed `Fallout - Meshes.bsa` to glTF. A synthetic 20.2.0.7 fixture verifies the FO3 `NiTexturingProperty` layout ends after its fixed texture/decal slots; `NiControllerSequence` and `NiFloatExtraDataController` alignment fixtures also pass. | Sample only; other stream versions, KF coverage, and the rest of the archive remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies FO3 `20.2.0.7` stream version 34 and its filepath export-string field before the block table. | Synthetic header only; FO3 NIF block semantics and retail asset conversion remain open. |
 | `dev-v0.1.5-alpha2` working tree | Shared TES4 parser fixture checks little-endian stream header decoding for FormID, compressed flag, and plugin header size; this code is shared by FO3. | Synthetic parser coverage only; FO3-specific record semantics and retail plugin verification remain open. |
