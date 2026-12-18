@@ -817,7 +817,13 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
         }
     }
 
-    if (document_->version() >= V_10_0_1_0) {
+    // Fallout 3 20.2.0.7 NiTexturingProperty blocks end after the fixed
+    // texture/decal slots. The generic NIF schema's shader-texture count is
+    // absent in retail FO3 blocks (the shader property owns the actual maps).
+    // With sized blocks, reading it here reports a truncated integer at the
+    // exact end of otherwise valid FO3 property bodies.
+    const bool fo3_texturing_layout = version >= V_20_2_0_5;
+    if (document_->version() >= V_10_0_1_0 && !fo3_texturing_layout) {
         uint32_t shader_count = 0;
         if (!r.u32(shader_count) || shader_count > 64) {
             error = r.error().empty() ? "shader texture count" : r.error();

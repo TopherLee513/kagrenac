@@ -254,6 +254,30 @@ int main(int argc, char** argv) {
         std::cerr << "FO3 NiFloatExtraDataController alignment failed: " << error << '\n';
         return 1;
     }
+    auto fo3_texturing = make_modern_header(
+        0x14020007u, 11, 34, "NiTexturingProperty", 38);
+    append_integer_u32(fo3_texturing, 0xffffffffu); // Name.
+    append_integer_u32(fo3_texturing, 0); // Extra data count.
+    append_integer_u32(fo3_texturing, 0xffffffffu); // Controller.
+    fo3_texturing.push_back(4); fo3_texturing.push_back(0); // Property flags.
+    append_integer_u32(fo3_texturing, 9); // Texture count.
+    fo3_texturing.push_back(1); // Has base texture.
+    append_integer_u32(fo3_texturing, 0xffffffffu); // Source texture.
+    fo3_texturing.push_back(0); fo3_texturing.push_back(0); // Texture map flags.
+    fo3_texturing.push_back(0); // No texture transform.
+    for (int slot = 0; slot < 7; ++slot) fo3_texturing.push_back(0); // Other texture slots.
+    append_integer_u32(fo3_texturing, 0); // Parallax offset.
+    fo3_texturing.push_back(0); // First decal slot.
+    const size_t fo3_texturing_end = fo3_texturing.size();
+    append_integer_u32(fo3_texturing, 0); // Empty root list.
+    sunder::nif::Document fo3_texturing_document;
+    sunder::nif::Scene fo3_texturing_scene;
+    if (!fo3_texturing_document.parse(fo3_texturing, error) ||
+        !fo3_texturing_scene.parse(fo3_texturing_document, error) ||
+        fo3_texturing_document.blocks().front().data_end != fo3_texturing_end) {
+        std::cerr << "FO3 NiTexturingProperty alignment failed: " << error << '\n';
+        return 1;
+    }
     auto fo3_material = make_modern_header(
         0x14020007u, 11, 34, "NiMaterialProperty", 48);
     append_integer_u32(fo3_material, 0); // Name index.

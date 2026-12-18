@@ -24,7 +24,7 @@ New Vegas share the TES4-family mesh and archive path. See
 - [x] Read supported TES3 and selected later Gamebryo NIF data through bounded reader/document/scene layers.
 - [x] Decode conditional Bethesda stream-header fields and expose the secondary stream version in synthetic Oblivion `20.0.0.5` and FO3/FNV `20.2.0.7` NIF headers (`sunder_nif_schema`). This verifies header layout only, not full scene decoding.
 - [x] Preserve modern NIF header string tables and resolve string-table references in scene strings; decode Bethesda `NiAVObject` flags as 32-bit values when the stream version is above 26, and honor FO3 material field conditions. Synthetic FO3 fixtures and 15/15 selected retail Fallout 3 marker NIF conversions pass.
-- [x] Consume Oblivion 10.1 per-block Group IDs, versioned `NiSkinPartition` presence fields, TES4 `TexDesc` flags, and FO3 string-table-backed `NiControllerSequence` / `NiFloatExtraDataController` fields. Synthetic alignment fixtures pass; stratified 300-file samples converted 294 Oblivion and 289 Fallout 3 NIFs to glTF. Remaining failures are documented below and are not full-format coverage.
+- [x] Consume Oblivion 10.1 per-block Group IDs, versioned `NiSkinPartition` presence fields, TES4 `TexDesc` flags, and FO3 string-table-backed `NiControllerSequence` / `NiFloatExtraDataController` fields. Synthetic alignment fixtures pass; stratified 300-file samples converted 294 Oblivion and 300 Fallout 3 NIFs to glTF. Remaining Oblivion failures are documented below; neither sample establishes full-format coverage.
 - [x] Decode TES4 BSA v103/v104 header and table integers explicitly as little-endian values; cover synthetic Oblivion and FO3 archives in `sunder_bsa_audio`. Host big-endian execution remains unverified.
 - [x] Convert supported NIF scene geometry to glTF using TinyGLTF-backed writing.
 - [x] Parse supported KF animation data and provide conversion/export paths.
@@ -54,7 +54,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunde
 - [ ] Maintain an independently authored format/version support matrix and parser fixtures.
 - [ ] Complete needed TES3 NIF block coverage, material/texture semantics, skinning, controllers, collision, and animation.
 - [ ] Validate selected Oblivion/FO3/FNV variants and report per-block unsupported diagnostics.
-- [ ] Resolve the remaining retail sample failures: the 300-file Oblivion sample has 6 failures across animation data, `NiStringPalette`, `NiSourceTexture`, `NiMaterialProperty`, and `NiBlendTransformInterpolator`; the 300-file FO3 sample has 11 `NiTexturingProperty` failures (`truncated integer`).
+- [ ] Resolve the remaining retail sample failures: the 300-file Oblivion sample has 6 failures across animation data, `NiStringPalette`, `NiSourceTexture`, `NiMaterialProperty`, and `NiBlendTransformInterpolator`.
 - [ ] Complete glTF export for transforms, material slots, textures, skinning, animation, coordinate systems, and embedded/external asset policy.
 - [ ] Add deterministic round-trip and geometry/image golden tests from synthetic, independently created fixtures.
 
