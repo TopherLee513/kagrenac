@@ -179,6 +179,34 @@ bool RecordParser::ingest_idle_animation(const ESMRecord& rec,
     return true;
 }
 
+bool RecordParser::ingest_note(const ESMRecord& rec, std::vector<NoteRecord>& out) {
+    NoteRecord note;
+    note.form_id = rec.form_id;
+    note.editor_id = rec.get_string("EDID");
+    note.display_name = rec.get_string("FULL");
+    note.model_path = rec.get_string("MODL");
+    note.icon_path = rec.get_string("ICON");
+    note.small_icon_path = rec.get_string("MICO");
+    if (const auto* data = rec.find("DATA"); data && !data->data.empty())
+        note.note_type = data->data[0];
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "ONAM" && sub.data.size() >= 4)
+            note.quest_ids.push_back(read_formid(&sub));
+        else if (sub.type == "XNAM")
+            note.texture_path = read_string(&sub);
+        else if (sub.type == "TNAM") {
+            note.text_or_topic_data = sub.data;
+        } else if (sub.type == "SNAM" && sub.data.size() >= 4)
+            note.sound_or_npc_id = read_formid(&sub);
+        else if (sub.type == "YNAM" && sub.data.size() >= 4)
+            note.pickup_sound_id = read_formid(&sub);
+        else if (sub.type == "ZNAM" && sub.data.size() >= 4)
+            note.drop_sound_id = read_formid(&sub);
+    }
+    out.push_back(std::move(note));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

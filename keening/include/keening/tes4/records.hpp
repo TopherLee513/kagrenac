@@ -302,6 +302,22 @@ struct IdleAnimationRecord {
     std::map<std::string, std::vector<uint8_t>> model_metadata; // MODB/MODT/MODS/MODD.
 };
 
+struct NoteRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    ModelPath model_path;
+    std::string icon_path;
+    std::string small_icon_path;
+    uint8_t note_type = 0;
+    std::vector<FormID> quest_ids;
+    std::string texture_path;
+    std::vector<uint8_t> text_or_topic_data; // TNAM is a cstring or FormID.
+    FormID sound_or_npc_id = 0;
+    FormID pickup_sound_id = 0;
+    FormID drop_sound_id = 0;
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1085,6 +1101,7 @@ struct WorldData {
     std::vector<PathgridRecord> pathgrids;
     std::vector<NavmeshRecord> navmeshes;
     std::vector<IdleAnimationRecord> idle_animations;
+    std::vector<NoteRecord> notes;
     std::vector<LtexRecord> ltex;
     
     // Objects

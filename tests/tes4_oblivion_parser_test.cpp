@@ -184,6 +184,49 @@ int main(int argc, char** argv) {
         assert(idles.front().model_metadata.at("MODT") == (std::vector<uint8_t>{4, 5}));
     }
 
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord note_record;
+        note_record.type = "NOTE";
+        note_record.form_id = 0x01000057;
+        note_record.subrecords.push_back({"EDID", str("TestNote")});
+        note_record.subrecords.push_back({"FULL", str("Test Note")});
+        note_record.subrecords.push_back({"MODL", str("Notes\\TestNote.nif")});
+        note_record.subrecords.push_back({"ICON", str("Textures\\TestNote.dds")});
+        note_record.subrecords.push_back({"MICO", str("Textures\\TestNoteSmall.dds")});
+        note_record.subrecords.push_back({"DATA", {1}});
+        std::vector<uint8_t> quest; u32(quest, 0x01000058);
+        note_record.subrecords.push_back({"ONAM", quest});
+        note_record.subrecords.push_back({"XNAM", str("Textures\\Note.dds")});
+        std::vector<uint8_t> topic; u32(topic, 0x01000059);
+        note_record.subrecords.push_back({"TNAM", topic});
+        std::vector<uint8_t> sound; u32(sound, 0x0100005a);
+        note_record.subrecords.push_back({"SNAM", sound});
+        std::vector<uint8_t> pickup; u32(pickup, 0x0100005b);
+        note_record.subrecords.push_back({"YNAM", pickup});
+        std::vector<uint8_t> drop; u32(drop, 0x0100005c);
+        note_record.subrecords.push_back({"ZNAM", drop});
+        std::vector<keening::tes4::NoteRecord> notes;
+        assert(parser.ingest_note(note_record, notes));
+        assert(notes.size() == 1);
+        const auto& parsed = notes.front();
+        assert(parsed.editor_id == "TestNote" && parsed.display_name == "Test Note");
+        assert(parsed.model_path == "Notes\\TestNote.nif");
+        assert(parsed.icon_path == "Textures\\TestNote.dds");
+        assert(parsed.small_icon_path == "Textures\\TestNoteSmall.dds");
+        assert(parsed.note_type == 1 && parsed.quest_ids == (std::vector<uint32_t>{0x01000058}));
+        assert(parsed.texture_path == "Textures\\Note.dds");
+        assert(parsed.text_or_topic_data == topic);
+        assert(parsed.sound_or_npc_id == 0x0100005a);
+        assert(parsed.pickup_sound_id == 0x0100005b && parsed.drop_sound_id == 0x0100005c);
+
+        for (auto& subrecord : note_record.subrecords)
+            if (subrecord.type == "TNAM") subrecord.data = str("Readable note text");
+        notes.clear();
+        assert(parser.ingest_note(note_record, notes));
+        assert(notes.front().text_or_topic_data == str("Readable note text"));
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -961,6 +1004,13 @@ int main(int argc, char** argv) {
         sub(idle_payload, "DATA", {0, 1, 2, 0, 0, 0, 0, 0});
         const auto idle = record("IDLE", 0x01000090, idle_payload);
         file.insert(file.end(), idle.begin(), idle.end());
+        std::vector<uint8_t> note_payload;
+        sub(note_payload, "EDID", str("FamilyNote"));
+        sub(note_payload, "FULL", str("Family Note"));
+        sub(note_payload, "DATA", {1});
+        sub(note_payload, "TNAM", str("Note text"));
+        const auto note = record("NOTE", 0x01000091, note_payload);
+        file.insert(file.end(), note.begin(), note.end());
     }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
@@ -1352,6 +1402,9 @@ int main(int argc, char** argv) {
         assert(world.idle_animations.size() == 1);
         assert(world.idle_animations.front().form_id == 0x01000090);
         assert(world.unhandled_type_counts.find("IDLE") == world.unhandled_type_counts.end());
+        assert(world.notes.size() == 1 && world.notes.front().form_id == 0x01000091);
+        assert(world.notes.front().text_or_topic_data == str("Note text"));
+        assert(world.unhandled_type_counts.find("NOTE") == world.unhandled_type_counts.end());
     }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";

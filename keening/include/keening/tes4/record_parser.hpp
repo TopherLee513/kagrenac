@@ -168,6 +168,7 @@ public:
     bool ingest_pathgrid(const ESMRecord& rec, std::vector<PathgridRecord>& out);
     bool ingest_navmesh(const ESMRecord& rec, std::vector<NavmeshRecord>& out);
     bool ingest_idle_animation(const ESMRecord& rec, std::vector<IdleAnimationRecord>& out);
+    bool ingest_note(const ESMRecord& rec, std::vector<NoteRecord>& out);
     bool ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out);
 
     // Placed references — attach into parent CELL via rec.parent_form_id

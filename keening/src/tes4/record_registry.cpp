@@ -160,6 +160,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("IDLE", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_idle_animation(r, w.idle_animations);
     });
+    add("NOTE", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_note(r, w.notes);
+    });
     add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ltex(r, w.ltex);
     });
