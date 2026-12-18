@@ -298,6 +298,16 @@ bool RecordParser::ingest_actor_value_info(const ESMRecord& rec,
     return true;
 }
 
+bool RecordParser::ingest_voice_type(const ESMRecord& rec, std::vector<VoiceTypeRecord>& out) {
+    VoiceTypeRecord voice;
+    voice.form_id = rec.form_id;
+    voice.editor_id = rec.get_string("EDID");
+    if (const auto* flags = rec.find("DNAM"); flags && !flags->data.empty())
+        voice.flags = flags->data[0];
+    out.push_back(std::move(voice));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

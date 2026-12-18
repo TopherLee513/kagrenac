@@ -172,6 +172,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("AVIF", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_actor_value_info(r, w.actor_value_info);
     });
+    add("VTYP", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_voice_type(r, w.voice_types);
+    });
     add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ltex(r, w.ltex);
     });

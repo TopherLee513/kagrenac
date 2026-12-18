@@ -328,6 +328,19 @@ int main(int argc, char** argv) {
         assert(values.front().short_name == "AP");
     }
 
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord voice_record;
+        voice_record.type = "VTYP";
+        voice_record.form_id = 0x01000067;
+        voice_record.subrecords.push_back({"EDID", str("FemaleDefault")});
+        voice_record.subrecords.push_back({"DNAM", {0x03}});
+        std::vector<keening::tes4::VoiceTypeRecord> voices;
+        assert(parser.ingest_voice_type(voice_record, voices));
+        assert(voices.size() == 1 && voices.front().form_id == 0x01000067);
+        assert(voices.front().editor_id == "FemaleDefault" && voices.front().flags == 0x03);
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -1134,6 +1147,11 @@ int main(int argc, char** argv) {
         sub(actor_value_payload, "ANAM", str("FAV"));
         const auto actor_value = record("AVIF", 0x01000094, actor_value_payload);
         file.insert(file.end(), actor_value.begin(), actor_value.end());
+        std::vector<uint8_t> voice_payload;
+        sub(voice_payload, "EDID", str("FamilyVoice"));
+        sub(voice_payload, "DNAM", {0x02});
+        const auto voice = record("VTYP", 0x01000095, voice_payload);
+        file.insert(file.end(), voice.begin(), voice.end());
     }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
@@ -1538,6 +1556,9 @@ int main(int argc, char** argv) {
         assert(world.actor_value_info.size() == 1);
         assert(world.actor_value_info.front().form_id == 0x01000094);
         assert(world.unhandled_type_counts.find("AVIF") == world.unhandled_type_counts.end());
+        assert(world.voice_types.size() == 1 && world.voice_types.front().form_id == 0x01000095);
+        assert(world.voice_types.front().flags == 0x02);
+        assert(world.unhandled_type_counts.find("VTYP") == world.unhandled_type_counts.end());
     }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";

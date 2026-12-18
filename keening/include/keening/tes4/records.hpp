@@ -367,6 +367,12 @@ struct ActorValueInfoRecord {
     std::string short_name;
 };
 
+struct VoiceTypeRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    uint8_t flags = 0;
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1154,6 +1160,7 @@ struct WorldData {
     std::vector<TerminalRecord> terminals;
     std::vector<IdleMarkerRecord> idle_markers;
     std::vector<ActorValueInfoRecord> actor_value_info;
+    std::vector<VoiceTypeRecord> voice_types;
     std::vector<LtexRecord> ltex;
     
     // Objects

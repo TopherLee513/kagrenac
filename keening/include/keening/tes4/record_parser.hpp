@@ -172,6 +172,7 @@ public:
     bool ingest_terminal(const ESMRecord& rec, std::vector<TerminalRecord>& out);
     bool ingest_idle_marker(const ESMRecord& rec, std::vector<IdleMarkerRecord>& out);
     bool ingest_actor_value_info(const ESMRecord& rec, std::vector<ActorValueInfoRecord>& out);
+    bool ingest_voice_type(const ESMRecord& rec, std::vector<VoiceTypeRecord>& out);
     bool ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out);
 
     // Placed references — attach into parent CELL via rec.parent_form_id
