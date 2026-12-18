@@ -207,6 +207,59 @@ bool RecordParser::ingest_note(const ESMRecord& rec, std::vector<NoteRecord>& ou
     return true;
 }
 
+bool RecordParser::ingest_terminal(const ESMRecord& rec, std::vector<TerminalRecord>& out) {
+    TerminalRecord terminal;
+    terminal.form_id = rec.form_id;
+    terminal.editor_id = rec.get_string("EDID");
+    terminal.display_name = rec.get_string("FULL");
+    terminal.description = rec.get_string("DESC");
+    terminal.model_path = rec.get_string("MODL");
+    TerminalMenuItem* current_menu = nullptr;
+    const auto ensure_menu = [&]() -> TerminalMenuItem& {
+        if (!current_menu) {
+            terminal.menu_items.emplace_back();
+            current_menu = &terminal.menu_items.back();
+        }
+        return *current_menu;
+    };
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "SCRI" && sub.data.size() >= 4)
+            terminal.script_id = read_formid(&sub);
+        else if (sub.type == "SNAM" && sub.data.size() >= 4)
+            terminal.looping_sound_id = read_formid(&sub);
+        else if (sub.type == "PNAM" && sub.data.size() >= 4)
+            terminal.password_note_id = read_formid(&sub);
+        else if (sub.type == "DNAM" && sub.data.size() >= 3) {
+            terminal.hacking_difficulty = sub.data[0];
+            terminal.flags = sub.data[1];
+            terminal.server_type = sub.data[2];
+        } else if (sub.type == "MODB" || sub.type == "MODT" || sub.type == "MODS" ||
+                   sub.type == "MODD")
+            terminal.model_metadata[sub.type] = sub.data;
+        else if (sub.type == "ITXT") {
+            terminal.menu_items.emplace_back();
+            current_menu = &terminal.menu_items.back();
+            current_menu->text = read_string(&sub);
+        } else if (sub.type == "RNAM")
+            ensure_menu().result_text = read_string(&sub);
+        else if (sub.type == "ANAM") {
+            auto& menu = ensure_menu();
+            if (!sub.data.empty()) menu.flags = sub.data[0];
+        } else if (sub.type == "INAM" && sub.data.size() >= 4)
+            ensure_menu().display_note_id = read_formid(&sub);
+        else if (sub.type == "TNAM" && sub.data.size() >= 4)
+            ensure_menu().submenu_id = read_formid(&sub);
+        else if (sub.type == "CTDA") {
+            if (current_menu) current_menu->conditions.push_back(sub.data);
+            else terminal.unassociated_conditions.push_back(sub.data);
+        } else if (sub.type == "SCHR" || sub.type == "SCDA" || sub.type == "SCTX" ||
+                   sub.type == "SLSD" || sub.type == "SCVR" || sub.type == "SCRO")
+            ensure_menu().script_subrecords.emplace_back(sub.type, sub.data);
+    }
+    out.push_back(std::move(terminal));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

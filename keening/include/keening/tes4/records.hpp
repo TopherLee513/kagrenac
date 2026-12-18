@@ -318,6 +318,33 @@ struct NoteRecord {
     FormID drop_sound_id = 0;
 };
 
+struct TerminalMenuItem {
+    std::string text;
+    std::string result_text;
+    uint8_t flags = 0;
+    FormID display_note_id = 0;
+    FormID submenu_id = 0;
+    std::vector<std::vector<uint8_t>> conditions; // CTDA, preserved raw.
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> script_subrecords;
+};
+
+struct TerminalRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    std::string description;
+    ModelPath model_path;
+    FormID script_id = 0;
+    FormID looping_sound_id = 0;
+    FormID password_note_id = 0;
+    uint8_t hacking_difficulty = 0;
+    uint8_t flags = 0;
+    uint8_t server_type = 0;
+    std::vector<TerminalMenuItem> menu_items;
+    std::vector<std::vector<uint8_t>> unassociated_conditions;
+    std::map<std::string, std::vector<uint8_t>> model_metadata;
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1102,6 +1129,7 @@ struct WorldData {
     std::vector<NavmeshRecord> navmeshes;
     std::vector<IdleAnimationRecord> idle_animations;
     std::vector<NoteRecord> notes;
+    std::vector<TerminalRecord> terminals;
     std::vector<LtexRecord> ltex;
     
     // Objects

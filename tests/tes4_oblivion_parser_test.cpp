@@ -227,6 +227,57 @@ int main(int argc, char** argv) {
         assert(notes.front().text_or_topic_data == str("Readable note text"));
     }
 
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord term_record;
+        term_record.type = "TERM";
+        term_record.form_id = 0x0100005d;
+        term_record.subrecords.push_back({"EDID", str("TestTerminal")});
+        term_record.subrecords.push_back({"FULL", str("Test Terminal")});
+        term_record.subrecords.push_back({"DESC", str("Test description")});
+        term_record.subrecords.push_back({"MODL", str("Terminals\\Test.nif")});
+        std::vector<uint8_t> id; u32(id, 0x0100005e);
+        term_record.subrecords.push_back({"SCRI", id});
+        id.clear(); u32(id, 0x0100005f);
+        term_record.subrecords.push_back({"SNAM", id});
+        id.clear(); u32(id, 0x01000060);
+        term_record.subrecords.push_back({"PNAM", id});
+        term_record.subrecords.push_back({"DNAM", {3, 0x05, 2, 0}});
+        term_record.subrecords.push_back({"ITXT", str("Open door")});
+        term_record.subrecords.push_back({"RNAM", str("Door unlocked")});
+        term_record.subrecords.push_back({"ANAM", {0x03}});
+        id.clear(); u32(id, 0x01000061);
+        term_record.subrecords.push_back({"INAM", id});
+        id.clear(); u32(id, 0x01000062);
+        term_record.subrecords.push_back({"TNAM", id});
+        term_record.subrecords.push_back({"CTDA", {1, 2, 3}});
+        term_record.subrecords.push_back({"SCDA", {4, 5, 6}});
+        term_record.subrecords.push_back({"ITXT", str("Read note")});
+        term_record.subrecords.push_back({"RNAM", str("Note added")});
+        term_record.subrecords.push_back({"ANAM", {0x01}});
+        std::vector<keening::tes4::TerminalRecord> terminals;
+        assert(parser.ingest_terminal(term_record, terminals));
+        assert(terminals.size() == 1);
+        const auto& parsed = terminals.front();
+        assert(parsed.form_id == 0x0100005d && parsed.editor_id == "TestTerminal");
+        assert(parsed.display_name == "Test Terminal" && parsed.description == "Test description");
+        assert(parsed.model_path == "Terminals\\Test.nif");
+        assert(parsed.script_id == 0x0100005e && parsed.looping_sound_id == 0x0100005f);
+        assert(parsed.password_note_id == 0x01000060);
+        assert(parsed.hacking_difficulty == 3 && parsed.flags == 0x05 && parsed.server_type == 2);
+        assert(parsed.menu_items.size() == 2);
+        assert(parsed.menu_items[0].text == "Open door");
+        assert(parsed.menu_items[0].result_text == "Door unlocked");
+        assert(parsed.menu_items[0].flags == 0x03);
+        assert(parsed.menu_items[0].display_note_id == 0x01000061);
+        assert(parsed.menu_items[0].submenu_id == 0x01000062);
+        assert(parsed.menu_items[0].conditions == (std::vector<std::vector<uint8_t>>{{1, 2, 3}}));
+        assert(parsed.menu_items[0].script_subrecords.size() == 1);
+        assert(parsed.menu_items[0].script_subrecords[0].first == "SCDA");
+        assert(parsed.menu_items[1].text == "Read note");
+        assert(parsed.menu_items[1].flags == 0x01);
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -1011,6 +1062,14 @@ int main(int argc, char** argv) {
         sub(note_payload, "TNAM", str("Note text"));
         const auto note = record("NOTE", 0x01000091, note_payload);
         file.insert(file.end(), note.begin(), note.end());
+        std::vector<uint8_t> terminal_payload;
+        sub(terminal_payload, "EDID", str("FamilyTerminal"));
+        sub(terminal_payload, "FULL", str("Family Terminal"));
+        sub(terminal_payload, "DNAM", {2, 0, 0, 0});
+        sub(terminal_payload, "ITXT", str("Family menu"));
+        sub(terminal_payload, "RNAM", str("Family result"));
+        const auto terminal = record("TERM", 0x01000092, terminal_payload);
+        file.insert(file.end(), terminal.begin(), terminal.end());
     }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
@@ -1405,6 +1464,10 @@ int main(int argc, char** argv) {
         assert(world.notes.size() == 1 && world.notes.front().form_id == 0x01000091);
         assert(world.notes.front().text_or_topic_data == str("Note text"));
         assert(world.unhandled_type_counts.find("NOTE") == world.unhandled_type_counts.end());
+        assert(world.terminals.size() == 1 && world.terminals.front().form_id == 0x01000092);
+        assert(world.terminals.front().menu_items.size() == 1);
+        assert(world.terminals.front().menu_items.front().text == "Family menu");
+        assert(world.unhandled_type_counts.find("TERM") == world.unhandled_type_counts.end());
     }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";

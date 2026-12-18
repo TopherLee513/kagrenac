@@ -8,7 +8,7 @@
 - [x] Decode TES4-family SCPT SCHR reference/compiled/local counts and script type, preserve its raw header and SLSD local metadata, read SCDA bytecode and SCRO FormIDs, and retain each SCVR name once. Synthetic Oblivion/FO3/FNV fixtures pass; script bytecode interpretation/execution and retail validation remain open. Schema reference: [FO3 script collection](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/Script.html).
 - [x] Decode FO3/FNV QUST flags, priority, delay, signed stage indexes, stage log flags/text, objective indexes/descriptions/targets, and SCRI/ICON links with a synthetic family fixture. Quest-state behavior, embedded result scripts, and retail plugin validation remain open. Schema reference: [FO3 QUST](https://tes5edit.github.io/fopdoc/Fallout3/Records/QUST.html).
 
-All items are initially unchecked. Mark complete only with implementation and verification evidence.
+Mark items complete only with implementation and verification evidence; keep runtime completion separate from record-decoding coverage.
 
 Keep FO3 record meaning in Keening, asset decoding in Sunder, portable world
 reconstruction in Wraithguard, and target realization in adapters. Godowind's
@@ -40,6 +40,7 @@ differences inside the shared pipeline instead of building a second library.
 - [x] Decode FO3 NAVM DATA counts, vertices, packed triangles, cover data, door references, external connections, and opaque grid payloads. Synthetic NAVM payload and FO3 dispatch fixtures pass; a full audit typed all 7,198 NAVM records in the installed Fallout3.esm. Link resolution and navgraph/pathfinding behavior remain open. Schema: [FO3 NAVM](https://tes5edit.github.io/fopdoc/Fallout3/Records/NAVM.html).
 - [x] Decode FO3 IDLE editor/model path, animation-group and loop timing fields, flags, parent/sibling links, and preserve CTDA/model metadata bytes. Synthetic packed-field and registry-dispatch fixtures pass; a full audit typed all 1,247 IDLE records in the installed Fallout3.esm. KF interpretation and animation playback remain open. Schema: [FO3 IDLE](https://tes5edit.github.io/fopdoc/Fallout3/Records/IDLE.html), [model collection](https://tes5edit.github.io/fopdoc/Fallout3/Records/Subrecords/Model.html).
 - [x] Decode FO3 NOTE identity, display/model/icon paths, note type, quest and sound links, texture path, and preserve TNAM bytes because the schema allows either text or a DIAL FormID. Synthetic payload/dispatch tests pass; the installed Fallout3.esm audit typed all 840 NOTE records. Resolving TNAM topic links and presenting note content remain open. Schema: [FO3 NOTE](https://tes5edit.github.io/fopdoc/Fallout3/Records/NOTE.html).
+- [x] Decode FO3 TERM identity/description/model, hacking difficulty/flags/server type, loop sound/password note/script links, and ordered menu items with conditions and raw embedded-script subrecords. Synthetic multi-item grouping/dispatch tests pass; the installed Fallout3.esm audit typed all 378 TERM records. Terminal UI, hacking gameplay, and script execution remain open. Schema: [FO3 TERM](https://tes5edit.github.io/fopdoc/Fallout3/Records/TERM.html).
 
 - [ ] Record groups and FormIDs
 - [ ] Master dependencies and overrides
@@ -51,7 +52,7 @@ differences inside the shared pipeline instead of building a second library.
 - [ ] Interiors
 - [x] FO3 NAVM record decoding (see scoped coverage and remaining navgraph work above).
 - [ ] NPCs and creatures
-- [ ] Terminals and dialogue
+- [x] FO3 terminal record decoding and selected DIAL/INFO fields (terminal interactions and full dialogue behavior remain open).
 - [ ] Audio, radio and lip data
 
 ## Gameplay
@@ -99,6 +100,7 @@ differences inside the shared pipeline instead of building a second library.
 | Working tree | Keening's full audit of the installed Fallout 3 GOTY `Fallout3.esm` (718,951 records) dispatches all 7,198 NAVM records to typed `NavmeshRecord` values. The semantic audit reports `navmeshes=7198`; synthetic FO3 packed-field and registry-dispatch tests pass. | Retail record dispatch/count verified; NAVM link semantics and runtime navigation/pathfinding are not implemented. No proprietary game data was added to the repository. |
 | Working tree | Keening's full audit of the installed Fallout 3 GOTY `Fallout3.esm` also dispatches all 1,247 IDLE records to typed animation records. The semantic audit reports `idle_animations=1247`; synthetic DATA/ANAM, raw condition/model metadata, and FO3 registry-dispatch tests pass. | KF data parsing, animation skeleton reconstruction, and playback remain open. No proprietary game data was added to the repository. |
 | Working tree | Keening's full audit of the installed Fallout 3 GOTY `Fallout3.esm` also dispatches all 840 NOTE records to typed note records. The semantic audit reports `notes=840`; synthetic fixtures verify NOTE links/assets and preserve TNAM both for raw FormID bytes and terminated text. | The schema permits TNAM to be a cstring or DIAL FormID; without a proven discriminator, raw bytes are retained and topic resolution remains open. No proprietary game data was added to the repository. |
+| Working tree | Keening's full audit of the installed Fallout 3 GOTY `Fallout3.esm` dispatches all 378 TERM records to typed terminals. The semantic audit reports `terminals=378`; synthetic tests cover multi-item grouping, conditions, menu note/submenu links, and raw embedded-script fields. Schema: [FO3 TERM](https://tes5edit.github.io/fopdoc/Fallout3/Records/TERM.html). | Runtime terminal UI, hacking checks, and scripts remain open. No proprietary game data was added to the repository. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies FO3 `20.2.0.7` stream version 34 and its filepath export-string field before the block table. | Synthetic header only; FO3 NIF block semantics and retail asset conversion remain open. |
 | `dev-v0.1.5-alpha2` working tree | Shared TES4 parser fixture checks little-endian stream header decoding for FormID, compressed flag, and plugin header size; this code is shared by FO3. | Synthetic parser coverage only; FO3-specific record semantics and retail plugin verification remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed with a synthetic v104 archive containing default-compressed and per-file-uncompressed assets; `keening_fo3_dispatch` confirms FO3 selects BSA v104. | Synthetic-only archive layout and payload verification; retail Fallout 3 BSA inspection and full flag coverage remain open. |

@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode Fallout 3 TERM settings and ordered menu data in Keening, preserving per-entry conditions and embedded script fields; all 378 retail terminal records dispatch in the full Fallout3.esm audit.
 - Decode Fallout 3 NOTE identity, quest and asset links, preserving the ambiguous TNAM payload; the installed retail `Fallout3.esm` audit dispatches all 840 NOTE records.
 - Decode Fallout 3 IDLE records in Keening, including animation group/timing fields and related-idle links; the installed retail `Fallout3.esm` audit dispatches all 1,247 records. KF playback remains open.
 - Decode Fallout 3 navigation mesh records in Keening, including packed geometry and door/external links; the installed retail `Fallout3.esm` audit dispatches all 7,198 NAVM records. Runtime navigation remains open.
