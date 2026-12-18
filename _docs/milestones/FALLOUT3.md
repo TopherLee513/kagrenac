@@ -91,6 +91,7 @@ differences inside the shared pipeline instead of building a second library.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| Working tree | Sunder converts 289/300 NIFs from a stratified sample of the installed `Fallout - Meshes.bsa` to glTF. The remaining 11 failures are `NiTexturingProperty` blocks reporting `truncated integer`; `NiControllerSequence` and `NiFloatExtraDataController` synthetic alignment fixtures pass. | Sample only; texture slot variants, KF coverage, and the rest of the archive remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies FO3 `20.2.0.7` stream version 34 and its filepath export-string field before the block table. | Synthetic header only; FO3 NIF block semantics and retail asset conversion remain open. |
 | `dev-v0.1.5-alpha2` working tree | Shared TES4 parser fixture checks little-endian stream header decoding for FormID, compressed flag, and plugin header size; this code is shared by FO3. | Synthetic parser coverage only; FO3-specific record semantics and retail plugin verification remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed with a synthetic v104 archive containing default-compressed and per-file-uncompressed assets; `keening_fo3_dispatch` confirms FO3 selects BSA v104. | Synthetic-only archive layout and payload verification; retail Fallout 3 BSA inspection and full flag coverage remain open. |

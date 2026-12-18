@@ -156,6 +156,45 @@ int main(int argc, char** argv) {
         std::cerr << "Oblivion NiIntegerExtraData block parsing failed: " << error << '\n';
         return 1;
     }
+    std::vector<uint8_t> oblivion_101_group_id;
+    const std::string oblivion_101_header = "Gamebryo File Format, Version 10.1.0.101\n";
+    oblivion_101_group_id.insert(oblivion_101_group_id.end(),
+                                 oblivion_101_header.begin(), oblivion_101_header.end());
+    append_integer_u32(oblivion_101_group_id, 0x0A010065u); // 10.1.0.101.
+    append_integer_u32(oblivion_101_group_id, 10); // User version.
+    append_integer_u32(oblivion_101_group_id, 1); // One block.
+    append_integer_u32(oblivion_101_group_id, 4); // Oblivion Bethesda stream version.
+    const auto append_101_export_string = [&oblivion_101_group_id](const std::string& value) {
+        oblivion_101_group_id.push_back(static_cast<uint8_t>(value.size() + 1));
+        oblivion_101_group_id.insert(oblivion_101_group_id.end(), value.begin(), value.end());
+        oblivion_101_group_id.push_back(0);
+    };
+    append_101_export_string("author");
+    append_101_export_string("process");
+    append_101_export_string("export");
+    oblivion_101_group_id.push_back(1); oblivion_101_group_id.push_back(0); // One block type.
+    append_integer_u32(oblivion_101_group_id, 18); // NiIntegerExtraData type name.
+    const std::string extra_type = "NiIntegerExtraData";
+    oblivion_101_group_id.insert(oblivion_101_group_id.end(), extra_type.begin(), extra_type.end());
+    oblivion_101_group_id.push_back(0); oblivion_101_group_id.push_back(0); // Type index.
+    append_integer_u32(oblivion_101_group_id, 0); // No group table entries.
+    const size_t group_id_offset = oblivion_101_group_id.size();
+    append_integer_u32(oblivion_101_group_id, 0); // Per-block Group ID.
+    append_integer_u32(oblivion_101_group_id, 8); // "BSXFlags" string length.
+    const std::string bsx_flags = "BSXFlags";
+    oblivion_101_group_id.insert(oblivion_101_group_id.end(), bsx_flags.begin(), bsx_flags.end());
+    append_integer_u32(oblivion_101_group_id, 32); // Editor marker flag.
+    const size_t oblivion_101_block_end = oblivion_101_group_id.size();
+    append_integer_u32(oblivion_101_group_id, 0); // Empty root list.
+    sunder::nif::Document oblivion_101_document;
+    sunder::nif::Scene oblivion_101_scene;
+    if (!oblivion_101_document.parse(oblivion_101_group_id, error) ||
+        !oblivion_101_scene.parse(oblivion_101_document, error) ||
+        oblivion_101_document.blocks().front().data_offset != group_id_offset + sizeof(uint32_t) ||
+        oblivion_101_document.blocks().front().data_end != oblivion_101_block_end) {
+        std::cerr << "Oblivion 10.1 block Group ID alignment failed: " << error << '\n';
+        return 1;
+    }
     auto fo3_integer_extra = make_modern_header(
         0x14020007u, 11, 34, "NiIntegerExtraData", 8);
     append_integer_u32(fo3_integer_extra, 0); // String-table index for "TEST".
@@ -168,6 +207,51 @@ int main(int argc, char** argv) {
         fo3_integer_document.string_table().front() != "TEST" ||
         !fo3_integer_scene.parse(fo3_integer_document, error)) {
         std::cerr << "FO3 NIF string-table reference parsing failed: " << error << '\n';
+        return 1;
+    }
+    auto fo3_sequence = make_modern_header(
+        0x14020007u, 11, 34, "NiControllerSequence", 46);
+    append_integer_u32(fo3_sequence, 0); // Sequence name string-table index.
+    append_integer_u32(fo3_sequence, 0); // No controlled blocks.
+    append_integer_u32(fo3_sequence, 1); // Array growth size.
+    append_integer_u32(fo3_sequence, 0x3f800000u); // Weight.
+    append_integer_u32(fo3_sequence, 0xffffffffu); // Text keys.
+    append_integer_u32(fo3_sequence, 0); // Cycle type.
+    append_integer_u32(fo3_sequence, 0x3f800000u); // Frequency.
+    append_integer_u32(fo3_sequence, 0x7f7fffffu); // Start time.
+    append_integer_u32(fo3_sequence, 0xff7fffffu); // Stop time.
+    append_integer_u32(fo3_sequence, 0xffffffffu); // Manager.
+    append_integer_u32(fo3_sequence, 0); // Accumulation root string-table index.
+    fo3_sequence.push_back(0); fo3_sequence.push_back(0); // No animation-note arrays.
+    const size_t fo3_sequence_end = fo3_sequence.size();
+    append_integer_u32(fo3_sequence, 0); // Empty root list.
+    sunder::nif::Document fo3_sequence_document;
+    sunder::nif::Scene fo3_sequence_scene;
+    if (!fo3_sequence_document.parse(fo3_sequence, error) ||
+        !fo3_sequence_scene.parse(fo3_sequence_document, error) ||
+        fo3_sequence_document.blocks().front().data_end != fo3_sequence_end) {
+        std::cerr << "FO3 NiControllerSequence string-table parsing failed: " << error << '\n';
+        return 1;
+    }
+    auto fo3_float_controller = make_modern_header(
+        0x14020007u, 11, 34, "NiFloatExtraDataController", 34);
+    append_integer_u32(fo3_float_controller, 0xffffffffu); // Next controller.
+    fo3_float_controller.push_back(0); fo3_float_controller.push_back(0); // Flags.
+    append_integer_u32(fo3_float_controller, 0x3f800000u); // Frequency.
+    append_integer_u32(fo3_float_controller, 0); // Phase.
+    append_integer_u32(fo3_float_controller, 0x7f7fffffu); // Start time.
+    append_integer_u32(fo3_float_controller, 0xff7fffffu); // Stop time.
+    append_integer_u32(fo3_float_controller, 0xffffffffu); // Target.
+    append_integer_u32(fo3_float_controller, 0xffffffffu); // Interpolator.
+    append_integer_u32(fo3_float_controller, 0); // Extra Data Name string-table index.
+    const size_t fo3_float_controller_end = fo3_float_controller.size();
+    append_integer_u32(fo3_float_controller, 0); // Empty root list.
+    sunder::nif::Document fo3_float_controller_document;
+    sunder::nif::Scene fo3_float_controller_scene;
+    if (!fo3_float_controller_document.parse(fo3_float_controller, error) ||
+        !fo3_float_controller_scene.parse(fo3_float_controller_document, error) ||
+        fo3_float_controller_document.blocks().front().data_end != fo3_float_controller_end) {
+        std::cerr << "FO3 NiFloatExtraDataController alignment failed: " << error << '\n';
         return 1;
     }
     auto fo3_material = make_modern_header(
@@ -183,6 +267,38 @@ int main(int argc, char** argv) {
         !fo3_material_scene.parse(fo3_material_document, error) ||
         fo3_material_scene.materials().size() != 1) {
         std::cerr << "FO3 NiMaterialProperty stream-version parsing failed: " << error << '\n';
+        return 1;
+    }
+    auto oblivion_skin_partition = make_modern_header(
+        0x14000005u, 11, 11, "NiSkinPartition", 0);
+    oblivion_skin_partition.pop_back(); // Replace the header fixture's first-body sentinel.
+    append_integer_u32(oblivion_skin_partition, 1); // One partition.
+    const auto append_partition_u16 = [&oblivion_skin_partition](uint16_t value) {
+        oblivion_skin_partition.push_back(static_cast<uint8_t>(value));
+        oblivion_skin_partition.push_back(static_cast<uint8_t>(value >> 8));
+    };
+    append_partition_u16(1); // Vertices.
+    append_partition_u16(1); // Triangles.
+    append_partition_u16(1); // Bones.
+    append_partition_u16(0); // Strips (triangles are stored directly).
+    append_partition_u16(1); // Weights per vertex.
+    append_partition_u16(0); // Bone table.
+    oblivion_skin_partition.push_back(1); // Has vertex map.
+    append_partition_u16(0); // Vertex map.
+    oblivion_skin_partition.push_back(1); // Has vertex weights.
+    append_integer_u32(oblivion_skin_partition, 0x3f800000u); // Weight = 1.0.
+    oblivion_skin_partition.push_back(1); // Has faces (present in 10.1+ layouts).
+    append_partition_u16(0); append_partition_u16(0); append_partition_u16(0); // Triangle.
+    oblivion_skin_partition.push_back(1); // Has bone indices.
+    oblivion_skin_partition.push_back(0); // Bone index.
+    const size_t partition_end = oblivion_skin_partition.size();
+    append_integer_u32(oblivion_skin_partition, 0); // Empty root list.
+    sunder::nif::Document skin_partition_document;
+    sunder::nif::Scene skin_partition_scene;
+    if (!skin_partition_document.parse(oblivion_skin_partition, error) ||
+        !skin_partition_scene.parse(skin_partition_document, error) ||
+        skin_partition_document.blocks().front().data_end != partition_end) {
+        std::cerr << "Oblivion NiSkinPartition face-presence field alignment failed: " << error << '\n';
         return 1;
     }
     if (!schema.has_type("NiTextureEffect") || !schema.has_type("NiGeometryDataFlags")) {

@@ -94,6 +94,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| Working tree | Sunder's versioned NIF block handling converts 294/300 stratified NIFs from the installed `Oblivion - Meshes.bsa` sample to glTF. The six failures isolate remaining gaps in animation data, `NiStringPalette`, `NiSourceTexture`, `NiMaterialProperty`, and `NiBlendTransformInterpolator`. | Sample only; not full archive coverage or proof of all Oblivion NIF versions. |
 | `dev-v0.1.5-alpha2` working tree | Filtered semantic parse of installed `Oblivion.esm` plus 10 official DLC ESPs completed; the master scan parsed 1,105,842 selected records, attached over one million selected references across 35,494 cells, and retained unhandled types in the coverage report. | Filtered record bodies only; no FormID/master resolution or complete record semantics. `DLCShiveringIsles.esp` is a valid header-only 85-byte plugin in this install. |
 | `dev-v0.1.5-alpha2` working tree | Retail Oblivion Data directory: all 17 base-game/official-DLC BSAs indexed (147,629 entries); five sample NIFs extracted from `Oblivion - Meshes.bsa`. | This does not validate every entry or convert its NIFs; loose textures, plugin semantics, and gameplay remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` fixture verifies parsing Oblivion `20.0.0.5` Bethesda stream version 11 and the conditional export-string layout. | Synthetic header only; no retail mesh or scene conversion coverage is established. |

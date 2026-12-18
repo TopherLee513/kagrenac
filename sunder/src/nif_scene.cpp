@@ -289,6 +289,19 @@ bool Scene::parse(Document& document, std::string& error) {
                 }
             }
         }
+        // Retail Oblivion's 10.1.0.101 and 10.1.0.106 streams prefix each
+        // un-sized block body with a zero Group ID. It predates the later
+        // geometry-only Group ID represented in nif.xml, so consume it here
+        // at the block boundary rather than inside a particular block parser.
+        const uint32_t nif_version = document.version();
+        if (document.modern_block_table() && !document.has_block_sizes() &&
+            (nif_version == 0x0A010065u || nif_version == 0x0A01006Au)) {
+            if (!r.skip(sizeof(uint32_t))) {
+                error = "truncated Oblivion 10.1 block Group ID";
+                return false;
+            }
+            block.data_offset = document.body_offset() + r.tell();
+        }
         bool ok = false;
         if (document.modern_block_table() && document.has_block_sizes()) {
             Reader br = document.reader(block.data_offset, block.data_size);
@@ -716,8 +729,19 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
         // Wrong UV width under-reads 2 bytes per map → next type length reads
         // float data (often 0x3F80 = 1.0f → "length 16256").
         if (!read_ref(r, src)) return false;
-        uint32_t clamp = 0, filter = 0, uv = 0;
-        if (!r.u32(clamp) || !r.u32(filter) || !r.u32(uv)) return false;
+        const uint32_t version = document_->version();
+        uint32_t uv = 0;
+        if (version >= 0x14010003u) {
+            uint16_t flags = 0;
+            if (!r.u16(flags)) return false;
+            if (version >= 0x14050004u) {
+                uint16_t max_anisotropy = 0;
+                if (!r.u16(max_anisotropy)) return false;
+            }
+        } else {
+            uint32_t clamp = 0, filter = 0;
+            if (!r.u32(clamp) || !r.u32(filter) || !r.u32(uv)) return false;
+        }
         if (uv_set_out) *uv_set_out = uv;
         if (old) {
             // PS2 L/K (2+2) + unknown ushort (2)
@@ -767,9 +791,24 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
         }
     }
 
-    // Decals: slots beyond 6 (up to 4 decals on TES3-style counts)
-    if (count > 6) {
-        const uint32_t decals = std::min<uint32_t>(4, count - 6);
+    const bool has_fo3_texture_slots = version >= 0x14020005u;
+    if (has_fo3_texture_slots && count > 6 &&
+        !read_slot(ignored, false)) {
+        error = r.error().empty() ? "normal texture slot" : r.error();
+        return false;
+    }
+    if (has_fo3_texture_slots && count > 7) {
+        float parallax_offset = 0.0f;
+        if (!read_slot(ignored, false) || !r.f32(parallax_offset)) {
+            error = r.error().empty() ? "parallax texture slot" : r.error();
+            return false;
+        }
+    }
+
+    // Decal slots move after normal/parallax maps in Fallout 3 and later.
+    const uint32_t first_decal_count = has_fo3_texture_slots ? 8u : 6u;
+    if (count > first_decal_count) {
+        const uint32_t decals = std::min<uint32_t>(4, count - first_decal_count);
         for (uint32_t i = 0; i < decals; ++i) {
             if (!read_slot(ignored, false)) {
                 error = r.error().empty() ? "decal texture slot" : r.error();
@@ -1384,6 +1423,155 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         integer_extra_data_[index] = value;
         return true;
     }
+    if (type == "NiControllerSequence" && document_->version() >= 0x14020007u) {
+        const uint32_t version = document_->version();
+        const uint32_t bs_stream = document_->user_version_2();
+        const uint32_t v10_1_0_103 = 0x0A010067u;
+        const uint32_t v10_1_0_104 = 0x0A010068u;
+        const uint32_t v10_1_0_106 = 0x0A01006Au;
+        const uint32_t v10_1_0_110 = 0x0A01006Eu;
+        const uint32_t v10_1_0_113 = 0x0A010071u;
+        const uint32_t v10_4_0_1 = 0x0A040001u;
+        std::string sequence_name;
+        if (!document_->read_string(r, sequence_name, error)) return false;
+
+        if (version <= v10_1_0_103) {
+            std::string accum_root;
+            int32_t text_keys = -1;
+            if (!document_->read_string(r, accum_root, error) || !read_ref(r, text_keys)) {
+                if (error.empty()) error = r.error();
+                return false;
+            }
+        }
+
+        // NiSequence is the base class and serializes its block array before
+        // NiControllerSequence's timing/manager fields.
+        uint32_t controlled_blocks = 0;
+        if (!r.u32(controlled_blocks) || controlled_blocks > MAX_ARRAY) {
+            error = r.error().empty() ? "invalid controlled block count" : r.error();
+            return false;
+        }
+        uint32_t array_grow_by = 1;
+        if (version >= v10_1_0_106 && !r.u32(array_grow_by)) { error = r.error(); return false; }
+
+        for (uint32_t block = 0; block < controlled_blocks; ++block) {
+            if (version <= v10_1_0_103) {
+                std::string target_name;
+                if (!document_->read_string(r, target_name, error)) return false;
+            }
+            if (version >= v10_1_0_106) {
+                int32_t interpolator = -1;
+                if (!read_ref(r, interpolator)) { error = r.error(); return false; }
+            }
+            if (version <= 0x14050000u) {
+                int32_t controller = -1;
+                if (!read_ref(r, controller)) { error = r.error(); return false; }
+            }
+            if (version >= v10_1_0_104 && version <= v10_1_0_110) {
+                int32_t blend_interpolator = -1;
+                uint16_t blend_index = 0;
+                if (!read_ref(r, blend_interpolator) || !r.u16(blend_index)) {
+                    error = r.error(); return false;
+                }
+            }
+            if (version >= v10_1_0_106 && bs_stream != 0) {
+                uint8_t priority = 0;
+                if (!r.u8(priority)) { error = r.error(); return false; }
+            }
+            if (version >= v10_1_0_104 && version <= v10_1_0_113) {
+                for (int name = 0; name < 5; ++name) {
+                    std::string field;
+                    if (!document_->read_string(r, field, error)) return false;
+                }
+            } else if (version >= 0x0A020000u && version <= 0x14010000u) {
+                int32_t string_palette = -1;
+                if (!read_ref(r, string_palette) || !r.skip(5u * sizeof(uint32_t))) {
+                    error = r.error(); return false;
+                }
+            } else if (version >= 0x14010001u) {
+                for (int name = 0; name < 5; ++name) {
+                    std::string field;
+                    if (!document_->read_string(r, field, error)) return false;
+                }
+            }
+        }
+
+        if (version > v10_1_0_103) {
+            float weight = 1.0f, frequency = 1.0f, phase = 0.0f, start = 0.0f, stop = 0.0f;
+            int32_t text_keys = -1, manager = -1;
+            uint32_t cycle_type = 0;
+            if (!r.f32(weight) || !read_ref(r, text_keys) || !r.u32(cycle_type) ||
+                !r.f32(frequency) || (version <= v10_4_0_1 && !r.f32(phase)) ||
+                !r.f32(start) || !r.f32(stop)) {
+                error = r.error(); return false;
+            }
+            if (version == v10_1_0_106) {
+                bool play_backwards = false;
+                if (!r.boolean(play_backwards, false)) { error = r.error(); return false; }
+            }
+            if (!read_ref(r, manager)) { error = r.error(); return false; }
+            std::string accum_root;
+            if (!document_->read_string(r, accum_root, error)) return false;
+
+            if (version >= 0x14020007u) {
+                if (bs_stream >= 24 && bs_stream <= 28) {
+                    int32_t anim_notes = -1;
+                    if (!read_ref(r, anim_notes)) { error = r.error(); return false; }
+                }
+                if (bs_stream > 28) {
+                    uint16_t note_arrays = 0;
+                    if (!r.u16(note_arrays) || note_arrays > MAX_ARRAY) {
+                        error = r.error().empty() ? "invalid animation note array count" : r.error();
+                        return false;
+                    }
+                    for (uint16_t note = 0; note < note_arrays; ++note) {
+                        int32_t anim_notes = -1;
+                        if (!read_ref(r, anim_notes)) { error = r.error(); return false; }
+                    }
+                }
+            }
+        }
+        diagnostics_[index] = "controller sequence parsed";
+        return true;
+    }
+    if (type == "NiFloatExtraDataController" && document_->version() >= 0x14020007u) {
+        // NiFloatExtraDataController inherits NiSingleInterpController and
+        // NiTimeController. Consume the common timing/target fields and the
+        // versioned interpolator/name fields so the block table stays aligned.
+        const uint32_t version = document_->version();
+        int32_t next_controller = -1;
+        uint16_t flags = 0;
+        float frequency = 1.0f, phase = 0.0f, start = 0.0f, stop = 0.0f;
+        int32_t target = -1;
+        if (!read_ref(r, next_controller) || !r.u16(flags) || !r.f32(frequency) ||
+            !r.f32(phase) || !r.f32(start) || !r.f32(stop) || !read_ref(r, target)) {
+            error = r.error(); return false;
+        }
+        if (version >= 0x0A010068u && version <= 0x0A01006Cu) {
+            bool manager_controlled = false;
+            if (!r.boolean(manager_controlled, false)) { error = r.error(); return false; }
+        }
+        if (version >= 0x0A010068u) {
+            int32_t interpolator = -1;
+            if (!read_ref(r, interpolator)) { error = r.error(); return false; }
+        }
+        if (version >= 0x0A020000u) {
+            std::string extra_data_name;
+            if (!document_->read_string(r, extra_data_name, error)) return false;
+            diagnostics_[index] = std::move(extra_data_name);
+        }
+        if (version <= 0x0A010000u) {
+            uint8_t extra_bytes = 0;
+            if (!r.u8(extra_bytes) || !r.skip(7u) || !r.skip(extra_bytes)) {
+                error = r.error(); return false;
+            }
+        }
+        if (version <= 0x0A010067u) {
+            int32_t data = -1;
+            if (!read_ref(r, data)) { error = r.error(); return false; }
+        }
+        return true;
+    }
     if(is_node_type(type)) return parse_node(index,type,r,error,old);
     if(is_geometry_type(type)) return parse_geometry(index,type,r,error,old);
     if(is_geometry_data_type(type)) return parse_geometry_data(index,type,r,error,old);
@@ -1396,7 +1584,53 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         // Oblivion's partition format is well-defined but is only needed for hardware skinning;
         // consume it completely so later blocks remain aligned.
         uint32_t partitions=0;if(!r.u32(partitions)||partitions>4096){error="invalid skin partition count";return false;}
-        for(uint32_t p=0;p<partitions;++p){uint16_t nv=0,nt=0,nb=0,ns=0,nw=0;if(!r.u16(nv)||!r.u16(nt)||!r.u16(nb)||!r.u16(ns)||!r.u16(nw)){error=r.error();return false;}if(!r.skip(static_cast<size_t>(nb)*2))return false;bool has_map=false;if(!r.boolean(has_map,false))return false;if(has_map&&!r.skip(static_cast<size_t>(nv)*2))return false;bool has_weights=false;if(!r.boolean(has_weights,false))return false;if(has_weights&&!r.skip(static_cast<size_t>(nv)*nw*4))return false;std::vector<uint16_t> lens(ns);for(auto& x:lens)if(!r.u16(x))return false;for(auto x:lens)if(!r.skip(static_cast<size_t>(x)*2))return false;if(ns==0){if(!r.skip(static_cast<size_t>(nt)*6))return false;}bool has_indices=false;if(!r.boolean(has_indices,false))return false;if(has_indices&&!r.skip(static_cast<size_t>(nv)*nw))return false;}
+        const uint32_t version = document_->version();
+        for (uint32_t p = 0; p < partitions; ++p) {
+            uint16_t nv = 0, nt = 0, nb = 0, ns = 0, nw = 0;
+            if (!r.u16(nv) || !r.u16(nt) || !r.u16(nb) || !r.u16(ns) || !r.u16(nw)) {
+                error = r.error(); return false;
+            }
+            if (!r.skip(static_cast<size_t>(nb) * sizeof(uint16_t))) { error = r.error(); return false; }
+
+            // The 10.1+ partition structure adds presence flags for the vertex
+            // map and weights. Older 10.0.1.2 streams store those arrays
+            // unconditionally; their Has Faces flag is also absent.
+            const bool has_presence_flags = version >= 0x0A010000u;
+            bool has_map = true;
+            if (has_presence_flags && !r.boolean(has_map, false)) { error = r.error(); return false; }
+            if (has_map && !r.skip(static_cast<size_t>(nv) * sizeof(uint16_t))) { error = r.error(); return false; }
+
+            bool has_weights = true;
+            if (has_presence_flags && !r.boolean(has_weights, false)) { error = r.error(); return false; }
+            if (has_weights && !r.skip(static_cast<size_t>(nv) * nw * sizeof(float))) {
+                error = r.error(); return false;
+            }
+
+            std::vector<uint16_t> strip_lengths(ns);
+            for (auto& length : strip_lengths) {
+                if (!r.u16(length)) { error = r.error(); return false; }
+            }
+
+            bool has_faces = true;
+            if (has_presence_flags && !r.boolean(has_faces, false)) { error = r.error(); return false; }
+            if (has_faces) {
+                if (ns == 0) {
+                    if (!r.skip(static_cast<size_t>(nt) * 3u * sizeof(uint16_t))) {
+                        error = r.error(); return false;
+                    }
+                } else {
+                    for (const uint16_t length : strip_lengths) {
+                        if (!r.skip(static_cast<size_t>(length) * sizeof(uint16_t))) {
+                            error = r.error(); return false;
+                        }
+                    }
+                }
+            }
+
+            bool has_indices = false;
+            if (!r.boolean(has_indices, false)) { error = r.error(); return false; }
+            if (has_indices && !r.skip(static_cast<size_t>(nv) * nw)) { error = r.error(); return false; }
+        }
         return true;
     }
     if (type == "NiKeyframeData" || type == "NiTransformData") {
