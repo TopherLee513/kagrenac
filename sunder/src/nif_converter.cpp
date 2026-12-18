@@ -8,7 +8,6 @@
 #include "sunder/nif_document.hpp"
 #include "sunder/nif_scene.hpp"
 #include "sunder/gltf_writer.hpp"
-#include "sunder/world_scale.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -78,8 +77,8 @@ static bool is_collision_node(const std::string& name) {
     return false;
 }
 
-static void scale_positions_for_godot(std::vector<float>& positions) {
-    for (float& component : positions) component *= tes3_to_godot;
+static void scale_positions(std::vector<float>& positions, float unit_scale) {
+    for (float& component : positions) component *= unit_scale;
 }
 
 } // namespace
@@ -333,7 +332,8 @@ bool NIFConverter::build_gltf_mesh(const std::vector<const NIFMesh*>& meshes,
                                    const std::string& mesh_name,
                                    NIFProgressCallback cb,
                                    bool is_collision,
-                                   float collision_opacity) {
+                                   float collision_opacity,
+                                   float unit_scale) {
     if (meshes.empty()) {
         pimpl->last_error = "No meshes to export";
         return false;
@@ -403,7 +403,7 @@ bool NIFConverter::build_gltf_mesh(const std::vector<const NIFMesh*>& meshes,
     
     progress_cb(cb, 0.7f, "writing glTF");
     
-    scale_positions_for_godot(attrs.positions);
+    scale_positions(attrs.positions, unit_scale);
     writer.set_geometry(std::move(attrs), std::move(indices));
     writer.add_mesh(mesh_name, submeshes, mesh_name);
     
@@ -472,7 +472,7 @@ bool NIFConverter::build_combined_gltf(const std::vector<const NIFMesh*>& render
             vertex_offset += m->vertices.size() / 3;
         }
         
-        scale_positions_for_godot(attrs.positions);
+        scale_positions(attrs.positions, options.unit_scale);
         writer.set_geometry(std::move(attrs), std::move(indices));
         writer.add_mesh("Render", submeshes, "Render");
     }
@@ -510,7 +510,7 @@ bool NIFConverter::build_combined_gltf(const std::vector<const NIFMesh*>& render
         }
         
         if (!col_attrs.positions.empty()) {
-            scale_positions_for_godot(col_attrs.positions);
+            scale_positions(col_attrs.positions, options.unit_scale);
             writer.set_geometry(std::move(col_attrs), std::move(col_indices));
             writer.add_mesh("Collision", col_submeshes, "Collision");
         }
@@ -559,7 +559,7 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
         collision_meshes.end());
     
     // Always emit sibling .effects.json for non-mesh NIF data (lights, cameras,
-    // particles/controllers, hierarchy, skins) so Wraithguard can rebuild Godot trees.
+    // particles/controllers, hierarchy, skins) for an engine adapter to rebuild.
     auto write_sidecar = [&](bool meshless) -> bool {
         fs::path out_path(output_path);
         fs::path effects_path = out_path.parent_path() / (out_path.stem().string() + ".effects.json");
@@ -571,7 +571,7 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
         j["kind"] = meshless ? "nif_effect" : "nif_sidecar";
         j["note"] = meshless
             ? "No triangle mesh — particle/light/camera-only. Rebuild in the target engine from this JSON."
-            : "Non-mesh NIF data paired with sibling glTF. Wraithguard attaches lights/cameras/FX to the mesh tree.";
+            : "Non-mesh NIF data paired with sibling glTF for an engine adapter.";
         j["nif_version"] = info.version;
         j["nif_version_number"] = info.version_number;
         j["num_blocks"] = info.num_blocks;
@@ -732,12 +732,14 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
         std::string collision_output = (fs::path(parent) / (stem + "_col" + col_ext)).string();
         
         progress_cb(cb, 0.2f, "exporting render mesh");
-        if (!build_gltf_mesh(render_meshes, render_output, "Render", cb, false, 1.0f)) {
+        if (!build_gltf_mesh(render_meshes, render_output, "Render", cb, false, 1.0f,
+                             options.unit_scale)) {
             return false;
         }
         
         progress_cb(cb, 0.6f, "exporting collision mesh");
-        if (!build_gltf_mesh(collision_meshes, collision_output, "Collision", cb, true, options.collision_opacity)) {
+        if (!build_gltf_mesh(collision_meshes, collision_output, "Collision", cb, true,
+                             options.collision_opacity, options.unit_scale)) {
             return false;
         }
         
@@ -752,13 +754,15 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
         return true;
         
     } else if (has_collision && !has_render) {
-        if (!build_gltf_mesh(collision_meshes, output_path, "Collision", cb, true, options.collision_opacity))
+        if (!build_gltf_mesh(collision_meshes, output_path, "Collision", cb, true,
+                             options.collision_opacity, options.unit_scale))
             return false;
         write_sidecar(false);
         return true;
         
     } else {
-        if (!build_gltf_mesh(render_meshes, output_path, stem, cb, false, 1.0f))
+        if (!build_gltf_mesh(render_meshes, output_path, stem, cb, false, 1.0f,
+                             options.unit_scale))
             return false;
         write_sidecar(false);
         return true;

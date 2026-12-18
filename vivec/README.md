@@ -25,6 +25,7 @@ vivec set-data-files-output ./data_files
 
 ```sh
 vivec convert-nif-batch           # working plugin BSA plus loose-file fallback
+vivec convert-nif-batch --bsa "Fallout - Meshes.bsa" --game fo3 --output /tmp/fo3-meshes
 vivec convert-textures
 vivec convert-videos
 vivec asset-manifest              # reference-driven asset index
@@ -32,7 +33,7 @@ vivec extract-meshes --convert
 vivec list-bsa
 ```
 
-Use `--input <directory>` when intentionally converting a raw mesh directory. See `vivec --help` for options and `keening/` / `sunder/` documentation for library APIs.
+Use `--input <directory>` when intentionally converting a raw mesh directory. `--bsa <archive> --game tes4|fo3|fnv` converts an explicit archive without TES3 plugin-to-BSA assumptions; `--data-files <path>` adds loose mesh fallback and `--no-recursive` limits conversion to archive-root mesh entries. See `vivec --help` for options and `keening/` / `sunder/` documentation for library APIs.
 
 ## Godot builds (Wraithguard enabled)
 

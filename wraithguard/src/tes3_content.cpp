@@ -1,6 +1,6 @@
 #include <wraithguard/core/tes3_content.hpp>
 
-#include <sunder/world_scale.hpp>
+#include <sunder/tes3_units.hpp>
 
 #include <cmath>
 

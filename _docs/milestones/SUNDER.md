@@ -23,6 +23,7 @@ New Vegas share the TES4-family mesh and archive path. See
 - [x] Resolve asset paths across loose files and archives while retaining source provenance.
 - [x] Read supported TES3 and selected later Gamebryo NIF data through bounded reader/document/scene layers.
 - [x] Decode conditional Bethesda stream-header fields and expose the secondary stream version in synthetic Oblivion `20.0.0.5` and FO3/FNV `20.2.0.7` NIF headers (`sunder_nif_schema`). This verifies header layout only, not full scene decoding.
+- [x] Preserve modern NIF header string tables and resolve string-table references in scene strings; decode Bethesda `NiAVObject` flags as 32-bit values when the stream version is above 26, and honor FO3 material field conditions. Synthetic FO3 fixtures and 15/15 selected retail Fallout 3 marker NIF conversions pass.
 - [x] Decode TES4 BSA v103/v104 header and table integers explicitly as little-endian values; cover synthetic Oblivion and FO3 archives in `sunder_bsa_audio`. Host big-endian execution remains unverified.
 - [x] Convert supported NIF scene geometry to glTF using TinyGLTF-backed writing.
 - [x] Parse supported KF animation data and provide conversion/export paths.
@@ -30,9 +31,10 @@ New Vegas share the TES4-family mesh and archive path. See
 - [x] Convert BIK video to OGV when the configured FFmpeg backend is available.
 - [x] Detect BIKf/BIKb/BIKi signatures and identify NIF files by their NetImmerse header for asset routing (`sunder_format_detection`). This does not establish full decode/conversion coverage for every variant.
 - [x] Export supplied TES3 terrain data; Keening remains owner of LAND/LTEX semantics.
+- [x] Keep Sunder terrain vertices and NIF-derived geometry in source-space units by default. Generic glTF export can apply a caller-selected `unit_scale`; the Godot adapter owns TES3-to-meter conversion. This keeps engine choice out of Sunder's public API and implementation.
 - [x] Exercise BSA/audio, NIF schema, and KF converter paths with synthetic tests.
 
-Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraithguard content fixtures, plus desktop build. Supported versions and unimplemented block behavior are described in `sunder/README.md`.
+Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunder_source_units`, Wraithguard content fixtures, a CLI-only Sunder build with `ENABLE_GODOT=OFF`, and the Godot desktop adapter build. Supported versions and unimplemented block behavior are described in `sunder/README.md`.
 
 ## Archives and resolution
 
@@ -106,3 +108,5 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, Wraith
 | `dev-v0.1.5-alpha2` working tree | `sunder_bsa_audio` passed TES3 and TES4-family fixtures, including Oblivion-style v103 uncompressed data and a Fallout 3-style v104 fixture covering default zlib compression, a per-file uncompressed override, and a zero-byte entry at end-of-archive. | Synthetic fixtures only; retail Oblivion/FO3 archives, remaining flags, malformed-input coverage, and broad BSA compatibility remain open. |
 | `dev-v0.1.5-alpha2` working tree | `sunder_nif_schema` verifies Bethesda stream-version-aware schema selection, Oblivion `NiTexturingProperty`, FO3/Oblivion Havok material alternatives, and a synthetic Oblivion `NiTriStripsData` scene. A retail Oblivion BSA sample converted 178/200 selected NIF scenes. | Historical alpha2 result. Superseded for parse count by the alpha4 row. |
 | `dev-v0.1.5-alpha4` working tree | `sunder_nif_schema` passes, including 20.0.0.4 stencil/material, manager-controlled blend interpolator, 10.0.1.2 padded NiNode, and 10.0.1.2 `bhkNiTriStripsShape` fixtures. The same 200-mesh retail sample parses 200/200 through `Document::parse` and `Scene::parse`. | Parse only. glTF export of that sample was not run. Full Oblivion/FO3/FNV block coverage, animation, textures, and retail FO3 meshes remain open. |
+| `dev-v0.1.5-alpha4` working tree | `sunder_source_units` passes source-unit terrain and unit-scale default checks; CLI-only Sunder configuration/build succeeds with Godot disabled. The Godot desktop build also succeeds with scale conversion selected by Wraithguard's Godot adapter. Full CTest passes 23/23. | Build/test integration evidence only; does not increase NIF/BSA format coverage. Android and console builds remain unverified. |
+| `dev-v0.1.5-alpha4` working tree | `sunder_nif_schema` passes FO3 string-table, 32-bit BS stream flags, and conditional `NiMaterialProperty` fixtures. `vivec convert-nif-batch --bsa ... --game fo3 --no-recursive` converted all 15 top-level NIFs from the installed `Fallout - Meshes.bsa` to temporary glTF output. | Selected marker meshes only, not a full FO3 archive audit. Oblivion's comparable 27-entry top-level marker batch converted 13/27; other NIF variants and full archive conversion remain open. Proprietary assets/output are outside the repository. |

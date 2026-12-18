@@ -9,6 +9,11 @@ target_link_libraries(sunder_nif_schema_test PRIVATE sunder)
 target_compile_features(sunder_nif_schema_test PRIVATE cxx_std_20)
 add_test(NAME sunder_nif_schema COMMAND sunder_nif_schema_test "${CMAKE_SOURCE_DIR}/third_party/nif.xml")
 
+add_executable(sunder_units_test sunder_units_test.cpp)
+target_link_libraries(sunder_units_test PRIVATE sunder)
+target_compile_features(sunder_units_test PRIVATE cxx_std_20)
+add_test(NAME sunder_source_units COMMAND sunder_units_test)
+
 add_executable(keening_world_serializer_test world_serializer_test.cpp)
 target_link_libraries(keening_world_serializer_test PRIVATE keening)
 target_compile_features(keening_world_serializer_test PRIVATE cxx_std_20)

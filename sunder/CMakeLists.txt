@@ -89,8 +89,8 @@ if(TARGET rapidxml)
 endif()
 
 # ─── FFmpeg ───────────────────────────────────────────────────────────────
-# Local FFmpeg can be linked into the desktop CLI/Godot extension or bundled
-# beside the Android extension. The system executable remains an alternative
+# Local FFmpeg can be linked into desktop tools or bundled beside Android
+# consumers. The system executable remains an alternative
 # backend for native desktop and Termux builds.
 if(SUNDER_BUILD_VIDEO)
     set(_SUNDER_HAVE_FFMPEG FALSE)
@@ -121,7 +121,7 @@ endif()
 # nxdk provides Win32 synchronization through its C++ runtime. The portable
 # single-threaded WebAssembly preset has no pthread runtime; std::mutex remains
 # available as a single-threaded no-op in the Emscripten C++ runtime. Threaded
-# Godot Web builds enable pthread support in the root configuration.
+# Threaded Web builds enable pthread support in the root configuration.
 if(NOT NXDK AND NOT EMSCRIPTEN)
     find_package(Threads REQUIRED)
     target_link_libraries(sunder PRIVATE Threads::Threads)

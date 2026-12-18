@@ -123,7 +123,7 @@ until those systems exist. See [OpenMW cell settings](https://openmw.readthedocs
 
 The New Game spawn now uses the conventional TES3 Census Office position in
 `Imperial Prison Ship` (61, -135, 24 game units; 340° yaw), transformed through
-the shared TES3-to-Godot scale and axis mapping instead of averaging placed
+the Wraithguard Godot adapter's TES3 scale and axis mapping instead of averaging placed
 object positions. Teleport doors now transition directly without rotating the
 door mesh or collision body. Placed LIGH definitions with fire/flicker flags
 expose effect metadata, receive a lightweight flicker, and resolve their own

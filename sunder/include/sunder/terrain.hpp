@@ -47,7 +47,7 @@ public:
     );
     
     /**
-     * Generate vertex positions for a land tile
+     * Generate vertex positions for a land tile in TES3 source units
      * 
      * @param land Land tile data
      * @param vertices Output vertex positions (x,y,z interleaved)

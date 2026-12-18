@@ -1,7 +1,7 @@
 #include <wraithguard/pipeline.hpp>
 #include <wraithguard/tes3_transform.hpp>
 #include <wraithguard/export_layout.hpp>
-#include <sunder/world_scale.hpp>
+#include <wraithguard/world_scale.hpp>
 
 #include <cassert>
 #include <numbers>
@@ -47,7 +47,7 @@ static wraithguard::ConversionContext context(const fs::path& data, const fs::pa
 
 int main() {
     const auto point = wraithguard::tes3_point_to_godot(keening::tes3::Vector3{1.0f, 2.0f, 3.0f});
-    assert(point.is_equal_approx(godot::Vector3(1.0f, 3.0f, -2.0f) * sunder::tes3_to_godot));
+    assert(point.is_equal_approx(godot::Vector3(1.0f, 3.0f, -2.0f) * wraithguard::tes3_to_godot));
     const auto basis = wraithguard::tes3_rotation_to_godot(
         keening::tes3::Vector3{0.0f, 0.0f, std::numbers::pi_v<float> / 2});
     const auto rotated = basis.xform(godot::Vector3(1.0f, 0.0f, 0.0f));

@@ -8,7 +8,7 @@
 #include "console_output.hpp"
 #include "sunder/gltf_exporter.hpp"
 #include "sunder/gltf_writer.hpp"
-#include "sunder/world_scale.hpp"
+#include "sunder/tes3_units.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -81,9 +81,9 @@ bool ensure_heightmap(const LandTile& land,
     return true;
 }
 
-void apply_world_offset(std::vector<float>& vertices, int grid_x, int grid_y) {
-    const float ox = float(grid_x) * kCellSize * tes3_to_godot;
-    const float oz = float(grid_y) * kCellSize * tes3_to_godot;
+void apply_world_offset(std::vector<float>& vertices, int grid_x, int grid_y, float unit_scale) {
+    const float ox = float(grid_x) * kCellSize * unit_scale;
+    const float oz = float(grid_y) * kCellSize * unit_scale;
     for (size_t i = 0; i + 2 < vertices.size(); i += 3) {
         vertices[i]     += ox;
         vertices[i + 2] += oz;
@@ -105,9 +105,9 @@ bool GLTFExporter::build_terrain_mesh(const LandTile& land,
                                       std::vector<float>& normals,
                                       std::vector<float>& uvs,
                                       std::vector<uint32_t>& indices,
-                                      float height_scale) {
+                                      float unit_scale) {
     std::vector<float> hm;
-    if (!ensure_heightmap(land, hm, height_scale)) {
+    if (!ensure_heightmap(land, hm, unit_scale)) {
         return false;
     }
 
@@ -123,9 +123,9 @@ bool GLTFExporter::build_terrain_mesh(const LandTile& land,
         for (int x = 0; x < kLandSize; ++x) {
             const float h = hm[size_t(y * kLandSize + x)];
             // Local cell space: X east, Y up, Z north
-            vertices.push_back(float(x) * kStep * tes3_to_godot);
+            vertices.push_back(float(x) * kStep * unit_scale);
             vertices.push_back(h);
-            vertices.push_back(float(y) * kStep * tes3_to_godot);
+            vertices.push_back(float(y) * kStep * unit_scale);
             uvs.push_back(float(x) / 64.0f);
             uvs.push_back(float(y) / 64.0f);
         }
@@ -217,13 +217,13 @@ bool GLTFExporter::export_land(const LandTile& land,
     std::vector<float> vertices, normals, uvs;
     std::vector<uint32_t> indices;
 
-    if (!build_terrain_mesh(land, vertices, normals, uvs, indices, options.height_scale)) {
+    if (!build_terrain_mesh(land, vertices, normals, uvs, indices, options.unit_scale)) {
         std::cerr << "[GLTFExporter] no height data for LAND " << land.grid_key() << "\n";
         return false;
     }
 
     if (options.use_world_space) {
-        apply_world_offset(vertices, land.grid_x, land.grid_y);
+        apply_world_offset(vertices, land.grid_x, land.grid_y, options.unit_scale);
     }
 
     if (!options.include_normals) normals.clear();
@@ -321,11 +321,11 @@ bool GLTFExporter::export_combined(const std::vector<LandTile>& lands,
         const auto& land = lands[li];
         std::vector<float> vertices, normals, uvs;
         std::vector<uint32_t> indices;
-        if (!build_terrain_mesh(land, vertices, normals, uvs, indices, options.height_scale)) {
+        if (!build_terrain_mesh(land, vertices, normals, uvs, indices, options.unit_scale)) {
             continue;
         }
         // Combined export is always world-space so tiles abut correctly.
-        apply_world_offset(vertices, land.grid_x, land.grid_y);
+        apply_world_offset(vertices, land.grid_x, land.grid_y, options.unit_scale);
 
         const uint32_t vbase = uint32_t(all_pos.size() / 3);
         all_pos.insert(all_pos.end(), vertices.begin(), vertices.end());

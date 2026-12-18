@@ -5,7 +5,7 @@
 
 // sunder/src/terrain.cpp
 #include "sunder/terrain.hpp"
-#include "sunder/world_scale.hpp"
+#include "sunder/tes3_units.hpp"
 #include <cmath>
 #include <algorithm>
 
@@ -100,9 +100,9 @@ bool TerrainProcessor::generate_vertices(
             float local_x = static_cast<float>(x) * STEP_SIZE;
             float local_z = static_cast<float>(y) * STEP_SIZE;
             
-            vertices[idx * 3] = (world_space ? local_x + world_x : local_x) * tes3_to_godot;
-            vertices[idx * 3 + 1] = heightmap[idx] * tes3_to_godot;
-            vertices[idx * 3 + 2] = (world_space ? local_z + world_z : local_z) * tes3_to_godot;
+            vertices[idx * 3] = world_space ? local_x + world_x : local_x;
+            vertices[idx * 3 + 1] = heightmap[idx];
+            vertices[idx * 3 + 2] = world_space ? local_z + world_z : local_z;
         }
     }
     

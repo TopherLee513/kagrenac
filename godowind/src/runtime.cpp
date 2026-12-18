@@ -66,7 +66,7 @@
 #include <sunder/dds_decoder.hpp>
 #include <sunder/tga_decoder.hpp>
 #include <sunder/terrain.hpp>
-#include <sunder/world_scale.hpp>
+#include <wraithguard/world_scale.hpp>
 #include <sunder/nif_converter.hpp>
 #include <sunder/nif_schema.hpp>
 #include <wraithguard/asset_builder.hpp>
@@ -1420,9 +1420,9 @@ bool GodowindRuntime::play_sound_effect(const godot::String& sound_id_value,
     player->set_name(std_to_gd("Sound_" + sanitize_node_name(sound_id)));
     player->set_stream(audio);
     if (selected->max_distance > 0)
-        player->set_max_distance(sunder::to_godot(static_cast<float>(selected->max_distance)));
+        player->set_max_distance(wraithguard::to_godot(static_cast<float>(selected->max_distance)));
     if (selected->min_distance > 0)
-        player->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(selected->min_distance))));
+        player->set_unit_size(std::max(0.1f, wraithguard::to_godot(static_cast<float>(selected->min_distance))));
     if (selected->volume < 1.0f)
         player->set_volume_db(20.0f * std::log10(std::max(selected->volume, 0.0001f)));
     add_child(player);
@@ -2441,7 +2441,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             node->set_name(std_to_gd(n + "_Light"));
             node->set_transform(xf);
             node->set_param(godot::Light3D::PARAM_RANGE,
-                sunder::to_godot(light_record->radius));
+                wraithguard::to_godot(light_record->radius));
             node->set_color(godot::Color(light_record->color.r, light_record->color.g,
                                           light_record->color.b, 1.0f));
             node->set_param(godot::Light3D::PARAM_ENERGY, 1.0f);
@@ -2485,9 +2485,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     emitter->set_stream(audio);
                     emitter->set_transform(xf);
                     if (sound_record->max_distance > 0)
-                        emitter->set_max_distance(sunder::to_godot(static_cast<float>(sound_record->max_distance)));
+                        emitter->set_max_distance(wraithguard::to_godot(static_cast<float>(sound_record->max_distance)));
                     if (sound_record->min_distance > 0)
-                        emitter->set_unit_size(std::max(0.1f, sunder::to_godot(static_cast<float>(sound_record->min_distance))));
+                        emitter->set_unit_size(std::max(0.1f, wraithguard::to_godot(static_cast<float>(sound_record->min_distance))));
                     if (sound_record->volume < 1.0f)
                         emitter->set_volume_db(20.0f * std::log10(std::max(sound_record->volume, 0.0001f)));
                     emitter->set_meta("tes3_sound_id", std_to_gd(sound_id));
@@ -2587,7 +2587,7 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     if (terrain_below_water) {
         godot::Ref<godot::PlaneMesh> water_mesh;
         water_mesh.instantiate();
-        water_mesh->set_size(godot::Vector2(sunder::godot_cell_size, sunder::godot_cell_size));
+        water_mesh->set_size(godot::Vector2(wraithguard::godot_cell_size, wraithguard::godot_cell_size));
         godot::Ref<godot::StandardMaterial3D> water_material;
         water_material.instantiate();
         water_material->set_albedo(godot::Color(0.12, 0.28, 0.34, 0.72));
@@ -2598,9 +2598,9 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         water->set_name("CELL_Water");
         water->set_mesh(water_mesh);
         water->set_position(godot::Vector3(
-            (grid_x + 0.5f) * sunder::godot_cell_size,
-            sunder::to_godot(exterior_cell->water_height),
-            -(grid_y + 0.5f) * sunder::godot_cell_size));
+            (grid_x + 0.5f) * wraithguard::godot_cell_size,
+            wraithguard::to_godot(exterior_cell->water_height),
+            -(grid_y + 0.5f) * wraithguard::godot_cell_size));
         water->set_meta("tes3_water_height", exterior_cell->water_height);
         root->add_child(water);
     }
@@ -2619,9 +2619,9 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         const int i = z * 65 + x;
         // Morrowind is Z-up and Y-north. Godot is Y-up, and north becomes -Z,
         // which reverses triangle winding unless the indices are flipped below.
-        const float wx = (grid_x * sunder::tes3_cell_size + x * sunder::tes3_land_step) * sunder::tes3_to_godot;
-        const float wz = -(grid_y * sunder::tes3_cell_size + z * sunder::tes3_land_step) * sunder::tes3_to_godot;
-        vertices.set(i, godot::Vector3(wx, heights[static_cast<size_t>(i)] * sunder::tes3_to_godot, wz));
+        const float wx = (grid_x * wraithguard::tes3_cell_size + x * wraithguard::tes3_land_step) * wraithguard::tes3_to_godot;
+        const float wz = -(grid_y * wraithguard::tes3_cell_size + z * wraithguard::tes3_land_step) * wraithguard::tes3_to_godot;
+        vertices.set(i, godot::Vector3(wx, heights[static_cast<size_t>(i)] * wraithguard::tes3_to_godot, wz));
         // One LTEX square covers a 4x4 quad. Integer edges repeat as the next tile's 0.
         uvs.set(i, godot::Vector2(static_cast<float>(x) / 4.0f, static_cast<float>(z) / 4.0f));
         godot::Vector3 normal(0.0f, 1.0f, 0.0f);
@@ -2654,7 +2654,7 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
             const int zu = std::min(64, z + 1);
             const float dyx = (heights[static_cast<size_t>(z * 65 + xr)] - heights[static_cast<size_t>(z * 65 + xl)]) * 0.5f;
             const float dyz = (heights[static_cast<size_t>(zu * 65 + x)] - heights[static_cast<size_t>(zd * 65 + x)]) * 0.5f;
-            godot::Vector3 normal(-dyx, sunder::tes3_land_step, dyz);
+            godot::Vector3 normal(-dyx, wraithguard::tes3_land_step, dyz);
             if (normal.length_squared() < 0.0001f) normal = godot::Vector3(0.0f, 1.0f, 0.0f);
             else normal = normal.normalized();
             normals.set(i, normal);
@@ -3089,6 +3089,14 @@ godot::String GodowindRuntime::find_video_path(const godot::String& filename) co
 
 godot::String GodowindRuntime::menu_video_path() const {
     return find_video_path("mw_menu.bik");
+}
+
+godot::String GodowindRuntime::user_world_map_path() const {
+    return godot::String("user://") + wraithguard::tes3::kPaperMapRelativePath;
+}
+
+godot::String GodowindRuntime::world_map_source_url() const {
+    return wraithguard::tes3::kPaperMapSourceUrl;
 }
 
 godot::Ref<godot::Image> GodowindRuntime::load_menu_background() {

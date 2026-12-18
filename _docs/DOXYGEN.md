@@ -31,11 +31,9 @@ files under Data Files, and retains discovered-archive fallback behavior for
 compatibility. The source and ordering are part of the resolution result so
 baked export and Godowind streaming can use the same policy.
 
-## TES3 world scale
+## TES3 source units
 
-`sunder::tes3_to_godot` is the shared conversion factor, currently `1 / 69.99`
-Godot units per Morrowind unit. Terrain dimensions and heights, NIF geometry,
-reference placement, collision, and camera defaults must use this same factor.
-An exterior cell is 8192 TES3 units wide, or about 117 Godot units after
-conversion. Do not scale vertical terrain while leaving horizontal placement
-at raw game-unit dimensions.
+Sunder terrain and NIF parsing preserve source-space coordinates. `GLTFExportOptions::unit_scale`
+lets the caller select an output-unit conversion; its engine-neutral default is
+1.0. Wraithguard's Godot adapter applies the TES3-to-meter scale to exported
+terrain and meshes, and converts plugin positions at the engine boundary.

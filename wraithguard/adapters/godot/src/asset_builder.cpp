@@ -7,7 +7,7 @@
 #include <wraithguard/godot_types.hpp>
 #include <sunder/nif_converter.hpp>
 #include <sunder/dds_decoder.hpp>
-#include <sunder/world_scale.hpp>
+#include <wraithguard/world_scale.hpp>
 #include <sunder/scene.hpp>
 #include <sunder/scene_json.hpp>
 #include <nlohmann/json.hpp>
@@ -54,7 +54,7 @@ static godot::Transform3D scene_node_transform(const sunder::scene::Node& n) {
 // on their side, which is why the prison hull never stood around the clutter.
 static godot::Vector3 nif_point_to_godot(const godot::Vector3& nif) {
     const types::Vector3 source = godot_types::from_godot(nif);
-    return godot_types::to_godot(types::Vector3{source.x, source.z, -source.y}) * sunder::tes3_to_godot;
+    return godot_types::to_godot(types::Vector3{source.x, source.z, -source.y}) * wraithguard::tes3_to_godot;
 }
 
 static godot::Vector3 nif_normal_to_godot(const godot::Vector3& nif) {

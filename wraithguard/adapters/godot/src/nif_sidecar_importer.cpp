@@ -4,7 +4,7 @@
  */
 
 #include "wraithguard/nif_sidecar_importer.hpp"
-#include <sunder/world_scale.hpp>
+#include <wraithguard/world_scale.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -236,9 +236,9 @@ bool NifSidecarImporter::emit_godot_tscn(const std::string& output_tscn_path) co
             if (c == ' ' || c == '/' || c == '\\') c = '_';
         out << "[node name=\"" << safe << "\" type=\"Node3D\" parent=\".\"]\n";
         out << "transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, "
-            << n.translation[0] * sunder::tes3_to_godot << ", "
-            << n.translation[1] * sunder::tes3_to_godot << ", "
-            << n.translation[2] * sunder::tes3_to_godot << ")\n";
+            << n.translation[0] * wraithguard::tes3_to_godot << ", "
+            << n.translation[1] * wraithguard::tes3_to_godot << ", "
+            << n.translation[2] * wraithguard::tes3_to_godot << ")\n";
         if (n.has_geometry)
             out << "; geometry present in glTF\n";
         if (n.skin_instance >= 0)
@@ -254,9 +254,9 @@ bool NifSidecarImporter::emit_godot_tscn(const std::string& output_tscn_path) co
             if (c == ' ' || c == '/' || c == '\\') c = '_';
         out << "[node name=\"" << name << "\" type=\"" << gtype << "\" parent=\".\"]\n";
         out << "transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, "
-            << L.translation[0] * sunder::tes3_to_godot << ", "
-            << L.translation[1] * sunder::tes3_to_godot << ", "
-            << L.translation[2] * sunder::tes3_to_godot << ")\n";
+            << L.translation[0] * wraithguard::tes3_to_godot << ", "
+            << L.translation[1] * wraithguard::tes3_to_godot << ", "
+            << L.translation[2] * wraithguard::tes3_to_godot << ")\n";
         out << "light_color = Color(" << L.diffuse[0] << ", " << L.diffuse[1] << ", "
             << L.diffuse[2] << ", 1)\n";
         out << "light_energy = " << L.dimmer << "\n";
@@ -265,7 +265,7 @@ bool NifSidecarImporter::emit_godot_tscn(const std::string& output_tscn_path) co
             float range = 5.0f;
             if (L.quadratic > 1e-6f) range = std::sqrt(std::max(0.0f, 1.0f / L.quadratic));
             else if (L.linear > 1e-6f) range = 1.0f / L.linear;
-            out << "omni_range = " << range * sunder::tes3_to_godot << "\n";
+            out << "omni_range = " << range * wraithguard::tes3_to_godot << "\n";
         }
         out << "\n";
         ++li;
@@ -278,9 +278,9 @@ bool NifSidecarImporter::emit_godot_tscn(const std::string& output_tscn_path) co
             if (c == ' ' || c == '/' || c == '\\') c = '_';
         out << "[node name=\"" << name << "\" type=\"Camera3D\" parent=\".\"]\n";
         out << "transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, "
-            << C.translation[0] * sunder::tes3_to_godot << ", "
-            << C.translation[1] * sunder::tes3_to_godot << ", "
-            << C.translation[2] * sunder::tes3_to_godot << ")\n";
+            << C.translation[0] * wraithguard::tes3_to_godot << ", "
+            << C.translation[1] * wraithguard::tes3_to_godot << ", "
+            << C.translation[2] * wraithguard::tes3_to_godot << ")\n";
         out << "fov = " << C.fov_y_deg << "\n";
         out << "near = " << C.near_z << "\n";
         out << "far = " << C.far_z << "\n";

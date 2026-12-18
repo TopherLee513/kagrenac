@@ -17,11 +17,8 @@ struct GLTFExportOptions {
     bool use_world_space = true;
     bool include_normals = true;
     bool include_uvs = true;
-    /**
-     * Uniform TES→Godot scale applied to heights AND XZ (cell step + world offset).
-     * Default is @ref sunder::tes3_to_godot. Do not set height without XZ.
-     */
-    float height_scale = 1.0f / 69.99f;
+    /** Uniform source-unit scale for all positions written to glTF. */
+    float unit_scale = 1.0f;
     bool embed_buffers = true;
     bool generate_combined_mesh = false;  // Combine all cells into one GLTF
 };
@@ -61,7 +58,7 @@ private:
                             std::vector<float>& normals,
                             std::vector<float>& uvs,
                             std::vector<uint32_t>& indices,
-                            float height_scale);
+                            float unit_scale);
 };
 
 } // namespace sunder::tes3

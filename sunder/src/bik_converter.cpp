@@ -55,8 +55,8 @@ static bool ends_with_ci(const std::string& s, const std::string& suf) {
 
 #if defined(SUNDER_EMBED_FFMPEG)
 
-// Embedded Android conversion targets Godot's VideoStreamTheora. Keep the
-// requested container truthful: an MP4 renamed to .ogv is not playable.
+// Embedded Android conversion emits portable codecs in the requested
+// container. An MP4 renamed to .ogv is not playable.
 static bool embed_transcode(const std::string& input, const std::string& output,
                             VideoFormat format,
                                    std::function<void(float)> progress,
@@ -145,7 +145,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         goto cleanup;
     }
 
-    // Godot 4.3's VideoStreamTheora requires Ogg/Theora on Android.
+    // Ogg/Theora with Vorbis audio is the portable Android playback profile.
     {
         const AVCodec* encoder = ogv
             ? avcodec_find_encoder_by_name("libtheora")
@@ -714,8 +714,8 @@ bool BikConverter::convert(const std::string& input, const std::string& output,
     }
 
 #if defined(SUNDER_EMBED_FFMPEG)
-    // A Godot Theora stream must be Ogg/Theora, with Vorbis audio where
-    // available. Fail explicitly if this FFmpeg build lacks those encoders.
+    // Keep Ogg/Theora output explicit, with Vorbis audio where available.
+    // Fail clearly when this FFmpeg build lacks those encoders.
     return embed_transcode(input, actual_output, actual_format, options.progress, &m_cancelled);
 #else
     (void)actual_format;

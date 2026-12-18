@@ -131,9 +131,10 @@ build.
   and the Godot adapter consume that scene. A later TES3 / TES4-family split
   stays inside that one parse.
 - `sunder::terrain`, `sunder::tes3` land tiles, and `GLTFExporter` all turn
-  LAND into meshes, and the exporter applies the Godot scale. Sunder keeps
-  the height samples and the scale constant. Which LAND belongs to which cell
-  stays in Wraithguard. Godot terrain resources stay in the adapter.
+  LAND into meshes in source units. The generic exporter accepts an explicit
+  unit scale. Wraithguard's Godot adapter chooses meters and applies its own
+  game-to-engine transforms. Which LAND belongs to which cell stays in
+  Wraithguard; Godot terrain resources stay in the adapter.
 - `sunder-image` is the stb/DDS/TGA path. `sunder-video` is the FFmpeg path.
   `sunder-audio` shares that FFmpeg backend when a decoder is real. Choosing
   a sound record, volume, and world position stays in Wraithguard and the

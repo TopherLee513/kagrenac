@@ -24,7 +24,7 @@
 #include <sunder/kf_converter.hpp>
 #include <sunder/image_converter.hpp>
 #include <sunder/bik_converter.hpp>
-#include <sunder/world_scale.hpp>
+#include <wraithguard/world_scale.hpp>
 
 #include <filesystem>
 #include <iostream>
@@ -505,7 +505,9 @@ struct Pipeline::Impl {
             fs::path out = root_out / model;
             out.replace_extension(".gltf");
             fs::create_directories(out.parent_path());
-            if (converter.to_gltf(info, out.string())) ++done;
+            sunder::NIFConversionOptions conversion_options;
+            conversion_options.unit_scale = wraithguard::tes3_to_godot;
+            if (converter.to_gltf(info, out.string(), nullptr, conversion_options)) ++done;
             else { ++failed; report.failed_files.push_back(model); }
         }
         report.meshes_converted += done;
@@ -679,7 +681,7 @@ struct Pipeline::Impl {
     options.include_normals = true;
     options.include_uvs = true;
     // Match horizontal terrain dimensions and Godowind's live terrain scale.
-    options.height_scale = sunder::tes3_to_godot;
+    options.unit_scale = wraithguard::tes3_to_godot;
     options.embed_buffers = true;
     
     sunder::tes3::GLTFExporter exporter;

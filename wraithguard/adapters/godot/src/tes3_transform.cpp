@@ -1,7 +1,7 @@
 #include <wraithguard/tes3_transform.hpp>
 #include <wraithguard/godot_types.hpp>
 
-#include <sunder/world_scale.hpp>
+#include <wraithguard/world_scale.hpp>
 
 namespace wraithguard {
 
@@ -10,7 +10,7 @@ godot::Vector3 tes3_point_to_godot(const keening::tes3::Vector3& p) {
 }
 
 godot::Vector3 tes3_point_to_godot(const types::Vector3& p) {
-    return godot_types::to_godot(types::Vector3{p.x, p.z, -p.y}) * sunder::tes3_to_godot;
+    return godot_types::to_godot(types::Vector3{p.x, p.z, -p.y}) * wraithguard::tes3_to_godot;
 }
 
 // Morrowind turns an object around Z, then Y, then X, and each angle is

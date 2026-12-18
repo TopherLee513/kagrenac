@@ -114,10 +114,16 @@ bool Document::parse(const std::vector<uint8_t>& data, std::string& error) {
             for (uint32_t i = 0; i < string_count; ++i) {
                 uint32_t string_length = 0;
                 if (!r.u32(string_length) || string_length > maximum_string_length ||
-                    string_length > r.remaining() || !r.skip(string_length)) {
+                    string_length > r.remaining()) {
                     error = "truncated or invalid NIF string table";
                     return false;
                 }
+                std::vector<uint8_t> bytes;
+                if (!r.bytes(bytes, string_length)) {
+                    error = "truncated NIF string table entry";
+                    return false;
+                }
+                string_table_.emplace_back(bytes.begin(), bytes.end());
             }
         }
         if (version_ >= V_5_0_0_6) {
@@ -160,6 +166,31 @@ bool Document::parse(const std::vector<uint8_t>& data, std::string& error) {
 
 bool Document::modern_block_table() const noexcept { return version_ >= V_5_0_0_1; }
 bool Document::has_block_sizes() const noexcept { return !block_sizes_.empty(); }
+
+bool Document::read_string(Reader& reader, std::string& value, std::string& error) const {
+    if (version_ < V_20_1_0_1) {
+        if (reader.sized_string(value)) return true;
+        error = reader.error();
+        return false;
+    }
+
+    uint32_t index = 0;
+    if (!reader.u32(index)) {
+        error = reader.error();
+        return false;
+    }
+    if (index == UINT32_MAX) {
+        value.clear();
+        return true;
+    }
+    if (index >= string_table_.size()) {
+        error = "NIF string table index " + std::to_string(index) +
+                " is out of range (" + std::to_string(string_table_.size()) + " strings)";
+        return false;
+    }
+    value = string_table_[index];
+    return true;
+}
 
 bool Document::read_roots(Reader& reader, std::string& error) {
     uint32_t count = 0;

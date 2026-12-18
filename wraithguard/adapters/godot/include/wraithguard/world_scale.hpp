@@ -1,20 +1,25 @@
 /**
  * @file wraithguard/include/wraithguard/world_scale.hpp
- * @brief Re-export of the shared TES3→Godot scale for Wraithguard callers.
+ * @brief TES3 source-unit conversion at the Godot adapter boundary.
  *
- * The authoritative constant lives in sunder/world_scale.hpp so Sunder terrain
- * conversion, Wraithguard scene export, and Godowind streaming share one value.
+ * Sunder exposes game-space dimensions and portable conversion options. This
+ * adapter chooses meters as Godot's world units and owns the target-specific
+ * names and conversion helpers.
  */
 #pragma once
 
-#include <sunder/world_scale.hpp>
+#include <sunder/tes3_units.hpp>
 
 namespace wraithguard {
 
-using sunder::tes3_to_godot;
+inline constexpr float tes3_to_godot = sunder::tes3_unit_to_meters;
 using sunder::tes3_cell_size;
 using sunder::tes3_land_step;
-using sunder::godot_cell_size;
-using sunder::to_godot;
+
+inline constexpr float godot_cell_size = tes3_cell_size * tes3_to_godot;
+
+inline constexpr float to_godot(float tes_units) noexcept {
+    return tes_units * tes3_to_godot;
+}
 
 } // namespace wraithguard

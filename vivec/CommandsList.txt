@@ -57,6 +57,7 @@ list-folder <folder> [Optional.bsa]          List BSA folder entries
 list-bsa [Optional.bsa]                      List BSA root folders / summary
 convert-nif <path>                           Single NIF → glTF
 convert-nif-batch                            Working plugin BSA + loose meshes → glTF
+convert-nif-batch --bsa <file> --game <id>   Convert meshes directly from a TES4-family BSA
 convert-textures                             BSA raw/textures → textures/ (workspace default)
 clean-raw [--meshes|--textures|--all]        Delete raw/ after convert (keeps converted)
 convert-splash                               Splash screens → PNG

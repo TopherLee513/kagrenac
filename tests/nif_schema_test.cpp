@@ -24,7 +24,8 @@ int main(int argc, char** argv) {
     }
 
     const auto make_modern_header = [](uint32_t version, uint32_t user_version,
-                                       uint32_t stream_version) {
+                                       uint32_t stream_version, const std::string& block_type,
+                                       uint32_t block_size) {
         std::vector<uint8_t> bytes;
         const std::string header = version == 0x14000005u
             ? "Gamebryo File Format, Version 20.0.0.5\n"
@@ -53,10 +54,10 @@ int main(int argc, char** argv) {
         append_export_string("export");
         if (stream_version >= 103) append_export_string("path");
         append_u16(1); // One block type.
-        append_u32(6);
-        for (const char c : std::string("NiNode")) append_u8(static_cast<uint8_t>(c));
+        append_u32(static_cast<uint32_t>(block_type.size()));
+        for (const char c : block_type) append_u8(static_cast<uint8_t>(c));
         append_u16(0); // Block type index.
-        if (version >= 0x14020005u) append_u32(0); // Empty block payload.
+        if (version >= 0x14020005u) append_u32(block_size);
         if (version >= 0x14010001u) {
             append_u32(1); // One header string.
             append_u32(4); // Maximum string length.
@@ -73,7 +74,7 @@ int main(int argc, char** argv) {
              std::pair<uint32_t, uint32_t>{0x14000005u, 11u},
              std::pair<uint32_t, uint32_t>{0x14020007u, 34u}}) {
         sunder::nif::Document document;
-        const auto bytes = make_modern_header(version, 11, stream_version);
+        const auto bytes = make_modern_header(version, 11, stream_version, "NiNode", 0);
         if (!document.parse(bytes, error) || document.version() != version ||
             document.user_version() != 11 || document.user_version_2() != stream_version ||
             document.blocks().size() != 1 || document.blocks().front().type != "NiNode" ||
@@ -130,11 +131,58 @@ int main(int argc, char** argv) {
         std::cerr << "Generic 10.0.1.0 padded NiNode parsing failed: " << error << '\n';
         return 1;
     }
-    auto truncated_fo3_header = make_modern_header(0x14020007u, 11, 34);
+    auto truncated_fo3_header = make_modern_header(0x14020007u, 11, 34, "NiNode", 0);
     truncated_fo3_header.pop_back();
     sunder::nif::Document truncated_document;
     if (truncated_document.parse(truncated_fo3_header, error)) {
         std::cerr << "Truncated FO3 NIF group table was accepted\n";
+        return 1;
+    }
+    auto oblivion_integer_extra = make_modern_header(
+        0x14000005u, 11, 11, "NiIntegerExtraData", 0);
+    oblivion_integer_extra.pop_back(); // Replace the header fixture's first-body sentinel.
+    const auto append_integer_u32 = [](std::vector<uint8_t>& bytes, uint32_t value) {
+        for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>(value >> (8 * i)));
+    };
+    append_integer_u32(oblivion_integer_extra, 8); // "BSXFlags" string length.
+    for (const char c : std::string("BSXFlags"))
+        oblivion_integer_extra.push_back(static_cast<uint8_t>(c));
+    append_integer_u32(oblivion_integer_extra, 32); // Editor marker flag.
+    append_integer_u32(oblivion_integer_extra, 0); // No root footer entries.
+    sunder::nif::Document integer_extra_document;
+    sunder::nif::Scene integer_extra_scene;
+    if (!integer_extra_document.parse(oblivion_integer_extra, error) ||
+        !integer_extra_scene.parse(integer_extra_document, error)) {
+        std::cerr << "Oblivion NiIntegerExtraData block parsing failed: " << error << '\n';
+        return 1;
+    }
+    auto fo3_integer_extra = make_modern_header(
+        0x14020007u, 11, 34, "NiIntegerExtraData", 8);
+    append_integer_u32(fo3_integer_extra, 0); // String-table index for "TEST".
+    append_integer_u32(fo3_integer_extra, 32); // Editor marker flag.
+    append_integer_u32(fo3_integer_extra, 0); // No root footer entries.
+    sunder::nif::Document fo3_integer_document;
+    sunder::nif::Scene fo3_integer_scene;
+    if (!fo3_integer_document.parse(fo3_integer_extra, error) ||
+        fo3_integer_document.string_table().size() != 1 ||
+        fo3_integer_document.string_table().front() != "TEST" ||
+        !fo3_integer_scene.parse(fo3_integer_document, error)) {
+        std::cerr << "FO3 NIF string-table reference parsing failed: " << error << '\n';
+        return 1;
+    }
+    auto fo3_material = make_modern_header(
+        0x14020007u, 11, 34, "NiMaterialProperty", 48);
+    append_integer_u32(fo3_material, 0); // Name index.
+    append_integer_u32(fo3_material, 0); // No extra data.
+    append_integer_u32(fo3_material, 0xffffffffu); // No controller.
+    for (int i = 0; i < 9; ++i) append_integer_u32(fo3_material, 0); // Three colors and three scalars.
+    append_integer_u32(fo3_material, 0); // No root footer entries.
+    sunder::nif::Document fo3_material_document;
+    sunder::nif::Scene fo3_material_scene;
+    if (!fo3_material_document.parse(fo3_material, error) ||
+        !fo3_material_scene.parse(fo3_material_document, error) ||
+        fo3_material_scene.materials().size() != 1) {
+        std::cerr << "FO3 NiMaterialProperty stream-version parsing failed: " << error << '\n';
         return 1;
     }
     if (!schema.has_type("NiTextureEffect") || !schema.has_type("NiGeometryDataFlags")) {

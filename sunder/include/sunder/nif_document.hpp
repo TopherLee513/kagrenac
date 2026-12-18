@@ -41,6 +41,7 @@ public:
     const std::vector<std::string>& block_types() const noexcept { return block_types_; }
     const std::vector<uint16_t>& block_type_indices() const noexcept { return block_type_indices_; }
     const std::vector<uint32_t>& block_sizes() const noexcept { return block_sizes_; }
+    const std::vector<std::string>& string_table() const noexcept { return string_table_; }
     std::vector<BlockRecord>& blocks() noexcept { return blocks_; }
     const std::vector<BlockRecord>& blocks() const noexcept { return blocks_; }
     const std::vector<int32_t>& roots() const noexcept { return roots_; }
@@ -49,6 +50,7 @@ public:
     bool modern_block_table() const noexcept;
     bool has_block_sizes() const noexcept;
     bool read_roots(Reader& reader, std::string& error);
+    bool read_string(Reader& reader, std::string& value, std::string& error) const;
 
     Reader reader(size_t offset, size_t size = static_cast<size_t>(-1)) const;
 
@@ -65,6 +67,7 @@ private:
     std::vector<std::string> block_types_;
     std::vector<uint16_t> block_type_indices_;
     std::vector<uint32_t> block_sizes_;
+    std::vector<std::string> string_table_;
     std::vector<BlockRecord> blocks_;
     std::vector<int32_t> roots_;
     size_t body_offset_ = 0;

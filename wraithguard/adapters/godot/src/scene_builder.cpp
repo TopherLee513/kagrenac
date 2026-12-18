@@ -13,7 +13,7 @@
 
 #include <sunder/stream.hpp>
 #include <sunder/bsa_reader.hpp>
-#include <sunder/world_scale.hpp>
+#include <wraithguard/world_scale.hpp>
 
 #include <filesystem>
 #include <cctype>

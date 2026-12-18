@@ -603,6 +603,26 @@ int cmd_convert_nif_batch(const CommandArgs& args) {
     settings.load();
     const std::string game_id = settings.game_id.empty() ? "tes3" : settings.game_id;
 
+    // Allow direct archive audits/conversion for games whose plugin-to-BSA
+    // ownership rules differ from TES3. The caller supplies game identity for
+    // output organization; Sunder still detects and decodes the archive itself.
+    if (args.has_flag("--bsa")) {
+        const fs::path bsa = args.get_value("--bsa", "");
+        if (bsa.empty() || !fs::is_regular_file(bsa)) {
+            std::cerr << "BSA file not found. Usage: convert-nif-batch --bsa <archive.bsa>"
+                         " [--game tes4|fo3|fnv] [--data-files <path>] [--output <dir>]"
+                         " [--no-recursive]\n";
+            return 1;
+        }
+        const fs::path data_root = args.has_flag("--data-files")
+            ? fs::path(args.get_value("--data-files", ""))
+            : fs::path(settings.data_files_path);
+        return convert_nif_batch_from_bsa(bsa, data_root,
+                                           args.get_value("--output", ""),
+                                           !args.has_flag("--no-recursive"),
+                                           args.get_value("--game", game_id));
+    }
+
     std::string input_dir = args.get_value("--input", "");
     if (input_dir.empty() && args.size() == 0) {
         const fs::path bsa = default_bsa();
@@ -638,7 +658,8 @@ int cmd_convert_nif_batch(const CommandArgs& args) {
         std::cerr << "Mesh input not found: " << (input_dir.empty() ? "(unset)" : input_dir) << "\n"
                   << "  Tip: vivec extract-meshes\n"
                   << "       vivec convert-nif-batch\n"
-                  << "  Optional: convert-nif-batch [--input dir] [--output dir]\n";
+                  << "  Optional: convert-nif-batch [--input dir] [--output dir]\n"
+                  << "            convert-nif-batch --bsa <archive.bsa> [--game tes4|fo3|fnv]\n";
         if (settings.data_files_path.empty())
             std::cerr << "No data_files_path. Run: vivec use \"/path/to/Data Files\"\n";
         return 1;

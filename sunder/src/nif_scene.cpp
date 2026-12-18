@@ -384,7 +384,7 @@ bool Scene::parse(Document& document, std::string& error) {
 
 bool Scene::parse_object_net(Reader& r, Node* node, std::string& error) {
     std::string name;
-    if (!r.sized_string(name)) { error = r.error(); return false; }
+    if (!document_->read_string(r, name, error)) return false;
     if (node) node->name = name;
     if (document_->version() < V_10_0_1_0) {
         int32_t extra=-1, controller=-1;
@@ -392,7 +392,13 @@ bool Scene::parse_object_net(Reader& r, Node* node, std::string& error) {
         if (node && extra >= 0) node->extra_data.push_back(extra);
     } else {
         uint32_t count=0;
-        if (!r.u32(count) || count > MAX_ARRAY) { error="invalid extra data count"; return false; }
+        if (!r.u32(count) || count > MAX_ARRAY) {
+            error = r.error().empty()
+                ? "invalid extra data count " + std::to_string(count) +
+                      " at block offset 0x" + hex(static_cast<uint32_t>(r.tell()))
+                : r.error();
+            return false;
+        }
         for (uint32_t i=0;i<count;++i) {
             int32_t x=-1;
             if (!read_ref(r,x)) { error=r.error(); return false; }
@@ -424,7 +430,9 @@ bool Scene::parse_bounding_volume(Reader& r, std::string& error, bool old_morrow
 }
 
 // Reimplemented without aliasing tricks.
-static bool read_av_transform_and_properties(Reader& r, Node& node, uint32_t version, bool old, std::string& error) {
+static bool read_av_transform_and_properties(Reader& r, Node& node, uint32_t version,
+                                            uint32_t bs_stream_version, bool old,
+                                            std::string& error) {
     if (old) {
         // TES3 / NetImmerse 4.0.0.2: Flags are uint16 (not uint32).
         // Reading u32 here desyncs the stream → "invalid child count" / "truncated integer".
@@ -471,8 +479,15 @@ static bool read_av_transform_and_properties(Reader& r, Node& node, uint32_t ver
         }
         return true;
     }
-    uint16_t flags=0; Vector3 tr{}; Matrix33 rot{}; float scale=1; uint32_t props=0;
-    if(!r.u16(flags)||!r.vec3(tr)||!r.matrix33(rot)||!r.f32(scale)||!r.u32(props)||props>MAX_ARRAY){error=r.error();return false;}
+    uint32_t flags=0; Vector3 tr{}; Matrix33 rot{}; float scale=1; uint32_t props=0;
+    const bool wide_flags = bs_stream_version > 26;
+    const bool flags_ok = wide_flags ? r.u32(flags) : [&]() {
+        uint16_t compact = 0;
+        if (!r.u16(compact)) return false;
+        flags = compact;
+        return true;
+    }();
+    if(!flags_ok||!r.vec3(tr)||!r.matrix33(rot)||!r.f32(scale)||!r.u32(props)||props>MAX_ARRAY){error=r.error();return false;}
     node.flags=flags; node.translation[0]=tr.x;node.translation[1]=tr.y;node.translation[2]=tr.z;
     const Quaternion q=matrix_to_quaternion(rot); node.rotation[0]=q.x;node.rotation[1]=q.y;node.rotation[2]=q.z;node.rotation[3]=q.w;node.scale=scale;
     node.properties.resize(props); for(auto& p:node.properties) if(!read_ref(r,p)){error=r.error();return false;}
@@ -485,7 +500,7 @@ bool Scene::parse_node(uint32_t index, const std::string& type, Reader& r, std::
     if (type == "RootCollisionNode" || type == "AvoidNode")
         n.collision = true;
     if(!parse_object_net(r,&n,error)) return false;
-    if(!read_av_transform_and_properties(r,n,document_->version(),old,error)) return false;
+    if(!read_av_transform_and_properties(r,n,document_->version(),document_->user_version_2(),old,error)) return false;
     uint32_t count=0; if(!r.u32(count)||count>MAX_ARRAY){error="invalid child count";return false;}
     n.children.resize(count); for(auto& c:n.children) if(!read_ref(r,c)){error=r.error();return false;}
     // Num Effects was added to Bethesda-stream NiNode blocks. Generic
@@ -508,12 +523,12 @@ bool Scene::parse_node(uint32_t index, const std::string& type, Reader& r, std::
 bool Scene::parse_geometry(uint32_t index, const std::string& type, Reader& r, std::string& error, bool old) {
     Node& n=nodes_[index];
     if(!parse_object_net(r,&n,error)) return false;
-    if(!read_av_transform_and_properties(r,n,document_->version(),old,error)) return false;
+    if(!read_av_transform_and_properties(r,n,document_->version(),document_->user_version_2(),old,error)) return false;
     n.geometry=true;
     if(!read_ref(r,n.geometry_data)||!read_ref(r,n.skin_instance)){error=r.error();return false;}
     if(!old) {
         bool has_shader=false; if(!r.boolean(has_shader,false)){error=r.error();return false;}
-        if(has_shader){std::string shader;int32_t extra=-1;if(!r.sized_string(shader)||!r.i32(extra)){error=r.error();return false;}}
+        if(has_shader){std::string shader;int32_t extra=-1;if(!document_->read_string(r,shader,error)||!r.i32(extra)){if(error.empty())error=r.error();return false;}}
         if(type=="NiParticleSystem" || type=="NiMeshParticleSystem") { bool world=true;uint32_t modifiers=0;if(!r.boolean(world,false)||!r.u32(modifiers)||modifiers>MAX_ARRAY){error=r.error();return false;}for(uint32_t i=0;i<modifiers;++i){int32_t m=-1;if(!read_ref(r,m)){error=r.error();return false;}} }
     }
     (void)type;
@@ -644,16 +659,24 @@ bool Scene::parse_material(uint32_t index, Reader& r, std::string& error) {
     Material m;
     if (!parse_object_net(r, nullptr, error)) return false;
     uint16_t flags = 0;
-    Color3 a{}, d{}, s{}, e{};
+    Color3 a{1,1,1}, d{1,1,1}, s{}, e{};
     // Flags present through 10.0.1.2 (includes all TES3)
     if (document_->version() <= 0x0A000102u && !r.u16(flags)) {
         error = r.error();
         return false;
     }
-    if (!r.color3(a) || !r.color3(d) || !r.color3(s) || !r.color3(e) ||
-        !r.f32(m.glossiness) || !r.f32(m.alpha)) {
+    const uint32_t bs_stream = document_->user_version_2();
+    if ((bs_stream <= 26 && (!r.color3(a) || !r.color3(d))) ||
+        !r.color3(s) || !r.color3(e) || !r.f32(m.glossiness) || !r.f32(m.alpha)) {
         error = r.error();
         return false;
+    }
+    if (bs_stream > 21) {
+        float emissive_multiplier = 1.0f;
+        if (!r.f32(emissive_multiplier)) { error = r.error(); return false; }
+        e.r *= emissive_multiplier;
+        e.g *= emissive_multiplier;
+        e.b *= emissive_multiplier;
     }
     m.ambient[0]=a.r; m.ambient[1]=a.g; m.ambient[2]=a.b;
     m.diffuse[0]=d.r; m.diffuse[1]=d.g; m.diffuse[2]=d.b;
@@ -789,13 +812,13 @@ bool Scene::parse_source_texture(uint32_t index, Reader& r, std::string& error, 
     constexpr uint32_t V_10_0_1_3=0x0A000103u;
     constexpr uint32_t V_10_1_0_0=0x0A010000u;
     if(external){
-        if(!r.sized_string(t.path)){error=r.error();return false;}
+        if(!document_->read_string(r,t.path,error))return false;
         if(version>=V_10_1_0_0){int32_t pixel=-1;if(!read_ref(r,pixel)){error=r.error();return false;}}
     }else if(version<=V_10_0_1_3){
         uint8_t internal=0;if(!r.u8(internal)){error=r.error();return false;}
         if(internal){int32_t ref=-1;if(!read_ref(r,ref)){error=r.error();return false;}}
     }else{
-        std::string source;if(!r.sized_string(source)){error=r.error();return false;}
+        std::string source;if(!document_->read_string(r,source,error))return false;
         int32_t pixel=-1;if(!read_ref(r,pixel)){error=r.error();return false;}
     }
     uint32_t layout=0,mips=0,alpha=0;if(!r.u32(layout)||!r.u32(mips)||!r.u32(alpha)){error=r.error();return false;}
@@ -918,7 +941,7 @@ bool Scene::parse_controller(uint32_t index, const std::string& type, Reader& r,
     }
 
     // Unknown controller: TES3 bodies are usually a single Data ref after the shared header.
-    // Consume that ref when possible so the stream stays aligned; record for Wraithguard.
+    // Consume that ref when possible so the stream stays aligned; preserve it in diagnostics.
     (void)index;
     if(old){
         int32_t data=-1;
@@ -1165,7 +1188,7 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
        type=="NiSpotLight"||type=="NiTextureEffect"){
         Node tmp;
         if(!parse_object_net(r,&tmp,error)) return false;
-        if(!read_av_transform_and_properties(r,tmp,document_->version(),/*old=*/true,error)) return false;
+        if(!read_av_transform_and_properties(r,tmp,document_->version(),document_->user_version_2(),/*old=*/true,error)) return false;
         // NiDynamicEffect: list of affected nodes
         uint32_t naffected=0;
         if(!r.u32(naffected)||naffected>MAX_ARRAY){error=r.error().empty()?"bad dynamic effect list":r.error();return false;}
@@ -1212,7 +1235,7 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
     if(type=="NiCamera"){
         Node tmp;
         if(!parse_object_net(r,&tmp,error)) return false;
-        if(!read_av_transform_and_properties(r,tmp,document_->version(),/*old=*/true,error)) return false;
+        if(!read_av_transform_and_properties(r,tmp,document_->version(),document_->user_version_2(),/*old=*/true,error)) return false;
         // TES3 NiCamera after AVObject: frustum L/R/T/B/N/F (6 floats) + viewport L/R/T/B + LOD (5 floats)
         Camera cam;
         cam.block_index = static_cast<int32_t>(index);
@@ -1347,6 +1370,20 @@ bool Scene::parse_morrowind_block(uint32_t index, const std::string& type, Reade
 bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader& r, std::string& error) {
     if (type == "NiAlphaProperty") return parse_alpha_property(index, r, error);
     const bool old=false;
+    if (type == "NiIntegerExtraData") {
+        // TES4-family NiExtraData stores its object name before the payload;
+        // unlike TES3 it has no linked-list reference or byte-count prefix.
+        std::string name;
+        uint32_t value = 0;
+        if (!document_->read_string(r, name, error)) return false;
+        if (!r.u32(value)) {
+            error = r.error().empty() ? "invalid NiIntegerExtraData" : r.error();
+            return false;
+        }
+        diagnostics_[index] = std::move(name);
+        integer_extra_data_[index] = value;
+        return true;
+    }
     if(is_node_type(type)) return parse_node(index,type,r,error,old);
     if(is_geometry_type(type)) return parse_geometry(index,type,r,error,old);
     if(is_geometry_data_type(type)) return parse_geometry_data(index,type,r,error,old);
@@ -1386,7 +1423,7 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         error = schema_error;
         return false;
     }
-    if(type=="NiCamera"){Node tmp; if(!parse_object_net(r,&tmp,error))return false; const bool oldcam=document_->version()<V_10_0_1_0; if(!read_av_transform_and_properties(r,tmp,document_->version(),oldcam,error))return false; if(!oldcam){uint16_t flags=0;bool ortho=false;if(!r.u16(flags)||!r.skip(6*4)||!r.boolean(ortho,false)||!r.skip(5*4))return false;}else{if(!r.skip(6*4+5*4))return false;} int32_t scene=-1;if(!read_ref(r,scene))return false;uint32_t n=0;if(!r.u32(n))return false;if(!oldcam&&!r.u32(n))return false;return true;}
+    if(type=="NiCamera"){Node tmp; if(!parse_object_net(r,&tmp,error))return false; const bool oldcam=document_->version()<V_10_0_1_0; if(!read_av_transform_and_properties(r,tmp,document_->version(),document_->user_version_2(),oldcam,error))return false; if(!oldcam){uint16_t flags=0;bool ortho=false;if(!r.u16(flags)||!r.skip(6*4)||!r.boolean(ortho,false)||!r.skip(5*4))return false;}else{if(!r.skip(6*4+5*4))return false;} int32_t scene=-1;if(!read_ref(r,scene))return false;uint32_t n=0;if(!r.u32(n))return false;if(!oldcam&&!r.u32(n))return false;return true;}
     if(type=="NiBoolData"){return skip_key_group(r,1);}
     if(type=="NiFloatData"){return skip_key_group(r,4);}
     if(type=="NiPosData"){return skip_key_group(r,12);}
@@ -1397,17 +1434,17 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         // Gamebryo 20.x inherits the named NiExtraData header; the legacy
         // Next Extra Data reference exists only through NIF 4.2.2.0.
         std::string name, value;
-        if (!r.sized_string(name) || !r.sized_string(value)) { error=r.error(); return false; }
+        if (!document_->read_string(r,name,error) || !document_->read_string(r,value,error)) return false;
         return true;
     }
     if(type=="NiTextKeyExtraData"){
         // NiExtraData carries a name from 10.0.1.0. The Next Extra Data link
         // exists only through 4.2.2.0, which the Morrowind parser still reads.
         std::string name; uint32_t count=0;
-        if(!r.sized_string(name)||!r.u32(count)||count>MAX_ARRAY){
+        if(!document_->read_string(r,name,error)||!r.u32(count)||count>MAX_ARRAY){
             error=r.error().empty()?"invalid NiTextKeyExtraData":r.error(); return false;
         }
-        for(uint32_t i=0;i<count;++i){float t=0;std::string s;if(!r.f32(t)||!r.sized_string(s)){error=r.error();return false;}}
+        for(uint32_t i=0;i<count;++i){float t=0;std::string s;if(!r.f32(t)||!document_->read_string(r,s,error)){if(error.empty())error=r.error();return false;}}
         return true;
     }
     if(type.rfind("Ni",0)==0 && type.find("Property")!=std::string::npos) return skip_property(type,r,error,false);

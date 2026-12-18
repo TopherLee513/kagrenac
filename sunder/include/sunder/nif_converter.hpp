@@ -98,6 +98,8 @@ struct NIFConversionOptions {
     bool optimize_meshes = true;                // Merge/optimize meshes
     float collision_opacity = 0.3f;             // Alpha for collision meshes
     std::string collision_color = "00ff00";     // Hex color for collision
+    /** Scale source-space positions for the target glTF consumer. */
+    float unit_scale = 1.0f;
 };
 
 // ─── NIF Converter ──────────────────────────────────────────────────────
@@ -242,7 +244,8 @@ private:
                          const std::string& mesh_name,
                          NIFProgressCallback cb,
                          bool is_collision = false,
-                         float collision_opacity = 0.3f);
+                         float collision_opacity = 0.3f,
+                         float unit_scale = 1.0f);
     
     /**
      * Build a combined glTF with both render and collision meshes

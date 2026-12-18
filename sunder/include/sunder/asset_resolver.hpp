@@ -35,7 +35,7 @@ struct AssetResolution {
 /**
  * Resolves TES3 assets without copying them and preserves source provenance.
  *
- * Resolution precedence (baked manifest + Godowind stream must match):
+ * Resolution precedence (baked manifest and streaming consumers must match):
  *   1. the working plugin's BSA, then its masters in reverse load order,
  *   2. other discovered BSAs as a compatibility fallback,
  *   3. loose files under Data Files.
