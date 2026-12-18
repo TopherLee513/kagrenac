@@ -160,6 +160,8 @@ static func find_install_path(game_id: String, configured_path: String) -> Strin
 		if candidate.is_empty():
 			continue
 		var folder := data_files_path(candidate)
+		if not DirAccess.dir_exists_absolute(folder):
+			continue
 		for file in DirAccess.get_files_at(folder):
 			if file.to_lower() == title.to_lower() + ".esm":
 				if is_valid_master_file(folder.path_join(file), game_id):

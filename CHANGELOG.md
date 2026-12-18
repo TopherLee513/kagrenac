@@ -8,7 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Fix Godot 4.3 GDScript startup parsing by using constant array literals for game IDs; align TouchHUD script references with the unique button names in its scene and cover those bindings in the UI smoke test.
+- Fix Godot 4.3 GDScript startup parsing by using constant array literals for game IDs; align TouchHUD script references with the unique button names in its scene and cover those bindings in the UI smoke test. Skip nonexistent install-path candidates during launcher scanning so a fresh launch does not log directory-open errors.
 - Add scene-authored Oblivion and Fallout 3 launcher choices and persist/validate separate install paths. An experimental TES4 runtime path can load the installed Oblivion Imperial Prison and Fallout 3 Vault 101 demo CELLs, build placed meshes/collision, and seed the existing player controller; the combined gameplay/doors milestone remains open pending interactive validation.
 - Guard Morrowind-only test executables when configuring a TES4-only build; the independent TES4 build now compiles and its 11 CTest cases pass.
 - Fix Player screen profile bindings and align the UI smoke test with the current screen navigation model.
