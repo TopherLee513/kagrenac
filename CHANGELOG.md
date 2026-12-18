@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode Fallout 3 ANIO animated-object records and their IDLE links; the installed retail `Fallout3.esm` audit dispatches all 101 records.
 - Decode Fallout 3 VTYP voice definitions and flags in Keening; the installed retail `Fallout3.esm` audit dispatches all 75 records.
 - Decode Fallout 3 AVIF actor-value metadata in Keening, including names, descriptions, and UI icons; the installed retail `Fallout3.esm` audit dispatches all 60 records.
 - Decode Fallout 3 IDLM idle markers in Keening, including timer, flags, and referenced IDLE forms; all 122 retail records dispatch in the full Fallout3.esm audit.

@@ -175,6 +175,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("VTYP", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_voice_type(r, w.voice_types);
     });
+    add("ANIO", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_animated_object(r, w.animated_objects);
+    });
     add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ltex(r, w.ltex);
     });

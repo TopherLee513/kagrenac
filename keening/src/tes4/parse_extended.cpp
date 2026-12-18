@@ -308,6 +308,23 @@ bool RecordParser::ingest_voice_type(const ESMRecord& rec, std::vector<VoiceType
     return true;
 }
 
+bool RecordParser::ingest_animated_object(const ESMRecord& rec,
+                                         std::vector<AnimatedObjectRecord>& out) {
+    AnimatedObjectRecord object;
+    object.form_id = rec.form_id;
+    object.editor_id = rec.get_string("EDID");
+    object.model_path = rec.get_string("MODL");
+    if (const auto* data = rec.find("DATA"); data && data->data.size() >= 4)
+        object.idle_animation_id = read_formid(data);
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "MODB" || sub.type == "MODT" || sub.type == "MODS" ||
+            sub.type == "MODD")
+            object.model_metadata[sub.type] = sub.data;
+    }
+    out.push_back(std::move(object));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

@@ -373,6 +373,14 @@ struct VoiceTypeRecord {
     uint8_t flags = 0;
 };
 
+struct AnimatedObjectRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    ModelPath model_path;
+    FormID idle_animation_id = 0;
+    std::map<std::string, std::vector<uint8_t>> model_metadata;
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1161,6 +1169,7 @@ struct WorldData {
     std::vector<IdleMarkerRecord> idle_markers;
     std::vector<ActorValueInfoRecord> actor_value_info;
     std::vector<VoiceTypeRecord> voice_types;
+    std::vector<AnimatedObjectRecord> animated_objects;
     std::vector<LtexRecord> ltex;
     
     // Objects

@@ -341,6 +341,26 @@ int main(int argc, char** argv) {
         assert(voices.front().editor_id == "FemaleDefault" && voices.front().flags == 0x03);
     }
 
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord animated_record;
+        animated_record.type = "ANIO";
+        animated_record.form_id = 0x01000068;
+        animated_record.subrecords.push_back({"EDID", str("AnimatedDoor")});
+        animated_record.subrecords.push_back({"MODL", str("Doors\\Animated.nif")});
+        std::vector<uint8_t> animation; u32(animation, 0x01000069);
+        animated_record.subrecords.push_back({"DATA", animation});
+        animated_record.subrecords.push_back({"MODT", {1, 2, 3}});
+        std::vector<keening::tes4::AnimatedObjectRecord> objects;
+        assert(parser.ingest_animated_object(animated_record, objects));
+        assert(objects.size() == 1);
+        assert(objects.front().form_id == 0x01000068);
+        assert(objects.front().editor_id == "AnimatedDoor");
+        assert(objects.front().model_path == "Doors\\Animated.nif");
+        assert(objects.front().idle_animation_id == 0x01000069);
+        assert(objects.front().model_metadata.at("MODT") == (std::vector<uint8_t>{1, 2, 3}));
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -1152,6 +1172,13 @@ int main(int argc, char** argv) {
         sub(voice_payload, "DNAM", {0x02});
         const auto voice = record("VTYP", 0x01000095, voice_payload);
         file.insert(file.end(), voice.begin(), voice.end());
+        std::vector<uint8_t> animated_payload;
+        sub(animated_payload, "EDID", str("FamilyAnimatedObject"));
+        sub(animated_payload, "MODL", str("Doors\\FamilyAnimated.nif"));
+        std::vector<uint8_t> animation_id; u32(animation_id, 0x01000090);
+        sub(animated_payload, "DATA", animation_id);
+        const auto animated = record("ANIO", 0x01000096, animated_payload);
+        file.insert(file.end(), animated.begin(), animated.end());
     }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
@@ -1559,6 +1586,10 @@ int main(int argc, char** argv) {
         assert(world.voice_types.size() == 1 && world.voice_types.front().form_id == 0x01000095);
         assert(world.voice_types.front().flags == 0x02);
         assert(world.unhandled_type_counts.find("VTYP") == world.unhandled_type_counts.end());
+        assert(world.animated_objects.size() == 1);
+        assert(world.animated_objects.front().form_id == 0x01000096);
+        assert(world.animated_objects.front().idle_animation_id == 0x01000090);
+        assert(world.unhandled_type_counts.find("ANIO") == world.unhandled_type_counts.end());
     }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";
