@@ -152,6 +152,33 @@ bool RecordParser::ingest_navmesh(const ESMRecord& rec, std::vector<NavmeshRecor
     return true;
 }
 
+bool RecordParser::ingest_idle_animation(const ESMRecord& rec,
+                                         std::vector<IdleAnimationRecord>& out) {
+    IdleAnimationRecord idle;
+    idle.form_id = rec.form_id;
+    idle.editor_id = rec.get_string("EDID");
+    idle.model_path = rec.get_string("MODL");
+    if (const auto* data = rec.find("DATA"); data && data->data.size() >= 7) {
+        idle.animation_group = data->data[0];
+        idle.looping_min = data->data[1];
+        idle.looping_max = data->data[2];
+        idle.replay_delay = static_cast<int16_t>(read_uint16(data, 4));
+        idle.flags = data->data[6];
+    }
+    if (const auto* related = rec.find("ANAM"); related && related->data.size() >= 8) {
+        idle.parent_idle_id = read_formid(related, 0);
+        idle.previous_sibling_idle_id = read_formid(related, 4);
+    }
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "CTDA") idle.conditions.push_back(sub.data);
+        else if (sub.type == "MODB" || sub.type == "MODT" || sub.type == "MODS" ||
+                 sub.type == "MODD")
+            idle.model_metadata[sub.type] = sub.data;
+    }
+    out.push_back(std::move(idle));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

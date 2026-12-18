@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode Fallout 3 IDLE records in Keening, including animation group/timing fields and related-idle links; the installed retail `Fallout3.esm` audit dispatches all 1,247 records. KF playback remains open.
 - Decode Fallout 3 navigation mesh records in Keening, including packed geometry and door/external links; the installed retail `Fallout3.esm` audit dispatches all 7,198 NAVM records. Runtime navigation remains open.
 - Read TES4 numeric subrecord fields without `std::bit_cast`. Android NDK r25 provides `<bit>` but does not declare `std::bit_cast`, so those reads now copy the assembled little-endian bits.
 - Record the beta refactor audit: one Sunder archive index, one NIF scene product, one Wraithguard preparation path for bake and streaming, and a Kagrenac-GX split into game generation, world management, and gameplay.

@@ -943,7 +943,8 @@ int cmd_audit(const CommandArgs& args) {
         std::cout << "TES4 semantic records: objects=" << world.total_objects
                   << " items=" << world.total_items
                   << " characters=" << world.total_characters
-                  << " navmeshes=" << world.navmeshes.size() << "\n";
+                  << " navmeshes=" << world.navmeshes.size()
+                  << " idle_animations=" << world.idle_animations.size() << "\n";
         if (world.unhandled_type_counts.empty()) {
             std::cout << "Unhandled record types: none\n";
         } else {

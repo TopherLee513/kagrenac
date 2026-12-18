@@ -157,6 +157,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("NAVM", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_navmesh(r, w.navmeshes);
     });
+    add("IDLE", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_idle_animation(r, w.idle_animations);
+    });
     add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ltex(r, w.ltex);
     });

@@ -157,6 +157,33 @@ int main(int argc, char** argv) {
         assert(parsed.unknown_grid_data == (std::vector<uint8_t>{0xde, 0xad}));
     }
 
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord idle_record;
+        idle_record.type = "IDLE";
+        idle_record.form_id = 0x01000054;
+        idle_record.subrecords.push_back({"EDID", str("TestIdle")});
+        idle_record.subrecords.push_back({"MODL", str("Characters\\Idle.kf")});
+        std::vector<uint8_t> data{5, 2, 4, 0}; u16(data, 125); data.push_back(1); data.push_back(0);
+        idle_record.subrecords.push_back({"DATA", data});
+        std::vector<uint8_t> related; u32(related, 0x01000055); u32(related, 0x01000056);
+        idle_record.subrecords.push_back({"ANAM", related});
+        idle_record.subrecords.push_back({"CTDA", {1, 2, 3}});
+        idle_record.subrecords.push_back({"MODT", {4, 5}});
+        std::vector<keening::tes4::IdleAnimationRecord> idles;
+        assert(parser.ingest_idle_animation(idle_record, idles));
+        assert(idles.size() == 1);
+        assert(idles.front().form_id == 0x01000054 && idles.front().editor_id == "TestIdle");
+        assert(idles.front().model_path == "Characters\\Idle.kf");
+        assert(idles.front().animation_group == 5 && idles.front().looping_min == 2);
+        assert(idles.front().looping_max == 4 && idles.front().replay_delay == 125);
+        assert(idles.front().flags == 1);
+        assert(idles.front().parent_idle_id == 0x01000055);
+        assert(idles.front().previous_sibling_idle_id == 0x01000056);
+        assert(idles.front().conditions == (std::vector<std::vector<uint8_t>>{{1, 2, 3}}));
+        assert(idles.front().model_metadata.at("MODT") == (std::vector<uint8_t>{4, 5}));
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -928,6 +955,12 @@ int main(int argc, char** argv) {
         sub(navmesh_payload, "DATA", navmesh_data);
         const auto navmesh = record("NAVM", 0x01000089, navmesh_payload);
         file.insert(file.end(), navmesh.begin(), navmesh.end());
+        std::vector<uint8_t> idle_payload;
+        sub(idle_payload, "EDID", str("FamilyIdle"));
+        sub(idle_payload, "MODL", str("Characters\\Idle.kf"));
+        sub(idle_payload, "DATA", {0, 1, 2, 0, 0, 0, 0, 0});
+        const auto idle = record("IDLE", 0x01000090, idle_payload);
+        file.insert(file.end(), idle.begin(), idle.end());
     }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
@@ -1316,6 +1349,9 @@ int main(int argc, char** argv) {
         assert(world.navmeshes.front().form_id == 0x01000089);
         assert(world.navmeshes.front().cell_id == 0x01000088);
         assert(world.unhandled_type_counts.find("NAVM") == world.unhandled_type_counts.end());
+        assert(world.idle_animations.size() == 1);
+        assert(world.idle_animations.front().form_id == 0x01000090);
+        assert(world.unhandled_type_counts.find("IDLE") == world.unhandled_type_counts.end());
     }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";

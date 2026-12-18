@@ -287,6 +287,21 @@ struct NavmeshRecord {
     std::vector<uint8_t> unknown_grid_data;
 };
 
+struct IdleAnimationRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    ModelPath model_path;
+    FormID parent_idle_id = 0;
+    FormID previous_sibling_idle_id = 0;
+    uint8_t animation_group = 0;
+    uint8_t looping_min = 0;
+    uint8_t looping_max = 0;
+    int16_t replay_delay = 0;
+    uint8_t flags = 0;
+    std::vector<std::vector<uint8_t>> conditions; // CTDA, preserved raw.
+    std::map<std::string, std::vector<uint8_t>> model_metadata; // MODB/MODT/MODS/MODD.
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1069,6 +1084,7 @@ struct WorldData {
     std::vector<RegionRecord> regions;
     std::vector<PathgridRecord> pathgrids;
     std::vector<NavmeshRecord> navmeshes;
+    std::vector<IdleAnimationRecord> idle_animations;
     std::vector<LtexRecord> ltex;
     
     // Objects
