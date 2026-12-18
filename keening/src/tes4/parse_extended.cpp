@@ -260,6 +260,30 @@ bool RecordParser::ingest_terminal(const ESMRecord& rec, std::vector<TerminalRec
     return true;
 }
 
+bool RecordParser::ingest_idle_marker(const ESMRecord& rec, std::vector<IdleMarkerRecord>& out) {
+    IdleMarkerRecord marker;
+    marker.form_id = rec.form_id;
+    marker.editor_id = rec.get_string("EDID");
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "OBND")
+            marker.object_bounds_data = sub.data;
+        else if (sub.type == "IDLF" && !sub.data.empty())
+            marker.flags = sub.data[0];
+        else if (sub.type == "IDLC") {
+            marker.animation_count_data = sub.data;
+            if (!sub.data.empty()) marker.declared_animation_count = sub.data[0];
+        } else if (sub.type == "IDLT" && sub.data.size() >= 4) {
+            marker.idle_timer_setting = read_float(&sub);
+        } else if (sub.type == "IDLA") {
+            marker.raw_animation_blocks.push_back(sub.data);
+            for (size_t offset = 0; offset + 4 <= sub.data.size(); offset += 4)
+                marker.animation_ids.push_back(read_formid(&sub, offset));
+        }
+    }
+    out.push_back(std::move(marker));
+    return true;
+}
+
 bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& out) {
     LtexRecord l;
     l.form_id = rec.form_id;

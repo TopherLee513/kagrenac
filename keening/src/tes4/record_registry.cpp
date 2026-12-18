@@ -166,6 +166,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("TERM", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_terminal(r, w.terminals);
     });
+    add("IDLM", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_idle_marker(r, w.idle_markers);
+    });
     add("LTEX", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_ltex(r, w.ltex);
     });

@@ -345,6 +345,18 @@ struct TerminalRecord {
     std::map<std::string, std::vector<uint8_t>> model_metadata;
 };
 
+struct IdleMarkerRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    uint8_t flags = 0;
+    uint8_t declared_animation_count = 0;
+    float idle_timer_setting = 0.0f;
+    std::vector<FormID> animation_ids;
+    std::vector<uint8_t> object_bounds_data;
+    std::vector<uint8_t> animation_count_data;
+    std::vector<std::vector<uint8_t>> raw_animation_blocks;
+};
+
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
 
 struct StaticRecord {
@@ -1130,6 +1142,7 @@ struct WorldData {
     std::vector<IdleAnimationRecord> idle_animations;
     std::vector<NoteRecord> notes;
     std::vector<TerminalRecord> terminals;
+    std::vector<IdleMarkerRecord> idle_markers;
     std::vector<LtexRecord> ltex;
     
     // Objects

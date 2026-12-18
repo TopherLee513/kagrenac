@@ -278,6 +278,33 @@ int main(int argc, char** argv) {
         assert(parsed.menu_items[1].flags == 0x01);
     }
 
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord marker_record;
+        marker_record.type = "IDLM";
+        marker_record.form_id = 0x01000063;
+        marker_record.subrecords.push_back({"EDID", str("TestIdleMarker")});
+        marker_record.subrecords.push_back({"OBND", {1, 2, 3, 4}});
+        marker_record.subrecords.push_back({"IDLF", {0x05}});
+        marker_record.subrecords.push_back({"IDLC", {2, 0, 0, 0}});
+        std::vector<uint8_t> timer; f32(timer, 1.25f);
+        marker_record.subrecords.push_back({"IDLT", timer});
+        std::vector<uint8_t> animation_ids; u32(animation_ids, 0x01000064);
+        u32(animation_ids, 0x01000065);
+        marker_record.subrecords.push_back({"IDLA", animation_ids});
+        std::vector<keening::tes4::IdleMarkerRecord> markers;
+        assert(parser.ingest_idle_marker(marker_record, markers));
+        assert(markers.size() == 1);
+        const auto& parsed = markers.front();
+        assert(parsed.form_id == 0x01000063 && parsed.editor_id == "TestIdleMarker");
+        assert(parsed.object_bounds_data == (std::vector<uint8_t>{1, 2, 3, 4}));
+        assert(parsed.flags == 0x05 && parsed.declared_animation_count == 2);
+        assert(parsed.animation_count_data == (std::vector<uint8_t>{2, 0, 0, 0}));
+        assert(parsed.idle_timer_setting == 1.25f);
+        assert(parsed.animation_ids == (std::vector<uint32_t>{0x01000064, 0x01000065}));
+        assert(parsed.raw_animation_blocks.size() == 1);
+    }
+
     // Oblivion ENIT ends after value/flags; Fallout extends it with
     // withdrawal, addiction chance, and consume sound FormIDs.
     for (const auto game : {keening::GameId::Tes4, keening::GameId::Fo3,
@@ -1070,6 +1097,14 @@ int main(int argc, char** argv) {
         sub(terminal_payload, "RNAM", str("Family result"));
         const auto terminal = record("TERM", 0x01000092, terminal_payload);
         file.insert(file.end(), terminal.begin(), terminal.end());
+        std::vector<uint8_t> marker_payload;
+        sub(marker_payload, "EDID", str("FamilyIdleMarker"));
+        sub(marker_payload, "IDLF", {1});
+        sub(marker_payload, "IDLC", {1, 0, 0, 0});
+        std::vector<uint8_t> marker_animation; u32(marker_animation, 0x01000090);
+        sub(marker_payload, "IDLA", marker_animation);
+        const auto marker = record("IDLM", 0x01000093, marker_payload);
+        file.insert(file.end(), marker.begin(), marker.end());
     }
 
     std::ofstream out(path,std::ios::binary); out.write(reinterpret_cast<const char*>(file.data()),file.size()); out.close();
@@ -1468,6 +1503,9 @@ int main(int argc, char** argv) {
         assert(world.terminals.front().menu_items.size() == 1);
         assert(world.terminals.front().menu_items.front().text == "Family menu");
         assert(world.unhandled_type_counts.find("TERM") == world.unhandled_type_counts.end());
+        assert(world.idle_markers.size() == 1 && world.idle_markers.front().form_id == 0x01000093);
+        assert(world.idle_markers.front().animation_ids == (std::vector<uint32_t>{0x01000090}));
+        assert(world.unhandled_type_counts.find("IDLM") == world.unhandled_type_counts.end());
     }
 
     const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";
