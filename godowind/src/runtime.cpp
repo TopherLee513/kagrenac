@@ -3250,7 +3250,16 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(int grid_x, int grid_y, godot:
                     -static_cast<float>(static_cast<int8_t>(land.normals[n + 1])) / 127.0f);
                 normals.set(i, normal.length_squared() > 0.0001f ? normal.normalized() : godot::Vector3(0, 1, 0));
             } else {
-                normals.set(i, godot::Vector3(0, 1, 0));
+                const int left = std::max(0, x - 1), right = std::min(kSide - 1, x + 1);
+                const int near_z = std::max(0, z - 1), far_z = std::min(kSide - 1, z + 1);
+                const float dx = (land.heightmap[static_cast<size_t>(z * kSide + right)]
+                    - land.heightmap[static_cast<size_t>(z * kSide + left)])
+                    / static_cast<float>(right - left);
+                const float dz = (land.heightmap[static_cast<size_t>(far_z * kSide + x)]
+                    - land.heightmap[static_cast<size_t>(near_z * kSide + x)])
+                    / static_cast<float>(far_z - near_z);
+                const godot::Vector3 normal(-dx * kUnitScale, step, dz * kUnitScale);
+                normals.set(i, normal.normalized());
             }
             if (!colors.is_empty()) {
                 const size_t c = static_cast<size_t>(i) * 3u;
