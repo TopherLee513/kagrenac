@@ -49,6 +49,9 @@ struct Node {
     std::vector<std::int32_t> children;
     std::vector<std::int32_t> meshes;
     bool collision = false;
+    // The source NIF attaches a Havok collision object to this scene node.
+    // This remains separate from collision geometry recovered as a mesh.
+    bool has_collision_object = false;
     bool hidden = false;
 };
 

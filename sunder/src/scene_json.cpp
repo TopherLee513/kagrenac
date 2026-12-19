@@ -13,7 +13,7 @@ nlohmann::json to_json(const Scene& s) {
     j["version"] = 1;
     j["root"] = s.root;
     j["nodes"] = nlohmann::json::array();
-    for (const auto& n : s.nodes) j["nodes"].push_back({{"name",n.name},{"translation",{n.translation[0],n.translation[1],n.translation[2]}},{"rotation",{n.rotation[0],n.rotation[1],n.rotation[2],n.rotation[3]}},{"scale",n.scale},{"children",n.children},{"meshes",n.meshes},{"collision",n.collision}});
+    for (const auto& n : s.nodes) j["nodes"].push_back({{"name",n.name},{"translation",{n.translation[0],n.translation[1],n.translation[2]}},{"rotation",{n.rotation[0],n.rotation[1],n.rotation[2],n.rotation[3]}},{"scale",n.scale},{"children",n.children},{"meshes",n.meshes},{"collision",n.collision},{"has_collision_object",n.has_collision_object}});
     j["meshes"] = nlohmann::json::array();
     for (const auto& m : s.meshes) j["meshes"].push_back({{"name",m.name},{"positions",m.positions},{"normals",m.normals},{"uvs",m.uvs},{"colors",m.colors},{"indices",m.indices},{"material",m.material},{"skin",m.skin}});
     j["materials"] = nlohmann::json::array();
@@ -28,6 +28,7 @@ bool from_json(const nlohmann::json& j, Scene& s, std::string& error) {
         s = Scene{}; s.root = j.value("root", -1);
         for (const auto& x : j.value("nodes", nlohmann::json::array())) {
             Node n; n.name=x.value("name",""); n.scale=x.value("scale",1.0f); n.collision=x.value("collision",false);
+            n.has_collision_object=x.value("has_collision_object",false);
             auto tr=x.value("translation",std::vector<float>{0,0,0}); auto ro=x.value("rotation",std::vector<float>{0,0,0,1});
             for (int i = 0; i < 3 && i < static_cast<int>(tr.size()); ++i) n.translation[i] = tr[i];
             for (int i = 0; i < 4 && i < static_cast<int>(ro.size()); ++i) n.rotation[i] = ro[i];

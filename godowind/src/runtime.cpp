@@ -973,6 +973,19 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
             return false;
         }
         if (!prepare_load_order(selected_plugins)) return false;
+        // Runtime cell streaming does not consume quest/dialogue/script or
+        // navigation records yet. Skip retaining those large record classes
+        // while walking TES4-family plugins; Keening's general reader remains
+        // available to audits and future quest/navigation systems.
+        static const std::set<std::string> runtime_record_types = {
+            "WRLD", "CELL", "LAND", "TXST", "REGN",
+            "STAT", "CONT", "DOOR", "ACTI", "LIGH",
+            "WEAP", "AMMO", "ARMO", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
+            "GMST", "GLOB", "SPEL", "ENCH", "LVLC", "LVLI", "LVLN", "LVSP",
+            "NPC_", "CREA", "CLAS", "RACE", "FACT", "BSGN", "SKIL", "MGEF",
+            "SOUN", "SNDG", "IDLE", "NOTE", "TERM", "IDLM", "AVIF", "VTYP",
+            "ANIO", "LTEX", "REFR", "ACHR", "ACRE", "PACK"
+        };
         keening::tes4::RecordParser tes4_parser;
         int loaded = 0;
         bool semantic_ok = true;
@@ -981,7 +994,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
             keening::ESMReader reader;
             const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
                 : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
-            if (!reader.load(path.string(), game)) {
+            if (!reader.load_types(path.string(), runtime_record_types, game)) {
                 m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
                 return false;
             }
@@ -1997,7 +2010,14 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_into(
         }
 
         const godot::PackedVector3Array faces = mesh.is_valid() ? collision_faces_for(mesh) : godot::PackedVector3Array{};
-        const bool solid = !marker && (door || !faces.is_empty());
+        const bool has_havok_link = mesh.is_valid() && mesh->has_meta("kagrenac_has_collision_object");
+        const godot::AABB nif_bounds = mesh.is_valid() ? mesh->get_aabb() : godot::AABB{};
+        const godot::Vector3 nif_bounds_size = nif_bounds.size;
+        const float nif_bounds_largest = std::max({nif_bounds_size.x, nif_bounds_size.y, nif_bounds_size.z});
+        const bool has_proxy_bounds = has_havok_link && nif_bounds_size.x > 0.01f
+            && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
+            && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
+        const bool solid = !marker && (door || !faces.is_empty() || has_proxy_bounds);
         if (solid) {
             auto* body = memnew(godot::StaticBody3D);
             body->set_name("CollisionAndInteraction");
@@ -2011,6 +2031,16 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_into(
                 godot::Ref<godot::ConcavePolygonShape3D> shape;
                 shape.instantiate();
                 shape->set_faces(faces);
+                collision->set_shape(shape);
+            } else if (has_proxy_bounds) {
+                // Preserve physical blocking when the NIF identifies an
+                // attached Havok body but this reader cannot yet decode its
+                // shape block. This AABB is deliberately a proxy; the
+                // portable collision model will replace it with exact shapes.
+                godot::Ref<godot::BoxShape3D> shape;
+                shape.instantiate();
+                shape->set_size(nif_bounds_size);
+                collision->set_position(nif_bounds.position + nif_bounds_size * 0.5f);
                 collision->set_shape(shape);
             } else {
                 godot::Ref<godot::BoxShape3D> shape;

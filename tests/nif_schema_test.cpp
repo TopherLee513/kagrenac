@@ -595,12 +595,18 @@ int main(int argc, char** argv) {
         return 1;
     }
     sunder::scene::Scene source;
+    sunder::scene::Node collision_owner;
+    collision_owner.name = "DoorRoot";
+    collision_owner.has_collision_object = true;
+    source.nodes.push_back(collision_owner);
     sunder::scene::Material foliage;
     foliage.alpha_mode = sunder::scene::AlphaMode::Mask;
     foliage.alpha_cutoff = 0.42f;
     source.materials.push_back(foliage);
     sunder::scene::Scene restored;
     if (!sunder::scene::from_json(sunder::scene::to_json(source), restored, error)
+        || restored.nodes.size() != 1
+        || !restored.nodes.front().has_collision_object
         || restored.materials.size() != 1
         || restored.materials.front().alpha_mode != sunder::scene::AlphaMode::Mask
         || restored.materials.front().alpha_cutoff < 0.419f

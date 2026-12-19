@@ -1887,6 +1887,7 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
         dst.name = n.name; std::copy(std::begin(n.translation), std::end(n.translation), std::begin(dst.translation));
         std::copy(std::begin(n.rotation), std::end(n.rotation), std::begin(dst.rotation)); dst.scale = n.scale;
         dst.children = n.children;
+        dst.has_collision_object = n.collision_object >= 0;
         std::string name = n.name;
         for (char& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
         std::erase_if(name, [](char c) { return c == ' ' || c == '_' || c == '-'; });

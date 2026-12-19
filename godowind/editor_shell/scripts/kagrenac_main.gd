@@ -380,7 +380,7 @@ func _on_game_selected(index: int) -> void:
 		menu.refresh_default_save_directory(true)
 	_refresh_plugins()
 	if game_id != "tes3":
-		status_label.text = "%s install path is saved. Runtime cell streaming is currently Morrowind-only." % _game_master_name()
+		status_label.text = "%s selected. Starting-cell loading is experimental; streamed world gameplay is currently Morrowind-only." % _game_master_name()
 
 
 func _game_master_name() -> String:
@@ -527,7 +527,7 @@ func _refresh_plugins() -> void:
 	elif game_id == "tes3":
 		status_label.text = "%d plugin files found." % plugins.size()
 	else:
-		status_label.text = "%s plugins can be selected and inspected; gameplay loading is currently Morrowind-only." % _game_master_name()
+		status_label.text = "%d %s plugin files found. Test starting-cell loading is available; streamed world gameplay is experimental." % [plugins.size(), _game_master_name()]
 
 
 func _present_launcher_install(resolved_path: String) -> void:

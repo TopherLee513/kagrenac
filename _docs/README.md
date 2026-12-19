@@ -40,6 +40,11 @@ and verification evidence.
 
 - [Asset pipeline](ASSET_PIPELINE.md) — streaming, baking, hybrid, resolver,
   and output behavior.
+- [NIF collision and schema plan](NIF_COLLISION_AND_SCHEMA_PLAN.md) — retain
+  collision semantics across export targets and replace the XML-driven NIF
+  reader with independently implemented, versioned decoders.
+- [Companion Mode plan](COMPANION_MODE.md) — read-only broadcast and second
+  screen design for Godowind devices.
 - [Godowind streaming](GODOWIND_STREAMING.md) — current streamed project flow.
 - [World generation and modular builds](WORLD_GENERATION_AND_MODULAR_BUILDS.md)
   — world-data path and build modularity.

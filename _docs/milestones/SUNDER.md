@@ -10,7 +10,8 @@ and keep Godot resource creation in the optional adapter. See
 The `dev-v0.1.5-beta` move puts Sunder under `kagrenac/sunder/` and splits it
 into CMake subprojects that still archive to `libsunder.a`. Planned
 subprojects: `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh`
-(RapidXML and `nif.xml`; TES3 and TES4-family may split later),
+(project-owned compiled NIF profiles and typed decoders; see
+[`NIF_COLLISION_AND_SCHEMA_PLAN.md`](../NIF_COLLISION_AND_SCHEMA_PLAN.md)),
 `sunder-image` (stb), `sunder-video` (FFmpeg), and `sunder-audio` (likely the
 same FFmpeg backend). Each handler detects container, format, and version from the input
 header. Keening does not supply the expected game or format. Fallout 3 and
@@ -26,8 +27,10 @@ New Vegas share the TES4-family mesh and archive path. See
 - [x] Decode conditional Bethesda stream-header fields and expose the secondary stream version in synthetic Oblivion `20.0.0.5` and FO3/FNV `20.2.0.7` NIF headers (`sunder_nif_schema`). This verifies header layout only, not full scene decoding.
 - [x] Preserve modern NIF header string tables and resolve string-table references in scene strings; decode Bethesda `NiAVObject` flags as 32-bit values when the stream version is above 26, and honor FO3 material field conditions. Synthetic FO3 fixtures and 15/15 selected retail Fallout 3 marker NIF conversions pass.
 - [x] Consume Oblivion 10.1 per-block Group IDs, versioned `NiSkinPartition` presence fields, TES4 `TexDesc` flags, and FO3 string-table-backed `NiControllerSequence` / `NiFloatExtraDataController` fields. Synthetic alignment fixtures pass; stratified 300-file samples converted 294 Oblivion and 300 Fallout 3 NIFs to glTF. Remaining Oblivion failures are documented below; neither sample establishes full-format coverage.
+- [x] Preserve the NIF attached-collision-object link as portable scene metadata, keep it distinct from decoded collision geometry, and round-trip it through scene JSON (`sunder_nif_schema_test`). This records collision presence only; it does not decode Havok shapes or establish collision behavior.
 - [x] Decode TES4 BSA v103/v104 header and table integers explicitly as little-endian values; cover synthetic Oblivion and FO3 archives in `sunder_bsa_audio`. Host big-endian execution remains unverified.
 - [x] Convert supported NIF scene geometry to glTF using TinyGLTF-backed writing.
+- [ ] Preserve attached Havok collision bodies and decode exact Oblivion/FO3/FNV physics shapes. The Godot runtime currently uses a bounded AABB box proxy when the NIF has a collision-object link but no decoded shape; this is approximate and not checked as collision support.
 - [x] Parse supported KF animation data and provide conversion/export paths.
 - [x] Decode supported DDS and TGA inputs and convert supported images to PNG.
 - [x] Convert BIK video to OGV when the configured FFmpeg backend is available.
@@ -73,7 +76,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunde
 
 ## Modular library layout — `dev-v0.1.5-beta`
 
-- [ ] Move NIF/KF reading and conversion into `kagrenac/sunder/sunder-mesh`, with RapidXML and `nif.xml` owned by that subproject. A later TES3 versus TES4-family split is allowed inside mesh. The TES4-family half includes Oblivion, Fallout 3, and New Vegas.
+- [ ] Move NIF/KF reading and conversion into `kagrenac/sunder/sunder-mesh`; replace the XML-driven field reader and generated NIF declarations with project-owned compiled version profiles and decoders before removing the current GPL-provenance inputs. A later TES3 versus TES4-family split is allowed inside mesh. The TES4-family half includes Oblivion, Fallout 3, and New Vegas.
 - [ ] Move image, archive, video, and audio sources into `sunder-image`, `sunder-archive`, `sunder-video`, and `sunder-audio`. `sunder-archive` owns `.bsa` files and loose Data Files. Audio may share video's FFmpeg backend once that boundary is explicit. All of them still link as `libsunder.a`.
 - [ ] Let a subproject's tests build without compiling unrelated handlers. Preserve shared byte-stream and provenance primitives in a small common layer. Do not publish extra stable static libraries.
 - [ ] Record stable API/ABI policy, versioning, dependency licenses, optional codec backends, supported platforms, and what forces a rebuild.

@@ -169,6 +169,8 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
     };
 
     godot::PackedVector3Array collision_faces;
+    const bool has_collision_object = std::any_of(scene.nodes.begin(), scene.nodes.end(),
+        [](const sunder::scene::Node& node) { return node.has_collision_object; });
     std::vector<int32_t> parent_of(scene.nodes.size(), -1);
     for (size_t i = 0; i < scene.nodes.size(); ++i) {
         for (int32_t child : scene.nodes[i].children) {
@@ -289,6 +291,7 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         mesh->surface_set_material(surface, surface_mat);
     }
     if (!collision_faces.is_empty()) mesh->set_meta("kagrenac_collision", collision_faces);
+    if (has_collision_object) mesh->set_meta("kagrenac_has_collision_object", true);
     if (mesh->get_surface_count() == 0 && collision_faces.is_empty()) {
         error = "No valid mesh surfaces in Sunder scene";
         return {};
