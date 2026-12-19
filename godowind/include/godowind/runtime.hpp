@@ -181,6 +181,7 @@ public:
 
     /** Stream the terrain tile for an exterior grid into a Node3D. */
     godot::Node3D* load_terrain(int grid_x, int grid_y, godot::Node3D* parent = nullptr);
+    godot::Node3D* load_tes4_terrain(int grid_x, int grid_y, godot::Node3D* parent = nullptr);
 
     /**
      * Stream a square of LAND tiles around a grid cell. Radius 1 is a 3×3.

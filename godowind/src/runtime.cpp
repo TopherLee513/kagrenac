@@ -973,18 +973,16 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
             return false;
         }
         if (!prepare_load_order(selected_plugins)) return false;
-        // Runtime cell streaming does not consume quest/dialogue/script or
-        // navigation records yet. Skip retaining those large record classes
-        // while walking TES4-family plugins; Keening's general reader remains
-        // available to audits and future quest/navigation systems.
+        // Runtime cell construction consumes world metadata, placed references,
+        // and the base records needed to resolve those references to assets.
+        // Keep dialogue, quest, script, navigation, and unrelated game-system
+        // records out of this first world pass; Keening's general reader still
+        // exposes them to audits and later gameplay loaders.
         static const std::set<std::string> runtime_record_types = {
             "WRLD", "CELL", "LAND", "TXST", "REGN",
             "STAT", "CONT", "DOOR", "ACTI", "LIGH",
             "WEAP", "AMMO", "ARMO", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
-            "GMST", "GLOB", "SPEL", "ENCH", "LVLC", "LVLI", "LVLN", "LVSP",
-            "NPC_", "CREA", "CLAS", "RACE", "FACT", "BSGN", "SKIL", "MGEF",
-            "SOUN", "SNDG", "IDLE", "NOTE", "TERM", "IDLM", "AVIF", "VTYP",
-            "ANIO", "LTEX", "REFR", "ACHR", "ACRE", "PACK"
+            "NPC_", "CREA", "LTEX", "REFR", "ACHR", "ACRE"
         };
         keening::tes4::RecordParser tes4_parser;
         int loaded = 0;
@@ -1120,10 +1118,13 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
     unload_terrain();
 
     if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv") {
-        m_last_error = "Terrain streaming for '" + m_game_id
-            + "' is not available yet. The install path and plugin list are kept. "
-              "Morrowind LAND and LTEX are the working path.";
-        return false;
+        if (!load_game(selected_plugins)) return false;
+        if (m_tes4_world.lands.empty()) {
+            m_last_error = "No TES4-family LAND records were found in the selected load order.";
+            return false;
+        }
+        m_last_error.clear();
+        return true;
     }
     if (m_game_id != "tes3") {
         m_last_error = "Unknown game id '" + m_game_id + "'. Use tes3, tes4, fo3, or fnv.";
@@ -2808,6 +2809,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 
 godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node3D* parent) {
     if (!m_world_loaded) { m_last_error = "No plugin loaded"; return nullptr; }
+    if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv")
+        return load_tes4_terrain(grid_x, grid_y, parent);
     const auto* land = find_land(grid_x, grid_y);
     if (!land) {
         const std::string cell_id = std::to_string(grid_x) + "_" + std::to_string(grid_y);
@@ -3201,6 +3204,103 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
         }
     }
     m_terrain_roots.push_back(root);
+    return root;
+}
+
+godot::Node3D* GodowindRuntime::load_tes4_terrain(int grid_x, int grid_y, godot::Node3D* parent) {
+    const std::string key = std::to_string(grid_x) + "_" + std::to_string(grid_y);
+    const auto found = m_tes4_world.lands_by_grid.find(key);
+    if (found == m_tes4_world.lands_by_grid.end() || found->second == nullptr) {
+        m_last_error = "TES4 LAND not found: " + key;
+        return nullptr;
+    }
+    const auto& land = *found->second;
+    constexpr int kSide = keening::tes4::LAND_SIZE;
+    constexpr int kCount = kSide * kSide;
+    constexpr float kUnitScale = 1.0f / 70.0f; // matches TES4 placed-reference conversion
+    constexpr float kCellUnits = 4096.0f;
+    if (land.heightmap.size() != static_cast<size_t>(kCount)) {
+        m_last_error = "TES4 LAND has invalid 33x33 heightmap: " + key;
+        return nullptr;
+    }
+
+    godot::PackedVector3Array vertices;
+    godot::PackedVector3Array normals;
+    godot::PackedColorArray colors;
+    godot::PackedInt32Array indices;
+    vertices.resize(kCount);
+    normals.resize(kCount);
+    if (land.has_colors && land.colors.size() >= static_cast<size_t>(kCount * 3)) colors.resize(kCount);
+    indices.resize((kSide - 1) * (kSide - 1) * 6);
+    const float step = kCellUnits * kUnitScale / static_cast<float>(kSide - 1);
+    for (int z = 0; z < kSide; ++z) {
+        for (int x = 0; x < kSide; ++x) {
+            const int i = z * kSide + x;
+            vertices.set(i, godot::Vector3(x * step,
+                land.heightmap[static_cast<size_t>(i)] * kUnitScale, -z * step));
+            if (land.has_normals && land.normals.size() >= static_cast<size_t>(kCount * 3)) {
+                const size_t n = static_cast<size_t>(i) * 3u;
+                godot::Vector3 normal(
+                    static_cast<float>(static_cast<int8_t>(land.normals[n])) / 127.0f,
+                    static_cast<float>(static_cast<int8_t>(land.normals[n + 2])) / 127.0f,
+                    -static_cast<float>(static_cast<int8_t>(land.normals[n + 1])) / 127.0f);
+                normals.set(i, normal.length_squared() > 0.0001f ? normal.normalized() : godot::Vector3(0, 1, 0));
+            } else {
+                normals.set(i, godot::Vector3(0, 1, 0));
+            }
+            if (!colors.is_empty()) {
+                const size_t c = static_cast<size_t>(i) * 3u;
+                colors.set(i, godot::Color(land.colors[c] / 255.0f,
+                    land.colors[c + 1] / 255.0f, land.colors[c + 2] / 255.0f));
+            }
+        }
+    }
+    int cursor = 0;
+    for (int z = 0; z < kSide - 1; ++z) for (int x = 0; x < kSide - 1; ++x) {
+        const int a = z * kSide + x, b = a + 1, c = a + kSide, d = c + 1;
+        indices.set(cursor++, a); indices.set(cursor++, b); indices.set(cursor++, c);
+        indices.set(cursor++, b); indices.set(cursor++, d); indices.set(cursor++, c);
+    }
+    godot::Array arrays;
+    arrays.resize(godot::Mesh::ARRAY_MAX);
+    arrays[godot::Mesh::ARRAY_VERTEX] = vertices;
+    arrays[godot::Mesh::ARRAY_NORMAL] = normals;
+    arrays[godot::Mesh::ARRAY_INDEX] = indices;
+    if (!colors.is_empty()) arrays[godot::Mesh::ARRAY_COLOR] = colors;
+    godot::Ref<godot::ArrayMesh> mesh;
+    mesh.instantiate();
+    mesh->add_surface_from_arrays(godot::Mesh::PRIMITIVE_TRIANGLES, arrays);
+    if (!colors.is_empty()) {
+        godot::Ref<godot::Shader> terrain_shader;
+        terrain_shader.instantiate();
+        terrain_shader->set_code("shader_type spatial;\nvoid fragment() { ALBEDO = COLOR.rgb; }\n");
+        godot::Ref<godot::ShaderMaterial> terrain_material;
+        terrain_material.instantiate();
+        terrain_material->set_shader(terrain_shader);
+        mesh->surface_set_material(0, terrain_material);
+    }
+
+    auto* root = memnew(godot::Node3D);
+    root->set_name(std_to_gd("TES4_Terrain_" + key));
+    root->set_position(godot::Vector3(grid_x * kCellUnits * kUnitScale, 0.0f,
+                                      -grid_y * kCellUnits * kUnitScale));
+    root->set_meta("kagrenac_grid_x", grid_x);
+    root->set_meta("kagrenac_grid_y", grid_y);
+    root->set_meta("tes4_worldspace_id", static_cast<int64_t>(land.worldspace_id));
+    auto* instance = memnew(godot::MeshInstance3D);
+    instance->set_name("Landscape");
+    instance->set_mesh(mesh);
+    root->add_child(instance);
+    auto* body = memnew(godot::StaticBody3D);
+    body->set_name("TerrainCollision");
+    auto* shape = memnew(godot::CollisionShape3D);
+    shape->set_shape(mesh->create_trimesh_shape());
+    body->add_child(shape);
+    root->add_child(body);
+    if (!parent) parent = this;
+    parent->add_child(root);
+    m_terrain_roots.push_back(root);
+    m_last_error.clear();
     return root;
 }
 

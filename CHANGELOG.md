@@ -9,7 +9,8 @@ and the linked game and library checklists.
 ## Unreleased
 
 - Preserve NIF `collision_object` links in Sunder's portable scene and Godot adapter. TES4 runtime creates bounded AABB collision proxies where attached Havok shapes are not decoded yet; exact physics parsing remains open. Add plans for an independently implemented NIF parser and read-only Companion Mode.
-- Filter TES4-family runtime reads to records used by current cell and object loading, skipping unused dialogue, script, and navigation classes during the initial load.
+- Add experimental TES4-family exterior LAND streaming: build 33×33 height meshes with parsed normals/colors and static trimesh collision through the existing terrain grid API. Landscape texture layers, LOD, and retail visual verification remain open.
+- Filter TES4-family runtime reads to world, placement, and referenced object/actor records for initial cell construction; broader dialogue, script, and gameplay data remains available through Keening.
 - Fix Godot 4.3 GDScript startup parsing by using constant array literals for game IDs; align TouchHUD script references with the unique button names in its scene and cover those bindings in the UI smoke test. Skip nonexistent install-path candidates during launcher scanning so a fresh launch does not log directory-open errors.
 - Add scene-authored Oblivion and Fallout 3 launcher choices and persist/validate separate install paths. An experimental TES4 runtime path can load the installed Oblivion Imperial Prison and Fallout 3 Vault 101 demo CELLs, build placed meshes/collision, and seed the existing player controller; the combined gameplay/doors milestone remains open pending interactive validation.
 - Guard Morrowind-only test executables when configuring a TES4-only build; the independent TES4 build now compiles and its 11 CTest cases pass.
