@@ -15,9 +15,8 @@
  *   rt.load_terrain_region(-2, -9, 1, $World/Terrain)
  * @endcode
  *
- * `tes4`, `fo3`, and `fnv` are accepted game ids so later games can share this
- * node. Their terrain streaming is not implemented yet and reports that
- * directly instead of parsing those plugins as Morrowind.
+ * TES4-family game ids share this node; their exterior LAND/CELL runtime path
+ * remains experimental and keeps the same streamed grid interface.
  */
 #pragma once
 
@@ -281,6 +280,8 @@ private:
     bool prepare_load_order(const godot::PackedStringArray& selected_plugins);
 
     godot::Node3D* load_tes4_cell_into(const godot::String& cell_id, godot::Node3D* parent);
+    godot::Node3D* load_tes4_cell_record_into(
+        const keening::tes4::CellRecord& cell, godot::Node3D* parent, bool register_for_unload = true);
 
     const keening::tes3::CellRecord* find_cell(const std::string& id) const;
     const keening::tes3::LightRecord* find_light(const std::string& id) const;

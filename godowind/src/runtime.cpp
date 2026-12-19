@@ -1904,7 +1904,11 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_into(
         m_last_error = "TES4-family CELL not found: " + requested;
         return nullptr;
     }
-    const auto& cell = *found->second;
+    return load_tes4_cell_record_into(*found->second, parent);
+}
+
+godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
+    const keening::tes4::CellRecord& cell, godot::Node3D* parent, bool register_for_unload) {
     auto* cell_root = memnew(godot::Node3D);
     cell_root->set_name(std_to_gd("Cell_" + sanitize_node_name(cell.editor_id)));
     cell_root->set_meta("kagrenac_cell", std_to_gd(cell.editor_id));
@@ -2079,7 +2083,7 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_into(
     }
     cell_root->set_meta("kagrenac_player_start_position", player_start);
     cell_root->set_meta("kagrenac_player_start_yaw", player_yaw);
-    if (std::find(m_loaded_roots.begin(), m_loaded_roots.end(), cell_root) == m_loaded_roots.end())
+    if (register_for_unload && std::find(m_loaded_roots.begin(), m_loaded_roots.end(), cell_root) == m_loaded_roots.end())
         m_loaded_roots.push_back(cell_root);
     godot::UtilityFunctions::print("GodowindRuntime: built TES4 test cell ", std_to_gd(cell.editor_id),
         " placed=", placed, " rendered=", rendered, " colliders=", colliders,
@@ -3297,6 +3301,15 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(int grid_x, int grid_y, godot:
     shape->set_shape(mesh->create_trimesh_shape());
     body->add_child(shape);
     root->add_child(body);
+    const auto cell_it = m_tes4_world.cells_by_id.find(land.cell_id);
+    if (cell_it != m_tes4_world.cells_by_id.end() && cell_it->second && !cell_it->second->is_interior) {
+        if (auto* cell_root = load_tes4_cell_record_into(*cell_it->second, root, false)) {
+            // TES4 reference positions are world coordinates. The terrain tile
+            // root is translated to its grid, so cancel that translation on
+            // the owning CELL node before parenting absolute reference poses.
+            cell_root->set_position(-root->get_position());
+        }
+    }
     if (!parent) parent = this;
     parent->add_child(root);
     m_terrain_roots.push_back(root);
