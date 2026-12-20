@@ -89,6 +89,41 @@ int main(int argc, char** argv) {
     assert(keening::tes4::RecordParser::read_int32(&little_endian_fields, 4) == -2);
     assert(keening::tes4::RecordParser::read_float(&little_endian_fields, 8) == 1.0f);
 
+    // A later TES4 plugin layer replaces a placed reference with the same
+    // FormID, may move it between cells, or delete it entirely.
+    {
+        keening::tes4::RecordParser parser;
+        keening::tes4::WorldData world;
+        world.cells.resize(2);
+        world.cells[0].form_id = 0x100;
+        world.cells[1].form_id = 0x200;
+        const auto placed = [](keening::FormID form_id, keening::FormID cell_id,
+                               float x, uint32_t flags = 0) {
+            keening::ESMRecord record;
+            record.type = "REFR";
+            record.form_id = form_id;
+            record.parent_form_id = cell_id;
+            record.flags = flags;
+            std::vector<uint8_t> position;
+            f32(position, x); f32(position, 0.0f); f32(position, 0.0f);
+            f32(position, 0.0f); f32(position, 0.0f); f32(position, 0.0f);
+            record.subrecords.push_back({"DATA", std::move(position)});
+            return record;
+        };
+        assert(parser.ingest_refr(placed(0x1234, 0x100, 10.0f), world));
+        assert(world.cells[0].references.size() == 1);
+        assert(world.cells[0].references.front().position.x == 10.0f);
+        assert(parser.ingest_refr(placed(0x1234, 0x100, 20.0f), world));
+        assert(world.cells[0].references.size() == 1);
+        assert(world.cells[0].references.front().position.x == 20.0f);
+        assert(parser.ingest_refr(placed(0x1234, 0x200, 30.0f), world));
+        assert(world.cells[0].references.empty());
+        assert(world.cells[1].references.size() == 1);
+        assert(world.cells[1].references.front().position.x == 30.0f);
+        assert(parser.ingest_refr(placed(0x1234, 0x200, 0.0f, 0x20), world));
+        assert(world.cells[1].references.empty());
+    }
+
     // Fallout LTEX's TNAM links to a TXST record; ICON is an editor icon, not
     // the landscape material image. Preserve both fields for the resolver.
     {

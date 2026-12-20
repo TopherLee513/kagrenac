@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Apply TES4-family placed-reference overrides by FormID, including cell relocation and deletion records, instead of retaining duplicate or deleted `REFR`/`ACHR`/`ACRE` placements.
 - Correct legacy NetImmerse NIF geometry parsing so normals, bounds, and vertex colors are consumed before UV flags, and read the standalone `Has UV` field only for version 4.0.0.2 and earlier. Synthetic regression fixtures for 3.3.0.13, 4.0.0.2, and 4.2.1.0 pass in the full 23-test suite.
 - Use the TES4 `XMarkerHeading` transform directly for the Oblivion test-cell spawn; the player controller's own capsule offset handles ground clearance. Run Tools-tab BIK-to-OGV conversion on a worker thread and report completion or encoder errors without blocking Godot's UI.
 - Make the launcher path field apply on Enter or an explicit button, put Browse below it, enlarge Android tabs and touch targets, request Android runtime storage permissions, provide an app-settings route for the all-files special grant, start filesystem browsing at removable storage, and resolve Android shared-storage document URIs to paths.

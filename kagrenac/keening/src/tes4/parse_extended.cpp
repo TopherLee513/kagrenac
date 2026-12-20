@@ -1232,6 +1232,23 @@ CellReference make_ref_from_record(const ESMRecord& rec) {
 
 bool attach_ref(WorldData& world, const ESMRecord& rec) {
     CellReference ref = make_ref_from_record(rec);
+    // TES4-family override records reuse the placed-reference FormID. Keep the
+    // latest version only, including when an override relocates the reference
+    // to another CELL. Record flag 0x20 marks a deleted record; disabled (0x800)
+    // references remain represented so runtime/debug consumers can decide how
+    // to treat them.
+    constexpr uint32_t kDeletedRecordFlag = 0x00000020u;
+    for (auto& existing_cell : world.cells) {
+        const auto old_size = existing_cell.references.size();
+        std::erase_if(existing_cell.references, [&](const CellReference& existing) {
+            return existing.ref_form_id == rec.form_id;
+        });
+        if (old_size != existing_cell.references.size()) {
+            std::erase(existing_cell.creature_ids, rec.form_id);
+        }
+    }
+    if ((rec.flags & kDeletedRecordFlag) != 0) return true;
+
     CellRecord* cell = find_cell(world, rec.parent_form_id);
     if (cell) {
         cell->references.push_back(std::move(ref));
