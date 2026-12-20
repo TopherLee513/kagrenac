@@ -133,6 +133,89 @@ int main(int argc, char** argv) {
         std::cerr << "Generic 10.0.1.0 padded NiNode parsing failed: " << error << '\n';
         return 1;
     }
+
+    // Gamebryo 10.2 TexDesc still includes the PS2 L/K shorts before the
+    // texture-transform flag. Keep a following source-texture block aligned.
+    std::vector<uint8_t> generic_102_texturing;
+    const std::string generic_102_header = "Gamebryo File Format, Version 10.2.0.0\n";
+    generic_102_texturing.insert(generic_102_texturing.end(),
+                                generic_102_header.begin(), generic_102_header.end());
+    const auto append_102_u8 = [&generic_102_texturing](uint8_t value) {
+        generic_102_texturing.push_back(value);
+    };
+    const auto append_102_u16 = [&append_102_u8](uint16_t value) {
+        append_102_u8(static_cast<uint8_t>(value));
+        append_102_u8(static_cast<uint8_t>(value >> 8));
+    };
+    const auto append_102_u32 = [&append_102_u8](uint32_t value) {
+        for (int byte = 0; byte < 4; ++byte)
+            append_102_u8(static_cast<uint8_t>(value >> (byte * 8)));
+    };
+    const auto append_102_string = [&append_102_u32, &append_102_u8](const std::string& value) {
+        append_102_u32(static_cast<uint32_t>(value.size()));
+        for (const char byte : value) append_102_u8(static_cast<uint8_t>(byte));
+    };
+    const auto append_102_export_string = [&append_102_u8](const std::string& value) {
+        append_102_u8(static_cast<uint8_t>(value.size() + 1));
+        for (const char byte : value) append_102_u8(static_cast<uint8_t>(byte));
+        append_102_u8(0);
+    };
+    append_102_u32(0x0A020000u);
+    append_102_u32(10); // User version.
+    append_102_u32(2); // NiTexturingProperty and NiSourceTexture.
+    append_102_u32(11); // Oblivion BS stream version.
+    append_102_export_string("author");
+    append_102_export_string("process");
+    append_102_export_string("export");
+    append_102_u16(2);
+    append_102_string("NiTexturingProperty");
+    append_102_string("NiSourceTexture");
+    append_102_u16(0);
+    append_102_u16(1);
+    append_102_u32(0); // No groups.
+    const size_t generic_102_property_offset = generic_102_texturing.size();
+    append_102_string(""); // NiObjectNET name.
+    append_102_u32(0); // Extra data count.
+    append_102_u32(0xffffffffu); // Controller.
+    append_102_u32(2); // Apply mode.
+    append_102_u32(6); // Five empty slots plus bump map.
+    for (int slot = 0; slot < 5; ++slot) append_102_u8(0);
+    append_102_u8(1); // Has bump map.
+    append_102_u32(1); // NiSourceTexture block reference.
+    append_102_u32(3); // Clamp.
+    append_102_u32(2); // Filter.
+    append_102_u32(0); // UV set.
+    append_102_u16(0); // PS2 L.
+    append_102_u16(0); // PS2 K.
+    append_102_u8(0); // Has texture transform.
+    for (int value = 0; value < 6; ++value) append_102_u32(0); // Bump extras.
+    append_102_u32(0); // Shader texture count.
+    const size_t generic_102_texture_offset = generic_102_texturing.size();
+    append_102_string("texture"); // NiObjectNET name.
+    append_102_u32(0); // Extra data count.
+    append_102_u32(0xffffffffu); // Controller.
+    append_102_u8(1); // External texture.
+    append_102_string("textures/test.dds");
+    append_102_u32(0xffffffffu); // Pixel data.
+    append_102_u32(0); // Pixel layout.
+    append_102_u32(0); // Mipmaps.
+    append_102_u32(0); // Alpha format.
+    append_102_u8(0); // Static.
+    append_102_u8(1); // Direct rendering.
+    append_102_u32(1); // One root.
+    append_102_u32(0); // The texturing property is the root.
+    sunder::nif::Document generic_102_document;
+    sunder::nif::Scene generic_102_scene;
+    if (!generic_102_document.parse(generic_102_texturing, error) ||
+        !generic_102_scene.parse(generic_102_document, error) ||
+        generic_102_document.blocks().size() != 2 ||
+        generic_102_document.blocks()[0].data_offset != generic_102_property_offset ||
+        generic_102_document.blocks()[1].data_offset != generic_102_texture_offset ||
+        generic_102_scene.textures().size() != 1 ||
+        generic_102_scene.textures().front().path != "textures/test.dds") {
+        std::cerr << "10.2.0.0 TexDesc PS2 L/K layout lost block alignment: " << error << '\n';
+        return 1;
+    }
     auto truncated_fo3_header = make_modern_header(0x14020007u, 11, 34, "NiNode", 0);
     truncated_fo3_header.pop_back();
     sunder::nif::Document truncated_document;
