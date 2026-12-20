@@ -721,6 +721,47 @@ struct ArmorRecord {
     TexturePath female_message_icon_path; // MIC2
 };
 
+/** Fallout 3/FNV race- and slot-specific body model assignment. */
+struct ArmorAddonRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    uint32_t biped_flags = 0;             // BMDT
+    uint8_t general_flags = 0;            // BMDT
+    ModelPath male_biped_model_path;       // MODL
+    ModelPath male_world_model_path;       // MOD2
+    ModelPath female_biped_model_path;    // MOD3
+    ModelPath female_world_model_path;    // MOD4
+    TexturePath male_icon_path;            // ICON
+    TexturePath male_message_icon_path;   // MICO
+    TexturePath female_icon_path;         // ICO2
+    TexturePath female_message_icon_path; // MIC2
+    int32_t equipment_type = 0;            // ETYP
+    std::vector<uint8_t> data;             // DATA layout is not fully described
+    float armor_rating = 0.0f;             // DNAM AR (stored as hundredths)
+    uint16_t flags = 0;                    // DNAM flags
+    std::vector<uint8_t> extended_dnam;    // Unknown trailing DNAM bytes
+};
+
+/** Fallout 3/FNV head/eye appearance definition. */
+struct EyesRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    TexturePath texture_path;              // ICON
+    uint8_t flags = 0;                     // DATA
+};
+
+/** Fallout 3/FNV hair model and availability flags. */
+struct HairRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    ModelPath model_path;                  // MODL
+    TexturePath texture_path;              // ICON
+    uint8_t flags = 0;                     // DATA
+};
+
 struct ClothingRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
@@ -1362,6 +1403,9 @@ struct WorldData {
     std::vector<WeaponRecord> weapons;
     std::vector<AmmunitionRecord> ammunition;
     std::vector<ArmorRecord> armors;
+    std::vector<ArmorAddonRecord> armor_addons;
+    std::vector<EyesRecord> eyes;
+    std::vector<HairRecord> hairs;
     std::vector<ClothingRecord> clothings;
     std::vector<BookRecord> books;
     std::vector<AlchemyRecord> alchemies;
@@ -1419,6 +1463,9 @@ struct WorldData {
     std::map<FormID, WeaponRecord*> weapons_by_id;
     std::map<FormID, AmmunitionRecord*> ammunition_by_id;
     std::map<FormID, ArmorRecord*> armors_by_id;
+    std::map<FormID, ArmorAddonRecord*> armor_addons_by_id;
+    std::map<FormID, EyesRecord*> eyes_by_id;
+    std::map<FormID, HairRecord*> hairs_by_id;
     std::map<FormID, CreatureRecord*> creatures_by_id;
     std::map<FormID, ContainerRecord*> containers_by_id;
     std::map<FormID, DoorRecord*> doors_by_id;

@@ -83,6 +83,15 @@ Tes4RecordRegistry build_tes4_registry() {
     reg.add("ARMO", [](const ESMRecord& r, ParseContext& ctx) {
         return ctx.parser.ingest_armor(r, ctx.world.armors, ctx.game_id);
     });
+    add("ARMA", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_armor_addon(r, w.armor_addons);
+    });
+    add("EYES", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_eyes(r, w.eyes);
+    });
+    add("HAIR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_hair(r, w.hairs);
+    });
     reg.add("CLOT", [](const ESMRecord& r, ParseContext& ctx) {
         return ctx.parser.ingest_clothing(r, ctx.world.clothings, ctx.game_id);
     });

@@ -518,6 +518,65 @@ bool RecordParser::parse_leveled_lists(const ESMReader& reader,
 
 // ─── Actors / character defs ────────────────────────────────────────────────
 
+bool RecordParser::ingest_armor_addon(const ESMRecord& rec,
+                                      std::vector<ArmorAddonRecord>& out) {
+    ArmorAddonRecord addon;
+    addon.form_id = rec.form_id;
+    addon.editor_id = rec.get_string("EDID");
+    addon.display_name = rec.get_string("FULL");
+    addon.male_biped_model_path = rec.get_string("MODL");
+    addon.male_world_model_path = rec.get_string("MOD2");
+    addon.female_biped_model_path = rec.get_string("MOD3");
+    addon.female_world_model_path = rec.get_string("MOD4");
+    addon.male_icon_path = rec.get_string("ICON");
+    addon.male_message_icon_path = rec.get_string("MICO");
+    addon.female_icon_path = rec.get_string("ICO2");
+    addon.female_message_icon_path = rec.get_string("MIC2");
+    if (const auto* bmdt = rec.find("BMDT")) {
+        if (bmdt->data.size() >= 4) addon.biped_flags = read_uint32(bmdt, 0);
+        if (bmdt->data.size() >= 5) addon.general_flags = read_uint8(bmdt, 4);
+    }
+    if (const auto* etyp = rec.find("ETYP"); etyp && etyp->data.size() >= 4)
+        addon.equipment_type = read_int32(etyp, 0);
+    if (const auto* data = rec.find("DATA")) addon.data = data->data;
+    if (const auto* dnam = rec.find("DNAM")) {
+        if (dnam->data.size() >= 2)
+            addon.armor_rating = static_cast<float>(read_int16(dnam, 0)) / 100.0f;
+        if (dnam->data.size() >= 4) addon.flags = read_uint16(dnam, 2);
+        if (dnam->data.size() > 4)
+            addon.extended_dnam.assign(dnam->data.begin() + 4, dnam->data.end());
+        else if (dnam->data.size() < 4)
+            addon.extended_dnam = dnam->data;
+    }
+    out.push_back(std::move(addon));
+    return true;
+}
+
+bool RecordParser::ingest_eyes(const ESMRecord& rec, std::vector<EyesRecord>& out) {
+    EyesRecord eyes;
+    eyes.form_id = rec.form_id;
+    eyes.editor_id = rec.get_string("EDID");
+    eyes.display_name = rec.get_string("FULL");
+    eyes.texture_path = rec.get_string("ICON");
+    if (const auto* data = rec.find("DATA"); data && !data->data.empty())
+        eyes.flags = read_uint8(data, 0);
+    out.push_back(std::move(eyes));
+    return true;
+}
+
+bool RecordParser::ingest_hair(const ESMRecord& rec, std::vector<HairRecord>& out) {
+    HairRecord hair;
+    hair.form_id = rec.form_id;
+    hair.editor_id = rec.get_string("EDID");
+    hair.display_name = rec.get_string("FULL");
+    hair.model_path = rec.get_string("MODL");
+    hair.texture_path = rec.get_string("ICON");
+    if (const auto* data = rec.find("DATA"); data && !data->data.empty())
+        hair.flags = read_uint8(data, 0);
+    out.push_back(std::move(hair));
+    return true;
+}
+
 bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out,
                               GameId game_id) {
     NPCRecord n;

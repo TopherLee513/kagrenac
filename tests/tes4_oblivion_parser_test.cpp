@@ -982,6 +982,47 @@ int main(int argc, char** argv) {
         const auto armor_group = grup(fourcc("ARMO"), 0,
                                       record("ARMO", 0x01000035, armor_payload));
         file.insert(file.end(), armor_group.begin(), armor_group.end());
+
+        std::vector<uint8_t> addon_payload;
+        sub(addon_payload, "EDID", str("TestArmorAddon"));
+        sub(addon_payload, "FULL", str("Test Armor Addon"));
+        sub(addon_payload, "MODL", str(R"(Characters\Body\Male.nif)"));
+        sub(addon_payload, "MOD2", str(R"(Armor\MaleGround.nif)"));
+        sub(addon_payload, "MOD3", str(R"(Characters\Body\Female.nif)"));
+        sub(addon_payload, "MOD4", str(R"(Armor\FemaleGround.nif)"));
+        sub(addon_payload, "ICON", str(R"(Interface\Male.dds)"));
+        sub(addon_payload, "MICO", str(R"(Interface\MaleMessage.dds)"));
+        sub(addon_payload, "ICO2", str(R"(Interface\Female.dds)"));
+        sub(addon_payload, "MIC2", str(R"(Interface\FemaleMessage.dds)"));
+        std::vector<uint8_t> addon_bmdt; u32(addon_bmdt, 0x00040005);
+        addon_bmdt.push_back(0xa0); addon_bmdt.insert(addon_bmdt.end(), 3, 0);
+        sub(addon_payload, "BMDT", addon_bmdt);
+        std::vector<uint8_t> addon_etyp; u32(addon_etyp, 2); sub(addon_payload, "ETYP", addon_etyp);
+        sub(addon_payload, "DATA", {0x11, 0x22, 0x33});
+        std::vector<uint8_t> addon_dnam; u16(addon_dnam, 1250); u16(addon_dnam, 1);
+        addon_dnam.insert(addon_dnam.end(), {0xaa, 0xbb}); sub(addon_payload, "DNAM", addon_dnam);
+        const auto addon_group = grup(fourcc("ARMA"), 0,
+                                      record("ARMA", 0x01000037, addon_payload));
+        file.insert(file.end(), addon_group.begin(), addon_group.end());
+
+        std::vector<uint8_t> eyes_payload;
+        sub(eyes_payload, "EDID", str("TestEyes"));
+        sub(eyes_payload, "FULL", str("Test Eyes"));
+        sub(eyes_payload, "ICON", str(R"(Textures\Eyes.dds)"));
+        sub(eyes_payload, "DATA", {0x05});
+        const auto eyes_group = grup(fourcc("EYES"), 0,
+                                     record("EYES", 0x01000038, eyes_payload));
+        file.insert(file.end(), eyes_group.begin(), eyes_group.end());
+
+        std::vector<uint8_t> hair_payload;
+        sub(hair_payload, "EDID", str("TestHair"));
+        sub(hair_payload, "FULL", str("Test Hair"));
+        sub(hair_payload, "MODL", str(R"(Characters\Hair\Test.nif)"));
+        sub(hair_payload, "ICON", str(R"(Textures\Hair.dds)"));
+        sub(hair_payload, "DATA", {0x09});
+        const auto hair_group = grup(fourcc("HAIR"), 0,
+                                     record("HAIR", 0x01000039, hair_payload));
+        file.insert(file.end(), hair_group.begin(), hair_group.end());
     } else {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
@@ -1932,6 +1973,35 @@ int main(int argc, char** argv) {
     assert(world.unhandled_type_counts.at("KEYM") == 1);
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
     if (g_extended_tes4_headers) {
+        assert(world.armor_addons.size() == 1 && world.armor_addons_by_id.size() == 1);
+        const auto& addon = world.armor_addons.front();
+        assert(addon.form_id == 0x01000037 && addon.editor_id == "TestArmorAddon");
+        assert(addon.display_name == "Test Armor Addon");
+        assert(addon.biped_flags == 0x00040005 && addon.general_flags == 0xa0);
+        assert(addon.male_biped_model_path == R"(Characters\Body\Male.nif)");
+        assert(addon.male_world_model_path == R"(Armor\MaleGround.nif)");
+        assert(addon.female_biped_model_path == R"(Characters\Body\Female.nif)");
+        assert(addon.female_world_model_path == R"(Armor\FemaleGround.nif)");
+        assert(addon.male_icon_path == R"(Interface\Male.dds)");
+        assert(addon.male_message_icon_path == R"(Interface\MaleMessage.dds)");
+        assert(addon.female_icon_path == R"(Interface\Female.dds)");
+        assert(addon.female_message_icon_path == R"(Interface\FemaleMessage.dds)");
+        assert(addon.equipment_type == 2 && addon.data == (std::vector<uint8_t>{0x11, 0x22, 0x33}));
+        assert(addon.armor_rating == 12.5f && addon.flags == 1);
+        assert(addon.extended_dnam == (std::vector<uint8_t>{0xaa, 0xbb}));
+        assert(world.eyes.size() == 1 && world.eyes_by_id.size() == 1);
+        assert(world.eyes.front().form_id == 0x01000038 && world.eyes.front().editor_id == "TestEyes");
+        assert(world.eyes.front().display_name == "Test Eyes");
+        assert(world.eyes.front().texture_path == R"(Textures\Eyes.dds)" && world.eyes.front().flags == 0x05);
+        assert(world.hairs.size() == 1 && world.hairs_by_id.size() == 1);
+        assert(world.hairs.front().form_id == 0x01000039 && world.hairs.front().editor_id == "TestHair");
+        assert(world.hairs.front().display_name == "Test Hair");
+        assert(world.hairs.front().model_path == R"(Characters\Hair\Test.nif)");
+        assert(world.hairs.front().texture_path == R"(Textures\Hair.dds)");
+        assert(world.hairs.front().flags == 0x09);
+        assert(world.unhandled_type_counts.find("ARMA") == world.unhandled_type_counts.end());
+        assert(world.unhandled_type_counts.find("EYES") == world.unhandled_type_counts.end());
+        assert(world.unhandled_type_counts.find("HAIR") == world.unhandled_type_counts.end());
         assert(world.navmeshes.size() == 1);
         assert(world.navmeshes.front().form_id == 0x01000089);
         assert(world.navmeshes.front().cell_id == 0x01000088);
@@ -1959,9 +2029,18 @@ int main(int argc, char** argv) {
         assert(world.animated_objects.front().form_id == 0x01000096);
         assert(world.animated_objects.front().idle_animation_id == 0x01000090);
         assert(world.unhandled_type_counts.find("ANIO") == world.unhandled_type_counts.end());
+    } else {
+        assert(world.armor_addons.empty() && world.eyes.empty() && world.hairs.empty());
     }
 
-    const bool filtered_real_plugins = argc > 1 && std::string(argv[1]) == "--filtered";
+    const std::string audit_mode = argc > 1 ? argv[1] : "";
+    const bool filtered_real_plugins = audit_mode == "--filtered" ||
+        audit_mode == "--filtered-fo3" || audit_mode == "--filtered-fnv" ||
+        audit_mode == "--appearance-fo3";
+    const bool appearance_audit = audit_mode == "--appearance-fo3";
+    const auto audit_game = (audit_mode == "--filtered-fo3" || audit_mode == "--appearance-fo3")
+        ? keening::GameId::Fo3
+        : audit_mode == "--filtered-fnv" ? keening::GameId::Fnv : keening::GameId::Tes4;
     if (family_dispatch) {
         const auto game = family_game;
         auto context = keening::GameContext::create(game);
@@ -1992,14 +2071,16 @@ int main(int argc, char** argv) {
         }
     }
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
-    const std::set<std::string> audit_types{
+    std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "REGN", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
-        "WTHR", "CLMT", "WATR", "GRAS", "TREE", "FURN", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
+        "WTHR", "CLMT", "WATR", "GRAS", "TREE", "FURN", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "ARMA", "EYES", "HAIR", "CLOT", "BOOK",
         "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
+    if (audit_mode == "--appearance-fo3")
+        audit_types = {"NPC_", "ARMA", "EYES", "HAIR"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
-            ? real_reader.load_types(argv[argument], audit_types, keening::GameId::Tes4)
+            ? real_reader.load_types(argv[argument], audit_types, audit_game)
             : real_reader.load(argv[argument], keening::GameId::Tes4);
         if (!loaded) {
             std::cerr << argv[argument] << ": " << real_reader.last_error() << "\n";
@@ -2015,21 +2096,24 @@ int main(int argc, char** argv) {
             std::cerr << argv[argument] << ": NPC_ semantic count does not match selected records\n";
             return 1;
         }
-        if (real_reader.count_of("WTHR") != real_world.weathers.size() ||
+        if (!appearance_audit && (real_reader.count_of("WTHR") != real_world.weathers.size() ||
             real_reader.count_of("CLMT") != real_world.climates.size() ||
             real_reader.count_of("WATR") != real_world.waters.size() ||
             real_reader.count_of("GRAS") != real_world.grasses.size() ||
             real_reader.count_of("TREE") != real_world.trees.size() ||
             real_reader.count_of("REGN") != real_world.regions.size() ||
-            real_reader.count_of("FURN") != real_world.furniture.size()) {
+            real_reader.count_of("FURN") != real_world.furniture.size())) {
             std::cerr << argv[argument] << ": environment/grass/tree semantic counts do not match selected records\n";
             return 1;
         }
-        if (real_reader.count_of("ALCH") != real_world.alchemies.size() ||
+        if (!appearance_audit && (real_reader.count_of("ALCH") != real_world.alchemies.size() ||
             real_reader.count_of("INGR") != real_world.ingredients.size() ||
             real_reader.count_of("MISC") != real_world.misc_items.size() ||
             real_reader.count_of("WEAP") != real_world.weapons.size() ||
             real_reader.count_of("ARMO") != real_world.armors.size() ||
+            real_reader.count_of("ARMA") != real_world.armor_addons.size() ||
+            real_reader.count_of("EYES") != real_world.eyes.size() ||
+            real_reader.count_of("HAIR") != real_world.hairs.size() ||
             real_reader.count_of("CLOT") != real_world.clothings.size() ||
             real_reader.count_of("BOOK") != real_world.books.size() ||
             real_reader.count_of("SPEL") != real_world.spells.size() ||
@@ -2038,7 +2122,7 @@ int main(int argc, char** argv) {
             real_reader.count_of("DIAL") != real_world.dialogues.size() ||
             real_reader.count_of("INFO") != real_world.dialogue_infos.size() ||
             real_reader.count_of("QUST") != real_world.quests.size() ||
-            real_reader.count_of("SCPT") != real_world.scripts.size()) {
+            real_reader.count_of("SCPT") != real_world.scripts.size())) {
             std::cerr << argv[argument] << ": item record counts do not match semantic dispatch\n";
             return 1;
         }
@@ -2066,10 +2150,12 @@ int main(int argc, char** argv) {
         std::cout << "  typed DIAL/INFO/QUST/SCPT counts: "
                   << real_world.dialogues.size() << "/" << real_world.dialogue_infos.size() << "/"
                   << real_world.quests.size() << "/" << real_world.scripts.size() << "\n";
-        std::cout << "  typed ALCH/INGR/MISC/WEAP/ARMO/CLOT/BOOK/SPEL/ENCH/CREA counts: "
+        std::cout << "  typed ALCH/INGR/MISC/WEAP/ARMO/ARMA/EYES/HAIR/CLOT/BOOK/SPEL/ENCH/CREA counts: "
                   << real_reader.count_of("ALCH") << "/" << real_reader.count_of("INGR") << "/"
                   << real_reader.count_of("MISC") << "/" << real_reader.count_of("WEAP") << "/"
-                  << real_reader.count_of("ARMO") << "/" << real_reader.count_of("CLOT") << "/"
+                  << real_reader.count_of("ARMO") << "/" << real_reader.count_of("ARMA") << "/"
+                  << real_reader.count_of("EYES") << "/" << real_reader.count_of("HAIR") << "/"
+                  << real_reader.count_of("CLOT") << "/"
                   << real_reader.count_of("BOOK") << "/" << real_reader.count_of("SPEL") << "/"
                   << real_reader.count_of("ENCH") << "/" << real_reader.count_of("CREA")
                   << "\n";
