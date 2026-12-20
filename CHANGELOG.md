@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Separate TES3 KF parsing from the initial version-driven TES4+ Gamebryo sequence reader. Oblivion 20.0.0.4 and Fallout 3 20.2.0.7 installed samples parse into standard transform tracks and text keys; unsupported controller channels are reported. Full spline, skeleton, and playback support remains open.
 - Fix legacy NetImmerse boolean widths, validate short generic 10.0.1.0 block prefixes against semantic scene data, and gate `NiTriShapeData.Has Triangles` by version; the installed Oblivion root-marker NIF sample now converts 27/27 assets.
 - Treat Bethesda 20.0 NIF's `0xffffffff` absent-string sentinel as an empty string in schema skips, with synthetic coverage for particle GrowFade and Position modifier layouts. The stratified 300-mesh Oblivion sample remains 294/300; its six remaining failures are logged in the Oblivion milestone and are not counted as resolved.
 - Keep TES4 skin and legacy blend-interpolator blocks aligned by NIF version, including the 10.1.0.106 manager byte and 10.1.0.108 single-interpolator field boundary; the retail Oblivion stratified NIF sample now converts 297/300. Synthetic tests also cover the 10.0.1.2 skin boundary and Gamebryo 10.2 `TexDesc` PS2 L/K fields with following-block alignment. Three sample failures remain documented in the Oblivion milestone.

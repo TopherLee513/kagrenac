@@ -1,8 +1,8 @@
 #include <sunder/kf_converter.hpp>
 
 #include <cstring>
-#include <filesystem>
 #include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <vector>
 
@@ -15,6 +15,52 @@ void i32(std::vector<uint8_t>& d, int32_t v) { u32(d, static_cast<uint32_t>(v));
 void u16(std::vector<uint8_t>& d, uint16_t v) { d.push_back(static_cast<uint8_t>(v)); d.push_back(static_cast<uint8_t>(v >> 8)); }
 void f32(std::vector<uint8_t>& d, float v) { uint32_t x; std::memcpy(&x, &v, sizeof(x)); u32(d, x); }
 void sized(std::vector<uint8_t>& d, const char* s) { const auto n = static_cast<uint32_t>(std::strlen(s)); u32(d,n); d.insert(d.end(),s,s+n); }
+void sized(std::vector<uint8_t>& d, const std::string& s) { u32(d, static_cast<uint32_t>(s.size())); d.insert(d.end(), s.begin(), s.end()); }
+
+std::vector<uint8_t> make_oblivion_kf() {
+    std::vector<uint8_t> d;
+    const std::string header = "Gamebryo File Format, Version 20.0.0.4\n";
+    d.insert(d.end(), header.begin(), header.end());
+    u32(d, 0x14000004u); d.push_back(1);
+    u32(d, 10); u32(d, 5); u32(d, 11);
+    auto export_string = [&d](const char* text) {
+        const size_t n = std::strlen(text) + 1;
+        d.push_back(static_cast<uint8_t>(n));
+        d.insert(d.end(), text, text + n - 1);
+        d.push_back(0);
+    };
+    export_string("test-author"); export_string("test-process"); export_string("test-export");
+    u16(d, 5);
+    const char* types[] = {"NiControllerSequence", "NiTransformInterpolator", "NiTransformData",
+                           "NiStringPalette", "NiTextKeyExtraData"};
+    for (const char* type : types) sized(d, type);
+    for (uint16_t i = 0; i < 5; ++i) u16(d, i);
+    u32(d, 0);
+
+    // One controlled bone, mapped through the sequence's string palette.
+    sized(d, "Walk"); u32(d, 1); u32(d, 1);
+    i32(d, 1); i32(d, -1); d.push_back(0); i32(d, 3);
+    u32(d, 0); u32(d, 0xffffffffu); u32(d, 0xffffffffu);
+    u32(d, 0xffffffffu); u32(d, 0xffffffffu);
+    f32(d, 1.0f); i32(d, 4); u32(d, 0); f32(d, 1.0f);
+    f32(d, 0.0f); f32(d, 1.0f); i32(d, -1); sized(d, ""); i32(d, 3);
+
+    // Pose transform plus NiTransformData reference.
+    f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
+    f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
+    f32(d, 1.0f); i32(d, 2);
+
+    // One quaternion, translation, and scale key.
+    u32(d, 1); u32(d, 1); f32(d, 0.0f);
+    f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
+    u32(d, 1); u32(d, 1); f32(d, 0.0f); f32(d, 1.0f); f32(d, 2.0f); f32(d, 3.0f);
+    u32(d, 1); u32(d, 1); f32(d, 0.0f); f32(d, 1.0f);
+
+    sized(d, std::string("Bip01\0", 6)); u32(d, 6);
+    sized(d, "Text Keys"); u32(d, 1); f32(d, 0.5f); sized(d, "FootDown");
+    u32(d, 0);
+    return d;
+}
 }
 
 int main() {
@@ -57,6 +103,31 @@ int main() {
     std::ifstream gltf(out); std::string text((std::istreambuf_iterator<char>(gltf)), {});
     std::filesystem::remove(out);
     if (text.find("Walk") == std::string::npos || text.find("Bip01") == std::string::npos) return 4;
+    const auto oblivion_bytes = make_oblivion_kf();
+    sunder::KFInfo oblivion_info;
+    if (!converter.parse(oblivion_bytes, oblivion_info) ||
+        oblivion_info.format_family != "TES4+ Gamebryo" || oblivion_info.version_number != 0x14000004u ||
+        oblivion_info.name != "Walk" || oblivion_info.num_blocks != 5 ||
+        oblivion_info.channels.size() != 1 || oblivion_info.channels.front().target_name != "Bip01" ||
+        oblivion_info.channels.front().translations.size() != 1 ||
+        oblivion_info.channels.front().rotations.size() != 1 ||
+        oblivion_info.channels.front().scales.size() != 1 ||
+        oblivion_info.text_keys.size() != 1 || oblivion_info.text_keys.front().text != "FootDown" ||
+        oblivion_info.unsupported_channel_count != 0) {
+        std::cerr << "Oblivion 20.0 KF decode failed: " << converter.last_error() << "\n";
+        return 5;
+    }
+    const auto oblivion_out = std::filesystem::temp_directory_path() / "kagrenac-oblivion-kf-test.anim.gltf";
+    if (!converter.to_gltf(oblivion_info, oblivion_out.string()) || !std::filesystem::exists(oblivion_out)) {
+        std::cerr << "Oblivion KF glTF export failed: " << converter.last_error() << "\n";
+        return 6;
+    }
+    std::ifstream oblivion_gltf(oblivion_out);
+    std::string oblivion_text((std::istreambuf_iterator<char>(oblivion_gltf)), {});
+    std::filesystem::remove(oblivion_out);
+    if (oblivion_text.find("TES4+ Gamebryo") == std::string::npos ||
+        oblivion_text.find("unsupported_channel_count") == std::string::npos ||
+        oblivion_text.find("FootDown") == std::string::npos) return 7;
     std::cout << "KF parser/export PASS\
 ";
     return 0;

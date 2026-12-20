@@ -42,7 +42,10 @@ set(SUNDER_TES3_MESH_SOURCES
     src/sky_converter.cpp
     src/terrain.cpp
 )
-set(SUNDER_TES4PLUS_MESH_SOURCES src/nif_scene_tes4plus.cpp)
+set(SUNDER_TES4PLUS_MESH_SOURCES
+    src/kf_tes4plus.cpp
+    src/nif_scene_tes4plus.cpp
+)
 set(SUNDER_IMAGE_SOURCES
     src/dds_decoder.cpp
     src/image_converter.cpp

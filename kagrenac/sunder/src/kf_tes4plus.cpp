@@ -1,0 +1,433 @@
+/**
+ * @file sunder/src/kf_tes4plus.cpp
+ * @brief Version-driven KF sequence and transform-track decoding for TES4+ NIF families.
+ */
+#include "kf_converter_internal.hpp"
+
+#include "sunder/nif_document.hpp"
+#include "sunder/nif_scene.hpp"
+#include "sunder/nif_structs.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace sunder {
+namespace {
+constexpr uint32_t MAX_KF_KEYS = 1u << 20;
+constexpr uint32_t V_10_1_0_103 = 0x0A010067u;
+constexpr uint32_t V_10_1_0_104 = 0x0A010068u;
+constexpr uint32_t V_10_1_0_106 = 0x0A01006Au;
+constexpr uint32_t V_10_1_0_110 = 0x0A01006Eu;
+constexpr uint32_t V_10_1_0_113 = 0x0A010071u;
+constexpr uint32_t V_10_4_0_1 = 0x0A040001u;
+
+struct SequenceTrack {
+    int32_t interpolator = -1;
+    std::string target_name;
+    uint32_t target_name_offset = UINT32_MAX;
+};
+
+bool read_float_keys(nif::Reader& reader, std::vector<KFKeyFloat>& keys, std::string& error) {
+    uint32_t count = 0;
+    if (!reader.u32(count) || count > MAX_KF_KEYS) {
+        error = reader.error().empty() ? "invalid KF float-key count" : reader.error();
+        return false;
+    }
+    keys.clear();
+    keys.reserve(count);
+    if (count == 0) return true;
+    uint32_t interpolation = 0;
+    if (!reader.u32(interpolation) || interpolation < 1 || interpolation > 3) {
+        error = reader.error().empty() ? "invalid KF float-key interpolation" : reader.error();
+        return false;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        KFKeyFloat key;
+        if (!reader.f32(key.time) || !reader.f32(key.value)) { error = reader.error(); return false; }
+        if (!std::isfinite(key.time) || !std::isfinite(key.value)) {
+            error = "non-finite KF float key";
+            return false;
+        }
+        if (interpolation == 2 && !reader.skip(2u * sizeof(float))) { error = reader.error(); return false; }
+        if (interpolation == 3 && !reader.skip(3u * sizeof(float))) { error = reader.error(); return false; }
+        keys.push_back(key);
+    }
+    return true;
+}
+
+bool read_vec3_keys(nif::Reader& reader, std::vector<KFKeyVec3>& keys, std::string& error) {
+    uint32_t count = 0;
+    if (!reader.u32(count) || count > MAX_KF_KEYS) {
+        error = reader.error().empty() ? "invalid KF vector-key count" : reader.error();
+        return false;
+    }
+    keys.clear();
+    keys.reserve(count);
+    if (count == 0) return true;
+    uint32_t interpolation = 0;
+    if (!reader.u32(interpolation) || interpolation < 1 || interpolation > 3) {
+        error = reader.error().empty() ? "invalid KF vector-key interpolation" : reader.error();
+        return false;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        KFKeyVec3 key;
+        if (!reader.f32(key.time) || !reader.f32(key.x) || !reader.f32(key.y) || !reader.f32(key.z)) {
+            error = reader.error(); return false;
+        }
+        if (!std::isfinite(key.time) || !std::isfinite(key.x) || !std::isfinite(key.y) || !std::isfinite(key.z)) {
+            error = "non-finite KF vector key";
+            return false;
+        }
+        if (interpolation == 2 && !reader.skip(6u * sizeof(float))) { error = reader.error(); return false; }
+        if (interpolation == 3 && !reader.skip(3u * sizeof(float))) { error = reader.error(); return false; }
+        keys.push_back(key);
+    }
+    return true;
+}
+
+std::vector<float> union_times(const std::array<std::vector<KFKeyFloat>, 3>& axes) {
+    std::set<float> time_set;
+    for (const auto& axis : axes) for (const auto& key : axis) time_set.insert(key.time);
+    return {time_set.begin(), time_set.end()};
+}
+
+float sample_linear(const std::vector<KFKeyFloat>& keys, float time) {
+    if (keys.empty()) return 0.0f;
+    if (keys.size() == 1 || time <= keys.front().time) return keys.front().value;
+    if (time >= keys.back().time) return keys.back().value;
+    for (size_t i = 1; i < keys.size(); ++i) {
+        if (time <= keys[i].time) {
+            const auto& a = keys[i - 1];
+            const auto& b = keys[i];
+            const float delta = b.time - a.time;
+            const float amount = delta > 1e-8f ? (time - a.time) / delta : 0.0f;
+            return a.value + (b.value - a.value) * amount;
+        }
+    }
+    return keys.back().value;
+}
+
+KFKeyQuat euler_to_quat(float x, float y, float z, float time) {
+    const float cx = std::cos(x * 0.5f), sx = std::sin(x * 0.5f);
+    const float cy = std::cos(y * 0.5f), sy = std::sin(y * 0.5f);
+    const float cz = std::cos(z * 0.5f), sz = std::sin(z * 0.5f);
+    KFKeyQuat value;
+    value.time = time;
+    value.w = cx * cy * cz + sx * sy * sz;
+    value.x = sx * cy * cz - cx * sy * sz;
+    value.y = cx * sy * cz + sx * cy * sz;
+    value.z = cx * cy * sz - sx * sy * cz;
+    return value;
+}
+
+bool read_transform_data(nif::Document& document, uint32_t block_index,
+                         KFChannel& channel, std::string& error) {
+    const auto& block = document.blocks()[block_index];
+    auto reader = document.reader(block.data_offset, block.data_size);
+    uint32_t rotation_count = 0;
+    if (!reader.u32(rotation_count) || rotation_count > MAX_KF_KEYS) {
+        error = reader.error().empty() ? "invalid KF rotation-key count" : reader.error();
+        return false;
+    }
+    if (rotation_count != 0) {
+        uint32_t rotation_type = 0;
+        if (!reader.u32(rotation_type) || rotation_type < 1 || rotation_type > 4) {
+            error = reader.error().empty() ? "invalid KF rotation interpolation" : reader.error();
+            return false;
+        }
+        if (rotation_type == 4) {
+            std::array<std::vector<KFKeyFloat>, 3> axes;
+            for (auto& axis : axes) if (!read_float_keys(reader, axis, error)) return false;
+            for (const float time : union_times(axes)) {
+                channel.rotations.push_back(euler_to_quat(
+                    sample_linear(axes[0], time), sample_linear(axes[1], time),
+                    sample_linear(axes[2], time), time));
+            }
+        } else {
+            channel.rotations.reserve(rotation_count);
+            for (uint32_t i = 0; i < rotation_count; ++i) {
+                KFKeyQuat key;
+                nif::Quaternion quaternion;
+                if (!reader.f32(key.time) || !reader.quaternion(quaternion)) {
+                    error = reader.error(); return false;
+                }
+                if (!std::isfinite(key.time)) { error = "non-finite KF rotation key"; return false; }
+                key.w = quaternion.w; key.x = quaternion.x; key.y = quaternion.y; key.z = quaternion.z;
+                if (rotation_type == 3 && !reader.skip(3u * sizeof(float))) { error = reader.error(); return false; }
+                channel.rotations.push_back(key);
+            }
+        }
+    }
+    return read_vec3_keys(reader, channel.translations, error) &&
+           read_float_keys(reader, channel.scales, error);
+}
+
+bool resolve_palette_name(const std::string& palette, uint32_t offset, std::string& value) {
+    if (offset >= palette.size()) return false;
+    const size_t end = palette.find('\0', offset);
+    if (end == std::string::npos) return false;
+    value.assign(palette, offset, end - offset);
+    return true;
+}
+
+bool read_text_keys(nif::Document& document, int32_t block_index,
+                    std::vector<KFTextKey>& text_keys, std::string& error) {
+    if (block_index < 0 || static_cast<size_t>(block_index) >= document.blocks().size()) return true;
+    const auto& block = document.blocks()[static_cast<size_t>(block_index)];
+    if (block.type != "NiTextKeyExtraData") return true;
+    auto reader = document.reader(block.data_offset, block.data_size);
+    std::string name;
+    uint32_t count = 0;
+    if (!document.read_string(reader, name, error) || !reader.u32(count) || count > MAX_KF_KEYS) {
+        if (error.empty()) error = reader.error().empty() ? "invalid KF text-key count" : reader.error();
+        return false;
+    }
+    text_keys.clear();
+    text_keys.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        KFTextKey key;
+        if (!reader.f32(key.time) || !document.read_string(reader, key.text, error)) {
+            if (error.empty()) error = reader.error();
+            return false;
+        }
+        if (!std::isfinite(key.time)) { error = "non-finite KF text-key time"; return false; }
+        text_keys.push_back(std::move(key));
+    }
+    return true;
+}
+
+bool parse_sequence(nif::Document& document, uint32_t sequence_index,
+                    KFInfo& info, std::vector<SequenceTrack>& tracks,
+                    int32_t& text_key_ref, std::string& palette, std::string& error) {
+    const auto& block = document.blocks()[sequence_index];
+    auto reader = document.reader(block.data_offset, block.data_size);
+    const uint32_t version = document.version();
+    const uint32_t bs_stream = document.user_version_2();
+    int32_t sequence_palette_ref = -1;
+    if (!document.read_string(reader, info.name, error)) return false;
+
+    if (version <= V_10_1_0_103) {
+        std::string accumulation_root;
+        if (!document.read_string(reader, accumulation_root, error) || !reader.i32(text_key_ref)) {
+            if (error.empty()) error = reader.error();
+            return false;
+        }
+    }
+    uint32_t track_count = 0;
+    if (!reader.u32(track_count) || track_count > MAX_KF_KEYS) {
+        error = reader.error().empty() ? "invalid KF controlled-block count" : reader.error();
+        return false;
+    }
+    uint32_t array_grow_by = 1;
+    if (version >= V_10_1_0_106 && !reader.u32(array_grow_by)) { error = reader.error(); return false; }
+    tracks.clear();
+    tracks.reserve(track_count);
+    for (uint32_t i = 0; i < track_count; ++i) {
+        SequenceTrack track;
+        if (version <= V_10_1_0_103) {
+            if (!document.read_string(reader, track.target_name, error)) return false;
+        }
+        if (version >= V_10_1_0_106 && !reader.i32(track.interpolator)) {
+            error = reader.error(); return false;
+        }
+        if (version <= 0x14050000u && !reader.skip(sizeof(int32_t))) { error = reader.error(); return false; }
+        if (version >= V_10_1_0_104 && version <= V_10_1_0_110 &&
+            !reader.skip(sizeof(int32_t) + sizeof(uint16_t))) { error = reader.error(); return false; }
+        if (version >= V_10_1_0_106 && bs_stream != 0 && !reader.skip(sizeof(uint8_t))) {
+            error = reader.error(); return false;
+        }
+        if (version >= V_10_1_0_104 && version <= V_10_1_0_113) {
+            for (int name_index = 0; name_index < 5; ++name_index) {
+                std::string field;
+                if (!document.read_string(reader, field, error)) return false;
+                if (name_index == 0) track.target_name = std::move(field);
+            }
+        } else if (version >= 0x0A020000u && version <= 0x14010000u) {
+            int32_t palette_ref = -1;
+            if (!reader.i32(palette_ref) || !reader.u32(track.target_name_offset) || !reader.skip(4u * sizeof(uint32_t))) {
+                error = reader.error(); return false;
+            }
+            if (palette_ref >= 0 && static_cast<size_t>(palette_ref) < document.blocks().size() &&
+                document.blocks()[static_cast<size_t>(palette_ref)].type == "NiStringPalette") {
+                const auto& palette_block = document.blocks()[static_cast<size_t>(palette_ref)];
+                auto palette_reader = document.reader(palette_block.data_offset, palette_block.data_size);
+                uint32_t stored_length = 0;
+                if (!palette_reader.sized_string(palette) || !palette_reader.u32(stored_length)) {
+                    error = palette_reader.error().empty() ? "invalid KF string palette" : palette_reader.error();
+                    return false;
+                }
+                if (stored_length != palette.size()) {
+                    error = "KF string-palette length mismatch";
+                    return false;
+                }
+            }
+        } else if (version >= 0x14010001u) {
+            for (int name_index = 0; name_index < 5; ++name_index) {
+                std::string field;
+                if (!document.read_string(reader, field, error)) return false;
+                if (name_index == 0) track.target_name = std::move(field);
+            }
+        }
+        tracks.push_back(std::move(track));
+    }
+
+    if (version > V_10_1_0_103) {
+        float weight = 1.0f, frequency = 1.0f, phase = 0.0f, start = 0.0f, stop = 0.0f;
+        uint32_t cycle_type = 0;
+        int32_t manager = -1;
+        if (!reader.f32(weight) || !reader.i32(text_key_ref) || !reader.u32(cycle_type) ||
+            !reader.f32(frequency) || (version <= V_10_4_0_1 && !reader.f32(phase)) ||
+            !reader.f32(start) || !reader.f32(stop)) {
+            error = reader.error(); return false;
+        }
+        if (version == V_10_1_0_106 && !reader.skip(sizeof(uint8_t))) { error = reader.error(); return false; }
+        std::string accumulation_root;
+        if (!reader.i32(manager) || !document.read_string(reader, accumulation_root, error)) {
+            if (error.empty()) error = reader.error();
+            return false;
+        }
+        if (std::isfinite(start) && std::abs(start) < 1.0e20f) info.start_time = start;
+        if (std::isfinite(stop) && std::abs(stop) < 1.0e20f) info.stop_time = stop;
+        if (version >= 0x14020007u) {
+            if (bs_stream >= 24 && bs_stream <= 28) {
+                if (!reader.skip(sizeof(int32_t))) { error = reader.error(); return false; }
+            } else if (bs_stream > 28) {
+                uint16_t note_arrays = 0;
+                if (!reader.u16(note_arrays) || note_arrays > 4096 ||
+                    !reader.skip(static_cast<size_t>(note_arrays) * sizeof(int32_t))) {
+                    error = reader.error().empty() ? "invalid KF animation-note array count" : reader.error();
+                    return false;
+                }
+            }
+        }
+    }
+
+    if (version >= V_10_1_0_113 && version <= 0x14010000u && !reader.i32(sequence_palette_ref)) {
+        error = reader.error();
+        return false;
+    }
+    if (palette.empty() && sequence_palette_ref >= 0 &&
+        static_cast<size_t>(sequence_palette_ref) < document.blocks().size() &&
+        document.blocks()[static_cast<size_t>(sequence_palette_ref)].type == "NiStringPalette") {
+        const auto& palette_block = document.blocks()[static_cast<size_t>(sequence_palette_ref)];
+        auto palette_reader = document.reader(palette_block.data_offset, palette_block.data_size);
+        uint32_t stored_length = 0;
+        if (!palette_reader.sized_string(palette) || !palette_reader.u32(stored_length) || stored_length != palette.size()) {
+            error = palette_reader.error().empty() ? "invalid KF sequence string palette" : palette_reader.error();
+            return false;
+        }
+    }
+
+    if (tracks.empty()) {
+        error = "KF controller sequence has no controlled blocks";
+        return false;
+    }
+    info.format_family = "TES4+ Gamebryo";
+    return true;
+}
+
+} // namespace
+
+bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::string& error) {
+    nif::Document document;
+    if (!document.parse(data, error)) {
+        error = "invalid TES4+ KF NIF document: " + error;
+        return false;
+    }
+    if (document.version() < 0x0A000000u) {
+        error = "KF is not a TES4+ Gamebryo version";
+        return false;
+    }
+    nif::Scene scene;
+    if (!scene.parse(document, error)) {
+        error = "invalid TES4+ KF block stream: " + error;
+        return false;
+    }
+    info.version = document.header_string();
+    info.version_number = document.version();
+    info.num_blocks = static_cast<uint32_t>(document.blocks().size());
+    info.format_family = "TES4+ Gamebryo";
+
+    std::vector<uint32_t> sequences;
+    for (const auto& block : document.blocks()) if (block.type == "NiControllerSequence") sequences.push_back(block.index);
+    if (sequences.empty()) {
+        error = "TES4+ KF has no NiControllerSequence root";
+        return false;
+    }
+    if (sequences.size() > 1) {
+        error = "TES4+ KF contains multiple controller sequences; multi-clip KF export is not implemented";
+        return false;
+    }
+
+    std::vector<SequenceTrack> tracks;
+    std::string palette;
+    int32_t text_keys = -1;
+    if (!parse_sequence(document, sequences.front(), info, tracks, text_keys, palette, error)) {
+        error = "invalid KF controller sequence: " + error;
+        return false;
+    }
+    for (auto& track : tracks) {
+        if (track.target_name.empty() && track.target_name_offset != UINT32_MAX)
+            resolve_palette_name(palette, track.target_name_offset, track.target_name);
+        if (track.target_name.empty()) track.target_name = "bone_" + std::to_string(info.channels.size());
+        if (track.interpolator < 0 || static_cast<size_t>(track.interpolator) >= document.blocks().size()) {
+            ++info.unsupported_channel_count;
+            continue;
+        }
+        const auto& interpolator_block = document.blocks()[static_cast<size_t>(track.interpolator)];
+        if (interpolator_block.type != "NiTransformInterpolator") {
+            ++info.unsupported_channel_count;
+            continue;
+        }
+        auto interpolator = document.reader(interpolator_block.data_offset, interpolator_block.data_size);
+        nif::Vector3 translation;
+        nif::Quaternion rotation;
+        float scale = 1.0f;
+        if (!interpolator.vec3(translation) || !interpolator.quaternion(rotation) || !interpolator.f32(scale)) {
+            error = interpolator.error();
+            return false;
+        }
+        if (document.version() <= 0x0A01006Du) {
+            bool valid = false;
+            for (int i = 0; i < 3; ++i) if (!interpolator.boolean(valid, false)) { error = interpolator.error(); return false; }
+        }
+        int32_t data_ref = -1;
+        if (!interpolator.i32(data_ref)) { error = interpolator.error(); return false; }
+
+        KFChannel channel;
+        channel.target_name = std::move(track.target_name);
+        if (data_ref >= 0 && static_cast<size_t>(data_ref) < document.blocks().size() &&
+            document.blocks()[static_cast<size_t>(data_ref)].type == "NiTransformData") {
+            if (!read_transform_data(document, static_cast<uint32_t>(data_ref), channel, error)) {
+                error = "invalid KF transform data: " + error;
+                return false;
+            }
+        } else if (data_ref >= 0) {
+            ++info.unsupported_channel_count;
+            continue;
+        }
+        if (!channel.translations.empty() || !channel.rotations.empty() || !channel.scales.empty())
+            info.channels.push_back(std::move(channel));
+    }
+    if (!read_text_keys(document, text_keys, info.text_keys, error)) return false;
+
+    for (const auto& channel : info.channels) {
+        const auto extend = [&info](float time) {
+            if (std::isfinite(time)) info.stop_time = std::max(info.stop_time, time);
+        };
+        if (!channel.translations.empty()) extend(channel.translations.back().time);
+        if (!channel.rotations.empty()) extend(channel.rotations.back().time);
+        if (!channel.scales.empty()) extend(channel.scales.back().time);
+    }
+    for (const auto& key : info.text_keys) info.stop_time = std::max(info.stop_time, key.time);
+    return true;
+}
+
+} // namespace sunder

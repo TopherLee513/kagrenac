@@ -85,8 +85,9 @@ sequencing are in [`DEV_V0.1.5.md`](DEV_V0.1.5.md).
    Skyrim/TES5 baseline and append Fallout 4 and Fallout 76 differences.
    Wraithguard owns product profiles and selects the appropriate format-family
    behavior; Keening and Sunder own format/version parsing. Current core
-   `GameId` usage in Keening and TES3-only KF parsing are migration debt, not
-   evidence that this boundary is complete. See the
+   `GameId` usage in Keening remains migration debt. The KF reader has a TES3
+   path and an initial TES4+ path, but broad TES4-family coverage is not
+   complete. See the
    [namespace map](../NAMESPACE_MAP.md) and the
    [beta layout](DEV_V0.1.5.md#beta-source-layout).
 10. **Consolidate consumers and begin Workshop.** Share CLI/TUI/GUI workflows,
@@ -142,10 +143,11 @@ build.
   `nif_structs.hpp`. The target architecture is `sunder-mesh-core`,
   `sunder-mesh-tes3`, and `sunder-mesh-tes4plus`, with all decoders dispatching
   from the NIF/KF header and version and producing one portable scene contract.
-  TES3 NIF/KF parsing stays independent; TES4-plus supports Oblivion first,
-  then verified FO3/FNV deltas. TES5 Skyrim becomes the next baseline, followed
-  by FO4/FO76 deltas. The first incremental CMake split extracts current TES3
-  TES3 and TES4-plus block decoders into separate object targets. The shared
+  TES3 NIF/KF parsing stays independent; the version-driven TES4-plus path
+  begins with Oblivion and grows through verified FO3/FNV deltas. TES5 Skyrim
+  becomes the next baseline, followed by FO4/FO76 deltas. The first incremental
+  CMake split extracts TES3 and TES4-plus decoders into separate object targets.
+  TES4+ KF sequences now use a separate reader from the TES3 layout. The shared
   NIF document, schema, Scene contract, and glTF writer remain in mesh-core;
   decoder behavior is selected from file version/header facts. The target
   boundary exists, while broad TES4-plus semantics and retail coverage remain

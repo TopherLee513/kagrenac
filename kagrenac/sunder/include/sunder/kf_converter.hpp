@@ -47,8 +47,10 @@ struct KFInfo {
     uint32_t version_number = 0;
     uint32_t num_blocks = 0;
     std::string name;
+    std::string format_family;
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
+    uint32_t unsupported_channel_count = 0;
     float start_time = 0.0f;
     float stop_time = 0.0f;
 };

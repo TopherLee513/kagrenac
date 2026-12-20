@@ -7,6 +7,7 @@
 #include "sunder/nif_reader.hpp"
 #include "sunder/nif_schema.hpp"
 #include "sunder/nif_format.hpp"
+#include "kf_converter_internal.hpp"
 
 #include <tinygltf/tiny_gltf.h>
 
@@ -390,7 +391,22 @@ KFConverter::~KFConverter()=default;
 
 bool KFConverter::parse(const std::vector<uint8_t>& data, KFInfo& info) {
     last_error_.clear(); info=KFInfo{};
-    return parse_blocks(data,info,last_error_);
+    nif::Reader header(data);
+    std::string header_string;
+    uint32_t version = 0;
+    if (!header.line_string(header_string, 256) || !header.u32(version)) {
+        last_error_ = "invalid KF header: " + header.error();
+        return false;
+    }
+    if (version == V_MW) {
+        info.format_family = "TES3 NetImmerse";
+        return parse_blocks(data,info,last_error_);
+    }
+    if (version >= 0x0A000000u) {
+        return parse_tes4plus_kf(data, info, last_error_);
+    }
+    last_error_ = "unsupported KF version " + std::to_string(version);
+    return false;
 }
 
 bool KFConverter::parse(const std::string& path, KFInfo& info) {
@@ -422,7 +438,9 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         for(const auto& k:ch.scales){t.push_back(k.time);v.insert(v.end(),{k.value,k.value,k.value});} add_channel(t,v,3,"scale");
     }
     tinygltf::Value::Object extras;
-    extras["source_type"] = tinygltf::Value("Morrowind KF");
+    extras["source_type"] = tinygltf::Value("KF");
+    extras["format_family"] = tinygltf::Value(info.format_family);
+    extras["unsupported_channel_count"] = tinygltf::Value(static_cast<int>(info.unsupported_channel_count));
     extras["start_time"] = tinygltf::Value(info.start_time);
     extras["stop_time"] = tinygltf::Value(info.stop_time);
     tinygltf::Value::Array keys;
