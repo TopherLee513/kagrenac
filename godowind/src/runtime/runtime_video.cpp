@@ -78,21 +78,44 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
 }
 
 bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
-    if (m_bik_conversion_running.load()) return false;
-    if (m_bik_conversion_thread.joinable()) m_bik_conversion_thread.join();
-
     const std::string input_path = gd_to_std(bik_path);
-    const std::string game_id = m_game_id;
-    const std::string user_dir = gd_to_std(godot::OS::get_singleton()->get_user_data_dir());
     {
         const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
+        if (m_bik_conversion_stop || m_bik_conversion_running.load() || m_bik_conversion_pending)
+            return false;
+        m_bik_conversion_input = input_path;
+        m_bik_conversion_game_id = m_game_id;
+        m_bik_conversion_user_dir = gd_to_std(godot::OS::get_singleton()->get_user_data_dir());
         m_bik_conversion_result.clear();
         m_bik_conversion_error.clear();
+        m_bik_conversion_pending = true;
+        m_bik_conversion_started = true;
+        m_bik_conversion_progress.store(0.0f);
+        m_bik_conversion_running.store(true);
     }
-    m_bik_conversion_started = true;
-    m_bik_conversion_progress.store(0.0f);
-    m_bik_conversion_running.store(true);
-    m_bik_conversion_thread = std::thread([this, input_path, game_id, user_dir]() {
+    if (!m_bik_conversion_thread.joinable())
+        m_bik_conversion_thread = std::thread(&GodowindRuntime::bik_conversion_worker, this);
+    m_bik_conversion_condition.notify_one();
+    return true;
+}
+
+void GodowindRuntime::bik_conversion_worker() {
+    for (;;) {
+        std::string input_path;
+        std::string game_id;
+        std::string user_dir;
+        {
+            std::unique_lock<std::mutex> lock(m_bik_conversion_mutex);
+            m_bik_conversion_condition.wait(lock, [this]() {
+                return m_bik_conversion_stop || m_bik_conversion_pending;
+            });
+            if (m_bik_conversion_stop) return;
+            input_path = m_bik_conversion_input;
+            game_id = m_bik_conversion_game_id;
+            user_dir = m_bik_conversion_user_dir;
+            m_bik_conversion_pending = false;
+        }
+
         std::string result;
         std::string error;
         try {
@@ -149,21 +172,19 @@ bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
             converted = !result.empty();
             m_bik_conversion_result = std::move(result);
             m_bik_conversion_error = std::move(error);
+            if (converted) m_bik_conversion_progress.store(1.0f);
+            m_bik_conversion_running.store(false);
         }
-        if (converted) m_bik_conversion_progress.store(1.0f);
-        m_bik_conversion_running.store(false);
-    });
-    return true;
+    }
 }
 
 godot::Dictionary GodowindRuntime::get_bik_conversion_status() {
-    const bool running = m_bik_conversion_running.load();
-    if (!running && m_bik_conversion_thread.joinable()) m_bik_conversion_thread.join();
     godot::Dictionary status;
+    const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
+    const bool running = m_bik_conversion_running.load();
     status["running"] = running;
     status["done"] = m_bik_conversion_started && !running;
     status["progress"] = m_bik_conversion_progress.load();
-    const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
     status["path"] = std_to_gd(m_bik_conversion_result);
     status["error"] = std_to_gd(m_bik_conversion_error);
     return status;

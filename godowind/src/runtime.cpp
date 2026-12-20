@@ -409,6 +409,11 @@ GodowindRuntime::GodowindRuntime() = default;
 
 GodowindRuntime::~GodowindRuntime() {
     finish_cell_asset_prefetch();
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
+        m_bik_conversion_stop = true;
+    }
+    m_bik_conversion_condition.notify_one();
     if (m_bik_conversion_thread.joinable()) m_bik_conversion_thread.join();
     m_loaded_roots.clear();
     m_terrain_roots.clear();

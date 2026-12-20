@@ -12,6 +12,7 @@ var _tabs: TabContainer
 var _video_tree: Tree
 var _video_status: Label
 var _video_progress: ProgressBar
+var _video_preview: TextureRect
 var _plugin_output: TextEdit
 var _bsa_path: LineEdit
 var _bsa_tree: Tree
@@ -55,6 +56,13 @@ func refresh() -> void:
 func set_video_status(message: String) -> void:
 	if _video_status != null:
 		_video_status.text = message
+
+
+func set_video_preview(texture: Texture2D) -> void:
+	if _video_preview == null:
+		return
+	_video_preview.texture = texture
+	_video_preview.visible = texture != null
 
 
 func _build_tabs() -> void:
@@ -108,6 +116,15 @@ func _build_video_page() -> void:
 	_video_tree.item_selected.connect(_on_video_selected)
 	_video_tree.item_activated.connect(_play_selected_video)
 	page.add_child(_video_tree)
+	_video_preview = TextureRect.new()
+	_video_preview.name = "VideoPreview"
+	_video_preview.custom_minimum_size = Vector2(0.0, 180.0)
+	_video_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_video_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_video_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_video_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_video_preview.visible = false
+	page.add_child(_video_preview)
 	var playback := HBoxContainer.new()
 	page.add_child(playback)
 	var play_button := Button.new()

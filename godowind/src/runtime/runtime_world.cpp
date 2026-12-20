@@ -229,6 +229,12 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     int rendered = 0;
     int colliders = 0;
     for (const auto& ref : cell.references) {
+        // Disabled references remain in Keening's lossless world model so
+        // enable-parent/script consumers can inspect them. They must not be
+        // rendered, collide, or become a TES4 player start in the runtime.
+        constexpr uint32_t kDisabledReferenceFlag = 0x00000800u;
+        if ((ref.record_flags & kDisabledReferenceFlag) != 0) continue;
+
         const auto name_it = names.find(ref.base_form_id);
         const auto model_it = models.find(ref.base_form_id);
         const auto editor_it = editor_ids.find(ref.base_form_id);

@@ -41,6 +41,7 @@
 #include <map>
 #include <memory>
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -289,12 +290,20 @@ private:
     std::string m_cell_prefetch_error;
     std::unordered_map<std::string, std::vector<uint8_t>> m_prefetched_asset_bytes;
     std::thread m_bik_conversion_thread;
+    std::condition_variable m_bik_conversion_condition;
     std::atomic<bool> m_bik_conversion_running{false};
     std::atomic<float> m_bik_conversion_progress{0.0f};
     bool m_bik_conversion_started = false;
+    bool m_bik_conversion_stop = false;
+    bool m_bik_conversion_pending = false;
     mutable std::mutex m_bik_conversion_mutex;
+    std::string m_bik_conversion_input;
+    std::string m_bik_conversion_game_id;
+    std::string m_bik_conversion_user_dir;
     std::string m_bik_conversion_result;
     std::string m_bik_conversion_error;
+
+    void bik_conversion_worker();
 
     bool prepare_load_order(const godot::PackedStringArray& selected_plugins);
 

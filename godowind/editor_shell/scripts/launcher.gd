@@ -76,8 +76,9 @@ func reset_background() -> void:
 
 
 func _ready() -> void:
-	# The launcher is also used over a paused game. Keep its BIK preview active
-	# when the gameplay tree is paused.
+	# The launcher can be opened over a paused game. Its input, conversion
+	# status, and video texture updates must continue in that state.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_debug_video_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	game_choice.select(0)
 	_setup_debug_menu()
@@ -287,7 +288,9 @@ func _play_debug_video(path: String) -> void:
 	stream.file = path
 	_debug_video_player.stream = stream
 	_debug_video_art.texture = null
-	_debug_video_art.show()
+	_debug_video_art.hide()
+	if _debug_menu != null:
+		_debug_menu.set_video_preview(null)
 	_debug_video_player.play()
 
 
@@ -295,11 +298,14 @@ func _stop_debug_video() -> void:
 	_debug_video_player.stop()
 	_debug_video_art.texture = null
 	_debug_video_art.hide()
+	if _debug_menu != null:
+		_debug_menu.set_video_preview(null)
 
 
 func _on_debug_video_finished() -> void:
 	_debug_video_art.hide()
 	if _debug_menu != null:
+		_debug_menu.set_video_preview(null)
 		_debug_menu.set_video_status("Video finished.")
 
 
@@ -310,6 +316,8 @@ func _process(_delta: float) -> void:
 	if texture != null and texture.get_width() > 0 and texture.get_height() > 0:
 		if _debug_video_art.texture != texture:
 			_debug_video_art.texture = texture
+			if _debug_menu != null:
+				_debug_menu.set_video_preview(texture)
 
 
 func _default_save_directory(game_path: String) -> String:
