@@ -572,12 +572,8 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
     };
     uint16_t data_flags16=0;
     if(old){
-        // TES3 orders Data Flags, Has UV and UV Sets before normals/bounds.
-        bool has_uv=false;
-        if(!r.u16(data_flags16)||!r.boolean(has_uv,true)){error=r.error();return false;}
-        uint32_t uv_sets=data_flags16&63u;
-        if(has_uv&&uv_sets==0)uv_sets=1;
-        if(has_uv&&!read_uv_sets(uv_sets))return false;
+        // NetImmerse/TES3 geometry keeps the common vertex attributes first.
+        // The UV flags follow vertex colors; 4.0.0.2 alone adds a Has UV bool.
         bool has_normals=false;
         if(!r.boolean(has_normals,true)){error=r.error();return false;}
         if(has_normals){g.normals.resize(static_cast<size_t>(nv)*3);for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.normals[i*3]=v.x;g.normals[i*3+1]=v.y;g.normals[i*3+2]=v.z;}}
@@ -586,6 +582,10 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
         bool has_colors=false;
         if(!r.boolean(has_colors,true)){error=r.error();return false;}
         if(has_colors&&!read_color4_array(r,g.colors,nv)){error=r.error();return false;}
+        if(!r.u16(data_flags16)){error=r.error();return false;}
+        bool has_uv=true;
+        if(document_->version()<=0x04000002u && !r.boolean(has_uv,true)){error=r.error();return false;}
+        if(has_uv && !read_uv_sets(data_flags16&63u))return false;
     }else{
         // Bethesda NiGeometryData follows nif.xml's field order: flags precede
         // normals, then bounds/colors/UVs, consistency and additional data.

@@ -211,6 +211,10 @@ struct LandRecord {
     std::string grid_key() const {
         return std::to_string(grid_x) + "_" + std::to_string(grid_y);
     }
+
+    std::string world_grid_key() const {
+        return std::to_string(worldspace_id) + ":" + grid_key();
+    }
 };
 
 struct TextureSetRecord {
@@ -1129,7 +1133,8 @@ struct SoundGeneratorRecord {
 struct LtexRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
-    TexturePath texture_path;           // DATA - texture file path
+    TexturePath texture_path;           // ICON - direct Oblivion path; FO3 uses this for editor icon
+    FormID texture_set_id = 0;           // TNAM - TES4-family TXST reference (Fallout)
     uint32_t flags = 0;                // DATA - flags
     uint32_t has_texture = 0;
 };
@@ -1226,6 +1231,7 @@ struct WorldData {
     std::map<FormID, CellRecord*> cells_by_id;
     std::map<std::string, CellRecord*> cells_by_editor_id;
     std::map<std::string, LandRecord*> lands_by_grid;
+    std::map<std::string, LandRecord*> lands_by_world_grid;
     std::map<FormID, LandRecord*> lands_by_id;
     std::map<FormID, LandRecord*> lands_by_cell_id;
     std::map<FormID, StaticRecord*> statics_by_id;

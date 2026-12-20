@@ -446,6 +446,61 @@ int main(int argc, char** argv) {
         std::cerr << "Oblivion mesh block parsing/absolute offsets failed: " << error << '\n';
         return 1;
     }
+
+    // NetImmerse 3.3 and 4.x store normals, bounds, and colors before the UV
+    // flags. Only 4.0.0.2 includes the separate Has UV boolean.
+    const auto make_legacy_geometry = [&](uint32_t version, const std::string& header) {
+        std::vector<uint8_t> bytes(header.begin(), header.end());
+        append_u32(bytes, version);
+        append_u32(bytes, 1); // One block.
+        const std::string type = "NiTriShapeData";
+        append_u32(bytes, static_cast<uint32_t>(type.size()));
+        bytes.insert(bytes.end(), type.begin(), type.end());
+        bytes.push_back(3); bytes.push_back(0); // Three vertices.
+        append_u32(bytes, 1); // Has vertices.
+        const auto append_legacy_float = [&bytes, &append_u32](float value) {
+            uint32_t raw = 0;
+            std::memcpy(&raw, &value, sizeof(raw));
+            append_u32(bytes, raw);
+        };
+        for (const auto point : {std::array<float, 3>{0,0,0}, {1,0,0}, {0,1,0}})
+            for (float coordinate : point) append_legacy_float(coordinate);
+        append_u32(bytes, 1); // Has normals.
+        for (const auto point : {std::array<float, 3>{0,0,1}, {0,0,1}, {0,0,1}})
+            for (float coordinate : point) append_legacy_float(coordinate);
+        for (float value : {0.0f, 0.0f, 0.0f, 1.0f}) append_legacy_float(value); // Bounds.
+        append_u32(bytes, 0); // No vertex colors.
+        bytes.push_back(1); bytes.push_back(0); // One UV set in Data Flags.
+        if (version <= 0x04000002u) append_u32(bytes, 1); // Has UV, through 4.0.0.2.
+        for (const auto uv : {std::array<float, 2>{0,0}, {1,0}, {0,1}})
+            for (float coordinate : uv) append_legacy_float(coordinate);
+        bytes.push_back(1); bytes.push_back(0); // One triangle.
+        for (uint16_t index : {uint16_t{0}, uint16_t{1}, uint16_t{2}}) {
+            bytes.push_back(static_cast<uint8_t>(index));
+            bytes.push_back(static_cast<uint8_t>(index >> 8));
+        }
+        bytes.push_back(0); bytes.push_back(0); // No match groups.
+        append_u32(bytes, 0); // No roots.
+        return bytes;
+    };
+    for (const auto& [version, header] : {
+             std::pair<uint32_t, std::string>{0x0330000Du, "NetImmerse File Format, Version 3.3.0.13\n"},
+             std::pair<uint32_t, std::string>{0x04000002u, "NetImmerse File Format, Version 4.0.0.2\n"},
+             std::pair<uint32_t, std::string>{0x04020100u, "NetImmerse File Format, Version 4.2.1.0\n"}}) {
+        const auto bytes = make_legacy_geometry(version, header);
+        sunder::nif::Document document;
+        sunder::nif::Scene scene;
+        if (!document.parse(bytes, error) || !scene.parse(document, error) ||
+            scene.geometries().size() != 1 ||
+            scene.geometries().front().positions.size() != 9 ||
+            scene.geometries().front().normals.size() != 9 ||
+            scene.geometries().front().uvs.size() != 6) {
+            std::cerr << "Legacy " << header.substr(header.find("Version ") + 8, header.size())
+                      << " geometry parse failed: " << error << '\n';
+            return 1;
+        }
+    }
+
     // An empty rotation channel is immediately followed by translation keys.
     // Silt Strider and Kwama Worker NIFs both use this layout.
     const std::vector<uint8_t> keyframes = {

@@ -330,12 +330,12 @@ bool RecordParser::ingest_ltex(const ESMRecord& rec, std::vector<LtexRecord>& ou
     l.form_id = rec.form_id;
     l.editor_id = rec.get_string("EDID");
     l.texture_path = rec.get_string("ICON");
-    if (l.texture_path.empty())
-        l.texture_path = rec.get_string("HNAM");
+    if (const auto* texture_set = rec.find("TNAM"); texture_set && texture_set->data.size() >= 4)
+        l.texture_set_id = read_formid(texture_set);
     if (const auto* data = rec.find("DATA")) {
         if (data->data.size() >= 4) l.flags = read_uint32(data, 0);
     }
-    l.has_texture = l.texture_path.empty() ? 0u : 1u;
+    l.has_texture = l.texture_path.empty() && l.texture_set_id == 0 ? 0u : 1u;
     out.push_back(std::move(l));
     return true;
 }

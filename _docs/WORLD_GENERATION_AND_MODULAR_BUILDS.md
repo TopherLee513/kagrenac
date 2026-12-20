@@ -134,6 +134,51 @@ are all at or above the CELL water height.
 
 ## Game and platform modularization: recommended order
 
+## Godowind-GX runtime component split
+
+Godowind's gameplay/runtime facade currently remains a large translation unit.
+TES4-family CELL realization and exterior LAND streaming are now separate
+position-independent static component libraries: `godowind_runtime_world` and
+`godowind_runtime_terrain`. Godowind-GX still ships as one shared extension;
+these are internal compile and ownership boundaries, not extra runtime
+binaries. The methods remain members of `GodowindRuntime` so they can use its
+game state, asset resolver, caches, and Godot adapter without duplicate APIs.
+
+The two component archives link successfully with the configured Linux Release target using
+the terrain archive before the CELL archive, followed by the adapter, core, and
+Godot libraries. Each new component archive is scanned once; the adapter is
+not privately linked into the components.
+The resulting extension passed headless Godot loading and retail smoke checks:
+Morrowind loaded 2,538 CELLs/1,390 LANDs and built terrain grid `23_7`; Oblivion
+loaded 35,494 CELLs and built `ImperialDungeon01` (434 references, 371 visuals,
+305 collision bodies, and a start marker). Fallout 3 loaded 42,410 CELLs/40,256
+LANDs/51 LTEXs and built `Vault101Demo` (539 references, 367 visuals, 47
+colliders, no start marker). These checks do not complete either TES4 game's
+world generation milestone.
+
+The TES4 LAND index/API includes the owning WRLD FormID. Oblivion's basename-only
+LTEX paths now resolve under `textures/landscape/`; a headless run against the
+installed `Oblivion.esm` and mounted archives resolved all four base quadrant
+textures on grid `(-10,-1)` in worldspace 60 and created its CELL water plane.
+The same grid was streamed as a 5×5 region: 25 tiles loaded (9 at step 1 and
+16 at step 2). Fallout 3 uses LTEX `TNAM` links to `TXST`; Keening now retains
+that link and the runtime resolves the first TX00 path. Synthetic assertions
+pass, and installed `Fallout3.esm` produced four textured surfaces and water on
+its checked worldspace-60 grid `(-10,-1)`. The derived terrain tessellation
+keeps full-resolution edge bands. These are focused smoke checks, not full
+visual terrain sign-off: alpha VTXT blending, edge/seam inspection, LOD step-4
+verification, and cell-transition streaming remain open. See the [xEdit FO3
+LTEX schema](https://tes5edit.github.io/fopdoc/Fallout3/Records/LTEX.html) and
+[LAND layer schema](https://tes5edit.github.io/fopdoc/Fallout3/Records/LAND.html).
+
+Extract future libraries around cohesive responsibilities and clear dependency
+direction: asset/archive/media access, TES3 world/terrain realization, gameplay
+systems and save state, then editor-facing services. Keep thin orchestration and
+GDExtension registration in the GX target. Before each extraction, trace shared
+helpers and state ownership; avoid cyclic static-library links and avoid empty
+per-game targets. A component is complete only after the configured Godot target
+links and a smoke check exercises its real runtime path.
+
 Do not begin with a target per game/platform combination. Keep content semantics
 and platform capabilities as separate build axes:
 

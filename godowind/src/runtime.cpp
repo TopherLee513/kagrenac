@@ -409,6 +409,7 @@ GodowindRuntime::GodowindRuntime() = default;
 
 GodowindRuntime::~GodowindRuntime() {
     finish_cell_asset_prefetch();
+    if (m_bik_conversion_thread.joinable()) m_bik_conversion_thread.join();
     m_loaded_roots.clear();
     m_terrain_roots.clear();
     m_bsas.clear();
@@ -476,6 +477,12 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("load_terrain", "grid_x", "grid_y", "parent"), &GodowindRuntime::load_terrain, DEFVAL(godot::Variant()));
     ClassDB::bind_method(D_METHOD("load_terrain_region", "grid_x", "grid_y", "radius", "parent"),
                          &GodowindRuntime::load_terrain_region, DEFVAL(1), DEFVAL(godot::Variant()));
+    ClassDB::bind_method(D_METHOD("list_terrain_worldspaces"), &GodowindRuntime::list_terrain_worldspaces);
+    ClassDB::bind_method(D_METHOD("list_terrain_grids", "worldspace_id"), &GodowindRuntime::list_terrain_grids);
+    ClassDB::bind_method(D_METHOD("load_terrain_world", "worldspace_id", "grid_x", "grid_y", "parent"),
+                         &GodowindRuntime::load_terrain_world, DEFVAL(godot::Variant()));
+    ClassDB::bind_method(D_METHOD("load_terrain_region_world", "worldspace_id", "grid_x", "grid_y", "radius", "parent"),
+                         &GodowindRuntime::load_terrain_region_world, DEFVAL(1), DEFVAL(godot::Variant()));
     ClassDB::bind_method(D_METHOD("unload_terrain"), &GodowindRuntime::unload_terrain);
     ClassDB::bind_method(D_METHOD("resolve_model", "object_id"), &GodowindRuntime::resolve_model);
     ClassDB::bind_method(D_METHOD("unload_cells", "keep"), &GodowindRuntime::unload_cells, DEFVAL(Variant()));
@@ -488,6 +495,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("list_splash_images"), &GodowindRuntime::list_splash_images);
     ClassDB::bind_method(D_METHOD("load_splash_image", "path"), &GodowindRuntime::load_splash_image);
     ClassDB::bind_method(D_METHOD("convert_bik_to_ogv", "bik_path"), &GodowindRuntime::convert_bik_to_ogv);
+    ClassDB::bind_method(D_METHOD("start_bik_conversion", "bik_path"), &GodowindRuntime::start_bik_conversion);
+    ClassDB::bind_method(D_METHOD("get_bik_conversion_status"), &GodowindRuntime::get_bik_conversion_status);
 
     ClassDB::bind_method(D_METHOD("is_ready"), &GodowindRuntime::is_ready);
     ClassDB::bind_method(D_METHOD("get_last_error"), &GodowindRuntime::get_last_error);
@@ -1907,191 +1916,6 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_into(
     return load_tes4_cell_record_into(*found->second, parent);
 }
 
-godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
-    const keening::tes4::CellRecord& cell, godot::Node3D* parent, bool register_for_unload) {
-    auto* cell_root = memnew(godot::Node3D);
-    cell_root->set_name(std_to_gd("Cell_" + sanitize_node_name(cell.editor_id)));
-    cell_root->set_meta("kagrenac_cell", std_to_gd(cell.editor_id));
-    cell_root->set_meta("kagrenac_interior", cell.is_interior);
-    cell_root->set_meta("tes4_form_id", static_cast<int64_t>(cell.form_id));
-    if (parent != nullptr) parent->add_child(cell_root);
-
-    godot::Ref<wraithguard::AssetBuilder> builder;
-    builder.instantiate();
-    std::unordered_map<keening::tes4::FormID, std::string> models;
-    std::unordered_map<keening::tes4::FormID, std::string> names;
-    std::set<keening::tes4::FormID> door_ids;
-    std::set<keening::tes4::FormID> light_ids;
-    for (const auto& record : m_tes4_world.statics) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.containers) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.doors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; door_ids.insert(record.form_id); }
-    for (const auto& record : m_tes4_world.activators) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.lights) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; light_ids.insert(record.form_id); }
-    for (const auto& record : m_tes4_world.weapons) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.armors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.clothings) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-
-    godot::Vector3 player_start(0.0f, 1.8f, 0.0f);
-    float player_yaw = 0.0f;
-    bool has_player_start = false;
-    int placed = 0;
-    int rendered = 0;
-    int colliders = 0;
-    for (const auto& ref : cell.references) {
-        const auto name_it = names.find(ref.base_form_id);
-        const auto model_it = models.find(ref.base_form_id);
-        const std::string object_name = name_it == names.end() ? ref.object_id : name_it->second;
-        const std::string model_path = model_it == models.end() ? std::string{} : model_it->second;
-        const auto model_key = lower_copy(model_path);
-        const bool marker = model_key.find("marker") != std::string::npos;
-        const bool door = door_ids.count(ref.base_form_id) != 0;
-        const bool light = light_ids.count(ref.base_form_id) != 0;
-        const godot::Vector3 position(ref.position.x / 70.0f, ref.position.z / 70.0f,
-                                      -ref.position.y / 70.0f);
-        const godot::Vector3 euler(ref.rotation.x, ref.rotation.z, -ref.rotation.y);
-        const float object_scale = ref.scale > 0.0f ? ref.scale : 1.0f;
-        godot::Basis basis = godot::Basis::from_euler(euler).scaled(godot::Vector3(object_scale, object_scale, object_scale));
-        const godot::Transform3D transform(basis, position);
-
-        if (!has_player_start && cell.editor_id == (m_game_id == "tes4" ? "ImperialDungeon01" : "Vault101Demo")
-            && object_name == "XMarkerHeading") {
-            player_start = position + godot::Vector3(0.0f, 1.8f, 0.0f);
-            player_yaw = -ref.rotation.z;
-            has_player_start = true;
-        }
-        if (marker && !m_debug_mode) continue;
-
-        auto* object_root = memnew(godot::Node3D);
-        object_root->set_name(std_to_gd("Ref_" + sanitize_node_name(ref.object_id)));
-        object_root->set_transform(transform);
-        object_root->set_meta("tes4_ref_form_id", static_cast<int64_t>(ref.ref_form_id));
-        object_root->set_meta("tes4_base_form_id", static_cast<int64_t>(ref.base_form_id));
-
-        godot::Ref<godot::ArrayMesh> mesh;
-        if (!model_path.empty() && builder.is_valid()) {
-            const auto cache_key = wraithguard::normalize_asset_path(model_path);
-            if (const auto cached = m_nif_mesh_cache.find(cache_key); cached != m_nif_mesh_cache.end()) {
-                mesh = cached->second;
-            } else {
-                auto stream = open_asset_stream(model_path);
-                if (stream && stream->good()) {
-                    const auto bytes = stream->read_all();
-                    godot::PackedByteArray packed;
-                    packed.resize(static_cast<int64_t>(bytes.size()));
-                    if (!bytes.empty()) std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
-                    mesh = builder->build_nif_bytes_with_textures(packed, std_to_gd(model_path),
-                        [&](const std::string& texture_path) {
-                            auto texture_stream = open_asset_stream(texture_path);
-                            return texture_stream && texture_stream->good()
-                                ? texture_stream->read_all() : std::vector<uint8_t>{};
-                        });
-                    if (mesh.is_valid()) m_nif_mesh_cache.emplace(cache_key, mesh);
-                }
-            }
-        }
-
-        if (mesh.is_valid() && mesh->get_surface_count() > 0) {
-            auto* visual = memnew(godot::MeshInstance3D);
-            visual->set_name("Visual");
-            visual->set_mesh(mesh);
-            visual->set_meta("nif_decoded", true);
-            visual->set_meta("modl", std_to_gd(model_path));
-            object_root->add_child(visual);
-            ++rendered;
-        } else if (!model_path.empty()) {
-            object_root->set_meta("nif_decode_error", "Asset missing, unreadable, or unsupported: " + std_to_gd(model_path));
-        }
-
-        if (light) {
-            for (const auto& record : m_tes4_world.lights) {
-                if (record.form_id != ref.base_form_id) continue;
-                auto* point = memnew(godot::OmniLight3D);
-                point->set_name("PointLight");
-                point->set_color(godot::Color(record.color.r, record.color.g, record.color.b, 1.0f));
-                point->set_param(godot::Light3D::PARAM_RANGE, std::max(record.radius / 70.0f, 0.1f));
-                object_root->add_child(point);
-                break;
-            }
-        }
-
-        const godot::PackedVector3Array faces = mesh.is_valid() ? collision_faces_for(mesh) : godot::PackedVector3Array{};
-        const bool has_havok_link = mesh.is_valid() && mesh->has_meta("kagrenac_has_collision_object");
-        const godot::AABB nif_bounds = mesh.is_valid() ? mesh->get_aabb() : godot::AABB{};
-        const godot::Vector3 nif_bounds_size = nif_bounds.size;
-        const float nif_bounds_largest = std::max({nif_bounds_size.x, nif_bounds_size.y, nif_bounds_size.z});
-        const bool has_proxy_bounds = has_havok_link && nif_bounds_size.x > 0.01f
-            && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
-            && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
-        const bool solid = !marker && (door || !faces.is_empty() || has_proxy_bounds);
-        if (solid) {
-            auto* body = memnew(godot::StaticBody3D);
-            body->set_name("CollisionAndInteraction");
-            body->set_collision_layer(3);
-            body->set_collision_mask(0);
-            body->set_meta("kagrenac_debug_collision", true);
-            auto* collision = memnew(godot::CollisionShape3D);
-            collision->set_meta("kagrenac_debug_collision", true);
-            collision->set_visible(m_debug_mode);
-            if (!faces.is_empty()) {
-                godot::Ref<godot::ConcavePolygonShape3D> shape;
-                shape.instantiate();
-                shape->set_faces(faces);
-                collision->set_shape(shape);
-            } else if (has_proxy_bounds) {
-                // Preserve physical blocking when the NIF identifies an
-                // attached Havok body but this reader cannot yet decode its
-                // shape block. This AABB is deliberately a proxy; the
-                // portable collision model will replace it with exact shapes.
-                godot::Ref<godot::BoxShape3D> shape;
-                shape.instantiate();
-                shape->set_size(nif_bounds_size);
-                collision->set_position(nif_bounds.position + nif_bounds_size * 0.5f);
-                collision->set_shape(shape);
-            } else {
-                godot::Ref<godot::BoxShape3D> shape;
-                shape.instantiate();
-                shape->set_size(godot::Vector3(0.8f, 1.8f, 0.15f));
-                collision->set_position(godot::Vector3(0.0f, 0.9f, 0.0f));
-                collision->set_shape(shape);
-            }
-            body->add_child(collision);
-            if (door) {
-                godot::Dictionary detail;
-                detail["kind"] = "door";
-                detail["name"] = std_to_gd(object_name);
-                detail["id"] = std_to_gd(ref.object_id);
-                detail["lock_id"] = std_to_gd(std::to_string(ref.ref_form_id));
-                detail["locked"] = ref.lock_level > 0;
-                detail["lock_level"] = ref.lock_level;
-                detail["key_id"] = static_cast<int64_t>(ref.lock_key_id);
-                body->set_meta("kagrenac_inspection", detail);
-                body->set_meta("kagrenac_door_mesh", object_root->get_node_or_null("Visual"));
-                body->set_meta("kagrenac_closed_yaw", euler.y);
-                body->set_meta("kagrenac_open", false);
-                body->set_meta("kagrenac_door_busy", false);
-            }
-            object_root->add_child(body);
-            object_root->set_meta("kagrenac_collision", true);
-            ++colliders;
-        }
-        if (marker) {
-            object_root->set_meta("kagrenac_marker", true);
-            object_root->set_visible(m_debug_mode);
-        }
-        cell_root->add_child(object_root);
-        ++placed;
-    }
-    cell_root->set_meta("kagrenac_player_start_position", player_start);
-    cell_root->set_meta("kagrenac_player_start_yaw", player_yaw);
-    if (register_for_unload && std::find(m_loaded_roots.begin(), m_loaded_roots.end(), cell_root) == m_loaded_roots.end())
-        m_loaded_roots.push_back(cell_root);
-    godot::UtilityFunctions::print("GodowindRuntime: built TES4 test cell ", std_to_gd(cell.editor_id),
-        " placed=", placed, " rendered=", rendered, " colliders=", colliders,
-        " start_marker=", has_player_start);
-    m_last_error.clear();
-    return cell_root;
-}
-
 godot::Node3D* GodowindRuntime::load_cell(const godot::String& cell_id) {
     return load_cell_into(cell_id, this);
 }
@@ -2813,8 +2637,14 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 
 godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node3D* parent) {
     if (!m_world_loaded) { m_last_error = "No plugin loaded"; return nullptr; }
-    if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv")
-        return load_tes4_terrain(grid_x, grid_y, parent);
+    if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv") {
+        keening::tes4::FormID worldspace_id = 0;
+        if (!m_tes4_world.worldspaces.empty())
+            worldspace_id = m_tes4_world.worldspaces.front().form_id;
+        else if (!m_tes4_world.lands.empty())
+            worldspace_id = m_tes4_world.lands.front().worldspace_id;
+        return load_tes4_terrain(worldspace_id, grid_x, grid_y, parent);
+    }
     const auto* land = find_land(grid_x, grid_y);
     if (!land) {
         const std::string cell_id = std::to_string(grid_x) + "_" + std::to_string(grid_y);
@@ -3211,125 +3041,18 @@ godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node
     return root;
 }
 
-godot::Node3D* GodowindRuntime::load_tes4_terrain(int grid_x, int grid_y, godot::Node3D* parent) {
-    const std::string key = std::to_string(grid_x) + "_" + std::to_string(grid_y);
-    const auto found = m_tes4_world.lands_by_grid.find(key);
-    if (found == m_tes4_world.lands_by_grid.end() || found->second == nullptr) {
-        m_last_error = "TES4 LAND not found: " + key;
-        return nullptr;
-    }
-    const auto& land = *found->second;
-    constexpr int kSide = keening::tes4::LAND_SIZE;
-    constexpr int kCount = kSide * kSide;
-    constexpr float kUnitScale = 1.0f / 70.0f; // matches TES4 placed-reference conversion
-    constexpr float kCellUnits = 4096.0f;
-    if (land.heightmap.size() != static_cast<size_t>(kCount)) {
-        m_last_error = "TES4 LAND has invalid 33x33 heightmap: " + key;
-        return nullptr;
-    }
-
-    godot::PackedVector3Array vertices;
-    godot::PackedVector3Array normals;
-    godot::PackedColorArray colors;
-    godot::PackedInt32Array indices;
-    vertices.resize(kCount);
-    normals.resize(kCount);
-    if (land.has_colors && land.colors.size() >= static_cast<size_t>(kCount * 3)) colors.resize(kCount);
-    indices.resize((kSide - 1) * (kSide - 1) * 6);
-    const float step = kCellUnits * kUnitScale / static_cast<float>(kSide - 1);
-    for (int z = 0; z < kSide; ++z) {
-        for (int x = 0; x < kSide; ++x) {
-            const int i = z * kSide + x;
-            vertices.set(i, godot::Vector3(x * step,
-                land.heightmap[static_cast<size_t>(i)] * kUnitScale, -z * step));
-            if (land.has_normals && land.normals.size() >= static_cast<size_t>(kCount * 3)) {
-                const size_t n = static_cast<size_t>(i) * 3u;
-                godot::Vector3 normal(
-                    static_cast<float>(static_cast<int8_t>(land.normals[n])) / 127.0f,
-                    static_cast<float>(static_cast<int8_t>(land.normals[n + 2])) / 127.0f,
-                    -static_cast<float>(static_cast<int8_t>(land.normals[n + 1])) / 127.0f);
-                normals.set(i, normal.length_squared() > 0.0001f ? normal.normalized() : godot::Vector3(0, 1, 0));
-            } else {
-                const int left = std::max(0, x - 1), right = std::min(kSide - 1, x + 1);
-                const int near_z = std::max(0, z - 1), far_z = std::min(kSide - 1, z + 1);
-                const float dx = (land.heightmap[static_cast<size_t>(z * kSide + right)]
-                    - land.heightmap[static_cast<size_t>(z * kSide + left)])
-                    / static_cast<float>(right - left);
-                const float dz = (land.heightmap[static_cast<size_t>(far_z * kSide + x)]
-                    - land.heightmap[static_cast<size_t>(near_z * kSide + x)])
-                    / static_cast<float>(far_z - near_z);
-                const godot::Vector3 normal(-dx * kUnitScale, step, dz * kUnitScale);
-                normals.set(i, normal.normalized());
-            }
-            if (!colors.is_empty()) {
-                const size_t c = static_cast<size_t>(i) * 3u;
-                colors.set(i, godot::Color(land.colors[c] / 255.0f,
-                    land.colors[c + 1] / 255.0f, land.colors[c + 2] / 255.0f));
-            }
-        }
-    }
-    int cursor = 0;
-    for (int z = 0; z < kSide - 1; ++z) for (int x = 0; x < kSide - 1; ++x) {
-        const int a = z * kSide + x, b = a + 1, c = a + kSide, d = c + 1;
-        indices.set(cursor++, a); indices.set(cursor++, b); indices.set(cursor++, c);
-        indices.set(cursor++, b); indices.set(cursor++, d); indices.set(cursor++, c);
-    }
-    godot::Array arrays;
-    arrays.resize(godot::Mesh::ARRAY_MAX);
-    arrays[godot::Mesh::ARRAY_VERTEX] = vertices;
-    arrays[godot::Mesh::ARRAY_NORMAL] = normals;
-    arrays[godot::Mesh::ARRAY_INDEX] = indices;
-    if (!colors.is_empty()) arrays[godot::Mesh::ARRAY_COLOR] = colors;
-    godot::Ref<godot::ArrayMesh> mesh;
-    mesh.instantiate();
-    mesh->add_surface_from_arrays(godot::Mesh::PRIMITIVE_TRIANGLES, arrays);
-    if (!colors.is_empty()) {
-        godot::Ref<godot::Shader> terrain_shader;
-        terrain_shader.instantiate();
-        terrain_shader->set_code("shader_type spatial;\nvoid fragment() { ALBEDO = COLOR.rgb; }\n");
-        godot::Ref<godot::ShaderMaterial> terrain_material;
-        terrain_material.instantiate();
-        terrain_material->set_shader(terrain_shader);
-        mesh->surface_set_material(0, terrain_material);
-    }
-
-    auto* root = memnew(godot::Node3D);
-    root->set_name(std_to_gd("TES4_Terrain_" + key));
-    root->set_position(godot::Vector3(grid_x * kCellUnits * kUnitScale, 0.0f,
-                                      -grid_y * kCellUnits * kUnitScale));
-    root->set_meta("kagrenac_grid_x", grid_x);
-    root->set_meta("kagrenac_grid_y", grid_y);
-    root->set_meta("tes4_worldspace_id", static_cast<int64_t>(land.worldspace_id));
-    auto* instance = memnew(godot::MeshInstance3D);
-    instance->set_name("Landscape");
-    instance->set_mesh(mesh);
-    root->add_child(instance);
-    auto* body = memnew(godot::StaticBody3D);
-    body->set_name("TerrainCollision");
-    auto* shape = memnew(godot::CollisionShape3D);
-    shape->set_shape(mesh->create_trimesh_shape());
-    body->add_child(shape);
-    root->add_child(body);
-    const auto cell_it = m_tes4_world.cells_by_id.find(land.cell_id);
-    if (cell_it != m_tes4_world.cells_by_id.end() && cell_it->second && !cell_it->second->is_interior) {
-        if (auto* cell_root = load_tes4_cell_record_into(*cell_it->second, root, false)) {
-            // TES4 reference positions are world coordinates. The terrain tile
-            // root is translated to its grid, so cancel that translation on
-            // the owning CELL node before parenting absolute reference poses.
-            cell_root->set_position(-root->get_position());
-        }
-    }
-    if (!parent) parent = this;
-    parent->add_child(root);
-    m_terrain_roots.push_back(root);
-    m_last_error.clear();
-    return root;
-}
-
 int GodowindRuntime::load_terrain_region(int grid_x, int grid_y, int radius, godot::Node3D* parent) {
     if (!m_world_loaded) {
         m_last_error = "No terrain data loaded";
         return 0;
+    }
+    if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv") {
+        keening::tes4::FormID worldspace_id = 0;
+        if (!m_tes4_world.worldspaces.empty())
+            worldspace_id = m_tes4_world.worldspaces.front().form_id;
+        else if (!m_tes4_world.lands.empty())
+            worldspace_id = m_tes4_world.lands.front().worldspace_id;
+        return load_terrain_region_world(worldspace_id, grid_x, grid_y, radius, parent);
     }
     if (radius < 0) radius = 0;
     if (radius > 8) radius = 8;
@@ -3430,10 +3153,10 @@ godot::String GodowindRuntime::get_status() const {
     s += m_plugin_path.empty() ? "(none)" : fs::path(m_plugin_path).filename().string();
     s += " bsa_mounts=" + std::to_string(m_bsas.size());
     s += " game=" + m_game_id;
-    s += " cells=" + std::to_string(m_world.cells.size());
-    s += " statics=" + std::to_string(m_world.statics.size());
-    s += " lands=" + std::to_string(m_world.lands.size());
-    s += " ltex=" + std::to_string(m_world.ltex.size());
+    s += " cells=" + std::to_string(m_game_id == "tes3" ? m_world.cells.size() : m_tes4_world.cells.size());
+    s += " statics=" + std::to_string(m_game_id == "tes3" ? m_world.statics.size() : m_tes4_world.statics.size());
+    s += " lands=" + std::to_string(m_game_id == "tes3" ? m_world.lands.size() : m_tes4_world.lands.size());
+    s += " ltex=" + std::to_string(m_game_id == "tes3" ? m_world.ltex.size() : m_tes4_world.ltex.size());
     return std_to_gd(s);
 }
 
@@ -3446,11 +3169,11 @@ int GodowindRuntime::get_static_count() const {
 }
 
 int GodowindRuntime::get_land_count() const {
-    return static_cast<int>(m_world.lands.size());
+    return static_cast<int>(m_game_id == "tes3" ? m_world.lands.size() : m_tes4_world.lands.size());
 }
 
 int GodowindRuntime::get_ltex_count() const {
-    return static_cast<int>(m_world.ltex.size());
+    return static_cast<int>(m_game_id == "tes3" ? m_world.ltex.size() : m_tes4_world.ltex.size());
 }
 
 godot::PackedStringArray GodowindRuntime::list_intro_videos() const {
@@ -3601,6 +3324,92 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
         return {};
     }
     return resource_path;
+}
+
+bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
+    if (m_bik_conversion_running.load()) return false;
+    if (m_bik_conversion_thread.joinable()) m_bik_conversion_thread.join();
+
+    const std::string input_path = gd_to_std(bik_path);
+    const std::string game_id = m_game_id;
+    const std::string user_dir = gd_to_std(godot::OS::get_singleton()->get_user_data_dir());
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
+        m_bik_conversion_result.clear();
+        m_bik_conversion_error.clear();
+    }
+    m_bik_conversion_started = true;
+    m_bik_conversion_running.store(true);
+    m_bik_conversion_thread = std::thread([this, input_path, game_id, user_dir]() {
+        std::string result;
+        std::string error;
+        try {
+            const fs::path input(input_path);
+            std::error_code ec;
+            if (!fs::is_regular_file(input, ec)) {
+                error = "Video not found: " + input.string();
+            } else if (game_id != "tes3" && game_id != "tes4" && game_id != "fo3" && game_id != "fnv") {
+                error = "Unknown game id '" + game_id + "'; cannot place converted video cache.";
+            } else {
+                const fs::path cache = fs::path(user_dir) / "data_files" / game_id / "Video";
+                fs::create_directories(cache, ec);
+                if (ec) {
+                    error = "Could not create converted video cache: " + cache.string() + ": " + ec.message();
+                } else {
+                    const fs::path output = cache / (input.stem().string() + ".ogv");
+                    const auto is_ogg_file = [](const fs::path& path) {
+                        std::ifstream stream(path, std::ios::binary);
+                        char signature[4]{};
+                        stream.read(signature, sizeof(signature));
+                        return stream.gcount() == static_cast<std::streamsize>(sizeof(signature)) &&
+                            std::string_view(signature, sizeof(signature)) == "OggS";
+                    };
+                    bool cached = false;
+                    if (fs::is_regular_file(output, ec) && is_ogg_file(output)) {
+                        const auto in_time = fs::last_write_time(input, ec);
+                        const auto out_time = fs::last_write_time(output, ec);
+                        cached = !ec && out_time >= in_time;
+                    }
+                    if (!cached) {
+                        sunder::BikConverter converter;
+                        if (!converter.is_available()) {
+                            error = "FFmpeg video support is unavailable; the BIK video cannot play";
+                        } else if (!converter.convert_to_ogv(input.string(), output.string()) || !is_ogg_file(output)) {
+                            fs::remove(output, ec);
+                            error = "Could not create a playable Ogg/Theora stream from " +
+                                input.filename().string() + "; this FFmpeg build needs libtheora and libvorbis encoders";
+                        }
+                    }
+                    if (error.empty()) {
+                        result = "user://data_files/" + game_id + "/Video/" + output.filename().string();
+                    }
+                }
+            }
+        } catch (const std::exception& exception) {
+            error = std::string("BIK conversion failed: ") + exception.what();
+        } catch (...) {
+            error = "BIK conversion failed with an unknown worker error";
+        }
+        {
+            const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
+            m_bik_conversion_result = std::move(result);
+            m_bik_conversion_error = std::move(error);
+        }
+        m_bik_conversion_running.store(false);
+    });
+    return true;
+}
+
+godot::Dictionary GodowindRuntime::get_bik_conversion_status() {
+    const bool running = m_bik_conversion_running.load();
+    if (!running && m_bik_conversion_thread.joinable()) m_bik_conversion_thread.join();
+    godot::Dictionary status;
+    status["running"] = running;
+    status["done"] = m_bik_conversion_started && !running;
+    const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
+    status["path"] = std_to_gd(m_bik_conversion_result);
+    status["error"] = std_to_gd(m_bik_conversion_error);
+    return status;
 }
 
 } // namespace godowind

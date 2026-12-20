@@ -1151,6 +1151,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.cells_by_id.clear();
     world.cells_by_editor_id.clear();
     world.lands_by_grid.clear();
+    world.lands_by_world_grid.clear();
     world.lands_by_id.clear();
     world.lands_by_cell_id.clear();
     world.statics_by_id.clear();
@@ -1187,8 +1188,10 @@ void RecordParser::build_indexes(WorldData& world) {
             land.worldspace_id = cell->second->worldspace_id;
             cell->second->land_id = land.form_id;
         }
-        if (land.cell_id != 0)
+        if (land.cell_id != 0) {
             world.lands_by_grid[land.grid_key()] = &land;
+            world.lands_by_world_grid[land.world_grid_key()] = &land;
+        }
     }
     
     for (auto& s : world.statics) {

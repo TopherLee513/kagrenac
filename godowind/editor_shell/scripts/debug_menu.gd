@@ -22,6 +22,7 @@ var _bsa_dialog: FileDialog
 var _dds_dialog: FileDialog
 var _selected_video := ""
 var _selected_dds := ""
+var _bik_conversion_pending := false
 
 
 func _ready() -> void:
@@ -273,13 +274,18 @@ func _play_selected_video() -> void:
 		return
 	var playback_path := _selected_video
 	if playback_path.get_extension().to_lower() == "bik":
-		if not is_instance_valid(_runtime) or not _runtime.has_method("convert_bik_to_ogv"):
+		if not is_instance_valid(_runtime) or not _runtime.has_method("start_bik_conversion"):
 			_video_status.text = "BIK playback requires the Godowind runtime converter."
 			return
-		playback_path = str(_runtime.call("convert_bik_to_ogv", playback_path))
-		if playback_path.is_empty():
-			_video_status.text = str(_runtime.call("get_last_error"))
+		if _bik_conversion_pending:
+			_video_status.text = "A BIK conversion is already running."
 			return
+		if not bool(_runtime.call("start_bik_conversion", playback_path)):
+			_video_status.text = "A BIK conversion is already running."
+			return
+		_bik_conversion_pending = true
+		_video_status.text = "Converting %s in the background…" % playback_path.get_file()
+		return
 	if playback_path.get_extension().to_lower() != "ogv":
 		_video_status.text = "Godot playback expects OGV. Select BIK to convert, or choose OGV directly."
 		return
@@ -288,8 +294,24 @@ func _play_selected_video() -> void:
 
 
 func _stop_video() -> void:
+	_bik_conversion_pending = false
 	stop_video_requested.emit()
 	_video_status.text = "Playback stopped."
+
+
+func _process(_delta: float) -> void:
+	if not _bik_conversion_pending or not is_instance_valid(_runtime):
+		return
+	var status: Dictionary = _runtime.call("get_bik_conversion_status")
+	if bool(status.get("running", false)) or not bool(status.get("done", false)):
+		return
+	_bik_conversion_pending = false
+	var playback_path := str(status.get("path", ""))
+	if playback_path.is_empty():
+		_video_status.text = str(status.get("error", "BIK conversion failed."))
+		return
+	play_video_requested.emit(playback_path)
+	_video_status.text = "Playing %s" % _selected_video.get_file()
 
 
 func _parse_plugin_headers() -> void:

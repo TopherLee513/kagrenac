@@ -89,6 +89,34 @@ int main(int argc, char** argv) {
     assert(keening::tes4::RecordParser::read_int32(&little_endian_fields, 4) == -2);
     assert(keening::tes4::RecordParser::read_float(&little_endian_fields, 8) == 1.0f);
 
+    // Fallout LTEX's TNAM links to a TXST record; ICON is an editor icon, not
+    // the landscape material image. Preserve both fields for the resolver.
+    {
+        keening::tes4::RecordParser parser;
+        keening::ESMRecord ltex_record;
+        ltex_record.type = "LTEX";
+        ltex_record.form_id = 0x01000061;
+        ltex_record.subrecords.push_back({"ICON", str("editor_icon.dds")});
+        std::vector<uint8_t> texture_set_id; u32(texture_set_id, 0x01000062);
+        ltex_record.subrecords.push_back({"TNAM", texture_set_id});
+        std::vector<keening::tes4::LtexRecord> parsed_ltex;
+        assert(parser.ingest_ltex(ltex_record, parsed_ltex));
+        assert(parsed_ltex.size() == 1);
+        assert(parsed_ltex.front().texture_path == "editor_icon.dds");
+        assert(parsed_ltex.front().texture_set_id == 0x01000062);
+        assert(parsed_ltex.front().has_texture == 1);
+
+        keening::ESMRecord txst_record;
+        txst_record.type = "TXST";
+        txst_record.form_id = 0x01000062;
+        txst_record.subrecords.push_back({"TX00", str("textures/landscape/terrain.dds")});
+        std::vector<keening::tes4::TextureSetRecord> parsed_texture_sets;
+        assert(parser.ingest_texture_set(txst_record, parsed_texture_sets));
+        assert(parsed_texture_sets.size() == 1);
+        assert(parsed_texture_sets.front().texture_paths.size() == 1);
+        assert(parsed_texture_sets.front().texture_paths.front() == "textures/landscape/terrain.dds");
+    }
+
     // TES4-family MISC DATA is an 8-byte value/weight pair.
     {
         keening::tes4::RecordParser parser;
@@ -632,6 +660,7 @@ int main(int argc, char** argv) {
         assert(indexed_world.lands_by_id.at(land.form_id) == &indexed_world.lands[0]);
         assert(indexed_world.lands_by_cell_id.at(cell.form_id) == &indexed_world.lands[0]);
         assert(indexed_world.lands_by_grid.at("-17_23") == &indexed_world.lands[0]);
+        assert(indexed_world.lands_by_world_grid.at("66:-17_23") == &indexed_world.lands[0]);
     }
 
     std::string fixture_name = "kagrenac_tes4_oblivion_test";

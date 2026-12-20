@@ -1,0 +1,376 @@
+#include "godowind/runtime.hpp"
+
+#include <godot_cpp/core/memory.hpp>
+#include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/classes/mesh.hpp>
+#include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/static_body3d.hpp>
+#include <godot_cpp/classes/collision_shape3d.hpp>
+#include <godot_cpp/classes/concave_polygon_shape3d.hpp>
+#include <godot_cpp/classes/box_shape3d.hpp>
+#include <godot_cpp/classes/omni_light3d.hpp>
+#include <godot_cpp/classes/light3d.hpp>
+#include <godot_cpp/classes/plane_mesh.hpp>
+#include <godot_cpp/classes/standard_material3d.hpp>
+#include <godot_cpp/classes/base_material3d.hpp>
+#include <godot_cpp/classes/shader.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
+#include <godot_cpp/classes/image_texture.hpp>
+#include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/packed_color_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
+
+#include <wraithguard/asset_builder.hpp>
+#include <wraithguard/core/model_assets.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <set>
+#include <string>
+#include <unordered_map>
+
+namespace godowind {
+namespace {
+
+godot::String std_to_gd(const std::string& value) {
+    return godot::String::utf8(value.c_str());
+}
+
+std::string lower_copy(std::string value) {
+    for (char& ch : value) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return value;
+}
+
+std::string sanitize_node_name(std::string value) {
+    for (char& ch : value) {
+        if (ch == '/' || ch == '\\' || ch == ':' || ch == '%' || ch == '\"' || ch == '.' || ch == ' ') ch = '_';
+    }
+    if (value.empty()) value = "ref";
+    if (value.size() > 48) value.resize(48);
+    return value;
+}
+
+godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mesh) {
+    if (!mesh.is_valid() || !mesh->has_meta("kagrenac_collision")) return {};
+    return mesh->get_meta("kagrenac_collision");
+}
+
+} // namespace
+
+godot::PackedStringArray GodowindRuntime::list_terrain_worldspaces() const {
+    godot::PackedStringArray result;
+    std::set<keening::tes4::FormID> ids;
+    for (const auto& land : m_tes4_world.lands)
+        if (land.worldspace_id != 0) ids.insert(land.worldspace_id);
+    for (const auto id : ids) result.push_back(std_to_gd(std::to_string(id)));
+    return result;
+}
+
+godot::PackedStringArray GodowindRuntime::list_terrain_grids(int64_t worldspace_id) const {
+    godot::PackedStringArray result;
+    if (worldspace_id < 0 || worldspace_id > std::numeric_limits<keening::tes4::FormID>::max())
+        return result;
+    const std::string prefix = std::to_string(worldspace_id) + ":";
+    for (const auto& entry : m_tes4_world.lands_by_world_grid) {
+        if (entry.first.starts_with(prefix)) result.push_back(std_to_gd(entry.first.substr(prefix.size())));
+    }
+    return result;
+}
+
+godot::Node3D* GodowindRuntime::load_terrain_world(
+    int64_t worldspace_id, int grid_x, int grid_y, godot::Node3D* parent) {
+    m_last_error.clear();
+    if (!m_world_loaded) {
+        m_last_error = "No terrain data loaded";
+        return nullptr;
+    }
+    if (m_game_id == "tes3") {
+        m_last_error = "Worldspace-qualified terrain is only available for TES4-family games.";
+        return nullptr;
+    }
+    if (worldspace_id < 0 || worldspace_id > std::numeric_limits<keening::tes4::FormID>::max()) {
+        m_last_error = "Invalid TES4 worldspace FormID.";
+        return nullptr;
+    }
+    return load_tes4_terrain(static_cast<keening::tes4::FormID>(worldspace_id), grid_x, grid_y, parent);
+}
+
+int GodowindRuntime::load_terrain_region_world(
+    int64_t worldspace_id, int grid_x, int grid_y, int radius, godot::Node3D* parent) {
+    if (!m_world_loaded) {
+        m_last_error = "No terrain data loaded";
+        return 0;
+    }
+    if (m_game_id == "tes3") {
+        m_last_error = "Worldspace-qualified terrain is only available for TES4-family games.";
+        return 0;
+    }
+    if (worldspace_id < 0 || worldspace_id > std::numeric_limits<keening::tes4::FormID>::max()) {
+        m_last_error = "Invalid TES4 worldspace FormID.";
+        return 0;
+    }
+    const auto world = static_cast<keening::tes4::FormID>(worldspace_id);
+    if (radius < 0) radius = 0;
+    if (radius > 8) radius = 8;
+    const auto lod_for = [&](int x, int y) {
+        const int distance = std::max(std::abs(x - grid_x), std::abs(y - grid_y));
+        return distance >= 5 ? 4 : distance >= 2 ? 2 : 1;
+    };
+    if (!parent) parent = this;
+    const auto inside = [&](int x, int y) {
+        return std::abs(x - grid_x) <= radius && std::abs(y - grid_y) <= radius;
+    };
+    for (auto it = m_terrain_roots.begin(); it != m_terrain_roots.end();) {
+        auto* root = *it;
+        const bool same_parent = root && root->get_parent() == parent;
+        const bool has_grid = root && root->has_meta("kagrenac_grid_x") && root->has_meta("kagrenac_grid_y");
+        const bool has_world = root && root->has_meta("tes4_worldspace_id");
+        const auto root_world = has_world
+            ? static_cast<keening::tes4::FormID>(static_cast<int64_t>(root->get_meta("tes4_worldspace_id")))
+            : world;
+        const int root_x = has_grid ? static_cast<int>(root->get_meta("kagrenac_grid_x")) : 0;
+        const int root_y = has_grid ? static_cast<int>(root->get_meta("kagrenac_grid_y")) : 0;
+        const int root_lod = root && root->has_meta("tes4_lod_step")
+            ? static_cast<int>(root->get_meta("tes4_lod_step")) : 1;
+        if (!same_parent || (has_world && root_world == world && has_grid && inside(root_x, root_y)
+            && root_lod == lod_for(root_x, root_y))) {
+            ++it;
+            continue;
+        }
+        if (root) {
+            if (godot::Node* owner = root->get_parent()) owner->remove_child(root);
+            root->queue_free();
+        }
+        it = m_terrain_roots.erase(it);
+    }
+
+    int loaded = 0;
+    std::string saved_error;
+    const int total = (radius * 2 + 1) * (radius * 2 + 1);
+    int current = 0;
+    for (int y = grid_y - radius; y <= grid_y + radius; ++y) {
+        for (int x = grid_x - radius; x <= grid_x + radius; ++x) {
+            godot::UtilityFunctions::print("GodowindRuntime: TES4 terrain world=", world,
+                " grid=", x, "_", y, " (", ++current, "/", total, ")");
+            const int lod_step = lod_for(x, y);
+            const bool already = std::any_of(m_terrain_roots.begin(), m_terrain_roots.end(),
+                [&](const godot::Node3D* root) {
+                    return root && root->get_parent() == parent && root->has_meta("tes4_worldspace_id") &&
+                        static_cast<int64_t>(root->get_meta("tes4_worldspace_id")) == world &&
+                        static_cast<int>(root->get_meta("kagrenac_grid_x", 2147483647)) == x &&
+                        static_cast<int>(root->get_meta("kagrenac_grid_y", 2147483647)) == y &&
+                        static_cast<int>(root->get_meta("tes4_lod_step", 1)) == lod_step;
+                });
+            if (already) { ++loaded; continue; }
+            m_last_error.clear();
+            if (load_tes4_terrain(world, x, y, parent, lod_step)) ++loaded;
+            else if (!m_last_error.empty()) saved_error = m_last_error;
+        }
+    }
+    if (loaded == 0) {
+        m_last_error = saved_error.empty() ? "No TES4 LAND records in requested worldspace/range." : saved_error;
+        return 0;
+    }
+    m_last_error.clear();
+    return loaded;
+}
+
+godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
+    const keening::tes4::CellRecord& cell, godot::Node3D* parent, bool register_for_unload) {
+    auto* cell_root = memnew(godot::Node3D);
+    cell_root->set_name(std_to_gd("Cell_" + sanitize_node_name(cell.editor_id)));
+    cell_root->set_meta("kagrenac_cell", std_to_gd(cell.editor_id));
+    cell_root->set_meta("kagrenac_interior", cell.is_interior);
+    cell_root->set_meta("tes4_form_id", static_cast<int64_t>(cell.form_id));
+    if (parent != nullptr) parent->add_child(cell_root);
+
+    godot::Ref<wraithguard::AssetBuilder> builder;
+    builder.instantiate();
+    std::unordered_map<keening::tes4::FormID, std::string> models;
+    std::unordered_map<keening::tes4::FormID, std::string> names;
+    std::set<keening::tes4::FormID> door_ids;
+    std::set<keening::tes4::FormID> light_ids;
+    std::set<keening::tes4::FormID> player_heading_ids;
+    for (const auto& record : m_tes4_world.statics) {
+        models[record.form_id] = record.model_path;
+        names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
+        if (lower_copy(record.editor_id) == "xmarkerheading") player_heading_ids.insert(record.form_id);
+    }
+    for (const auto& record : m_tes4_world.containers) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.doors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; door_ids.insert(record.form_id); }
+    for (const auto& record : m_tes4_world.activators) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.lights) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; light_ids.insert(record.form_id); }
+    for (const auto& record : m_tes4_world.weapons) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.armors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.clothings) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+
+    godot::Vector3 player_start(0.0f, 1.8f, 0.0f);
+    float player_yaw = 0.0f;
+    bool has_player_start = false;
+    int placed = 0;
+    int rendered = 0;
+    int colliders = 0;
+    for (const auto& ref : cell.references) {
+        const auto name_it = names.find(ref.base_form_id);
+        const auto model_it = models.find(ref.base_form_id);
+        const std::string object_name = name_it == names.end() ? ref.object_id : name_it->second;
+        const std::string model_path = model_it == models.end() ? std::string{} : model_it->second;
+        const auto model_key = lower_copy(model_path);
+        const bool marker = model_key.find("marker") != std::string::npos;
+        const bool door = door_ids.count(ref.base_form_id) != 0;
+        const bool light = light_ids.count(ref.base_form_id) != 0;
+        const godot::Vector3 position(ref.position.x / 70.0f, ref.position.z / 70.0f,
+                                      -ref.position.y / 70.0f);
+        const godot::Vector3 euler(ref.rotation.x, ref.rotation.z, -ref.rotation.y);
+        const float object_scale = ref.scale > 0.0f ? ref.scale : 1.0f;
+        godot::Basis basis = godot::Basis::from_euler(euler).scaled(godot::Vector3(object_scale, object_scale, object_scale));
+        const godot::Transform3D transform(basis, position);
+
+        if (!has_player_start && (player_heading_ids.count(ref.base_form_id) != 0 ||
+            lower_copy(object_name) == "xmarkerheading" || lower_copy(ref.object_id) == "xmarkerheading")) {
+            // XMarkerHeading is authored at the player start position. The player
+            // controller's collision capsule is already offset above its feet.
+            player_start = position;
+            player_yaw = euler.y;
+            has_player_start = true;
+        }
+        if (marker && !m_debug_mode) continue;
+
+        auto* object_root = memnew(godot::Node3D);
+        object_root->set_name(std_to_gd("Ref_" + sanitize_node_name(ref.object_id)));
+        object_root->set_transform(transform);
+        object_root->set_meta("tes4_ref_form_id", static_cast<int64_t>(ref.ref_form_id));
+        object_root->set_meta("tes4_base_form_id", static_cast<int64_t>(ref.base_form_id));
+
+        godot::Ref<godot::ArrayMesh> mesh;
+        if (!model_path.empty() && builder.is_valid()) {
+            const auto cache_key = wraithguard::normalize_asset_path(model_path);
+            if (const auto cached = m_nif_mesh_cache.find(cache_key); cached != m_nif_mesh_cache.end()) {
+                mesh = cached->second;
+            } else {
+                auto stream = open_asset_stream(model_path);
+                if (stream && stream->good()) {
+                    const auto bytes = stream->read_all();
+                    godot::PackedByteArray packed;
+                    packed.resize(static_cast<int64_t>(bytes.size()));
+                    if (!bytes.empty()) std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
+                    mesh = builder->build_nif_bytes_with_textures(packed, std_to_gd(model_path),
+                        [&](const std::string& texture_path) {
+                            auto texture_stream = open_asset_stream(texture_path);
+                            return texture_stream && texture_stream->good()
+                                ? texture_stream->read_all() : std::vector<uint8_t>{};
+                        });
+                    if (mesh.is_valid()) m_nif_mesh_cache.emplace(cache_key, mesh);
+                }
+            }
+        }
+
+        if (mesh.is_valid() && mesh->get_surface_count() > 0) {
+            auto* visual = memnew(godot::MeshInstance3D);
+            visual->set_name("Visual");
+            visual->set_mesh(mesh);
+            visual->set_meta("nif_decoded", true);
+            visual->set_meta("modl", std_to_gd(model_path));
+            object_root->add_child(visual);
+            ++rendered;
+        } else if (!model_path.empty()) {
+            object_root->set_meta("nif_decode_error", "Asset missing, unreadable, or unsupported: " + std_to_gd(model_path));
+        }
+
+        if (light) {
+            for (const auto& record : m_tes4_world.lights) {
+                if (record.form_id != ref.base_form_id) continue;
+                auto* point = memnew(godot::OmniLight3D);
+                point->set_name("PointLight");
+                point->set_color(godot::Color(record.color.r, record.color.g, record.color.b, 1.0f));
+                point->set_param(godot::Light3D::PARAM_RANGE, std::max(record.radius / 70.0f, 0.1f));
+                object_root->add_child(point);
+                break;
+            }
+        }
+
+        const godot::PackedVector3Array faces = mesh.is_valid() ? collision_faces_for(mesh) : godot::PackedVector3Array{};
+        const bool has_havok_link = mesh.is_valid() && mesh->has_meta("kagrenac_has_collision_object");
+        const godot::AABB nif_bounds = mesh.is_valid() ? mesh->get_aabb() : godot::AABB{};
+        const godot::Vector3 nif_bounds_size = nif_bounds.size;
+        const float nif_bounds_largest = std::max({nif_bounds_size.x, nif_bounds_size.y, nif_bounds_size.z});
+        const bool has_proxy_bounds = has_havok_link && nif_bounds_size.x > 0.01f
+            && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
+            && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
+        const bool solid = !marker && (door || !faces.is_empty() || has_proxy_bounds);
+        if (solid) {
+            auto* body = memnew(godot::StaticBody3D);
+            body->set_name("CollisionAndInteraction");
+            body->set_collision_layer(3);
+            body->set_collision_mask(0);
+            body->set_meta("kagrenac_debug_collision", true);
+            auto* collision = memnew(godot::CollisionShape3D);
+            collision->set_meta("kagrenac_debug_collision", true);
+            collision->set_visible(m_debug_mode);
+            if (!faces.is_empty()) {
+                godot::Ref<godot::ConcavePolygonShape3D> shape;
+                shape.instantiate();
+                shape->set_faces(faces);
+                collision->set_shape(shape);
+            } else if (has_proxy_bounds) {
+                // Preserve physical blocking when the NIF identifies an
+                // attached Havok body but this reader cannot yet decode its
+                // shape block. This AABB is deliberately a proxy; the
+                // portable collision model will replace it with exact shapes.
+                godot::Ref<godot::BoxShape3D> shape;
+                shape.instantiate();
+                shape->set_size(nif_bounds_size);
+                collision->set_position(nif_bounds.position + nif_bounds_size * 0.5f);
+                collision->set_shape(shape);
+            } else {
+                godot::Ref<godot::BoxShape3D> shape;
+                shape.instantiate();
+                shape->set_size(godot::Vector3(0.8f, 1.8f, 0.15f));
+                collision->set_position(godot::Vector3(0.0f, 0.9f, 0.0f));
+                collision->set_shape(shape);
+            }
+            body->add_child(collision);
+            if (door) {
+                godot::Dictionary detail;
+                detail["kind"] = "door";
+                detail["name"] = std_to_gd(object_name);
+                detail["id"] = std_to_gd(ref.object_id);
+                detail["lock_id"] = std_to_gd(std::to_string(ref.ref_form_id));
+                detail["locked"] = ref.lock_level > 0;
+                detail["lock_level"] = ref.lock_level;
+                detail["key_id"] = static_cast<int64_t>(ref.lock_key_id);
+                body->set_meta("kagrenac_inspection", detail);
+                body->set_meta("kagrenac_door_mesh", object_root->get_node_or_null("Visual"));
+                body->set_meta("kagrenac_closed_yaw", euler.y);
+                body->set_meta("kagrenac_open", false);
+                body->set_meta("kagrenac_door_busy", false);
+            }
+            object_root->add_child(body);
+            object_root->set_meta("kagrenac_collision", true);
+            ++colliders;
+        }
+        if (marker) {
+            object_root->set_meta("kagrenac_marker", true);
+            object_root->set_visible(m_debug_mode);
+        }
+        cell_root->add_child(object_root);
+        ++placed;
+    }
+    cell_root->set_meta("kagrenac_player_start_position", player_start);
+    cell_root->set_meta("kagrenac_player_start_yaw", player_yaw);
+    if (register_for_unload && std::find(m_loaded_roots.begin(), m_loaded_roots.end(), cell_root) == m_loaded_roots.end())
+        m_loaded_roots.push_back(cell_root);
+    godot::UtilityFunctions::print("GodowindRuntime: built TES4 test cell ", std_to_gd(cell.editor_id),
+        " placed=", placed, " rendered=", rendered, " colliders=", colliders,
+        " start_marker=", has_player_start);
+    m_last_error.clear();
+    return cell_root;
+}
+
+} // namespace godowind

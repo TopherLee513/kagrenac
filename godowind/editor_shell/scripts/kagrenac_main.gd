@@ -174,6 +174,10 @@ func _ready() -> void:
 	# to load, so users can still correct their setup from the UI.
 	game_choice.item_selected.connect(_on_game_selected)
 	menu.browse_button.pressed.connect(_browse_install)
+	menu.apply_path_button.pressed.connect(_apply_current_install_path)
+	menu.grant_file_access_button.pressed.connect(_request_android_storage_access)
+	menu.install_path_edit.text_submitted.connect(_on_install_path_submitted)
+	menu.install_path_edit.focus_exited.connect(_on_install_path_focus_exited)
 	menu.scan_button.pressed.connect(_rescan_plugins)
 	menu.start_button.pressed.connect(_start_game)
 	menu.options_button.pressed.connect(_open_options)
@@ -181,6 +185,8 @@ func _ready() -> void:
 	file_dialog.title = "Select %s.esm" % _game_master_name()
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	# Let Android's native picker expose removable storage. Its shared-storage
+	# SAF URIs are converted to paths when the user selects the master file.
 	file_dialog.use_native_dialog = true
 	if OS.get_name() == "Android" and int(Engine.get_version_info().get("minor", 0)) < 4:
 		file_dialog.add_theme_font_size_override("font_size", 22)
@@ -193,6 +199,9 @@ func _ready() -> void:
 	menu.save_load_requested.connect(_load_save_file)
 	if OS.get_name() == "Android":
 		_android_storage_granted = Loader.has_shared_storage_access()
+		menu.grant_file_access_button.visible = not _android_storage_granted
+		if not _android_storage_granted:
+			status_label.text = "Android file access is off. Tap Allow File Access to grant access before browsing game files."
 		get_window().focus_entered.connect(_refresh_android_storage_access)
 	var configured_path := install_path
 	_settings = Loader.load_settings()
@@ -402,22 +411,29 @@ func _restore_install_path(configured_path: String = "") -> void:
 
 func _refresh_android_storage_access() -> void:
 	var granted := Loader.has_shared_storage_access()
-	if granted == _android_storage_granted:
-		return
 	_android_storage_granted = granted
+	menu.grant_file_access_button.visible = not granted
 	if not menu.visible:
 		return
 	if granted:
 		if install_path_edit.text.strip_edges().is_empty():
 			_restore_install_path()
 		menu.refresh_default_save_directory()
+	else:
+		status_label.text = "Allow Godowind All files access in Android Settings before browsing or loading game files."
 	_refresh_plugins()
 func _browse_install() -> void:
 	var current := install_path_edit.text.strip_edges()
-	if DirAccess.dir_exists_absolute(current):
-		file_dialog.current_dir = current
-	elif OS.get_name() == "Android":
+	if OS.get_name() == "Android":
+		if not Loader.has_shared_storage_access():
+			status_label.text = "Godowind needs All files access to browse the SD card and read game plugins and archives."
+			_request_android_storage_access()
+			return
+		# Always expose removable storage when browsing; opening the remembered
+		# install folder can trap the picker on primary storage on Android.
 		file_dialog.current_dir = _android_storage_start_directory()
+	elif DirAccess.dir_exists_absolute(current):
+		file_dialog.current_dir = current
 	else:
 		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
 		if DirAccess.dir_exists_absolute(documents):
@@ -430,11 +446,40 @@ func _browse_install() -> void:
 	file_dialog.popup_centered_ratio(0.96)
 
 
+func _request_android_storage_access() -> void:
+	if OS.get_name() != "Android":
+		return
+	# Android 11+ handles this special permission in Settings, not the normal
+	# runtime-permission dialog. Prompt for older runtime permissions as well.
+	if Loader.android_sdk_level() < 30:
+		OS.request_permissions()
+		status_label.text = "Grant storage permission, then return and tap Browse for .esm."
+		return
+	# Android's special All files access grant is not a dangerous runtime
+	# permission. Ask for the ordinary permission where supported, then hand off
+	# to the app's system settings page for the special grant.
+	OS.request_permissions()
+	var result := OS.shell_open("package:com.topher.godowind")
+	if result != OK:
+		status_label.text = "Enable All files access in Android Settings → Apps → Godowind → Special app access."
+	else:
+		status_label.text = "In Android Settings, enable Special app access → All files access for Godowind, then return here."
+
+
 func _android_storage_start_directory() -> String:
-	# OS.get_system_dir() is not implemented on Android and raises an error.
-	# Start at /storage so the built-in picker can show both primary storage and
-	# mounted removable volumes (for example /storage/1234-5678).
-	for path in ["/storage", "/storage/emulated/0", "/storage/self/primary"]:
+	# Start inside a mounted removable volume so the Godot 4.3 filesystem picker
+	# doesn't need to navigate through Android's /storage mount-point directory.
+	# Removable shared-storage volumes are exposed as /storage/<volume-id>.
+	if DirAccess.dir_exists_absolute("/storage"):
+		var volumes := DirAccess.get_directories_at("/storage")
+		volumes.sort()
+		for volume in volumes:
+			if volume in ["emulated", "self"]:
+				continue
+			var removable_root := "/storage".path_join(volume)
+			if DirAccess.dir_exists_absolute(removable_root):
+				return removable_root
+	for path in ["/storage/emulated/0", "/storage/self/primary", "/storage"]:
 		if DirAccess.dir_exists_absolute(path):
 			return path
 	return "/"
@@ -451,8 +496,10 @@ func _set_install_data_files(data_files: String) -> void:
 
 func _install_plugin_selected(path: String) -> void:
 	if path.begins_with("content://"):
-		status_label.text = "Android returned a document URI. Godowind needs filesystem access; enable All files access and select the master file from shared storage."
-		return
+		path = _android_document_uri_to_path(path)
+		if path.is_empty():
+			status_label.text = "Could not resolve that Android file to a storage path. Enable All files access, then select the .esm from shared storage."
+			return
 	var expected_name := _game_master_name().to_lower() + ".esm"
 	var expected_header := "TES3" if game_id == "tes3" else "TES4"
 	if not FileAccess.file_exists(path) or path.get_file().to_lower() != expected_name:
@@ -462,6 +509,60 @@ func _install_plugin_selected(path: String) -> void:
 		status_label.text = "%s has an invalid %s master header." % [path.get_file(), expected_header]
 		return
 	_set_install_data_files(path.get_base_dir())
+
+
+func _on_install_path_submitted(text: String) -> void:
+	_apply_install_path_text(text)
+
+
+func _apply_current_install_path() -> void:
+	_apply_install_path_text(install_path_edit.text)
+
+
+func _on_install_path_focus_exited() -> void:
+	_apply_install_path_text(install_path_edit.text)
+
+
+func _android_document_uri_to_path(uri: String) -> String:
+	# Android's Storage Access Framework encodes shared-storage files as
+	# content://.../document/<volume-id>:<relative-path>. Convert that known
+	# provider URI back to its shared-storage path for the existing runtime.
+	if not uri.begins_with("content://com.android.externalstorage.documents/document/"):
+		return ""
+	var document_id := uri.get_slice("/document/", 1).uri_decode()
+	var separator := document_id.find(":")
+	if separator <= 0:
+		return ""
+	var volume_id := document_id.substr(0, separator)
+	var relative_path := document_id.substr(separator + 1)
+	var volume_root := "/storage/emulated/0" if volume_id.to_lower() == "primary" else "/storage".path_join(volume_id)
+	return volume_root.path_join(relative_path)
+
+
+func _apply_install_path_text(value: String) -> void:
+	var path := value.strip_edges()
+	if path.length() >= 2 and path.begins_with("\"") and path.ends_with("\""):
+		path = path.substr(1, path.length() - 2)
+	if path.length() >= 2 and path.begins_with("'") and path.ends_with("'"):
+		path = path.substr(1, path.length() - 2)
+	if path.is_empty():
+		return
+	if path.begins_with("content://"):
+		status_label.text = "This picker returned a document URI. Select a filesystem path; Android All files access is required for game data."
+		return
+	var expected_name := _game_master_name() + ".esm"
+	if DirAccess.dir_exists_absolute(path):
+		var candidate := path.path_join(expected_name)
+		if FileAccess.file_exists(candidate):
+			_install_plugin_selected(candidate)
+			return
+		for filename in DirAccess.get_files_at(path):
+			if filename.to_lower() == expected_name.to_lower():
+				_install_plugin_selected(path.path_join(filename))
+				return
+		status_label.text = "No %s found in %s." % [expected_name, path]
+		return
+	_install_plugin_selected(path)
 
 
 func _rescan_plugins() -> void:

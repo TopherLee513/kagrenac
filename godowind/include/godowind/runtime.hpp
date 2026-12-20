@@ -180,7 +180,8 @@ public:
 
     /** Stream the terrain tile for an exterior grid into a Node3D. */
     godot::Node3D* load_terrain(int grid_x, int grid_y, godot::Node3D* parent = nullptr);
-    godot::Node3D* load_tes4_terrain(int grid_x, int grid_y, godot::Node3D* parent = nullptr);
+    godot::Node3D* load_tes4_terrain(keening::tes4::FormID worldspace_id, int grid_x, int grid_y,
+                                     godot::Node3D* parent = nullptr, int lod_step = 1);
 
     /**
      * Stream a square of LAND tiles around a grid cell. Radius 1 is a 3×3.
@@ -190,6 +191,14 @@ public:
      * @return number of tiles actually built.
      */
     int load_terrain_region(int grid_x, int grid_y, int radius = 1, godot::Node3D* parent = nullptr);
+
+    /** TES4-family terrain grids are qualified by WRLD because coordinates can repeat. */
+    godot::PackedStringArray list_terrain_worldspaces() const;
+    godot::PackedStringArray list_terrain_grids(int64_t worldspace_id) const;
+    godot::Node3D* load_terrain_world(int64_t worldspace_id, int grid_x, int grid_y,
+                                      godot::Node3D* parent = nullptr);
+    int load_terrain_region_world(int64_t worldspace_id, int grid_x, int grid_y,
+                                  int radius = 1, godot::Node3D* parent = nullptr);
 
     /** Remove terrain tiles created by load_terrain() or load_terrain_region(). */
     void unload_terrain();
@@ -231,6 +240,9 @@ public:
      * or empty when ffmpeg or the source is unavailable.
      */
     godot::String convert_bik_to_ogv(const godot::String& bik_path);
+    /** Convert a BIK on a worker thread; poll get_bik_conversion_status() on the main thread. */
+    bool start_bik_conversion(const godot::String& bik_path);
+    godot::Dictionary get_bik_conversion_status();
 
     bool is_ready() const;
     godot::String get_last_error() const;
@@ -276,6 +288,12 @@ private:
     std::string m_cell_prefetch_item;
     std::string m_cell_prefetch_error;
     std::unordered_map<std::string, std::vector<uint8_t>> m_prefetched_asset_bytes;
+    std::thread m_bik_conversion_thread;
+    std::atomic<bool> m_bik_conversion_running{false};
+    bool m_bik_conversion_started = false;
+    mutable std::mutex m_bik_conversion_mutex;
+    std::string m_bik_conversion_result;
+    std::string m_bik_conversion_error;
 
     bool prepare_load_order(const godot::PackedStringArray& selected_plugins);
 

@@ -72,26 +72,61 @@ target_include_directories(godowind
 # Godot only loads libgodowind.*.so (no separate libkeening/libsunder).
 set(_GODOWIND_CORE_LIBS wraithguard_godot)
 
-if(_GODOWIND_ANDROID)
-    # Force inclusion of archive members that GDScript might only call later.
-    target_link_libraries(godowind PRIVATE
-        -Wl,--whole-archive
-        ${_GODOWIND_CORE_LIBS}
-        -Wl,--no-whole-archive
-    )
-else()
-    target_link_libraries(godowind PUBLIC ${_GODOWIND_CORE_LIBS})
-endif()
-
 if(TARGET kagrenac_cache_godot_cpp)
     add_dependencies(godowind kagrenac_cache_godot_cpp)
+endif()
+
+# Keep TES4-family CELL realization and exterior LAND streaming in separate
+# component archives. This reduces rebuild scope as world generation grows
+# while preserving one Godot-facing GDExtension binary. Import Godot's compile
+# interface without making either component rescan static adapter archives.
+add_library(godowind_runtime_world STATIC src/runtime_world.cpp)
+add_library(godowind_runtime_terrain STATIC src/runtime_terrain.cpp)
+if(TARGET ${KAGRENAC_GODOT_CPP_TARGET})
+    get_target_property(_GODOWIND_GODOT_CPP_INCLUDES
+        ${KAGRENAC_GODOT_CPP_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
+    get_target_property(_GODOWIND_GODOT_CPP_DEFINITIONS
+        ${KAGRENAC_GODOT_CPP_TARGET} INTERFACE_COMPILE_DEFINITIONS)
+elseif(TARGET godot::cpp)
+    get_target_property(_GODOWIND_GODOT_CPP_INCLUDES
+        godot::cpp INTERFACE_INCLUDE_DIRECTORIES)
+    get_target_property(_GODOWIND_GODOT_CPP_DEFINITIONS
+        godot::cpp INTERFACE_COMPILE_DEFINITIONS)
+else()
+    message(FATAL_ERROR "Godowind requires the godot-cpp target")
+endif()
+foreach(_component godowind_runtime_world godowind_runtime_terrain)
+    set_target_properties(${_component} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(${_component} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/keening/include
+        ${CMAKE_SOURCE_DIR}/sunder/include
+        ${CMAKE_SOURCE_DIR}/wraithguard/include
+        ${CMAKE_SOURCE_DIR}/wraithguard/adapters/godot/include
+    )
+    target_include_directories(${_component} SYSTEM PRIVATE
+        ${_GODOWIND_GODOT_CPP_INCLUDES})
+    if(_GODOWIND_GODOT_CPP_DEFINITIONS)
+        target_compile_definitions(${_component} PRIVATE
+            ${_GODOWIND_GODOT_CPP_DEFINITIONS})
+    endif()
+endforeach()
+
+# Static archive order is deliberate: Godowind objects, terrain (which calls
+# CELL realization), world/CELL realization, adapter/core, then godot-cpp and
+# lower-level data libraries. Each archive is scanned once.
+target_link_libraries(godowind PRIVATE godowind_runtime_terrain godowind_runtime_world)
+if(_GODOWIND_ANDROID)
+    # Force inclusion of adapter archive members GDScript may call later.
+    target_link_libraries(godowind PRIVATE
+        -Wl,--whole-archive ${_GODOWIND_CORE_LIBS} -Wl,--no-whole-archive)
+else()
+    target_link_libraries(godowind PUBLIC ${_GODOWIND_CORE_LIBS})
 endif()
 if(TARGET ${KAGRENAC_GODOT_CPP_TARGET})
     target_link_libraries(godowind PUBLIC ${KAGRENAC_GODOT_CPP_TARGET})
 elseif(TARGET godot::cpp)
     target_link_libraries(godowind PUBLIC godot::cpp)
-else()
-    message(FATAL_ERROR "Godowind requires the godot-cpp target")
 endif()
 
 if(TARGET nlohmann_json)

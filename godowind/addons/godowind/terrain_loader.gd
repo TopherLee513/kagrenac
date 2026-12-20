@@ -8,6 +8,19 @@ const CONFIG_PATH := "user://godowind.cfg"
 static var _android_sdk_level := -1
 
 
+static func android_sdk_level() -> int:
+	if OS.get_name() != "Android":
+		return 0
+	if _android_sdk_level == -1:
+		# Avoid JNI calls during launcher startup. The platform property is enough
+		# to distinguish legacy runtime storage permissions from Android 11+.
+		var output: Array = []
+		_android_sdk_level = 0
+		if OS.execute("/system/bin/getprop", ["ro.build.version.sdk"], output) == 0 and not output.is_empty():
+			_android_sdk_level = str(output[0]).strip_edges().to_int()
+	return _android_sdk_level
+
+
 static func normalize_game_id(game_id: String) -> String:
 	var id := game_id.strip_edges().to_lower()
 	if id == "morrowind" or id.is_empty():
@@ -129,12 +142,12 @@ static func has_shared_storage_access() -> bool:
 	if not permissions.has("android.permission.READ_EXTERNAL_STORAGE"):
 		return false
 	if _android_sdk_level == -1:
-		# Godot 4.3 can report a custom ROM version instead of the SDK level.
 		var output: Array = []
 		_android_sdk_level = 0
 		if OS.execute("/system/bin/getprop", ["ro.build.version.sdk"], output) == 0 and not output.is_empty():
 			_android_sdk_level = str(output[0]).strip_edges().to_int()
 	return _android_sdk_level > 0 and _android_sdk_level < 30
+	return permissions.has("android.permission.READ_EXTERNAL_STORAGE")
 
 
 static func find_install_path(game_id: String, configured_path: String) -> String:

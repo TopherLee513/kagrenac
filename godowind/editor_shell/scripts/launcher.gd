@@ -17,6 +17,8 @@ const GAME_IDS := ["tes3", "tes4", "fo3"]
 @onready var install_path_edit: LineEdit = %InstallPath
 @onready var game_choice: OptionButton = %GameChoice
 @onready var browse_button: Button = %Browse
+@onready var apply_path_button: Button = %ApplyPath
+@onready var grant_file_access_button: Button = %GrantFileAccess
 @onready var scan_button: Button = %RefreshPlugins
 @onready var start_button: Button = %Start
 @onready var options_button: Button = %Options
@@ -96,8 +98,8 @@ func _ready() -> void:
 	_browser_tabs.tab_changed.connect(_on_browser_tab_changed)
 	if OS.get_name() == "Android":
 		var tab_bar := _browser_tabs.get_tab_bar()
-		tab_bar.custom_minimum_size.y = 56.0
-		tab_bar.add_theme_font_size_override("font_size", 19)
+		tab_bar.custom_minimum_size.y = 88.0
+		tab_bar.add_theme_font_size_override("font_size", 25)
 	_save_path_edit.text_submitted.connect(_on_save_path_submitted)
 	_save_list.item_selected.connect(_on_save_item_selected)
 	_save_list.item_activated.connect(_confirm_save_selection)
@@ -110,7 +112,7 @@ func _ready() -> void:
 	_save_dialog.title = "Choose Save Files folder"
 	_save_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_save_dialog.use_native_dialog = true
+	_save_dialog.use_native_dialog = OS.get_name() != "Android"
 	_configure_picker(_save_dialog)
 	_save_dialog.dir_selected.connect(_on_save_directory_selected)
 	add_child(_save_dialog)
@@ -127,7 +129,7 @@ func _apply_responsive_layout() -> void:
 	if _compact_layout:
 		_browser_tabs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_browser_tabs.offset_left = 18.0
-		_browser_tabs.offset_top = 52.0
+		_browser_tabs.offset_top = 68.0
 		_browser_tabs.offset_right = -18.0
 		_browser_tabs.offset_bottom = -18.0
 		_plugin_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -136,6 +138,10 @@ func _apply_responsive_layout() -> void:
 		_plugin_info.offset_right = -18.0
 		_plugin_info.offset_bottom = -18.0
 		_plugin_info.hide()
+		if OS.get_name() == "Android":
+			var tab_bar := _browser_tabs.get_tab_bar()
+			tab_bar.custom_minimum_size.y = 88.0
+			tab_bar.add_theme_font_size_override("font_size", 25)
 		return
 	_browser_tabs.anchor_left = 0.0
 	_browser_tabs.anchor_right = 0.0
@@ -171,10 +177,7 @@ func _hide_plugin_info() -> void:
 
 func _configure_picker(dialog: FileDialog) -> void:
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
-	# Use the platform picker where the running Godot DisplayServer implements
-	# it. Native Android dialogs are available in Godot 4.4+; 4.3 falls back to
-	# Godot's custom picker, so Android export/runtime validation must use 4.4+.
-	dialog.use_native_dialog = true
+	dialog.use_native_dialog = OS.get_name() != "Android"
 	if OS.get_name() == "Android" and int(Engine.get_version_info().get("minor", 0)) < 4:
 		# Godot 4.3 has no native Android dialog and falls back to this control.
 		# Keep its touch targets usable until the project moves to 4.4+.
