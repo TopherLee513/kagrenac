@@ -290,6 +290,7 @@ private:
     std::unordered_map<std::string, std::vector<uint8_t>> m_prefetched_asset_bytes;
     std::thread m_bik_conversion_thread;
     std::atomic<bool> m_bik_conversion_running{false};
+    std::atomic<float> m_bik_conversion_progress{0.0f};
     bool m_bik_conversion_started = false;
     mutable std::mutex m_bik_conversion_mutex;
     std::string m_bik_conversion_result;

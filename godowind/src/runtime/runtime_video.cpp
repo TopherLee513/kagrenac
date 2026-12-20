@@ -4,6 +4,7 @@
 
 #include <sunder/bik_converter.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -89,6 +90,7 @@ bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
         m_bik_conversion_error.clear();
     }
     m_bik_conversion_started = true;
+    m_bik_conversion_progress.store(0.0f);
     m_bik_conversion_running.store(true);
     m_bik_conversion_thread = std::thread([this, input_path, game_id, user_dir]() {
         std::string result;
@@ -124,7 +126,9 @@ bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
                         sunder::BikConverter converter;
                         if (!converter.is_available()) {
                             error = "FFmpeg video support is unavailable; the BIK video cannot play";
-                        } else if (!converter.convert_to_ogv(input.string(), output.string()) || !is_ogg_file(output)) {
+                        } else if (!converter.convert_to_ogv(input.string(), output.string(), [this](float progress) {
+                            m_bik_conversion_progress.store(std::clamp(progress, 0.0f, 1.0f));
+                        }) || !is_ogg_file(output)) {
                             fs::remove(output, ec);
                             error = "Could not create a playable Ogg/Theora stream from " +
                                 input.filename().string() + "; this FFmpeg build needs libtheora and libvorbis encoders";
@@ -139,11 +143,14 @@ bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
         } catch (...) {
             error = "BIK conversion failed with an unknown worker error";
         }
+        bool converted = false;
         {
             const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
+            converted = !result.empty();
             m_bik_conversion_result = std::move(result);
             m_bik_conversion_error = std::move(error);
         }
+        if (converted) m_bik_conversion_progress.store(1.0f);
         m_bik_conversion_running.store(false);
     });
     return true;
@@ -155,6 +162,7 @@ godot::Dictionary GodowindRuntime::get_bik_conversion_status() {
     godot::Dictionary status;
     status["running"] = running;
     status["done"] = m_bik_conversion_started && !running;
+    status["progress"] = m_bik_conversion_progress.load();
     const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
     status["path"] = std_to_gd(m_bik_conversion_result);
     status["error"] = std_to_gd(m_bik_conversion_error);

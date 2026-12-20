@@ -11,6 +11,7 @@ var _data_files_path := ""
 var _tabs: TabContainer
 var _video_tree: Tree
 var _video_status: Label
+var _video_progress: ProgressBar
 var _plugin_output: TextEdit
 var _bsa_path: LineEdit
 var _bsa_tree: Tree
@@ -120,6 +121,13 @@ func _build_video_page() -> void:
 	_video_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_video_status.theme_type_variation = &"SupportingText"
 	page.add_child(_video_status)
+	_video_progress = ProgressBar.new()
+	_video_progress.name = "VideoConversionProgress"
+	_video_progress.min_value = 0.0
+	_video_progress.max_value = 1.0
+	_video_progress.show_percentage = true
+	_video_progress.visible = false
+	page.add_child(_video_progress)
 
 
 func _build_bsa_page() -> void:
@@ -284,6 +292,9 @@ func _play_selected_video() -> void:
 			_video_status.text = "A BIK conversion is already running."
 			return
 		_bik_conversion_pending = true
+		_video_progress.value = 0.0
+		_video_progress.indeterminate = true
+		_video_progress.visible = true
 		_video_status.text = "Converting %s in the background…" % playback_path.get_file()
 		return
 	if playback_path.get_extension().to_lower() != "ogv":
@@ -295,6 +306,8 @@ func _play_selected_video() -> void:
 
 func _stop_video() -> void:
 	_bik_conversion_pending = false
+	if _video_progress != null:
+		_video_progress.visible = false
 	stop_video_requested.emit()
 	_video_status.text = "Playback stopped."
 
@@ -303,9 +316,12 @@ func _process(_delta: float) -> void:
 	if not _bik_conversion_pending or not is_instance_valid(_runtime):
 		return
 	var status: Dictionary = _runtime.call("get_bik_conversion_status")
+	_video_progress.value = float(status.get("progress", 0.0))
+	_video_progress.indeterminate = _video_progress.value <= 0.0
 	if bool(status.get("running", false)) or not bool(status.get("done", false)):
 		return
 	_bik_conversion_pending = false
+	_video_progress.visible = false
 	var playback_path := str(status.get("path", ""))
 	if playback_path.is_empty():
 		_video_status.text = str(status.get("error", "BIK conversion failed."))

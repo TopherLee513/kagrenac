@@ -194,29 +194,33 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     builder.instantiate();
     std::unordered_map<keening::tes4::FormID, std::string> models;
     std::unordered_map<keening::tes4::FormID, std::string> names;
+    std::unordered_map<keening::tes4::FormID, std::string> editor_ids;
     std::set<keening::tes4::FormID> door_ids;
     std::set<keening::tes4::FormID> light_ids;
     std::set<keening::tes4::FormID> player_heading_ids;
     for (const auto& record : m_tes4_world.statics) {
         models[record.form_id] = record.model_path;
         names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
+        editor_ids[record.form_id] = record.editor_id;
         if (lower_copy(record.editor_id) == "xmarkerheading") player_heading_ids.insert(record.form_id);
     }
     for (const auto& record : m_tes4_world.trees) {
         models[record.form_id] = record.model_path;
         names[record.form_id] = record.editor_id;
+        editor_ids[record.form_id] = record.editor_id;
     }
     for (const auto& record : m_tes4_world.furniture) {
         models[record.form_id] = record.model_path;
         names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
+        editor_ids[record.form_id] = record.editor_id;
     }
-    for (const auto& record : m_tes4_world.containers) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.doors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; door_ids.insert(record.form_id); }
-    for (const auto& record : m_tes4_world.activators) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.lights) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; light_ids.insert(record.form_id); }
-    for (const auto& record : m_tes4_world.weapons) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.armors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
-    for (const auto& record : m_tes4_world.clothings) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
+    for (const auto& record : m_tes4_world.containers) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; editor_ids[record.form_id] = record.editor_id; }
+    for (const auto& record : m_tes4_world.doors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; editor_ids[record.form_id] = record.editor_id; door_ids.insert(record.form_id); }
+    for (const auto& record : m_tes4_world.activators) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; editor_ids[record.form_id] = record.editor_id; }
+    for (const auto& record : m_tes4_world.lights) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; editor_ids[record.form_id] = record.editor_id; light_ids.insert(record.form_id); }
+    for (const auto& record : m_tes4_world.weapons) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; editor_ids[record.form_id] = record.editor_id; }
+    for (const auto& record : m_tes4_world.armors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; editor_ids[record.form_id] = record.editor_id; }
+    for (const auto& record : m_tes4_world.clothings) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; editor_ids[record.form_id] = record.editor_id; }
 
     godot::Vector3 player_start(0.0f, 1.8f, 0.0f);
     float player_yaw = 0.0f;
@@ -227,9 +231,11 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     for (const auto& ref : cell.references) {
         const auto name_it = names.find(ref.base_form_id);
         const auto model_it = models.find(ref.base_form_id);
+        const auto editor_it = editor_ids.find(ref.base_form_id);
         const std::string object_name = name_it == names.end() ? ref.object_id : name_it->second;
         const std::string model_path = model_it == models.end() ? std::string{} : model_it->second;
         const auto model_key = lower_copy(model_path);
+        const std::string editor_id = editor_it == editor_ids.end() ? std::string{} : lower_copy(editor_it->second);
         const bool marker = model_key.find("marker") != std::string::npos;
         const bool door = door_ids.count(ref.base_form_id) != 0;
         const bool light = light_ids.count(ref.base_form_id) != 0;
@@ -241,7 +247,8 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         const godot::Transform3D transform(basis, position);
 
         if (!has_player_start && (player_heading_ids.count(ref.base_form_id) != 0 ||
-            lower_copy(object_name) == "xmarkerheading" || lower_copy(ref.object_id) == "xmarkerheading")) {
+            editor_id == "xmarkerheading" || lower_copy(object_name) == "xmarkerheading" ||
+            lower_copy(ref.object_id) == "xmarkerheading" || model_key.find("xmarkerheading") != std::string::npos)) {
             // XMarkerHeading is authored at the player start position. The player
             // controller's collision capsule is already offset above its feet.
             player_start = position;
