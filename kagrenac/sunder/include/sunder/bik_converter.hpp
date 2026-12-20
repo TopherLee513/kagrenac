@@ -105,7 +105,8 @@ private:
 
     std::string find_ffmpeg() const;
     std::vector<std::string> build_argv(const std::string& input, const std::string& output,
-                                        VideoFormat format) const;
+                                        VideoFormat format,
+                                        const VideoConversionOptions& options) const;
     bool execute_argv(const std::vector<std::string>& argv,
                       std::function<void(float)> progress = nullptr) const;
     std::string build_command(const std::string& input, const std::string& output,

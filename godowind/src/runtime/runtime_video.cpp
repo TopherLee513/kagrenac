@@ -47,7 +47,7 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
         m_last_error = "Could not create converted video cache: " + cache.string() + ": " + ec.message();
         return {};
     }
-    const fs::path output = cache / (input.stem().string() + ".ogv");
+    const fs::path output = cache / (input.stem().string() + "_960x540_24.ogv");
     const godot::String resource_path = godot::String("user://data_files/") + std_to_gd(m_game_id) +
         "/Video/" + std_to_gd(output.filename().string());
     const auto is_ogg_file = [](const fs::path& path) {
@@ -106,7 +106,7 @@ bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
                 if (ec) {
                     error = "Could not create converted video cache: " + cache.string() + ": " + ec.message();
                 } else {
-                    const fs::path output = cache / (input.stem().string() + ".ogv");
+                    const fs::path output = cache / (input.stem().string() + "_960x540_24.ogv");
                     const auto is_ogg_file = [](const fs::path& path) {
                         std::ifstream stream(path, std::ios::binary);
                         char signature[4]{};

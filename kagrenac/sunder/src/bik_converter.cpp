@@ -53,12 +53,26 @@ static bool ends_with_ci(const std::string& s, const std::string& suf) {
     return true;
 }
 
+static std::string ogv_playback_filter(const VideoConversionOptions& options) {
+    std::string filter;
+    if (options.width > 0 && options.height > 0) {
+        filter = "scale=w='min(" + std::to_string(options.width) +
+            ",iw)':h='min(" + std::to_string(options.height) +
+            ",ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
+    }
+    if (options.fps > 0) {
+        if (!filter.empty()) filter += ',';
+        filter += "fps=" + std::to_string(options.fps);
+    }
+    return filter;
+}
+
 #if defined(SUNDER_EMBED_FFMPEG)
 
 // Embedded Android conversion emits portable codecs in the requested
 // container. An MP4 renamed to .ogv is not playable.
 static bool embed_transcode(const std::string& input, const std::string& output,
-                            VideoFormat format,
+                            VideoFormat format, const VideoConversionOptions& options,
                                    std::function<void(float)> progress,
                                    std::atomic<bool>* cancelled) {
     AVFormatContext* ifmt = nullptr;
@@ -73,6 +87,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
     int audio_stream = -1;
     int out_v_index = -1;
     int out_a_index = -1;
+    AVRational video_input_rate{25, 1};
     int ret = 0;
     bool ok = false;
     const bool ogv = format == VideoFormat::OGV;
@@ -160,13 +175,28 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         out_v_index = out_stream->index;
 
         venc = avcodec_alloc_context3(encoder);
-        venc->height = vdec->height;
-        venc->width = vdec->width;
+        double resize_scale = 1.0;
+        if (options.preserve_aspect_ratio && options.width > 0 && options.height > 0) {
+            resize_scale = std::min({1.0,
+                static_cast<double>(options.width) / vdec->width,
+                static_cast<double>(options.height) / vdec->height});
+        } else if (options.width > 0 && options.height > 0) {
+            resize_scale = std::min(static_cast<double>(options.width) / vdec->width,
+                                    static_cast<double>(options.height) / vdec->height);
+        }
+        venc->width = std::max(2, static_cast<int>(vdec->width * resize_scale) & ~1);
+        venc->height = std::max(2, static_cast<int>(vdec->height * resize_scale) & ~1);
         venc->pix_fmt = AV_PIX_FMT_YUV420P;
-        venc->time_base = av_inv_q(av_guess_frame_rate(ifmt, ifmt->streams[video_stream], nullptr));
+        video_input_rate = av_guess_frame_rate(ifmt, ifmt->streams[video_stream], nullptr);
+        if (video_input_rate.num <= 0 || video_input_rate.den <= 0)
+            video_input_rate = AVRational{25, 1};
+        AVRational output_rate = video_input_rate;
+        if (options.fps > 0 && av_q2d(video_input_rate) > options.fps)
+            output_rate = AVRational{options.fps, 1};
+        venc->time_base = av_inv_q(output_rate);
         if (venc->time_base.num <= 0 || venc->time_base.den <= 0)
             venc->time_base = AVRational{1, 25};
-        venc->framerate = av_inv_q(venc->time_base);
+        venc->framerate = output_rate;
         venc->bit_rate = 2'000'000;
         if (ofmt->oformat->flags & AVFMT_GLOBALHEADER)
             venc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -265,6 +295,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         av_frame_get_buffer(yuv, 32);
 
         int64_t vpts = 0;
+        int64_t last_output_pts = -1;
         int64_t apts = 0;
         int64_t total = ifmt->streams[video_stream]->nb_frames;
         if (total <= 0) total = 1;
@@ -289,9 +320,19 @@ static bool embed_transcode(const std::string& input, const std::string& output,
             if (ipkt->stream_index == video_stream) {
                 if (avcodec_send_packet(vdec, ipkt) >= 0) {
                     while (avcodec_receive_frame(vdec, vframe) == 0) {
+                        const int64_t frame_index = vpts++;
+                        int64_t input_pts = vframe->best_effort_timestamp;
+                        const bool missing_input_pts = input_pts == AV_NOPTS_VALUE;
+                        if (missing_input_pts) input_pts = frame_index;
+                        const AVRational input_time_base = missing_input_pts
+                            ? av_inv_q(video_input_rate) : ifmt->streams[video_stream]->time_base;
+                        const int64_t output_pts = av_rescale_q(input_pts, input_time_base,
+                                                                venc->time_base);
+                        if (output_pts <= last_output_pts) continue;
+                        last_output_pts = output_pts;
                         sws_scale(sws, vframe->data, vframe->linesize, 0, vdec->height,
                                   yuv->data, yuv->linesize);
-                        yuv->pts = vpts++;
+                        yuv->pts = output_pts;
                         if (avcodec_send_frame(venc, yuv) < 0) continue;
                         while (avcodec_receive_packet(venc, opkt) == 0) {
                             av_packet_rescale_ts(opkt, venc->time_base,
@@ -301,7 +342,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
                             av_packet_unref(opkt);
                         }
                         if (progress)
-                            progress(std::min(0.99f, static_cast<float>(vpts) / static_cast<float>(total)));
+                            progress(std::min(0.99f, static_cast<float>(frame_index + 1) / static_cast<float>(total)));
                     }
                 }
             } else if (audio_stream >= 0 && ipkt->stream_index == audio_stream && adec && aenc && swr) {
@@ -467,7 +508,8 @@ std::string BikConverter::extension_for(VideoFormat f) {
 }
 
 std::vector<std::string> BikConverter::build_argv(const std::string& input, const std::string& output,
-                                                   VideoFormat format) const {
+                                                   VideoFormat format,
+                                                   const VideoConversionOptions& options) const {
     // Argv form — never pass through a shell (avoids injection via paths).
     // Do not use "0:a:0?" (breaks on older FFmpeg). Map all input streams; encode A/V.
     std::vector<std::string> argv;
@@ -480,6 +522,8 @@ std::vector<std::string> BikConverter::build_argv(const std::string& input, cons
     switch (format) {
         case VideoFormat::OGV:
             // Theora + Vorbis — real Ogg container (not MP4 bytes with a .ogv name)
+            if (const auto filter = ogv_playback_filter(options); !filter.empty())
+                argv.insert(argv.end(), {"-vf", filter});
             argv.insert(argv.end(), {
                 "-c:v", "libtheora", "-q:v", "7",
                 "-c:a", "libvorbis", "-q:a", "5", "-ar", "44100", "-ac", "2",
@@ -542,7 +586,9 @@ bool BikConverter::execute_argv(const std::vector<std::string>& argv,
 
 std::string BikConverter::build_command(const std::string& input, const std::string& output,
                                         VideoFormat format) const {
-    auto argv = build_argv(input, output, format);
+    VideoConversionOptions options;
+    options.format = format;
+    auto argv = build_argv(input, output, format, options);
     std::ostringstream cmd;
     for (size_t i = 0; i < argv.size(); ++i) {
         if (i) cmd << ' ';
@@ -624,7 +670,16 @@ VideoInfo BikConverter::get_info(const std::vector<uint8_t>& data) {
 
 bool BikConverter::convert_to_ogv(const std::string& input, const std::string& output,
                                   std::function<void(float)> progress) {
-    return convert(input, output, VideoFormat::OGV, progress);
+    VideoConversionOptions options;
+    options.format = VideoFormat::OGV;
+    // Godot's built-in Theora playback decodes on the CPU. A 540p/24 profile
+    // keeps video playback responsive on low-end Android hardware while preserving
+    // aspect ratio and leaving smaller/slower sources at their native size.
+    options.width = 960;
+    options.height = 540;
+    options.fps = 24;
+    options.progress = std::move(progress);
+    return convert(input, output, options);
 }
 
 bool BikConverter::convert_to_mp4(const std::string& input, const std::string& output,
@@ -677,7 +732,7 @@ bool BikConverter::convert(const std::string& input, const std::string& output,
 
         std::string saved = m_ffmpeg_path;
         const_cast<BikConverter*>(this)->m_ffmpeg_path = ff;
-        auto argv = build_argv(input, actual_output, actual_format);
+        auto argv = build_argv(input, actual_output, actual_format, options);
         const_cast<BikConverter*>(this)->m_ffmpeg_path = saved;
         if (execute_argv(argv, options.progress))
             return true;
@@ -691,6 +746,8 @@ bool BikConverter::convert(const std::string& input, const std::string& output,
         argv2.push_back("-i");
         argv2.push_back(input);
         if (actual_format == VideoFormat::OGV) {
+            if (const auto filter = ogv_playback_filter(options); !filter.empty())
+                argv2.insert(argv2.end(), {"-vf", filter});
             argv2.insert(argv2.end(), {
                 "-c:v", "libtheora", "-q:v", "7",
                 "-c:a", "libvorbis", "-q:a", "5", "-ar", "44100", "-ac", "2",
@@ -716,7 +773,8 @@ bool BikConverter::convert(const std::string& input, const std::string& output,
 #if defined(SUNDER_EMBED_FFMPEG)
     // Keep Ogg/Theora output explicit, with Vorbis audio where available.
     // Fail clearly when this FFmpeg build lacks those encoders.
-    return embed_transcode(input, actual_output, actual_format, options.progress, &m_cancelled);
+    return embed_transcode(input, actual_output, actual_format, options,
+                           options.progress, &m_cancelled);
 #else
     (void)actual_format;
     (void)actual_output;
