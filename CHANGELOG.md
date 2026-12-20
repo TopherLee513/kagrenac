@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Fix legacy NetImmerse boolean widths and schema-validate 16-byte block alignment recovery for generic 10.0.1.0 NIF streams; the installed Oblivion root-marker sample now converts 25/27 assets (two format failures remain documented).
 - Keep Launcher Tools BIK conversion progress and video playback active while the game is paused; do not silently start Oblivion at cell origin when its XMarkerHeading reference is missing.
 - Decode Fallout 3 WTHR cloud textures/speeds/colors, time-of-day colors, fog, image-space links, weather parameters, lightning color, and sound types; decode CLMT weather chances, globals, sun textures, and timing. Synthetic assertions and the installed Fallout3.esm audit pass for all 27 WTHR and 18 CLMT records.
 - Decode Fallout 3 WATR noise/material/audio/effect links, opacity, flags, damage, related water types, and the 196-byte visual payload for fog, colors, rain/displacement, and surface parameters. Synthetic offset assertions and the installed Fallout3.esm audit pass for all 53 records.
@@ -21,6 +22,7 @@ and the linked game and library checklists.
 - Apply TES4-family placed-reference overrides by FormID, including cell relocation and deletion records, instead of retaining duplicate or deleted `REFR`/`ACHR`/`ACRE` placements.
 - Merge TES4-family CELL overrides by FormID, retaining omitted cell settings and prior placed references; deleted CELL records are removed from the effective world.
 - Convert BIK videos to a 640×360, 15 FPS OGV playback profile to reduce conversion and CPU decode cost on low-end devices; preserve aspect ratio, avoid upscaling, and use a versioned cache filename so old high-resolution conversions are regenerated.
+- Bound embedded FFmpeg video and audio codec worker pools while BIK conversion runs off the UI thread, leaving CPU capacity for Godot rendering and audio.
 - Correct legacy NetImmerse NIF geometry parsing so normals, bounds, and vertex colors are consumed before UV flags, and read the standalone `Has UV` field only for version 4.0.0.2 and earlier. Synthetic regression fixtures for 3.3.0.13, 4.0.0.2, and 4.2.1.0 pass in the full 23-test suite.
 - Use the TES4 `XMarkerHeading` transform directly for the Oblivion test-cell spawn; the player controller's own capsule offset handles ground clearance. Run Tools-tab BIK-to-OGV conversion on a worker thread and report completion or encoder errors without blocking Godot's UI.
 - Match the TES4 player start marker by its base record editor ID and NIF path as well as its display name. Limit external FFmpeg video conversion to two codec threads and one filter thread; expose conversion progress in the Tools tab when embedded FFmpeg reports it, with an indeterminate state for the system FFmpeg process.

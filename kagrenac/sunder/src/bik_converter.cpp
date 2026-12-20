@@ -127,6 +127,10 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         }
         vdec = avcodec_alloc_context3(decoder);
         avcodec_parameters_to_context(vdec, ifmt->streams[video_stream]->codecpar);
+        // The Godot caller may run this converter on a worker while the game
+        // still renders and plays audio. Bound FFmpeg's internal pool instead
+        // of letting each codec claim every logical CPU.
+        vdec->thread_count = 2;
         if (avcodec_open2(vdec, decoder, nullptr) < 0) {
             std::cerr << "[BikConverter] avcodec_open2(video decoder) failed\n";
             goto cleanup;
@@ -142,6 +146,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         } else {
             adec = avcodec_alloc_context3(decoder);
             avcodec_parameters_to_context(adec, ifmt->streams[audio_stream]->codecpar);
+            adec->thread_count = 1;
             if (avcodec_open2(adec, decoder, nullptr) < 0) {
                 std::cerr << "[BikConverter] warning: audio decoder open failed; dropping audio\n";
                 avcodec_free_context(&adec);
@@ -175,6 +180,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         out_v_index = out_stream->index;
 
         venc = avcodec_alloc_context3(encoder);
+        venc->thread_count = 2;
         double resize_scale = 1.0;
         if (options.preserve_aspect_ratio && options.width > 0 && options.height > 0) {
             resize_scale = std::min({1.0,
@@ -225,6 +231,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
             } else {
                 out_a_index = out_stream->index;
                 aenc = avcodec_alloc_context3(encoder);
+                aenc->thread_count = 1;
                 aenc->sample_rate = adec->sample_rate > 0 ? adec->sample_rate : 44100;
                 // Prefer stereo 44.1k for broad player support
                 if (aenc->sample_rate < 8000) aenc->sample_rate = 44100;

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <iostream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -447,6 +448,38 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // Generic NetImmerse 10.0.1.0 streams may align a block to 16 bytes with
+    // a non-zero preamble. The schema must validate the aligned candidate
+    // before the semantic decoder consumes the block.
+    std::vector<uint8_t> aligned_generic_nif;
+    const std::string aligned_generic_header = "NetImmerse File Format, Version 10.0.1.0\n";
+    aligned_generic_nif.insert(aligned_generic_nif.end(), aligned_generic_header.begin(), aligned_generic_header.end());
+    append_u32(aligned_generic_nif, 0x0A000100u);
+    append_u32(aligned_generic_nif, 1); // One block.
+    aligned_generic_nif.push_back(1); aligned_generic_nif.push_back(0); // One block type.
+    const std::string aligned_extra_type = "NiIntegerExtraData";
+    append_u32(aligned_generic_nif, static_cast<uint32_t>(aligned_extra_type.size()));
+    aligned_generic_nif.insert(aligned_generic_nif.end(), aligned_extra_type.begin(), aligned_extra_type.end());
+    aligned_generic_nif.push_back(0); aligned_generic_nif.push_back(0); // Block type index.
+    append_u32(aligned_generic_nif, 0); // No groups.
+    const size_t aligned_generic_body_offset = aligned_generic_nif.size();
+    const size_t generic_padding = (16u - (aligned_generic_body_offset & 15u)) & 15u;
+    aligned_generic_nif.insert(aligned_generic_nif.end(), generic_padding, 0x7f);
+    append_u32(aligned_generic_nif, 4); // Extra data name length.
+    aligned_generic_nif.insert(aligned_generic_nif.end(), {'T', 'e', 's', 't'});
+    append_u32(aligned_generic_nif, 42); // Integer data.
+    append_u32(aligned_generic_nif, 0); // No roots.
+    sunder::nif::Document aligned_generic_document;
+    sunder::nif::Scene aligned_generic_scene;
+    if (generic_padding == 0 ||
+        !aligned_generic_document.parse(aligned_generic_nif, error) ||
+        !aligned_generic_scene.parse(aligned_generic_document, error) ||
+        aligned_generic_document.blocks().front().data_offset !=
+            ((aligned_generic_body_offset + 15u) & ~size_t{15u})) {
+        std::cerr << "Generic NetImmerse 10.0.1.0 aligned block failed: " << error << '\n';
+        return 1;
+    }
+
     // NetImmerse 3.3 and 4.x store normals, bounds, and colors before the UV
     // flags. Only 4.0.0.2 includes the separate Has UV boolean.
     const auto make_legacy_geometry = [&](uint32_t version, const std::string& header) {
@@ -457,7 +490,11 @@ int main(int argc, char** argv) {
         append_u32(bytes, static_cast<uint32_t>(type.size()));
         bytes.insert(bytes.end(), type.begin(), type.end());
         bytes.push_back(3); bytes.push_back(0); // Three vertices.
-        append_u32(bytes, 1); // Has vertices.
+        const auto append_legacy_bool = [&bytes, &append_u32, version](bool value) {
+            if (version <= 0x04000002u) append_u32(bytes, value ? 1u : 0u);
+            else bytes.push_back(value ? 1u : 0u);
+        };
+        append_legacy_bool(true); // Has vertices.
         const auto append_legacy_float = [&bytes, &append_u32](float value) {
             uint32_t raw = 0;
             std::memcpy(&raw, &value, sizeof(raw));
@@ -465,11 +502,11 @@ int main(int argc, char** argv) {
         };
         for (const auto point : {std::array<float, 3>{0,0,0}, {1,0,0}, {0,1,0}})
             for (float coordinate : point) append_legacy_float(coordinate);
-        append_u32(bytes, 1); // Has normals.
+        append_legacy_bool(true); // Has normals.
         for (const auto point : {std::array<float, 3>{0,0,1}, {0,0,1}, {0,0,1}})
             for (float coordinate : point) append_legacy_float(coordinate);
         for (float value : {0.0f, 0.0f, 0.0f, 1.0f}) append_legacy_float(value); // Bounds.
-        append_u32(bytes, 0); // No vertex colors.
+        append_legacy_bool(false); // No vertex colors.
         bytes.push_back(1); bytes.push_back(0); // One UV set in Data Flags.
         if (version <= 0x04000002u) append_u32(bytes, 1); // Has UV, through 4.0.0.2.
         for (const auto uv : {std::array<float, 2>{0,0}, {1,0}, {0,1}})
@@ -498,6 +535,48 @@ int main(int argc, char** argv) {
             scene.geometries().front().uvs.size() != 6) {
             std::cerr << "Legacy " << header.substr(header.find("Version ") + 8, header.size())
                       << " geometry parse failed: " << error << '\n';
+            return 1;
+        }
+    }
+
+    // NetImmerse booleans are 32-bit in 4.0.0.2 and one byte from 4.1.0.1.
+    // Oblivion's 4.2.1.0 marker_map.nif includes a bounding volume, so reading
+    // this flag at the old width shifts the volume type to 768 and rejects it.
+    for (const auto& [version, header, has_bounds] : {
+             std::tuple<uint32_t, std::string, bool>{0x04000002u,
+                 "NetImmerse File Format, Version 4.0.0.2\n", false},
+             std::tuple<uint32_t, std::string, bool>{0x04020100u,
+                 "NetImmerse File Format, Version 4.2.1.0\n", true}}) {
+        std::vector<uint8_t> legacy_node(header.begin(), header.end());
+        append_u32(legacy_node, version);
+        append_u32(legacy_node, 1); // One block.
+        const std::string node_type = "NiNode";
+        append_u32(legacy_node, static_cast<uint32_t>(node_type.size()));
+        legacy_node.insert(legacy_node.end(), node_type.begin(), node_type.end());
+        append_u32(legacy_node, 4); // Name length.
+        legacy_node.insert(legacy_node.end(), {'R', 'o', 'o', 't'});
+        append_u32(legacy_node, 0xffffffffu); // No linked extra data.
+        append_u32(legacy_node, 0xffffffffu); // No controller.
+        legacy_node.push_back(0); legacy_node.push_back(0); // 16-bit flags.
+        legacy_node.insert(legacy_node.end(), 48, 0); // Translation and rotation.
+        append_u32(legacy_node, 0x3f800000u); // Scale = 1.
+        legacy_node.insert(legacy_node.end(), 12, 0); // Velocity.
+        append_u32(legacy_node, 0); // No properties.
+        if (version < 0x04010001u) append_u32(legacy_node, has_bounds ? 1u : 0u);
+        else legacy_node.push_back(has_bounds ? 1u : 0u);
+        if (has_bounds) {
+            append_u32(legacy_node, 0); // Sphere bounding volume.
+            legacy_node.insert(legacy_node.end(), 16, 0); // Center and radius.
+        }
+        append_u32(legacy_node, 0); // No children.
+        append_u32(legacy_node, 1); // One root.
+        append_u32(legacy_node, 0); // Block zero is the root.
+        sunder::nif::Document node_document;
+        sunder::nif::Scene node_scene;
+        if (!node_document.parse(legacy_node, error) || !node_scene.parse(node_document, error) ||
+            node_scene.nodes().size() != 1 || node_scene.nodes().front().name != "Root") {
+            std::cerr << "NetImmerse " << header.substr(header.find("Version ") + 8)
+                      << " boolean/bounds layout failed: " << error << '\n';
             return 1;
         }
     }

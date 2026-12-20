@@ -115,6 +115,7 @@ static bool skip_key_group(Reader& r, uint32_t value_size, bool wide_bool_unused
 
 
 namespace {
+    constexpr uint32_t V_4_1_0_1  = 0x04010001u;  // NIF boolean width changed to one byte
     // Version thresholds actually referenced by this translation unit
     constexpr uint32_t V_4_2_1_0  = 0x04020100u;  // skin weights bool
     constexpr uint32_t V_10_0_1_0 = 0x0A000100u;  // Oblivion-era field layout
@@ -274,7 +275,23 @@ bool Scene::parse(Document& document, std::string& error) {
                 return schema.skip_block(candidate, block.type, document.version(), candidate_error,
                                          document.user_version(), document.user_version_2());
             };
-            if (generic_10_stream || !can_skip_block(absolute_start)) {
+            const bool unaligned_block_is_valid = can_skip_block(absolute_start);
+            if (generic_10_stream || !unaligned_block_is_valid) {
+                // Some 10.0.1.0 files align the next block payload to a
+                // 16-byte boundary with a short non-zero preamble. Do not
+                // interpret that preamble as the next object's name/count:
+                // accept the alignment only when the authoritative schema
+                // successfully consumes the block at the aligned position.
+                const size_t alignment_padding = (16u - (absolute_start & 15u)) & 15u;
+                if (!unaligned_block_is_valid && alignment_padding != 0 &&
+                    alignment_padding + 4 <= r.remaining() &&
+                    can_skip_block(absolute_start + alignment_padding)) {
+                    r.seek(local_start + alignment_padding);
+                    block.header_offset = absolute_start + alignment_padding;
+                    block.data_offset = absolute_start + alignment_padding;
+                }
+            }
+            if (r.tell() == local_start) {
                 for (size_t padding = 4; padding <= 16 && padding + 4 <= r.remaining(); padding += 4) {
                     bool all_zero = true;
                     for (size_t byte = 0; byte < padding; ++byte)
@@ -458,7 +475,7 @@ static bool read_av_transform_and_properties(Reader& r, Node& node, uint32_t ver
         const Quaternion q=matrix_to_quaternion(rot); node.rotation[0]=q.x;node.rotation[1]=q.y;node.rotation[2]=q.z;node.rotation[3]=q.w; node.scale=scale;
         node.properties.resize(props); for(auto& p:node.properties) if(!read_ref(r,p)){error=r.error();return false;}
         bool has_bv=false;
-        if(!r.boolean(has_bv, /*wide=*/true)){error=r.error();return false;}
+        if(!r.boolean(has_bv, version < V_4_1_0_1)){error=r.error();return false;}
         if(has_bv){
             uint32_t bv_type=0;
             if(!r.u32(bv_type)){error=r.error();return false;}
@@ -555,7 +572,8 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
     if(!r.u16(nv)){error=r.error();return false;}
     if(!old&&document_->version()>=0x0A010000u){uint8_t keep=0,compress=0;if(!r.u8(keep)||!r.u8(compress)){error=r.error();return false;}}
     bool has_vertices=false;
-    if(!r.boolean(has_vertices,old)){error=r.error();return false;}
+    const bool wide_legacy_bool = document_->version() <= 0x04000002u;
+    if(!r.boolean(has_vertices,old ? wide_legacy_bool : false)){error=r.error();return false;}
     if(has_vertices){
         g.positions.resize(static_cast<size_t>(nv)*3);
         for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.positions[i*3]=v.x;g.positions[i*3+1]=v.y;g.positions[i*3+2]=v.z;}
@@ -575,12 +593,12 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
         // NetImmerse/TES3 geometry keeps the common vertex attributes first.
         // The UV flags follow vertex colors; 4.0.0.2 alone adds a Has UV bool.
         bool has_normals=false;
-        if(!r.boolean(has_normals,true)){error=r.error();return false;}
+        if(!r.boolean(has_normals,wide_legacy_bool)){error=r.error();return false;}
         if(has_normals){g.normals.resize(static_cast<size_t>(nv)*3);for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.normals[i*3]=v.x;g.normals[i*3+1]=v.y;g.normals[i*3+2]=v.z;}}
         Vector3 center{};float radius=0;
         if(!r.vec3(center)||!r.f32(radius)){error=r.error();return false;}
         bool has_colors=false;
-        if(!r.boolean(has_colors,true)){error=r.error();return false;}
+        if(!r.boolean(has_colors,wide_legacy_bool)){error=r.error();return false;}
         if(has_colors&&!read_color4_array(r,g.colors,nv)){error=r.error();return false;}
         if(!r.u16(data_flags16)){error=r.error();return false;}
         bool has_uv=true;
@@ -609,7 +627,7 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
         if(document_->version()>=0x14000004u && !r.i32(additional_data)){error=r.error();return false;}
     }
     if(type=="NiLinesData") {
-        for(uint16_t i=0;i<nv;++i){bool connected=false;if(!r.boolean(connected,!old?false:true)){error=r.error();return false;}}
+        for(uint16_t i=0;i<nv;++i){bool connected=false;if(!r.boolean(connected,old ? wide_legacy_bool : false)){error=r.error();return false;}}
         geometry_by_block_[index]=-1; return true;
     }
     if(type=="NiParticlesData" || type=="NiRotatingParticlesData" || type=="NiAutoNormalParticlesData") {
@@ -618,14 +636,14 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
         //   Sizes[numVertices]?, and for NiRotatingParticlesData: HasRotations + Quats.
         if(old) {
             uint16_t num_particles=0; float radius=0; uint16_t active=0; bool has_sizes=false;
-            if(!r.u16(num_particles)||!r.f32(radius)||!r.u16(active)||!r.boolean(has_sizes,true)){
+            if(!r.u16(num_particles)||!r.f32(radius)||!r.u16(active)||!r.boolean(has_sizes,wide_legacy_bool)){
                 error=r.error().empty()?"invalid NiParticlesData (TES3)":r.error(); return false;
             }
             (void)num_particles;
             if(has_sizes && !r.skip(static_cast<size_t>(nv)*4u)){error=r.error();return false;}
             if(type=="NiRotatingParticlesData"){
                 bool has_rot=false;
-                if(!r.boolean(has_rot,true)){error=r.error();return false;}
+                if(!r.boolean(has_rot,wide_legacy_bool)){error=r.error();return false;}
                 if(has_rot && !r.skip(static_cast<size_t>(nv)*16u)){error=r.error();return false;}
             }
         } else {
@@ -766,8 +784,8 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
 
     auto read_slot = [&](int32_t& src, bool bump_extras) -> bool {
         bool has = false;
-        // TES3 bools are 32-bit
-        if (!r.boolean(has, old ? true : false)) return false;
+        const bool wide_legacy_bool = document_->version() <= 0x04000002u;
+        if (!r.boolean(has, old ? wide_legacy_bool : false)) return false;
         if (!has) return true;
         return read_texdesc(src, bump_extras, nullptr);
     };
@@ -775,7 +793,8 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
     // Fixed slot order: base, dark, detail, gloss, glow, [bump], [decal0..]
     int32_t base = -1, ignored = -1;
     bool base_has = false;
-    if (!r.boolean(base_has, old ? true : false)) { error = r.error(); return false; }
+    const bool wide_legacy_bool = document_->version() <= 0x04000002u;
+    if (!r.boolean(base_has, old ? wide_legacy_bool : false)) { error = r.error(); return false; }
     uint32_t base_uv_set = 0;
     if (base_has && !read_texdesc(base, false, &base_uv_set)) { error = r.error().empty() ? "base texture slot" : r.error(); return false; }
     if (!read_slot(ignored, false)) { error = r.error().empty() ? "dark texture slot" : r.error(); return false; }
