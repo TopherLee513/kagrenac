@@ -16,49 +16,88 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
 endif()
 
 # ─── Sources ──────────────────────────────────────────────────────────────
-set(SUNDER_SOURCES
+set(SUNDER_CORE_SOURCES
     src/asset_format.cpp
     src/asset_exporter.cpp
     src/asset_manager.cpp
     src/asset_resolver.cpp
-    src/bik_converter.cpp
-    src/bsa_reader.cpp
-    src/dds_decoder.cpp
+    src/stream_loader.cpp
+    src/stream.cpp
+)
+set(SUNDER_ARCHIVE_SOURCES src/bsa_reader.cpp)
+set(SUNDER_MESH_SOURCES
     src/gltf_exporter.cpp
     src/gltf_writer.cpp
-    src/image_converter.cpp
     src/kf_converter.cpp
     src/nif_reader.cpp
     src/nif_document.cpp
     src/nif_scene.cpp
     src/nif_schema.cpp
     src/nif_converter.cpp
-    src/sky_converter.cpp
-    src/stb_impl.cpp
-    src/stream_loader.cpp
     src/scene_json.cpp
-    src/stream.cpp
-    src/terrain.cpp          # ADDED: New terrain processing
-    src/tga_decoder.cpp
+    src/sky_converter.cpp
+    src/terrain.cpp
     src/tinygltf_impl.cpp
 )
+set(SUNDER_IMAGE_SOURCES
+    src/dds_decoder.cpp
+    src/image_converter.cpp
+    src/stb_impl.cpp
+    src/tga_decoder.cpp
+)
+set(SUNDER_VIDEO_SOURCES src/bik_converter.cpp)
 
-# ─── Library ──────────────────────────────────────────────────────────────
-add_library(sunder ${SUNDER_SOURCES})
+# Compile by responsibility, while preserving the single public archive.
+set(SUNDER_COMPONENT_TARGETS)
+set(SUNDER_COMPONENT_OBJECTS)
+foreach(_component IN ITEMS core archive mesh image video)
+    string(TOUPPER "${_component}" _component_upper)
+    add_library(sunder_${_component}_obj OBJECT ${SUNDER_${_component_upper}_SOURCES})
+    list(APPEND SUNDER_COMPONENT_TARGETS sunder_${_component}_obj)
+    list(APPEND SUNDER_COMPONENT_OBJECTS $<TARGET_OBJECTS:sunder_${_component}_obj>)
+endforeach()
+add_library(sunder STATIC ${SUNDER_COMPONENT_OBJECTS})
 
 target_include_directories(sunder
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
+
+foreach(_component IN LISTS SUNDER_COMPONENT_TARGETS)
+    set_target_properties(${_component} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(${_component} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/common
+    )
+    if(NOT MSVC)
+        target_compile_options(${_component} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(TARGET nlohmann_json)
+        target_link_libraries(${_component} PRIVATE nlohmann_json)
+    elseif(TARGET nlohmann_json::nlohmann_json)
+        target_link_libraries(${_component} PRIVATE nlohmann_json::nlohmann_json)
+    endif()
+    if(TARGET tinygltf)
+        target_link_libraries(${_component} PRIVATE tinygltf)
+    elseif(TARGET tinygltf::tinygltf)
+        target_link_libraries(${_component} PRIVATE tinygltf::tinygltf)
+    endif()
+    if(TARGET stb)
+        target_link_libraries(${_component} PRIVATE stb)
+    endif()
+    if(TARGET rapidxml)
+        target_link_libraries(${_component} PRIVATE rapidxml)
+    endif()
+    target_link_libraries(${_component} PRIVATE ZLIB::ZLIB)
+endforeach()
 
 # nif.xml schema (NifTools) — authoritative block layouts for TES3+
 set(KAGRENAC_NIF_XML_PATH "${CMAKE_SOURCE_DIR}/third_party/nif.xml")
 if(EXISTS "${KAGRENAC_NIF_XML_PATH}")
     # Must be a C string literal: -DKAGRENAC_NIF_XML="/abs/path/nif.xml"
-    target_compile_definitions(sunder PRIVATE
+    target_compile_definitions(sunder_mesh_obj PRIVATE
         "KAGRENAC_NIF_XML=\"${KAGRENAC_NIF_XML_PATH}\"")
     message(STATUS "Sunder: nif.xml schema at ${KAGRENAC_NIF_XML_PATH}")
 else()
@@ -96,23 +135,24 @@ if(SUNDER_BUILD_VIDEO)
     set(_SUNDER_HAVE_FFMPEG FALSE)
     if(SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
         target_link_libraries(sunder PUBLIC ffmpeg_static)
-        target_compile_definitions(sunder PRIVATE SUNDER_EMBED_FFMPEG=1)
+        target_link_libraries(sunder_video_obj PRIVATE ffmpeg_static)
+        target_compile_definitions(sunder_video_obj PRIVATE SUNDER_EMBED_FFMPEG=1)
         if(FFMPEG_HAS_THEORA)
-            target_compile_definitions(sunder PRIVATE FFMPEG_HAS_THEORA=1)
+            target_compile_definitions(sunder_video_obj PRIVATE FFMPEG_HAS_THEORA=1)
         endif()
         set(_SUNDER_HAVE_FFMPEG TRUE)
         message(STATUS "Sunder: using locally built FFmpeg libraries")
     endif()
     if(SUNDER_USE_SYSTEM_FFMPEG AND KAGRENAC_SYSTEM_FFMPEG_ALLOWED)
-        target_compile_definitions(sunder PRIVATE SUNDER_USE_FFMPEG_EXECUTABLE=1)
+        target_compile_definitions(sunder_video_obj PRIVATE SUNDER_USE_FFMPEG_EXECUTABLE=1)
         if(FFMPEG_EXECUTABLE)
-            target_compile_definitions(sunder PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
+            target_compile_definitions(sunder_video_obj PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
             set(_SUNDER_HAVE_FFMPEG TRUE)
             message(STATUS "Sunder: system ffmpeg executable: ${FFMPEG_EXECUTABLE}")
         endif()
     endif()
     if(NOT _SUNDER_HAVE_FFMPEG)
-        target_compile_definitions(sunder PRIVATE SUNDER_NO_VIDEO=1)
+        target_compile_definitions(sunder_video_obj PRIVATE SUNDER_NO_VIDEO=1)
         message(WARNING "Sunder: no bundled or system FFmpeg — BIK convert will fail at runtime")
     endif()
 endif()
@@ -129,14 +169,9 @@ endif()
 
 # PRIVATE so shared libz.so.1 is not forced into GDExtension link lines.
 # Godowind links zlib itself (static on Android).
-target_include_directories(sunder PRIVATE "${CMAKE_SOURCE_DIR}/common")
 target_link_libraries(sunder PRIVATE ZLIB::ZLIB)
 if(TARGET ZLIB::ZLIB)
     target_include_directories(sunder PUBLIC $<TARGET_PROPERTY:ZLIB::ZLIB,INTERFACE_INCLUDE_DIRECTORIES>)
-endif()
-
-if(NOT MSVC)
-    target_compile_options(sunder PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 install(TARGETS sunder

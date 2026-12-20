@@ -35,6 +35,13 @@ unchanged `keening` static library. This family split is intended to support
 targeted incremental builds. The `godot-desktop` preset built all targets and
 the full 23-test CTest suite passed after the change.
 
+Sunder now compiles core asset operations, BSA archive IO, mesh/terrain,
+image, and video sources through `sunder_core_obj`, `sunder_archive_obj`,
+`sunder_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`, folded into the
+unchanged `sunder` static library. FFmpeg include requirements are attached
+to the video component. The full `godot-desktop` build and all 23 CTest cases
+pass with both library splits enabled.
+
 ## C++ findings
 
 - `godowind/src/runtime.cpp` remains over 3,000 lines and combines plugin
