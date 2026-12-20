@@ -145,8 +145,11 @@ build.
   TES3 NIF/KF parsing stays independent; TES4-plus supports Oblivion first,
   then verified FO3/FNV deltas. TES5 Skyrim becomes the next baseline, followed
   by FO4/FO76 deltas. The first incremental CMake split extracts current TES3
-  asset/KF conversion sources; shared NIF document/scene decoding remains to be
-  separated behind the version-family interface.
+  TES3 and TES4-plus block decoders into separate object targets. The shared
+  NIF document, schema, Scene contract, and glTF writer remain in mesh-core;
+  decoder behavior is selected from file version/header facts. The target
+  boundary exists, while broad TES4-plus semantics and retail coverage remain
+  open.
 - `sunder::terrain`, `sunder::tes3` land tiles, and `GLTFExporter` all turn
   LAND into meshes in source units. The generic exporter accepts an explicit
   unit scale. Wraithguard's Godot adapter chooses meters and applies its own

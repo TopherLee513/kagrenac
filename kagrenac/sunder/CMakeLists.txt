@@ -38,9 +38,11 @@ set(SUNDER_MESH_SOURCES
 set(SUNDER_TES3_MESH_SOURCES
     src/gltf_exporter.cpp
     src/kf_converter.cpp
+    src/nif_scene_tes3.cpp
     src/sky_converter.cpp
     src/terrain.cpp
 )
+set(SUNDER_TES4PLUS_MESH_SOURCES src/nif_scene_tes4plus.cpp)
 set(SUNDER_IMAGE_SOURCES
     src/dds_decoder.cpp
     src/image_converter.cpp
@@ -52,7 +54,7 @@ set(SUNDER_VIDEO_SOURCES src/bik_converter.cpp)
 # Compile by responsibility, while preserving the single public archive.
 set(SUNDER_COMPONENT_TARGETS)
 set(SUNDER_COMPONENT_OBJECTS)
-foreach(_component IN ITEMS core archive mesh tes3_mesh image video)
+foreach(_component IN ITEMS core archive mesh tes3_mesh tes4plus_mesh image video)
     string(TOUPPER "${_component}" _component_upper)
     add_library(sunder_${_component}_obj OBJECT ${SUNDER_${_component_upper}_SOURCES})
     list(APPEND SUNDER_COMPONENT_TARGETS sunder_${_component}_obj)

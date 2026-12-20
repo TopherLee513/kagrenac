@@ -35,13 +35,14 @@ unchanged `keening` static library. This family split is intended to support
 targeted incremental builds. The `godot-desktop` preset built all targets and
 the all 24 CTest cases passed after the change.
 
-Sunder compiles core asset operations, BSA archive IO, shared/version-driven
-NIF parsing, TES3 asset/KF conversion, image, and video sources through
-`sunder_core_obj`, `sunder_archive_obj`, `sunder_mesh_obj`,
-`sunder_tes3_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`, folded into
-the unchanged `sunder` static library. TES3 exporters and the Morrowind KF
-reader now rebuild independently; TES3/TES4-plus NIF parsing still shares the
-NIF scene source and needs a later parser-boundary split. FFmpeg include
+Sunder compiles core asset operations, BSA archive IO, shared NIF document,
+schema, scene contract and glTF writer, the TES3 block decoder and asset/KF
+conversion, the TES4-plus Bethesda block decoder, image, and video sources
+through `sunder_core_obj`, `sunder_archive_obj`, `sunder_mesh_obj`,
+`sunder_tes3_mesh_obj`, `sunder_tes4plus_mesh_obj`, `sunder_image_obj`, and
+`sunder_video_obj`, folded into the unchanged `sunder` static library. TES3
+and TES4-plus block decoders now rebuild independently; file-header/version
+dispatch and shared scene types remain in the common layer. FFmpeg include
 requirements remain attached to the video component.
 
 ## C++ findings
