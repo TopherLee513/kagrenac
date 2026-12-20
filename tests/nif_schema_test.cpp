@@ -480,6 +480,61 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // Reject a false NiNode candidate whose unaligned payload begins with a
+    // 256-byte string length, then recover the real object after a short
+    // non-zero prefix. Padding after the root keeps the false candidate in
+    // bounds, so this also guards against schema-only probes accepting it.
+    std::vector<uint8_t> prefixed_generic_nif;
+    prefixed_generic_nif.insert(prefixed_generic_nif.end(), generic_header.begin(), generic_header.end());
+    const auto append_prefixed_u32 = [&prefixed_generic_nif](uint32_t value) {
+        for (int i = 0; i < 4; ++i)
+            prefixed_generic_nif.push_back(static_cast<uint8_t>(value >> (8 * i)));
+    };
+    const auto append_prefixed_u16 = [&prefixed_generic_nif](uint16_t value) {
+        prefixed_generic_nif.push_back(static_cast<uint8_t>(value));
+        prefixed_generic_nif.push_back(static_cast<uint8_t>(value >> 8));
+    };
+    append_prefixed_u32(0x0A000100u);
+    append_prefixed_u32(1);
+    append_prefixed_u16(1);
+    append_prefixed_u32(6);
+    for (const char c : std::string("NiNode")) prefixed_generic_nif.push_back(static_cast<uint8_t>(c));
+    prefixed_generic_nif.push_back(0); prefixed_generic_nif.push_back(0);
+    append_prefixed_u32(0);
+    const size_t prefixed_body_offset = prefixed_generic_nif.size();
+    append_prefixed_u32(256);
+    prefixed_generic_nif.insert(prefixed_generic_nif.end(), 5, 0);
+    append_prefixed_u32(4);
+    prefixed_generic_nif.insert(prefixed_generic_nif.end(), {'R', 'o', 'o', 't'});
+    append_prefixed_u32(0);
+    append_prefixed_u32(0xffffffffu);
+    append_prefixed_u16(0);
+    prefixed_generic_nif.insert(prefixed_generic_nif.end(), 12 + 36, 0);
+    append_prefixed_u32(0x3f800000u);
+    append_prefixed_u32(0);
+    append_prefixed_u32(0xffffffffu);
+    append_prefixed_u32(0);
+    append_prefixed_u32(1);
+    append_prefixed_u32(0);
+    prefixed_generic_nif.insert(prefixed_generic_nif.end(), 400, 0);
+    sunder::nif::Document prefixed_generic_document;
+    sunder::nif::Scene prefixed_generic_scene;
+    error.clear();
+    const bool prefixed_document_ok = prefixed_generic_document.parse(prefixed_generic_nif, error);
+    const bool prefixed_scene_ok = prefixed_document_ok && prefixed_generic_scene.parse(prefixed_generic_document, error);
+    if (!prefixed_document_ok || !prefixed_scene_ok ||
+        prefixed_generic_document.blocks().front().data_offset != prefixed_body_offset + 9 ||
+        prefixed_generic_scene.nodes().empty() || prefixed_generic_scene.nodes().front().name != "Root") {
+        std::cerr << "Generic NetImmerse 10.0.1.0 non-zero prefix recovery failed: " << error
+                  << " body=" << prefixed_body_offset;
+        if (prefixed_document_ok && !prefixed_generic_document.blocks().empty())
+            std::cerr << " block=" << prefixed_generic_document.blocks().front().data_offset;
+        if (prefixed_scene_ok && !prefixed_generic_scene.nodes().empty())
+            std::cerr << " node=" << prefixed_generic_scene.nodes().front().name;
+        std::cerr << '\n';
+        return 1;
+    }
+
     // NIF 10.0.1.0 writes triangle indices directly after Num Triangle Points;
     // the Has Triangles byte is introduced in 10.1.0.0.
     std::vector<uint8_t> generic_geometry_nif;

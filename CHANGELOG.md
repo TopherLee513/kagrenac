@@ -8,7 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Fix legacy NetImmerse boolean widths, generic 10.0.1.0 block recovery, and the version gate for `NiTriShapeData.Has Triangles`; the installed Oblivion root-marker sample now converts 26/27 assets (one boundary failure remains documented).
+- Fix legacy NetImmerse boolean widths, validate short generic 10.0.1.0 block prefixes against semantic scene data, and gate `NiTriShapeData.Has Triangles` by version; the installed Oblivion root-marker NIF sample now converts 27/27 assets.
 - Keep Launcher Tools BIK conversion progress and video playback active while the game is paused; convert previews at 480×270 and 10 FPS, with a versioned cache filename so old larger videos are not reused. Do not silently start Oblivion at cell origin when its XMarkerHeading reference is missing.
 - Preserve `.esm`, `.esp`, and `.esl` extensions when normalizing TES4 plugin identity, so same-stem plugins retain distinct MAST slots; resolver, Oblivion parser, and Fallout 3 dispatch tests pass.
 - Recover complete Fallout 3 BSA DEFLATE streams that omit only the Adler-32 trailer, while rejecting corrupt checksums and malformed/truncated DEFLATE bodies; all 127 entries in the installed `Fallout - Misc.bsa` now extract successfully.

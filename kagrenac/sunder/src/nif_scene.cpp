@@ -13,6 +13,7 @@
 #include <cmath>
 #include <iomanip>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <sstream>
 #include <unordered_map>
@@ -50,6 +51,15 @@ static bool is_plausible_block_type(const std::string& t) {
         return false;
     }
     return true;
+}
+
+static bool is_plausible_object_name(const std::string& name) {
+    // Scene-object names are human-readable identifiers. Binary block data can
+    // accidentally look like a legal sized-string length in an unaligned
+    // generic 10.0.1.0 stream, so reject control bytes before trusting a probe.
+    return std::all_of(name.begin(), name.end(), [](unsigned char c) {
+        return c >= 0x20u && c != 0x7fu;
+    });
 }
 
 
@@ -172,6 +182,20 @@ bool Scene::parse(Document& document, std::string& error) {
     texture_by_block_.assign(n, -1);
     skin_by_block_.assign(n, -1);
 
+    const bool generic_10_stream = document.version() == 0x0A000100u &&
+                                   document.user_version_2() == 0;
+    Scene alignment_probe;
+    if (generic_10_stream) {
+        alignment_probe.document_ = &document;
+        alignment_probe.nodes_.resize(n);
+        alignment_probe.integer_extra_data_.resize(n);
+        alignment_probe.next_extra_data_.resize(n, -1);
+        alignment_probe.geometry_by_block_.resize(n, -1);
+        alignment_probe.material_by_block_.resize(n, -1);
+        alignment_probe.texture_by_block_.resize(n, -1);
+        alignment_probe.skin_by_block_.resize(n, -1);
+    }
+
     Reader r = document.reader(document.body_offset());
     for (uint32_t i = 0; i < n; ++i) {
         auto& block = document.blocks()[i];
@@ -263,13 +287,62 @@ bool Scene::parse(Document& document, std::string& error) {
         // un-sized blocks. Generic 10.0.1.0 files commonly pad even when a
         // zero name would also schema-skip. 10.0.1.2 is handled after a real
         // parse failure so a legitimate zero field is not skipped.
-        const bool generic_10_stream = document.version() == 0x0A000100u &&
-                                       document.user_version_2() == 0;
+        const bool semantic_candidate_type = is_node_type(block.type) || is_geometry_type(block.type) ||
+            is_texture_type(block.type);
         if (generic_10_stream && document.modern_block_table() &&
             !document.has_block_sizes() && r.remaining() >= 8) {
             const size_t local_start = r.tell();
             const size_t absolute_start = document.body_offset() + local_start;
             const auto can_parse_candidate = [&](size_t absolute_offset) {
+                if (semantic_candidate_type) {
+                    alignment_probe.nodes_[i] = Node{};
+                    alignment_probe.integer_extra_data_[i] = 0;
+                    alignment_probe.next_extra_data_[i] = -1;
+                    alignment_probe.geometry_by_block_[i] = -1;
+                    alignment_probe.material_by_block_[i] = -1;
+                    alignment_probe.texture_by_block_[i] = -1;
+                    alignment_probe.skin_by_block_[i] = -1;
+                    alignment_probe.diagnostics_.erase(i);
+                    alignment_probe.geometries_.clear();
+                    alignment_probe.materials_.clear();
+                    alignment_probe.textures_.clear();
+                    alignment_probe.skins_.clear();
+                    alignment_probe.controllers_.clear();
+                    alignment_probe.lights_.clear();
+                    alignment_probe.cameras_.clear();
+                    alignment_probe.base_texture_by_property_.clear();
+                    alignment_probe.alpha_by_property_.clear();
+                    alignment_probe.uv_set_by_property_.clear();
+                    Reader candidate = document.reader(absolute_offset);
+                    std::string candidate_error;
+                    if (!alignment_probe.parse_bethesda_block(i, block.type, candidate, candidate_error))
+                        return false;
+                    if (is_node_type(block.type) || is_geometry_type(block.type)) {
+                        const Node& object = alignment_probe.nodes_[i];
+                        if (!is_plausible_object_name(object.name)) return false;
+                        const auto valid_reference = [n](int32_t reference) {
+                            return reference == -1 || (reference >= 0 && static_cast<size_t>(reference) < n);
+                        };
+                        const auto valid_references = [&valid_reference](const std::vector<int32_t>& references) {
+                            return std::all_of(references.begin(), references.end(), valid_reference);
+                        };
+                        if (!valid_references(object.extra_data) || !valid_references(object.properties) ||
+                            !valid_references(object.children) || !valid_reference(object.collision_object) ||
+                            !std::all_of(std::begin(object.translation), std::end(object.translation),
+                                         [](float value) { return std::isfinite(value); }) ||
+                            !std::isfinite(object.scale)) return false;
+                        if (is_geometry_type(block.type) &&
+                            (!valid_reference(object.geometry_data) || !valid_reference(object.skin_instance)))
+                            return false;
+                    } else if (is_texture_type(block.type)) {
+                        const int32_t texture_index = alignment_probe.texture_by_block_[i];
+                        if (texture_index < 0 || static_cast<size_t>(texture_index) >= alignment_probe.textures_.size())
+                            return false;
+                        if (!is_plausible_object_name(alignment_probe.textures_[texture_index].path)) return false;
+                    }
+                    return true;
+                }
+
                 Reader candidate = document.reader(absolute_offset);
                 std::string candidate_error;
                 if (schema.skip_block(candidate, block.type, document.version(), candidate_error,
@@ -310,16 +383,30 @@ bool Scene::parse(Document& document, std::string& error) {
                 }
             }
             if (r.tell() == local_start) {
-                for (size_t padding = 4; padding <= 16 && padding + 4 <= r.remaining(); padding += 4) {
-                    bool all_zero = true;
-                    for (size_t byte = 0; byte < padding; ++byte)
-                        all_zero = all_zero && document.data()[absolute_start + byte] == 0;
-                    if (!all_zero) break;
-                    if (can_parse_candidate(absolute_start + padding)) {
-                        r.seek(local_start + padding);
-                        block.header_offset = absolute_start + padding;
-                        block.data_offset = absolute_start + padding;
-                        break;
+                if (semantic_candidate_type) {
+                    // Generic 10.0.1.0 scene blocks can have short non-zero
+                    // prefixes. Search a bounded window, accepting a shift
+                    // only when the semantic parser validates the candidate.
+                    for (size_t padding = 1; padding <= 16 && padding + 4 <= r.remaining(); ++padding) {
+                        if (can_parse_candidate(absolute_start + padding)) {
+                            r.seek(local_start + padding);
+                            block.header_offset = absolute_start + padding;
+                            block.data_offset = absolute_start + padding;
+                            break;
+                        }
+                    }
+                } else {
+                    for (size_t padding = 4; padding <= 16 && padding + 4 <= r.remaining(); padding += 4) {
+                        bool all_zero = true;
+                        for (size_t byte = 0; byte < padding; ++byte)
+                            all_zero = all_zero && document.data()[absolute_start + byte] == 0;
+                        if (!all_zero) break;
+                        if (can_parse_candidate(absolute_start + padding)) {
+                            r.seek(local_start + padding);
+                            block.header_offset = absolute_start + padding;
+                            block.data_offset = absolute_start + padding;
+                            break;
+                        }
                     }
                 }
             }
