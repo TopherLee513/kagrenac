@@ -308,9 +308,58 @@ struct TextureSetRecord {
 };
 
 struct RegionRecord {
+    struct Area {
+        uint32_t edge_falloff = 0;
+        std::vector<Vector2> points;
+    };
+    struct ObjectPlacement {
+        FormID object_id = 0;
+        uint16_t parent_index = 0;
+        float density = 0.0f;
+        uint8_t clustering = 0;
+        uint8_t min_slope = 0;
+        uint8_t max_slope = 0;
+        uint8_t flags = 0;
+        uint16_t radius_with_respect_to_parent = 0;
+        uint16_t radius = 0;
+        std::array<uint8_t, 4> unknown{};
+        float max_height = 0.0f;
+        float sink = 0.0f;
+        float sink_variance = 0.0f;
+        float size_variance = 0.0f;
+        std::array<uint16_t, 3> angle_variance{};
+        std::array<uint8_t, 6> trailing_unknown{};
+    };
+    struct Sound {
+        FormID sound_id = 0;
+        uint32_t flags = 0;
+        uint32_t chance = 0;
+    };
+    struct WeatherChance {
+        FormID weather_id = 0;
+        uint32_t chance = 0;
+        FormID global_id = 0;
+    };
+    struct DataEntry {
+        uint32_t type = 0;
+        uint8_t flags = 0;
+        std::vector<ObjectPlacement> objects;
+        std::vector<FormID> grasses;
+        std::vector<Sound> sounds;
+        std::vector<WeatherChance> weathers;
+        std::string map_name;
+        uint32_t music_type = 0;
+        FormID music_id = 0;
+    };
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     std::string display_name;            // FULL
+    std::string icon_path;
+    std::string small_icon_path;
+    FormID worldspace_id = 0;
+    std::array<uint8_t, 4> map_color{};
+    std::vector<Area> areas;
+    std::vector<DataEntry> data_entries;
     std::vector<FormID> weather_list;   // WTHR - weather IDs
     float temperature = 0.0f;           // RCLI - climate
     float humidity = 0.0f;

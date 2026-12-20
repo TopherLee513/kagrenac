@@ -409,34 +409,105 @@ bool RecordParser::parse_texture_sets(const ESMReader& reader, std::vector<Textu
 }
 
 bool RecordParser::ingest_region(const ESMRecord& rec, std::vector<RegionRecord>& out) {
-        RegionRecord r;
-        r.form_id = rec.form_id;
-        r.editor_id = rec.get_string("EDID");
-        r.display_name = rec.get_string("FULL");
-        
-        if (const auto* rcli = rec.find("RCLI")) {
-            if (rcli->data.size() >= 16) {
-                r.temperature = read_float(rcli, 0);
-                r.humidity = read_float(rcli, 4);
-                r.cloudiness = read_float(rcli, 8);
-                r.wind_speed = read_float(rcli, 12);
+    RegionRecord region;
+    region.form_id = rec.form_id;
+    region.editor_id = rec.get_string("EDID");
+    region.display_name = rec.get_string("FULL");
+    region.icon_path = rec.get_string("ICON");
+    region.small_icon_path = rec.get_string("MICO");
+
+    RegionRecord::DataEntry* current_entry = nullptr;
+    RegionRecord::Area* current_area = nullptr;
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "WNAM" && sub.data.size() >= 4) {
+            region.worldspace_id = read_formid(&sub);
+        } else if (sub.type == "RCLR" && sub.data.size() >= 4) {
+            std::copy_n(sub.data.begin(), 4, region.map_color.begin());
+        } else if (sub.type == "RPLI" && sub.data.size() >= 4) {
+            region.areas.push_back({read_uint32(&sub), {}});
+            current_area = &region.areas.back();
+        } else if (sub.type == "RPLD") {
+            if (current_area == nullptr) {
+                region.areas.emplace_back();
+                current_area = &region.areas.back();
             }
-        }
-        
-        if (const auto* wind = rec.find("WIND")) {
-            if (wind->data.size() >= 4) {
-                r.wind_direction = read_float(wind, 0);
+            for (size_t offset = 0; offset + 8 <= sub.data.size(); offset += 8)
+                current_area->points.push_back({read_float(&sub, offset), read_float(&sub, offset + 4)});
+        } else if (sub.type == "RDAT" && sub.data.size() >= 8) {
+            region.data_entries.push_back({});
+            current_entry = &region.data_entries.back();
+            current_entry->type = read_uint32(&sub, 0);
+            current_entry->flags = read_uint8(&sub, 4);
+        } else if (sub.type == "RDOT" && current_entry != nullptr) {
+            constexpr size_t object_size = 52;
+            for (size_t offset = 0; offset + object_size <= sub.data.size(); offset += object_size) {
+                RegionRecord::ObjectPlacement object;
+                object.object_id = read_formid(&sub, offset);
+                object.parent_index = read_uint16(&sub, offset + 4);
+                object.density = read_float(&sub, offset + 8);
+                object.clustering = read_uint8(&sub, offset + 12);
+                object.min_slope = read_uint8(&sub, offset + 13);
+                object.max_slope = read_uint8(&sub, offset + 14);
+                object.flags = read_uint8(&sub, offset + 15);
+                object.radius_with_respect_to_parent = read_uint16(&sub, offset + 16);
+                object.radius = read_uint16(&sub, offset + 18);
+                std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>(offset + 20), 4,
+                            object.unknown.begin());
+                object.max_height = read_float(&sub, offset + 24);
+                object.sink = read_float(&sub, offset + 28);
+                object.sink_variance = read_float(&sub, offset + 32);
+                object.size_variance = read_float(&sub, offset + 36);
+                for (size_t i = 0; i < object.angle_variance.size(); ++i)
+                    object.angle_variance[i] = read_uint16(&sub, offset + 40 + i * 2);
+                std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>(offset + 46), 6,
+                            object.trailing_unknown.begin());
+                if ((object.flags & 0x40u) != 0) region.tree_list.push_back(object.object_id);
+                current_entry->objects.push_back(std::move(object));
             }
-        }
-        
-        // Weather list
-        for (const auto& sub : rec.subrecords) {
-            if (sub.type == "WTHR") {
-                r.weather_list.push_back(read_formid(&sub, 0));
+        } else if (sub.type == "RDGS" && current_entry != nullptr) {
+            for (size_t offset = 0; offset + 8 <= sub.data.size(); offset += 8) {
+                const FormID grass_id = read_formid(&sub, offset);
+                current_entry->grasses.push_back(grass_id);
+                region.grass_list.push_back(grass_id);
             }
+        } else if (sub.type == "RDWT" && current_entry != nullptr) {
+            for (size_t offset = 0; offset + 12 <= sub.data.size(); offset += 12) {
+                RegionRecord::WeatherChance weather{
+                    read_formid(&sub, offset), read_uint32(&sub, offset + 4),
+                    read_formid(&sub, offset + 8)};
+                current_entry->weathers.push_back(weather);
+                region.weather_list.push_back(weather.weather_id);
+            }
+        } else if (sub.type == "RDSD" && current_entry != nullptr) {
+            for (size_t offset = 0; offset + 12 <= sub.data.size(); offset += 12) {
+                RegionRecord::Sound sound{read_formid(&sub, offset), read_uint32(&sub, offset + 4),
+                                          read_uint32(&sub, offset + 8)};
+                current_entry->sounds.push_back(sound);
+            }
+        } else if (sub.type == "RDMP" && current_entry != nullptr) {
+            current_entry->map_name = read_string(&sub);
+            region.map_name = current_entry->map_name;
+        } else if (sub.type == "RDMD" && current_entry != nullptr && sub.data.size() >= 4) {
+            current_entry->music_type = read_uint32(&sub);
+        } else if (sub.type == "RDMO" && current_entry != nullptr && sub.data.size() >= 4) {
+            current_entry->music_id = read_formid(&sub);
+        } else if (sub.type == "RCLI" && sub.data.size() >= 16) {
+            region.temperature = read_float(&sub, 0);
+            region.humidity = read_float(&sub, 4);
+            region.cloudiness = read_float(&sub, 8);
+            region.wind_speed = read_float(&sub, 12);
+        } else if (sub.type == "WIND" && sub.data.size() >= 4) {
+            region.wind_direction = read_float(&sub, 0);
+        } else if (sub.type == "WTHR" && sub.data.size() >= 4) {
+            region.weather_list.push_back(read_formid(&sub));
+        } else if (sub.type == "MAPN") {
+            region.map_name = read_string(&sub);
+        } else if (sub.type == "SNDD") {
+            region.sounds.push_back(read_string(&sub));
         }
-        
-        out.push_back(std::move(r));
+    }
+
+    out.push_back(std::move(region));
     return true;
 }
 

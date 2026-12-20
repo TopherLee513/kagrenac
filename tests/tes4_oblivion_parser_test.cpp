@@ -825,6 +825,50 @@ int main(int argc, char** argv) {
     auto tree_group = grup(fourcc("TREE"), 0, tree_record);
     file.insert(file.end(), tree_group.begin(), tree_group.end());
 
+    std::vector<uint8_t> region_payload;
+    sub(region_payload, "EDID", str("TestRegion"));
+    sub(region_payload, "ICON", str("Interface\\WorldMap\\Region.dds"));
+    sub(region_payload, "MICO", str("Interface\\WorldMap\\RegionSmall.dds"));
+    std::vector<uint8_t> region_world; u32(region_world, 0x01000050);
+    sub(region_payload, "WNAM", region_world);
+    sub(region_payload, "RCLR", {1, 2, 3, 4});
+    std::vector<uint8_t> area_edge; u32(area_edge, 99);
+    sub(region_payload, "RPLI", area_edge);
+    std::vector<uint8_t> area_points;
+    for (float value : {-1.0f, 2.0f, 3.0f, 4.0f}) f32(area_points, value);
+    sub(region_payload, "RPLD", area_points);
+    std::vector<uint8_t> region_data;
+    std::vector<uint8_t> grass_header; u32(grass_header, 6); grass_header.insert(grass_header.end(), {1, 0, 0, 0});
+    sub(region_payload, "RDAT", grass_header);
+    std::vector<uint8_t> region_grass; u32(region_grass, 0x0100004c); u32(region_grass, 0);
+    sub(region_payload, "RDGS", region_grass);
+    std::vector<uint8_t> object_header; u32(object_header, 2); object_header.insert(object_header.end(), {0, 0, 0, 0});
+    sub(region_payload, "RDAT", object_header);
+    u32(region_data, 0x0100004d); u16(region_data, 3); u16(region_data, 0);
+    f32(region_data, 1.25f); region_data.insert(region_data.end(), {2, 3, 4, 0x40});
+    u16(region_data, 20); u16(region_data, 30); region_data.insert(region_data.end(), {0, 0, 0, 0});
+    for (float value : {100.0f, 0.5f, 0.1f, 0.2f}) f32(region_data, value);
+    u16(region_data, 1); u16(region_data, 2); u16(region_data, 3);
+    region_data.insert(region_data.end(), {0, 0, 0, 0, 0, 0});
+    assert(region_data.size() == 52);
+    sub(region_payload, "RDOT", region_data);
+    sub(region_payload, "RDMP", str("Capital Wasteland"));
+    std::vector<uint8_t> weather_header; u32(weather_header, 3); weather_header.insert(weather_header.end(), {0, 0, 0, 0});
+    sub(region_payload, "RDAT", weather_header);
+    std::vector<uint8_t> region_weathers;
+    u32(region_weathers, 0x01000040); u32(region_weathers, 75); u32(region_weathers, 0x01000043);
+    u32(region_weathers, 0x01000044); u32(region_weathers, 25); u32(region_weathers, 0);
+    sub(region_payload, "RDWT", region_weathers);
+    std::vector<uint8_t> region_sound; u32(region_sound, 0x01000046); u32(region_sound, 4); u32(region_sound, 55);
+    sub(region_payload, "RDSD", region_sound);
+    std::vector<uint8_t> region_music_type; u32(region_music_type, 2);
+    sub(region_payload, "RDMD", region_music_type);
+    std::vector<uint8_t> region_music; u32(region_music, 0x01000051);
+    sub(region_payload, "RDMO", region_music);
+    auto region_record = record("REGN", 0x01000052, region_payload);
+    auto region_group = grup(fourcc("REGN"), 0, region_record);
+    file.insert(file.end(), region_group.begin(), region_group.end());
+
     const auto append_leveled_list = [&](const char* type, uint32_t form_id) {
         std::vector<uint8_t> payload;
         sub(payload, "EDID", str("TestLeveledList"));
@@ -1466,6 +1510,7 @@ int main(int argc, char** argv) {
     if (!parser.parse_all(reader, world)) return 13;
     assert(world.weathers.size() == 1 && world.climates.size() == 1 && world.waters.size() == 1);
     assert(world.grasses.size() == 1 && world.trees.size() == 1);
+    assert(world.regions.size() == 1);
     const auto& parsed_weather = world.weathers.front();
     assert(parsed_weather.editor_id == "TestWeather");
     assert(parsed_weather.image_space_modifiers[0] == 0x01000041);
@@ -1518,6 +1563,37 @@ int main(int argc, char** argv) {
     assert(world.waters_by_id.at(parsed_water.form_id) == &world.waters.front());
     assert(world.grasses_by_id.at(parsed_grass.form_id) == &world.grasses.front());
     assert(world.trees_by_id.at(parsed_tree.form_id) == &world.trees.front());
+    const auto& parsed_region = world.regions.front();
+    assert(parsed_region.editor_id == "TestRegion");
+    assert(parsed_region.icon_path == "Interface\\WorldMap\\Region.dds");
+    assert(parsed_region.small_icon_path == "Interface\\WorldMap\\RegionSmall.dds");
+    assert(parsed_region.worldspace_id == 0x01000050);
+    assert(parsed_region.map_color == (std::array<uint8_t, 4>{1, 2, 3, 4}));
+    assert(parsed_region.areas.size() == 1 && parsed_region.areas.front().edge_falloff == 99);
+    assert(parsed_region.areas.front().points.size() == 2);
+    assert(parsed_region.areas.front().points[0].x == -1.0f && parsed_region.areas.front().points[1].y == 4.0f);
+    assert(parsed_region.data_entries.size() == 3);
+    assert(parsed_region.data_entries[0].type == 6 && parsed_region.data_entries[0].flags == 1);
+    assert(parsed_region.data_entries[0].grasses == (std::vector<keening::FormID>{0x0100004c}));
+    assert(parsed_region.data_entries[1].type == 2 && parsed_region.data_entries[1].objects.size() == 1);
+    const auto& region_object = parsed_region.data_entries[1].objects.front();
+    assert(region_object.object_id == 0x0100004d && region_object.parent_index == 3);
+    assert(region_object.density == 1.25f && region_object.flags == 0x40);
+    assert(region_object.radius_with_respect_to_parent == 20 && region_object.radius == 30);
+    assert(region_object.max_height == 100.0f && region_object.angle_variance == (std::array<uint16_t, 3>{1, 2, 3}));
+    assert(parsed_region.tree_list == (std::vector<keening::FormID>{0x0100004d}));
+    assert(parsed_region.data_entries[2].type == 3 && parsed_region.data_entries[2].map_name.empty());
+    assert(parsed_region.data_entries[2].weathers.size() == 2);
+    assert(parsed_region.data_entries[2].weathers[0].weather_id == 0x01000040);
+    assert(parsed_region.data_entries[2].weathers[0].chance == 75);
+    assert(parsed_region.data_entries[2].weathers[0].global_id == 0x01000043);
+    assert(parsed_region.weather_list == (std::vector<keening::FormID>{0x01000040, 0x01000044}));
+    assert(parsed_region.data_entries[2].sounds.size() == 1);
+    assert(parsed_region.data_entries[2].sounds.front().sound_id == 0x01000046);
+    assert(parsed_region.data_entries[2].sounds.front().flags == 4);
+    assert(parsed_region.data_entries[2].sounds.front().chance == 55);
+    assert(parsed_region.data_entries[2].music_type == 2 && parsed_region.data_entries[2].music_id == 0x01000051);
+    assert(parsed_region.map_name == "Capital Wasteland");
     if (!g_extended_tes4_headers) {
         assert(world.dialogues.size() == 1);
         assert(world.dialogues.front().type == 5 && world.dialogues.front().flags == 0);
@@ -1898,7 +1974,7 @@ int main(int argc, char** argv) {
     }
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
-        "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
+        "GMST", "WRLD", "CELL", "LAND", "REGN", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
         "WTHR", "CLMT", "WATR", "GRAS", "TREE", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
         "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
@@ -1924,7 +2000,8 @@ int main(int argc, char** argv) {
             real_reader.count_of("CLMT") != real_world.climates.size() ||
             real_reader.count_of("WATR") != real_world.waters.size() ||
             real_reader.count_of("GRAS") != real_world.grasses.size() ||
-            real_reader.count_of("TREE") != real_world.trees.size()) {
+            real_reader.count_of("TREE") != real_world.trees.size() ||
+            real_reader.count_of("REGN") != real_world.regions.size()) {
             std::cerr << argv[argument] << ": environment/grass/tree semantic counts do not match selected records\n";
             return 1;
         }
