@@ -676,12 +676,12 @@ bool BikConverter::convert_to_ogv(const std::string& input, const std::string& o
                                   std::function<void(float)> progress) {
     VideoConversionOptions options;
     options.format = VideoFormat::OGV;
-    // Godot's built-in Theora playback decodes on the CPU. A 540p/24 profile
-    // keeps video playback responsive on low-end Android hardware while preserving
-    // aspect ratio and leaving smaller/slower sources at their native size.
-    options.width = 960;
-    options.height = 540;
-    options.fps = 24;
+    // Godot's built-in Theora playback decodes on the CPU. Keep BIK previews
+    // at 360p/15 so conversion and playback stay responsive on lower-end
+    // devices; smaller sources remain at their native size.
+    options.width = 640;
+    options.height = 360;
+    options.fps = 15;
     options.progress = std::move(progress);
     return convert(input, output, options);
 }
