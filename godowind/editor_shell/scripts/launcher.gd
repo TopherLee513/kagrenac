@@ -76,6 +76,9 @@ func reset_background() -> void:
 
 
 func _ready() -> void:
+	# The launcher is also used over a paused game. Keep its BIK preview active
+	# when the gameplay tree is paused.
+	_debug_video_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	game_choice.select(0)
 	_setup_debug_menu()
 	_setup_build_menu()

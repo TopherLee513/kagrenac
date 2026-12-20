@@ -160,7 +160,9 @@ func _ready() -> void:
 	add_child(_nif_schema_loader)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	$World.process_mode = Node.PROCESS_MODE_PAUSABLE
-	menu.process_mode = Node.PROCESS_MODE_PAUSABLE
+	# Launcher Tools keep video conversion progress and preview playback live
+	# while the world is paused behind the launcher.
+	menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	_world_clock.hour = clampf(game_hour, 0.0, 23.999)
 	_world_clock.day = clampi(game_day, 1, 30)
 	_world_clock.month = clampi(game_month, 1, 12)
@@ -730,6 +732,11 @@ func _start_tes4_test_cell() -> void:
 	if cell == null:
 		loading.hide()
 		status_label.text = runtime.get_last_error()
+		return
+	if game_id == "tes4" and not bool(cell.get_meta("kagrenac_has_player_start", false)):
+		runtime.unload_cells()
+		loading.hide()
+		status_label.text = "Oblivion's Imperial Dungeon has no XMarkerHeading start reference; refusing to spawn at the cell origin."
 		return
 	_interior_cell = cell_id
 	_in_interior = true

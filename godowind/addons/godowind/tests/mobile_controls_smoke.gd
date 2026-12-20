@@ -82,6 +82,9 @@ func _run() -> void:
 		return
 	var debug_menu := DebugMenu.new()
 	root.add_child(debug_menu)
+	if debug_menu.process_mode != Node.PROCESS_MODE_ALWAYS:
+		_fail("launcher Tools must keep conversion status polling active while the game is paused")
+		return
 	var debug_tabs := debug_menu.get_node_or_null("DebugTabs") as TabContainer
 	if debug_tabs == null or debug_tabs.get_child_count() < 4:
 		_fail("launcher Debug Menu is missing plugin, video, BSA or DDS parser tools")

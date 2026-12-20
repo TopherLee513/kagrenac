@@ -27,6 +27,9 @@ var _bik_conversion_pending := false
 
 
 func _ready() -> void:
+	# The Tools tab can be opened from the paused in-game launcher. Conversion
+	# status polling must continue while the game tree is paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_theme_constant_override("separation", 8)
 	_build_tabs()
 	_build_dialogs()
