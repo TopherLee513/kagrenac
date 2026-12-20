@@ -73,14 +73,20 @@ sequencing are in [`DEV_V0.1.5.md`](DEV_V0.1.5.md).
 9. **Reorganize sources on `dev-v0.1.5-beta`.** After this alpha is built and
    tested, move the C++ modules under `kagrenac/` and split Sunder and Keening
    into subproject folders and CMake object libraries. The linked results stay
-   `libsunder.a` and `libkeening.a`. Sunder's planned subprojects are
-   `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh` (RapidXML
-   and `nif.xml`, with a possible TES3 / TES4-family split), `sunder-image`
-   (stb), `sunder-video` (FFmpeg), and `sunder-audio` (likely the same FFmpeg
-   backend, once that boundary is real). Keening's planned folders are core, TES3,
-   and TES4. Fallout 3 and New Vegas stay on the TES4-family parser; Wraithguard
-   applies the game difference when it is asked for one of those games.
-   Handlers still detect format and version from file headers. See the
+   `libsunder.a` and `libkeening.a`. Keening's planned format modules are core,
+   TES3, TES4, and TES5; its public parser dispatch must be based on plugin
+   format/version, not product identity or install-path guesses. Sunder's
+   planned modules are `sunder-archive` (`.bsa` and loose files),
+   `sunder-mesh-core`, `sunder-mesh-tes3`, `sunder-mesh-tes4plus`,
+   `sunder-image`, `sunder-video`, and `sunder-audio`. Mesh and archive readers
+   inspect each file's header/version; no game ID is required for parsing.
+   Complete TES3 support first, then Oblivion's TES4 baseline, append Fallout 3
+   version/record deltas, then New Vegas deltas. After the TES4 family, add a
+   Skyrim/TES5 baseline and append Fallout 4 and Fallout 76 differences.
+   Wraithguard owns product profiles and selects the appropriate format-family
+   behavior; Keening and Sunder own format/version parsing. Current core
+   `GameId` usage in Keening and TES3-only KF parsing are migration debt, not
+   evidence that this boundary is complete. See the
    [namespace map](../NAMESPACE_MAP.md) and the
    [beta layout](DEV_V0.1.5.md#beta-source-layout).
 10. **Consolidate consumers and begin Workshop.** Share CLI/TUI/GUI workflows,
@@ -117,19 +123,30 @@ build.
   `read_value`. Put one field reader in Keening core during the split. Leave
   record meaning in `tes3` and `tes4`. The TES4 FormID resolver already lives
   in core; TES3 identity stays editor-id based.
-- Fallout 3 and New Vegas already share the TES4 parser. Wraithguard still has
-  only `wraithguard::tes3`. Add a TES4-family content module beside it when
-  Oblivion streaming starts, and select it by game id. Do not add
-  `keening::fo3` or `keening::fnv`.
+- Keening's TES4 parser target already shares sources across Oblivion, Fallout
+  3, and New Vegas, but `GameId` still enters Keening core and path heuristics
+  guess the TES4 product. During refactoring, replace product dispatch with
+  TES4 file-version/record-layout selection and report raw format facts to the
+  caller. Do not add `keening::fo3` or `keening::fnv` product modules.
+- Wraithguard owns a `GameProfile` that maps product identity to supported
+  plugin/archive/asset format versions, record differences, coordinate rules,
+  and feature policy. Keening and Sunder parse by those file facts; Wraithguard
+  is the only component that decides whether assembled data represents
+  Morrowind, Oblivion, Fallout 3, New Vegas, Skyrim, Fallout 4, or Fallout 76.
 - Sunder has two archive entry points. `AssetResolver` indexes through
   `BSAParser`, while `GodowindRuntime` mounts `BsaArchive` from `stream.hpp`.
   `sunder-archive` keeps one index for `.bsa` files and loose Data Files, and
   both the stream facade and the resolver read that index.
 - Sunder has three mesh products: `sunder::nif::Scene` (the retail parser),
   `NIFConverter` plus `sunder::scene::Scene`, and the typed tree in
-  `nif_structs.hpp`. `sunder-mesh` parses once to `nif::Scene`. glTF export
-  and the Godot adapter consume that scene. A later TES3 / TES4-family split
-  stays inside that one parse.
+  `nif_structs.hpp`. The target architecture is `sunder-mesh-core`,
+  `sunder-mesh-tes3`, and `sunder-mesh-tes4plus`, with all decoders dispatching
+  from the NIF/KF header and version and producing one portable scene contract.
+  TES3 NIF/KF parsing stays independent; TES4-plus supports Oblivion first,
+  then verified FO3/FNV deltas. TES5 Skyrim becomes the next baseline, followed
+  by FO4/FO76 deltas. The first incremental CMake split extracts current TES3
+  asset/KF conversion sources; shared NIF document/scene decoding remains to be
+  separated behind the version-family interface.
 - `sunder::terrain`, `sunder::tes3` land tiles, and `GLTFExporter` all turn
   LAND into meshes in source units. The generic exporter accepts an explicit
   unit scale. Wraithguard's Godot adapter chooses meters and applies its own

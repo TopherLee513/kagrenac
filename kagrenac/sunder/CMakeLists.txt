@@ -26,18 +26,20 @@ set(SUNDER_CORE_SOURCES
 )
 set(SUNDER_ARCHIVE_SOURCES src/bsa_reader.cpp)
 set(SUNDER_MESH_SOURCES
-    src/gltf_exporter.cpp
     src/gltf_writer.cpp
-    src/kf_converter.cpp
     src/nif_reader.cpp
     src/nif_document.cpp
     src/nif_scene.cpp
     src/nif_schema.cpp
     src/nif_converter.cpp
     src/scene_json.cpp
+    src/tinygltf_impl.cpp
+)
+set(SUNDER_TES3_MESH_SOURCES
+    src/gltf_exporter.cpp
+    src/kf_converter.cpp
     src/sky_converter.cpp
     src/terrain.cpp
-    src/tinygltf_impl.cpp
 )
 set(SUNDER_IMAGE_SOURCES
     src/dds_decoder.cpp
@@ -50,7 +52,7 @@ set(SUNDER_VIDEO_SOURCES src/bik_converter.cpp)
 # Compile by responsibility, while preserving the single public archive.
 set(SUNDER_COMPONENT_TARGETS)
 set(SUNDER_COMPONENT_OBJECTS)
-foreach(_component IN ITEMS core archive mesh image video)
+foreach(_component IN ITEMS core archive mesh tes3_mesh image video)
     string(TOUPPER "${_component}" _component_upper)
     add_library(sunder_${_component}_obj OBJECT ${SUNDER_${_component_upper}_SOURCES})
     list(APPEND SUNDER_COMPONENT_TARGETS sunder_${_component}_obj)
@@ -93,7 +95,8 @@ foreach(_component IN LISTS SUNDER_COMPONENT_TARGETS)
     target_link_libraries(${_component} PRIVATE ZLIB::ZLIB)
 endforeach()
 
-# nif.xml schema (NifTools) — authoritative block layouts for TES3+
+# nif.xml schema (NifTools) — current shared NIF parser uses file-version rules;
+# it does not require a game/product identifier from its callers.
 set(KAGRENAC_NIF_XML_PATH "${CMAKE_SOURCE_DIR}/third_party/nif.xml")
 if(EXISTS "${KAGRENAC_NIF_XML_PATH}")
     # Must be a C string literal: -DKAGRENAC_NIF_XML="/abs/path/nif.xml"

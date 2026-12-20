@@ -33,14 +33,16 @@ Keening's shared, TES3, and TES4 sources now compile as `keening_core_obj`,
 `keening_tes3_obj`, and `keening_tes4_obj` object targets folded into the
 unchanged `keening` static library. This family split is intended to support
 targeted incremental builds. The `godot-desktop` preset built all targets and
-the full 23-test CTest suite passed after the change.
+the all 24 CTest cases passed after the change.
 
-Sunder now compiles core asset operations, BSA archive IO, mesh/terrain,
-image, and video sources through `sunder_core_obj`, `sunder_archive_obj`,
-`sunder_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`, folded into the
-unchanged `sunder` static library. FFmpeg include requirements are attached
-to the video component. The full `godot-desktop` build and all 23 CTest cases
-pass with both library splits enabled.
+Sunder compiles core asset operations, BSA archive IO, shared/version-driven
+NIF parsing, TES3 asset/KF conversion, image, and video sources through
+`sunder_core_obj`, `sunder_archive_obj`, `sunder_mesh_obj`,
+`sunder_tes3_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`, folded into
+the unchanged `sunder` static library. TES3 exporters and the Morrowind KF
+reader now rebuild independently; TES3/TES4-plus NIF parsing still shares the
+NIF scene source and needs a later parser-boundary split. FFmpeg include
+requirements remain attached to the video component.
 
 ## C++ findings
 
@@ -51,7 +53,7 @@ pass with both library splits enabled.
   helpers into private runtime utilities.
 - TES4 CELL and LAND implementations and the new BIK video component compile
   as separate static components. Worker thread state stays with
-  `GodowindRuntime`; full desktop extension build and all 23 registered tests
+  `GodowindRuntime`; full desktop extension build and all 24 registered tests
   pass after extraction.
 - `kagrenac/keening/src/tes4/record_parser.cpp` and `parse_extended.cpp`, and
   `kagrenac/sunder/src/nif_scene.cpp`, remain large parsing units. Split by record

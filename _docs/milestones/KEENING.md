@@ -7,9 +7,16 @@ record meaning and expose data to Wraithguard without adding asset or engine
 dependencies. See [architecture](../ARCHITECTURE.md).
 
 The beta layout moves Keening to `kagrenac/keening/` and groups sources as
-`core`, `tes3`, and `tes4`. Oblivion, Fallout 3, and New Vegas stay in `tes4`.
-The linked library remains `libkeening.a`. Public namespaces stay as they are
-in the [namespace map](../NAMESPACE_MAP.md): core types are `keening`, not
+`core`, `tes3`, `tes4`, and `tes5`. These are file-format/version modules, not
+product modules: TES3 gets its own implementation; Oblivion establishes the
+TES4 baseline, with FO3 then FNV differences appended; Skyrim establishes the
+TES5 baseline, with FO4 then FO76 differences appended. Keening parses plugin
+headers and record versions and reports format facts. Wraithguard owns product
+identity and maps it to the relevant format profile. The current core
+`GameId`-based contexts and path-based Oblivion/FO3/FNV guessing are transitional
+and must be removed from parser dispatch. The linked library remains
+`libkeening.a`. Public namespaces stay as they are in the
+[namespace map](../NAMESPACE_MAP.md): core types are `keening`, not
 `keening::core`.
 
 ## Current verified baseline
@@ -27,7 +34,7 @@ in the [namespace map](../NAMESPACE_MAP.md): core types are `keening`, not
 - [x] Decompress TES4 compressed records with bounded output and require the decoded byte count to match the declared size; cover valid compressed data and mismatched-size rejection in `keening_tes4_oblivion_parser`.
 - [x] Decode typed TES4 subrecord integers and floats explicitly as little-endian values, independent of host byte order; cover unsigned, signed, and IEEE-754 values in `keening_tes4_oblivion_parser`.
 - [x] Decode TES4 plugin, record, and GRUP header integers explicitly as little-endian values; cover the probed header size, record FormID, compression flag, and GRUP-derived fields in `keening_tes4_oblivion_parser`.
-- [x] Allow explicit TES4-family game identity hints for Oblivion, Fallout 3, and New Vegas when the shared `TES4` magic is ambiguous.
+- [x] Allow explicit TES4-family identity hints for the current Wraithguard integration when the shared `TES4` magic is ambiguous (transitional API; removal is planned below).
 - [x] Share the raw 32-bit `keening::FormID` between the format-neutral record container and `keening::tes4::FormID`; typed TES4 cell references retain both placed-reference and base-record IDs unchanged.
 - [x] Build and test the Keening core independently of Godot.
 
@@ -53,9 +60,12 @@ export and applying override semantics remain future work. TES3 keeps its
 distinct FRMR/reference-index representation rather than being forced into
 TES4 IDs.
 
+- [ ] Dispatch TES4 parsing from binary header/record versions and layout facts, not product IDs or path/filename heuristics. Keep the shared TES4 parser base and layer verified Oblivion, FO3, then FNV format deltas into it; expose raw format facts for Wraithguard's product profile.
+- [ ] Remove game-specific context from Keening's parser policy. Existing game-aware record differences remain useful compatibility evidence, but must be expressed as file-version/record-layout conditions where the files provide them.
+
 - [ ] Complete TES4 record/subrecord semantics, FormID remapping, compressed records, group hierarchy, and override behavior.
 - [ ] Add explicit TES4 plugin writer and JSON/binary interchange with round-trip guarantees.
-- [ ] Implement FO3 records and FormID/master behavior in its own game context.
+- [ ] Append FO3 record and FormID/master differences to the TES4-family parser based on file layout/version, not a separate product context.
 - [x] Decode TES4-family LVLC/LVLI and game-specific LVLN/LVSP list entries, preserving the Oblivion 8-byte LVLO/default-count and LVLD flag encoding alongside FO3's 12-byte rows (`keening_tes4_oblivion_parser`, `keening_fo3_dispatch`).
 - [x] Decode game-specific Oblivion and FO3/FNV NPC_ stats, factions, links, and AI subrecords, with synthetic family fixtures and selected retail Oblivion NPC record-count verification.
 - [x] Decode selected placed-reference semantics: ownership/rank, lock/key data, enable-parent links, count, linked reference, target, emittance, and record flags (`keening_tes4_oblivion_parser`, synthetic Oblivion/FO3/FNV fixtures).
@@ -79,6 +89,13 @@ TES4 IDs.
 - [ ] Export edited script source back into valid TES3 SCPT records with compile/round-trip checks.
 - [ ] Keep parsing/editing in Keening; place script execution semantics/runtime in Wraithguard core and platform adapters.
 - [ ] Consider GDScript translation only after MWScript syntax and command semantics are specified, with unsupported commands reported rather than silently altered.
+
+## TES5, Fallout 4, and Fallout 76 foundations
+
+- [ ] Add a separate version-driven TES5 plugin parser and basic Skyrim ESM/ESP header, record, GRUP, and subrecord support.
+- [ ] Append Fallout 4 TES5-family plugin variants to the Skyrim baseline using verified version/header differences; do not add a game-ID parser fork.
+- [ ] Append Fallout 76 plugin differences after FO4, with independent fixtures and explicit version gates.
+- [ ] Keep product identification and game-specific feature policy in Wraithguard; Keening reports TES5-family format/version metadata.
 
 ## Dependencies and output contract
 

@@ -9,13 +9,16 @@ and keep Godot resource creation in the optional adapter. See
 
 The `dev-v0.1.5-beta` move puts Sunder under `kagrenac/sunder/` and splits it
 into CMake subprojects that still archive to `libsunder.a`. Planned
-subprojects: `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh`
-(project-owned compiled NIF profiles and typed decoders; see
+subprojects: `sunder-archive` (`.bsa` and loose files), `sunder-mesh-core`,
+`sunder-mesh-tes3`, and `sunder-mesh-tes4plus` (project-owned compiled NIF
+profiles and typed decoders; see
 [`NIF_COLLISION_AND_SCHEMA_PLAN.md`](../NIF_COLLISION_AND_SCHEMA_PLAN.md)),
 `sunder-image` (stb), `sunder-video` (FFmpeg), and `sunder-audio` (likely the
-same FFmpeg backend). Each handler detects container, format, and version from the input
-header. Keening does not supply the expected game or format. Fallout 3 and
-New Vegas share the TES4-family mesh and archive path. See
+same FFmpeg backend). Each handler detects container, format, and version from
+the input header. Keening does not supply the expected game or format. Fallout
+3 and New Vegas append verified differences to the TES4-plus path. Skyrim/TES5
+comes after TES4-family support, with Fallout 4/76 appended to that version
+family. See
 [beta source layout](DEV_V0.1.5.md#beta-source-layout).
 
 ## Current verified baseline
@@ -77,7 +80,9 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunde
 
 ## Modular library layout — `dev-v0.1.5-beta`
 
-- [ ] Move NIF/KF reading and conversion into `kagrenac/sunder/sunder-mesh`; replace the XML-driven field reader and generated NIF declarations with project-owned compiled version profiles and decoders before removing the current GPL-provenance inputs. A later TES3 versus TES4-family split is allowed inside mesh. The TES4-family half includes Oblivion, Fallout 3, and New Vegas.
+- [x] Compile existing TES3 asset/KF conversion sources in a separate `sunder_tes3_mesh_obj` target while the shared header/version-driven NIF document/scene parser remains in `sunder_mesh_obj`. Both object groups still fold into `libsunder.a`.
+- [ ] Split NIF/KF decoding into independent TES3 and TES4-plus parser modules behind the common portable scene contract. Keep TES4-plus incremental: Oblivion baseline, then FO3, then FNV deltas. Add Skyrim/TES5 afterward, then FO4/76 deltas.
+- [ ] Replace the XML-driven field reader and generated NIF declarations with project-owned compiled version profiles and decoders before removing the current GPL-provenance inputs; keep profile selection based on the file's version and stream fields, not a product/game ID.
 - [ ] Move image, archive, video, and audio sources into `sunder-image`, `sunder-archive`, `sunder-video`, and `sunder-audio`. `sunder-archive` owns `.bsa` files and loose Data Files. Audio may share video's FFmpeg backend once that boundary is explicit. All of them still link as `libsunder.a`.
 - [ ] Let a subproject's tests build without compiling unrelated handlers. Preserve shared byte-stream and provenance primitives in a small common layer. Do not publish extra stable static libraries.
 - [ ] Record stable API/ABI policy, versioning, dependency licenses, optional codec backends, supported platforms, and what forces a rebuild.
