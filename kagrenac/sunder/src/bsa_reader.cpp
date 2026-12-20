@@ -16,6 +16,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <mutex>
 #include "inflate_buffer.hpp"
 
@@ -85,6 +86,38 @@ bool strip_embedded_name(std::vector<uint8_t>& bytes, const std::string& expecte
         return true;
     }
     return false;
+}
+
+bool inflate_raw_stream_without_adler(const uint8_t* data, size_t size,
+                                      std::vector<uint8_t>& output, uint32_t expected_size) {
+    if (data == nullptr || size < 2 || size - 2 > std::numeric_limits<uInt>::max() ||
+        expected_size > std::numeric_limits<uInt>::max()) return false;
+
+    const uint8_t cmf = data[0];
+    const uint8_t flg = data[1];
+    const uint16_t zlib_header = static_cast<uint16_t>((static_cast<uint16_t>(cmf) << 8) | flg);
+    if ((cmf & 0x0Fu) != Z_DEFLATED || (cmf >> 4) > 7 || zlib_header % 31u != 0 ||
+        (flg & 0x20u) != 0) return false;
+
+    z_stream stream{};
+    if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) return false;
+    struct InflateEndGuard {
+        z_stream* stream;
+        ~InflateEndGuard() { inflateEnd(stream); }
+    } guard{&stream};
+
+    Bytef empty_output = 0;
+    output.resize(expected_size);
+    stream.next_in = const_cast<Bytef*>(reinterpret_cast<const Bytef*>(data + 2));
+    stream.avail_in = static_cast<uInt>(size - 2);
+    stream.next_out = output.empty() ? &empty_output : output.data();
+    stream.avail_out = output.empty() ? 1u : static_cast<uInt>(output.size());
+    const int result = inflate(&stream, Z_FINISH);
+    if (result != Z_STREAM_END || stream.total_out != expected_size || stream.avail_in != 0) {
+        output.clear();
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -481,7 +514,16 @@ bool TES4BSAParser::extract_file(const BSAInfo& info, const std::string& archive
     output.resize(output_size);
     uLongf dest=output_size;
     const int z=kagrenac::inflate_buffer(output.data(),&dest,compressed_data,compressed_size);
-    if(z!=Z_OK || dest!=output_size){output.clear();return false;}
+    if(z!=Z_OK || dest!=output_size){
+        output.clear();
+        // A retail Fallout 3 BSA entry has a valid zlib header and complete
+        // raw DEFLATE payload but omits the Adler-32 trailer. Accept only that
+        // exact case: raw inflate must reach stream end, consume every byte,
+        // and produce the declared size. A corrupt checksum leaves trailing
+        // bytes and remains an extraction error.
+        return inflate_raw_stream_without_adler(compressed_data, compressed_size,
+                                                output, output_size);
+    }
     return true;
 }
 

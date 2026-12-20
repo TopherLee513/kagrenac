@@ -187,6 +187,20 @@ static std::vector<uint8_t> zlib_payload(const std::vector<uint8_t>& input) {
     return payload;
 }
 
+static std::vector<uint8_t> zlib_payload_without_adler(const std::vector<uint8_t>& input) {
+    auto payload = zlib_payload(input);
+    assert(payload.size() >= 8);
+    payload.resize(payload.size() - 4);
+    return payload;
+}
+
+static std::vector<uint8_t> zlib_payload_with_bad_adler(const std::vector<uint8_t>& input) {
+    auto payload = zlib_payload(input);
+    assert(payload.size() >= 8);
+    payload.back() ^= 0x01u;
+    return payload;
+}
+
 static std::vector<uint8_t> embedded_name_payload(const std::string& name,
                                                    const std::vector<uint8_t>& payload) {
     assert(name.size() <= 255);
@@ -199,13 +213,18 @@ static std::vector<uint8_t> embedded_name_payload(const std::string& name,
 static void write_test_fo3_bsa(const fs::path& path) {
     const std::string folder = "Meshes";
     const std::vector<std::string> filenames = {
-        "compressed.nif", "stored.nif", "empty.txt", "embedded.nif", "mismatch.nif"};
+        "compressed.nif", "stored.nif", "empty.txt", "embedded.nif", "mismatch.nif",
+        "checksumless.nif", "bad-checksum.nif"};
     const std::vector<std::vector<uint8_t>> payloads = {
         embedded_name_payload("Meshes\\compressed.nif", zlib_payload({'N', 'I', 'F', '-', 'C', 'O', 'M', 'P'})),
         embedded_name_payload("Meshes\\stored.nif", {'N', 'I', 'F', '-', 'R', 'A', 'W'}),
         embedded_name_payload("Meshes\\empty.txt", {}),
         embedded_name_payload("Meshes\\embedded.nif", zlib_payload({'N', 'I', 'F', '-', 'E', 'M', 'B'})),
         embedded_name_payload("Meshes\\different.nif", {'B', 'A', 'D'}),
+        embedded_name_payload("Meshes\\checksumless.nif",
+                              zlib_payload_without_adler({'C', 'H', 'K'})),
+        embedded_name_payload("Meshes\\bad-checksum.nif",
+                              zlib_payload_with_bad_adler({'B', 'A', 'D', '!'})),
     };
     uint32_t file_name_length = 0;
     for (const auto& filename : filenames)
@@ -307,7 +326,7 @@ int main() {
     const sunder::BSAInfo fo3 = sunder::BSAScanner::scan(fo3_bsa.string());
     assert(fo3.type == sunder::BSAType::TES4);
     assert(fo3.version == 104);
-    assert(fo3.files.size() == 5);
+    assert(fo3.files.size() == 7);
     assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\compressed.nif") ==
            std::vector<uint8_t>({'N', 'I', 'F', '-', 'C', 'O', 'M', 'P'}));
     assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\stored.nif") ==
@@ -316,6 +335,9 @@ int main() {
     assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\embedded.nif") ==
            std::vector<uint8_t>({'N', 'I', 'F', '-', 'E', 'M', 'B'}));
     assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\mismatch.nif").empty());
+    assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\checksumless.nif") ==
+           std::vector<uint8_t>({'C', 'H', 'K'}));
+    assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\bad-checksum.nif").empty());
 
     fs::remove_all(root, ec);
     return 0;
