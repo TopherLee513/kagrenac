@@ -1273,6 +1273,64 @@ int main(int argc, char** argv) {
     assert(statics.front()->find("OBND") != nullptr);
     assert(statics.front()->find("OBND")->data.size() == 70000);
 
+    // A partial CELL override retains fields and placed references omitted by
+    // the later plugin; a deleted CELL removes it from the effective world.
+    {
+        keening::tes4::RecordParser layer_parser;
+        keening::tes4::WorldData layered_world;
+        assert(layer_parser.parse_all(reader, layered_world));
+        assert(layered_world.cells.size() == 1);
+        const auto original_grid_x = layered_world.cells.front().grid_x;
+        const auto original_grid_y = layered_world.cells.front().grid_y;
+        const auto original_flags = layered_world.cells.front().flags;
+        const auto original_ambient = layered_world.cells.front().ambient_color;
+        assert(layered_world.cells.front().references.size() == 1);
+
+        std::vector<uint8_t> override_file = record("TES4", 0, header_payload, 0x1);
+        std::vector<uint8_t> override_payload;
+        sub(override_payload, "EDID", str("TestCellOverride"));
+        std::vector<uint8_t> override_water;
+        f32(override_water, 256.0f);
+        sub(override_payload, "XCLW", override_water);
+        const auto override_record = record("CELL", printable_cell_form_id, override_payload);
+        override_file.insert(override_file.end(), override_record.begin(), override_record.end());
+        const fs::path override_path = fs::temp_directory_path() / (fixture_name + "_cell_override.esp");
+        {
+            std::ofstream override_out(override_path, std::ios::binary);
+            override_out.write(reinterpret_cast<const char*>(override_file.data()),
+                               static_cast<std::streamsize>(override_file.size()));
+        }
+        keening::ESMReader override_reader;
+        assert(override_reader.load_types(override_path.string(), {"CELL"},
+                                         family_dispatch ? family_game : keening::GameId::Tes4));
+        assert(layer_parser.parse_layer(override_reader, layered_world));
+        assert(layered_world.cells.size() == 1);
+        const auto& merged_cell = layered_world.cells.front();
+        assert(merged_cell.editor_id == "TestCellOverride");
+        assert(merged_cell.water_height == 256.0f);
+        assert(merged_cell.flags == original_flags);
+        assert(merged_cell.grid_x == original_grid_x && merged_cell.grid_y == original_grid_y);
+        assert(merged_cell.ambient_color == original_ambient);
+        assert(merged_cell.references.size() == 1);
+
+        std::vector<uint8_t> deleted_file = record("TES4", 0, header_payload, 0x1);
+        const auto deleted_record = record("CELL", printable_cell_form_id, {}, 0x20);
+        deleted_file.insert(deleted_file.end(), deleted_record.begin(), deleted_record.end());
+        const fs::path deleted_path = fs::temp_directory_path() / (fixture_name + "_cell_deleted.esp");
+        {
+            std::ofstream deleted_out(deleted_path, std::ios::binary);
+            deleted_out.write(reinterpret_cast<const char*>(deleted_file.data()),
+                              static_cast<std::streamsize>(deleted_file.size()));
+        }
+        keening::ESMReader deleted_reader;
+        assert(deleted_reader.load_types(deleted_path.string(), {"CELL"},
+                                        family_dispatch ? family_game : keening::GameId::Tes4));
+        assert(layer_parser.parse_layer(deleted_reader, layered_world));
+        assert(layered_world.cells.empty());
+        fs::remove(override_path);
+        fs::remove(deleted_path);
+    }
+
     keening::Tes4FormIdResolver form_ids;
     std::string error;
     assert(form_ids.add_plugin("Oblivion.esm", {}, error));

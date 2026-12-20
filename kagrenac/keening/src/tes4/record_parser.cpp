@@ -11,6 +11,8 @@
 #include <cstring>
 #include <iostream>
 #include <filesystem>
+#include <optional>
+#include <unordered_map>
 
 namespace fs = std::filesystem;
 
@@ -1109,6 +1111,103 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
     bool ok = true;
     for (const auto& record : reader.get_records()) {
         if (!is_placed_reference(record)) ok = registry.dispatch(record, ctx) && ok;
+    }
+
+    // CELL records are full FormID overrides. Keep one effective cell per ID,
+    // retaining prior fields omitted by a later partial override and preserving
+    // its placed references. Deleted CELL records remove the cell from the
+    // effective world. Placed REFR/ACHR/ACRE records are applied after this
+    // merge so references in the current plugin can replace or relocate older
+    // instances against the final CELL set.
+    std::unordered_map<FormID, const ESMRecord*> raw_cells;
+    for (const auto* record : reader.records_of_type("CELL"))
+        raw_cells[record->form_id] = record;
+
+    std::vector<std::optional<CellRecord>> effective_cells;
+    effective_cells.reserve(world.cells.size());
+    std::unordered_map<FormID, size_t> effective_cell_indices;
+    effective_cell_indices.reserve(world.cells.size());
+    for (auto& cell : world.cells) {
+        const auto raw_it = raw_cells.find(cell.form_id);
+        const ESMRecord* raw = raw_it == raw_cells.end() ? nullptr : raw_it->second;
+        const bool deleted = raw != nullptr && (raw->flags & 0x00000020u) != 0;
+        const auto found = effective_cell_indices.find(cell.form_id);
+        if (deleted) {
+            if (found != effective_cell_indices.end()) {
+                effective_cells[found->second].reset();
+                effective_cell_indices.erase(found);
+            }
+            continue;
+        }
+        if (found == effective_cell_indices.end()) {
+            effective_cell_indices.emplace(cell.form_id, effective_cells.size());
+            effective_cells.emplace_back(std::move(cell));
+            continue;
+        }
+
+        CellRecord& previous = *effective_cells[found->second];
+        const auto has = [raw](const char* type) { return raw != nullptr && raw->find(type) != nullptr; };
+        if (!has("EDID")) cell.editor_id = previous.editor_id;
+        if (!has("FULL")) cell.display_name = previous.display_name;
+        if (!has("DATA")) {
+            cell.flags = previous.flags;
+            cell.is_interior = previous.is_interior;
+            cell.has_water = previous.has_water;
+            cell.is_public = previous.is_public;
+            cell.force_hide_land = previous.force_hide_land;
+            cell.no_lod_water = previous.no_lod_water;
+        }
+        if (!has("XCLC")) {
+            cell.grid_x = previous.grid_x;
+            cell.grid_y = previous.grid_y;
+            cell.force_hide_land_flags = previous.force_hide_land_flags;
+        }
+        const bool has_worldspace = raw != nullptr && std::any_of(
+            raw->group_path.begin(), raw->group_path.end(),
+            [](const Tes4GroupHeader& group) { return group.type == 1; });
+        if (!has_worldspace) cell.worldspace_id = previous.worldspace_id;
+        if (!has("XCLL")) {
+            cell.ambient_color = previous.ambient_color;
+            cell.sunlight_color = previous.sunlight_color;
+            cell.fog_color = previous.fog_color;
+            cell.fog_near = previous.fog_near;
+            cell.fog_far = previous.fog_far;
+            cell.directional_rotation_xy = previous.directional_rotation_xy;
+            cell.directional_rotation_z = previous.directional_rotation_z;
+            cell.directional_fade = previous.directional_fade;
+            cell.fog_clip_distance = previous.fog_clip_distance;
+            cell.fog_power = previous.fog_power;
+        }
+        if (!has("XCLW")) cell.water_height = previous.water_height;
+        if (!has("XCWT")) cell.water_type_id = previous.water_type_id;
+        if (!has("XNAM")) cell.water_noise_texture = previous.water_noise_texture;
+        if (!has("XCIM")) cell.image_space_id = previous.image_space_id;
+        if (!has("XEZN")) cell.encounter_zone_id = previous.encounter_zone_id;
+        if (!has("XCCM")) cell.climate_id = previous.climate_id;
+        if (!has("XCAS")) cell.acoustic_space_id = previous.acoustic_space_id;
+        if (!has("XCMO")) cell.music_type_id = previous.music_type_id;
+        if (!has("XOWN")) cell.owner_id = previous.owner_id;
+        if (!has("XRNK")) cell.owner_rank = previous.owner_rank;
+        if (!has("XCLR")) {
+            cell.region_id = previous.region_id;
+            cell.region_ids = previous.region_ids;
+        }
+        if (!has("XWFL")) {
+            cell.water_flow_x = previous.water_flow_x;
+            cell.water_flow_y = previous.water_flow_y;
+            cell.water_flow_scale = previous.water_flow_scale;
+        }
+        cell.land_id = previous.land_id;
+        cell.references.insert(cell.references.begin(), previous.references.begin(), previous.references.end());
+        cell.creature_ids.insert(cell.creature_ids.begin(), previous.creature_ids.begin(), previous.creature_ids.end());
+        cell.pathgrid_ids.insert(cell.pathgrid_ids.begin(), previous.pathgrid_ids.begin(), previous.pathgrid_ids.end());
+        cell.dialogue_ids.insert(cell.dialogue_ids.begin(), previous.dialogue_ids.begin(), previous.dialogue_ids.end());
+        previous = std::move(cell);
+    }
+    world.cells.clear();
+    world.cells.reserve(effective_cells.size());
+    for (auto& cell : effective_cells) {
+        if (cell) world.cells.push_back(std::move(*cell));
     }
 
     // The disk order may put a child group ahead of its CELL record.
