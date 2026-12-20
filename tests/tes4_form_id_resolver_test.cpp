@@ -53,6 +53,21 @@ int main() {
     assert(!resolver.add_plugin("OBLIVION.ESM", {}, error));
     assert(error.find("duplicate") != std::string::npos);
 
+    // Plugin identity includes the extension: same-stem masters occupy
+    // independent load-order slots and must resolve independently.
+    keening::Tes4FormIdResolver same_stem_resolver;
+    assert(same_stem_resolver.add_plugin("Example.esm", {}, error));
+    assert(same_stem_resolver.add_plugin("Example.esp", {}, error));
+    assert(same_stem_resolver.add_plugin("Patch.esp", {"Example.esm", "Example.esp"}, error));
+    const auto esm_ref = same_stem_resolver.resolve(2, 0x00001234u);
+    const auto esp_ref = same_stem_resolver.resolve(2, 0x01001234u);
+    assert(esm_ref && esm_ref->plugin_name == "Example.esm");
+    assert(esp_ref && esp_ref->plugin_name == "Example.esp");
+    assert(esm_ref->load_order_form_id == 0x00001234u);
+    assert(esp_ref->load_order_form_id == 0x01001234u);
+    assert(same_stem_resolver.load_order_index("/mods/Example.esm") == 0);
+    assert(same_stem_resolver.load_order_index("/mods/Example.esp") == 1);
+
     std::cout << "TES4 load-order FormID resolution passed\n";
     return 0;
 }

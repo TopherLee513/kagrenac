@@ -15,12 +15,9 @@ std::string Tes4FormIdResolver::normalize_name(const std::string& plugin_name) {
     std::transform(result.begin(), result.end(), result.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });
-    const size_t extension = result.find_last_of('.');
-    if (extension != std::string::npos) {
-        const std::string suffix = result.substr(extension);
-        if (suffix == ".esm" || suffix == ".esp" || suffix == ".esl")
-            result.resize(extension);
-    }
+    // The extension is part of a TES4 plugin's identity. Different plugin
+    // types may legally share a stem (for example, Foo.esm and Foo.esp), and
+    // MAST entries name the complete file. Stripping it aliases their slots.
     return result;
 }
 
