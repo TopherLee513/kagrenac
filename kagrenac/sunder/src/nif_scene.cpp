@@ -1526,7 +1526,7 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
                 }
                 if (bs_stream > 28) {
                     uint16_t note_arrays = 0;
-                    if (!r.u16(note_arrays) || note_arrays > MAX_ARRAY) {
+                    if (!r.u16(note_arrays)) {
                         error = r.error().empty() ? "invalid animation note array count" : r.error();
                         return false;
                     }
