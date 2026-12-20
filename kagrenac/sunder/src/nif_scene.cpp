@@ -125,9 +125,11 @@ static bool skip_key_group(Reader& r, uint32_t value_size, bool wide_bool_unused
 
 
 namespace {
+    constexpr uint32_t V_4_0_0_2  = 0x04000002u;
     constexpr uint32_t V_4_1_0_1  = 0x04010001u;  // NIF boolean width changed to one byte
     // Version thresholds actually referenced by this translation unit
     constexpr uint32_t V_4_2_1_0  = 0x04020100u;  // skin weights bool
+    constexpr uint32_t V_10_1_0_0 = 0x0A010000u;  // TES4 skin partition ref boundary
     constexpr uint32_t V_10_0_1_0 = 0x0A000100u;  // Oblivion-era field layout
     constexpr uint32_t V_20_2_0_5 = 0x14020005u;  // Skyrim-era extras
 }
@@ -1004,11 +1006,16 @@ bool Scene::parse_source_texture(uint32_t index, Reader& r, std::string& error, 
 }
 
 bool Scene::parse_skin_data(uint32_t index, Reader& r, std::string& error, bool old) {
+    (void)old;
     Skin s;
     NiTransform skin_transform{}; if(!r.transform(skin_transform)){error=r.error();return false;}
+    const uint32_t version = document_->version();
     uint32_t bones=0;if(!r.u32(bones)||bones>MAX_ARRAY){error="invalid bone count";return false;}
-    if(old){int32_t partition=-1;if(!read_ref(r,partition)){error=r.error();return false;}}
-    bool weights=true;if(document_->version()>=V_4_2_1_0){if(!r.boolean(weights,false)){error=r.error();return false;}}
+    // NiSkinData stores its optional partition link by NIF version, not by
+    // whether the surrounding scene uses the TES3 decoder. The link remains
+    // present in TES4 10.0.1.2 and disappears at 10.1.0.0.
+    if(version>=V_4_0_0_2 && version<=V_10_1_0_0){int32_t partition=-1;if(!read_ref(r,partition)){error=r.error();return false;}}
+    bool weights=true;if(version>=V_4_2_1_0){if(!r.boolean(weights,false)){error=r.error();return false;}}
     s.bone_data.resize(bones);
     for(uint32_t i=0;i<bones;++i){
         if(!r.transform(s.bone_data[i].transform)){error=r.error();return false;}
@@ -1020,9 +1027,12 @@ bool Scene::parse_skin_data(uint32_t index, Reader& r, std::string& error, bool 
 }
 
 bool Scene::parse_skin_instance(uint32_t index, Reader& r, std::string& error, bool old) {
+    (void)old;
     Skin s;
     if(!read_ref(r,s.data)){error=r.error();return false;}
-    if(!old){int32_t partition=-1;if(!read_ref(r,partition)){error=r.error();return false;}}
+    // The partition reference was added at 10.1.0.101. TES4 10.0.1.2 still
+    // stores Skeleton Root immediately after Data, regardless of decoder path.
+    if(document_->version()>=0x0A010065u){int32_t partition=-1;if(!read_ref(r,partition)){error=r.error();return false;}}
     if(!read_ref(r,s.skeleton_root)){error=r.error();return false;}
     uint32_t bones=0;if(!r.u32(bones)||bones>MAX_ARRAY){error="invalid skin instance bone count";return false;}
     s.bones.resize(bones);for(auto& b:s.bones)if(!read_ref(r,b)){error=r.error();return false;}

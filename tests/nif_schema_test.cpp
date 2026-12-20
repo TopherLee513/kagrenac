@@ -216,6 +216,65 @@ int main(int argc, char** argv) {
         std::cerr << "10.2.0.0 TexDesc PS2 L/K layout lost block alignment: " << error << '\n';
         return 1;
     }
+
+    // TES4 10.0.1.2 NiSkinData still carries its optional partition reference
+    // before Has Vertex Weights. The TES3/modern decoder choice must not alter
+    // that versioned field layout.
+    std::vector<uint8_t> oblivion_skin_data;
+    const std::string skin_header = "Gamebryo File Format, Version 10.0.1.2\n";
+    oblivion_skin_data.insert(oblivion_skin_data.end(), skin_header.begin(), skin_header.end());
+    const auto append_skin_u8 = [&oblivion_skin_data](uint8_t value) {
+        oblivion_skin_data.push_back(value);
+    };
+    const auto append_skin_u16 = [&append_skin_u8](uint16_t value) {
+        append_skin_u8(static_cast<uint8_t>(value));
+        append_skin_u8(static_cast<uint8_t>(value >> 8));
+    };
+    const auto append_skin_u32 = [&append_skin_u8](uint32_t value) {
+        for (int byte = 0; byte < 4; ++byte)
+            append_skin_u8(static_cast<uint8_t>(value >> (byte * 8)));
+    };
+    const auto append_skin_string = [&append_skin_u32, &append_skin_u8](const std::string& value) {
+        append_skin_u32(static_cast<uint32_t>(value.size()));
+        for (const char byte : value) append_skin_u8(static_cast<uint8_t>(byte));
+    };
+    const auto append_skin_export = [&append_skin_u8](const std::string& value) {
+        append_skin_u8(static_cast<uint8_t>(value.size() + 1));
+        for (const char byte : value) append_skin_u8(static_cast<uint8_t>(byte));
+        append_skin_u8(0);
+    };
+    append_skin_u32(0x0A000102u);
+    append_skin_u32(2); // Skin instance followed by skin data.
+    append_skin_u32(3); // Bethesda stream version for the file header.
+    append_skin_export("author");
+    append_skin_export("process");
+    append_skin_export("export");
+    append_skin_u16(2); // Two block types.
+    append_skin_string("NiSkinInstance");
+    append_skin_string("NiSkinData");
+    append_skin_u16(0); // Skin instance type.
+    append_skin_u16(1); // Skin data type.
+    append_skin_u32(0); // No groups.
+    append_skin_u32(1); // NiSkinData block reference.
+    append_skin_u32(0xffffffffu); // Skeleton root (no partition ref in 10.0.1.2).
+    append_skin_u32(1); // One bone.
+    append_skin_u32(0); // Bone reference.
+    for (int component = 0; component < 13; ++component) append_skin_u32(0); // NiTransform.
+    append_skin_u32(0); // No bones.
+    append_skin_u32(0xffffffffu); // No skin partition.
+    append_skin_u8(0); // No vertex weights.
+    append_skin_u32(0); // No roots.
+    sunder::nif::Document oblivion_skin_document;
+    sunder::nif::Scene oblivion_skin_scene;
+    if (!oblivion_skin_document.parse(oblivion_skin_data, error) ||
+        !oblivion_skin_scene.parse(oblivion_skin_document, error) ||
+        oblivion_skin_scene.skins().size() != 2 ||
+        oblivion_skin_document.blocks()[0].data_size != 16 ||
+        oblivion_skin_document.blocks()[1].data_size != 61) {
+        std::cerr << "10.0.1.2 NiSkinInstance/NiSkinData partition fields misaligned: "
+                  << error << '\n';
+        return 1;
+    }
     auto truncated_fo3_header = make_modern_header(0x14020007u, 11, 34, "NiNode", 0);
     truncated_fo3_header.pop_back();
     sunder::nif::Document truncated_document;
