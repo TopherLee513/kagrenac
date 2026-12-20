@@ -620,6 +620,38 @@ bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file
         error = "schema: empty type";
         return false;
     }
+    // TES4's 10.1.0.104–10.1.0.111 blend interpolators have fields that
+    // changed widths and presence across minor versions. Decode this small
+    // inheritance chain explicitly because the schema skip path must preserve
+    // following block alignment in sizeless 10.x files.
+    const bool blend_interpolator = name == "NiBlendInterpolator" ||
+        name == "NiBlendBoolInterpolator" || name == "NiBlendFloatInterpolator" ||
+        name == "NiBlendPoint3Interpolator" || name == "NiBlendTransformInterpolator";
+    if (blend_interpolator && file_version >= 0x0A010068u && file_version <= 0x0A01006Cu) {
+        // This transform variant has an extra manager byte before the array;
+        // scalar/point variants begin directly with Array Size in retail files.
+        if (name == "NiBlendTransformInterpolator" && !r.skip(1)) {
+            error = r.error(); return false;
+        }
+        uint16_t array_size = 0;
+        if (!r.u16(array_size) || !r.skip(2)) { error = r.error(); return false; }
+        if (array_size > 4096) { error = "invalid legacy blend interpolator array size"; return false; }
+        for (uint16_t item = 0; item < array_size; ++item) {
+            if (!r.skip(4 + 4 + 4 + 4 + 4)) { error = r.error(); return false; }
+        }
+        if (!r.skip(1 + 4 + 1 + 2 + 2)) { error = r.error(); return false; }
+        if (file_version >= 0x0A01006Cu) {
+            if (!r.skip(4 + 4)) { error = r.error(); return false; }
+        }
+        if (!r.skip(4 + 4)) { error = r.error(); return false; }
+        if (name == "NiBlendBoolInterpolator") return r.skip(1);
+        if (name == "NiBlendFloatInterpolator") return r.skip(4);
+        if (name == "NiBlendPoint3Interpolator") return r.skip(12);
+        if (name == "NiBlendTransformInterpolator")
+            return r.skip(12 + 16 + 4 + 3); // NiQuatTransform and TRS-valid flags.
+        return true;
+    }
+
     if (name == "string" || name == "SizedString") {
         // Bethesda 20.0 NIF streams use 0xffffffff for an absent string in
         // fields that still use the legacy length-prefixed encoding.  The

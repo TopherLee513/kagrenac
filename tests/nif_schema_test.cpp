@@ -480,6 +480,10 @@ int main(int argc, char** argv) {
     const auto append_u32 = [](std::vector<uint8_t>& bytes, uint32_t value) {
         for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>(value >> (8 * i)));
     };
+    const auto append_u16 = [](std::vector<uint8_t>& bytes, uint16_t value) {
+        bytes.push_back(static_cast<uint8_t>(value));
+        bytes.push_back(static_cast<uint8_t>(value >> 8));
+    };
     std::vector<uint8_t> generic_strips_data;
     generic_strips_data.push_back(0); generic_strips_data.push_back(0); // no vertices
     generic_strips_data.push_back(0); // Has Vertices
@@ -906,6 +910,32 @@ int main(int argc, char** argv) {
                            error, 11, 11) || blend_reader.tell() != blend.size()) {
         std::cerr << "Manager-controlled NiBlendTransformInterpolator over-read at "
                   << blend_reader.tell() << "/" << blend.size() << ": " << error << '\n';
+        return 1;
+    }
+
+    // TES4 10.1.0.106 blend interpolators store Manager Controlled before the
+    // ushort array; the versioned fields must leave the following block aligned.
+    std::vector<uint8_t> legacy_blend{0}; // Manager controlled prefix.
+    append_u16(legacy_blend, 1); // Array size.
+    append_u16(legacy_blend, 1); // Array grow by.
+    append_u32(legacy_blend, 0xffffffffu); // Interpolator reference.
+    append_u32(legacy_blend, 0); // Weight.
+    append_u32(legacy_blend, 0); // Normalized weight.
+    append_u32(legacy_blend, 0); // Priority.
+    append_u32(legacy_blend, 0); // Ease spinner.
+    legacy_blend.push_back(0); // Manager controlled.
+    append_u32(legacy_blend, 0); // Weight threshold.
+    legacy_blend.push_back(0); // Only use highest weight.
+    append_u16(legacy_blend, 0); // Interp count.
+    append_u16(legacy_blend, 0xffffu); // Single index.
+    append_u32(legacy_blend, 0x80000000u); // High priority.
+    append_u32(legacy_blend, 0x80000000u); // Next high priority.
+    legacy_blend.insert(legacy_blend.end(), 12 + 16 + 4 + 3, 0); // NiQuatTransform + validity.
+    sunder::nif::Reader legacy_blend_reader(legacy_blend);
+    if (!schema.skip_block(legacy_blend_reader, "NiBlendTransformInterpolator", 0x0A01006Au,
+                           error, 10, 5) || legacy_blend_reader.tell() != legacy_blend.size()) {
+        std::cerr << "10.1.0.106 NiBlendTransformInterpolator layout failed at "
+                  << legacy_blend_reader.tell() << "/" << legacy_blend.size() << ": " << error << '\n';
         return 1;
     }
 
