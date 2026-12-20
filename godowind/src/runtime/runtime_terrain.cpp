@@ -25,6 +25,7 @@
 
 #include <wraithguard/asset_builder.hpp>
 #include <wraithguard/core/model_assets.hpp>
+#include <wraithguard/core/tes4_environment.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -197,9 +198,20 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
             water_mesh->set_size(godot::Vector2(cell_units * scale, cell_units * scale));
             godot::Ref<godot::StandardMaterial3D> water_material;
             water_material.instantiate();
-            water_material->set_albedo(godot::Color(0.12f, 0.28f, 0.34f, 0.72f));
+            godot::Color water_color(0.12f, 0.28f, 0.34f, 0.72f);
+            float water_roughness = 0.24f;
+            if (const auto surface = wraithguard::tes4::resolve_water_surface(
+                    m_tes4_world, cell.water_type_id);
+                surface && surface->has_visual_data) {
+                const auto& shallow = surface->shallow_color;
+                water_color = godot::Color(shallow.r, shallow.g, shallow.b,
+                    surface->opacity * shallow.a);
+                const float shininess = std::max(0.0f, surface->surface_properties[1]);
+                water_roughness = 1.0f / (1.0f + shininess);
+            }
+            water_material->set_albedo(water_color);
             water_material->set_transparency(godot::BaseMaterial3D::TRANSPARENCY_ALPHA);
-            water_material->set_roughness(0.24f);
+            water_material->set_roughness(water_roughness);
             water_mesh->set_material(water_material);
             auto* water = memnew(godot::MeshInstance3D);
             water->set_name("CELL_Water");

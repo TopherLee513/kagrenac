@@ -12,6 +12,9 @@ target_link_libraries(wraithguard_core PUBLIC keening sunder)
 if(KEENING_ENABLE_TES3)
     target_sources(wraithguard_core PRIVATE src/tes3_content.cpp src/tes3_actor.cpp src/tes3_save.cpp)
 endif()
+if(KEENING_ENABLE_TES4)
+    target_sources(wraithguard_core PRIVATE src/tes4_environment.cpp)
+endif()
 if(NOT MSVC)
     target_compile_options(wraithguard_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -30,6 +33,11 @@ if(KEENING_ENABLE_TES3)
     install(FILES include/wraithguard/core/tes3_content.hpp
                   include/wraithguard/core/tes3_actor.hpp
                   include/wraithguard/core/tes3_save.hpp
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
+    )
+endif()
+if(KEENING_ENABLE_TES4)
+    install(FILES include/wraithguard/core/tes4_environment.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
     )
 endif()

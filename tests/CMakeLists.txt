@@ -70,6 +70,13 @@ if(TARGET wraithguard_core)
         "${CMAKE_CURRENT_BINARY_DIR}/wraithguard-animation-fixture")
 endif()
 
+if(KEENING_ENABLE_TES4 AND TARGET wraithguard_core)
+    add_executable(wraithguard_tes4_environment_test wraithguard_tes4_environment_test.cpp)
+    target_link_libraries(wraithguard_tes4_environment_test PRIVATE wraithguard_core)
+    target_compile_features(wraithguard_tes4_environment_test PRIVATE cxx_std_20)
+    add_test(NAME wraithguard_tes4_environment COMMAND wraithguard_tes4_environment_test)
+endif()
+
 
 # Asset index partitioning is exercised by the standalone writer test through
 # the Vivec library objects when available as a static target in future builds.
