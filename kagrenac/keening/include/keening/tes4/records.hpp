@@ -752,6 +752,17 @@ struct EyesRecord {
     uint8_t flags = 0;                     // DATA
 };
 
+/** FO3/FNV head-part mesh and composition record. */
+struct HeadPartRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    ModelPath model_path;
+    uint8_t flags = 0;
+    std::vector<FormID> extra_parts;
+    std::map<std::string, std::vector<uint8_t>> model_metadata; // MODB/MODT/MODS/MODD.
+};
+
 /** Fallout 3/FNV hair model and availability flags. */
 struct HairRecord {
     FormID form_id = 0;
@@ -1405,6 +1416,7 @@ struct WorldData {
     std::vector<ArmorRecord> armors;
     std::vector<ArmorAddonRecord> armor_addons;
     std::vector<EyesRecord> eyes;
+    std::vector<HeadPartRecord> head_parts;
     std::vector<HairRecord> hairs;
     std::vector<ClothingRecord> clothings;
     std::vector<BookRecord> books;
@@ -1465,6 +1477,7 @@ struct WorldData {
     std::map<FormID, ArmorRecord*> armors_by_id;
     std::map<FormID, ArmorAddonRecord*> armor_addons_by_id;
     std::map<FormID, EyesRecord*> eyes_by_id;
+    std::map<FormID, HeadPartRecord*> head_parts_by_id;
     std::map<FormID, HairRecord*> hairs_by_id;
     std::map<FormID, CreatureRecord*> creatures_by_id;
     std::map<FormID, ContainerRecord*> containers_by_id;

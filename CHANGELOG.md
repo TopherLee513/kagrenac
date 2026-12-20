@@ -15,6 +15,7 @@ and the linked game and library checklists.
 - Decode Fallout 3 REGN polygon areas and nested data entries, including grass lists, object placement settings, weather chances/globals, sounds, and music links.
 - Decode Fallout 3 FURN model, display name, script link, and marker flags; map furniture FormIDs to model paths during runtime cell construction.
 - Decode Fallout 3 ARMA body-addon flags and gendered biped/world model paths, plus EYES and HAIR textures/models and availability flags. Index appearance records by FormID; synthetic FO3/FNV fixtures and the installed Fallout3.esm audit pass for all 92 ARMA, 8 EYES, and 67 HAIR records.
+- Decode Fallout 3/FNV HDPT head-part mesh paths, availability flags, extra-part FormIDs, and raw model metadata; synthetic family fixtures and a focused Fallout3.esm audit pass for all 61 head-part records.
 - Apply TES4-family placed-reference overrides by FormID, including cell relocation and deletion records, instead of retaining duplicate or deleted `REFR`/`ACHR`/`ACRE` placements.
 - Merge TES4-family CELL overrides by FormID, retaining omitted cell settings and prior placed references; deleted CELL records are removed from the effective world.
 - Convert BIK videos to a 640×360, 15 FPS OGV playback profile to reduce conversion and CPU decode cost on low-end devices; preserve aspect ratio, avoid upscaling, and use a versioned cache filename so old high-resolution conversions are regenerated.

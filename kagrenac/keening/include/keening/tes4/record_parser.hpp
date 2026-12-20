@@ -138,6 +138,7 @@ public:
                       GameId game_id = GameId::Tes4);
     bool ingest_armor_addon(const ESMRecord& rec, std::vector<ArmorAddonRecord>& out);
     bool ingest_eyes(const ESMRecord& rec, std::vector<EyesRecord>& out);
+    bool ingest_head_part(const ESMRecord& rec, std::vector<HeadPartRecord>& out);
     bool ingest_hair(const ESMRecord& rec, std::vector<HairRecord>& out);
     bool ingest_clothing(const ESMRecord& rec, std::vector<ClothingRecord>& out,
                          GameId game_id = GameId::Tes4);

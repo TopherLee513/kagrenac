@@ -1550,6 +1550,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.armors_by_id.clear();
     world.armor_addons_by_id.clear();
     world.eyes_by_id.clear();
+    world.head_parts_by_id.clear();
     world.hairs_by_id.clear();
     world.creatures_by_id.clear();
     world.containers_by_id.clear();
@@ -1616,6 +1617,8 @@ void RecordParser::build_indexes(WorldData& world) {
         world.armor_addons_by_id[addon.form_id] = &addon;
     for (auto& eyes : world.eyes)
         world.eyes_by_id[eyes.form_id] = &eyes;
+    for (auto& head_part : world.head_parts)
+        world.head_parts_by_id[head_part.form_id] = &head_part;
     for (auto& hair : world.hairs)
         world.hairs_by_id[hair.form_id] = &hair;
     

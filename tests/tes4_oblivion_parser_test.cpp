@@ -1023,6 +1023,28 @@ int main(int argc, char** argv) {
         const auto hair_group = grup(fourcc("HAIR"), 0,
                                      record("HAIR", 0x01000039, hair_payload));
         file.insert(file.end(), hair_group.begin(), hair_group.end());
+
+        std::vector<uint8_t> head_part_payload;
+        sub(head_part_payload, "EDID", str("TestHeadPart"));
+        sub(head_part_payload, "FULL", str("Test Head Part"));
+        sub(head_part_payload, "MODL", str(R"(Characters\Head\Test.nif)"));
+        sub(head_part_payload, "MODT", {0xaa, 0xbb, 0xcc});
+        sub(head_part_payload, "MODS", {0x01, 0x02, 0x03, 0x04});
+        sub(head_part_payload, "MODD", {0x01});
+        sub(head_part_payload, "DATA", {0x01});
+        std::vector<uint8_t> extra_part; u32(extra_part, 0x0100003b);
+        sub(head_part_payload, "HNAM", extra_part);
+        const auto head_part_group = grup(fourcc("HDPT"), 0,
+                                          record("HDPT", 0x0100003a, head_part_payload));
+        file.insert(file.end(), head_part_group.begin(), head_part_group.end());
+        std::vector<uint8_t> extra_head_part_payload;
+        sub(extra_head_part_payload, "EDID", str("TestExtraHeadPart"));
+        sub(extra_head_part_payload, "FULL", str("Test Extra Head Part"));
+        sub(extra_head_part_payload, "MODL", str(R"(Characters\Head\Extra.nif)"));
+        sub(extra_head_part_payload, "DATA", {0x01});
+        const auto extra_head_part_group = grup(fourcc("HDPT"), 0,
+            record("HDPT", 0x0100003b, extra_head_part_payload));
+        file.insert(file.end(), extra_head_part_group.begin(), extra_head_part_group.end());
     } else {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
@@ -1999,6 +2021,17 @@ int main(int argc, char** argv) {
         assert(world.hairs.front().model_path == R"(Characters\Hair\Test.nif)");
         assert(world.hairs.front().texture_path == R"(Textures\Hair.dds)");
         assert(world.hairs.front().flags == 0x09);
+        assert(world.head_parts.size() == 2 && world.head_parts_by_id.size() == 2);
+        const auto& head_part = *world.head_parts_by_id.at(0x0100003a);
+        assert(head_part.form_id == 0x0100003a && head_part.editor_id == "TestHeadPart");
+        assert(head_part.display_name == "Test Head Part");
+        assert(head_part.model_path == R"(Characters\Head\Test.nif)");
+        assert(head_part.flags == 0x01);
+        assert(head_part.extra_parts == std::vector<keening::FormID>{0x0100003b});
+        assert(head_part.model_metadata.at("MODT") == (std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
+        assert(head_part.model_metadata.at("MODS") == (std::vector<uint8_t>{0x01, 0x02, 0x03, 0x04}));
+        assert(head_part.model_metadata.at("MODD") == (std::vector<uint8_t>{0x01}));
+        assert(world.unhandled_type_counts.find("HDPT") == world.unhandled_type_counts.end());
         assert(world.unhandled_type_counts.find("ARMA") == world.unhandled_type_counts.end());
         assert(world.unhandled_type_counts.find("EYES") == world.unhandled_type_counts.end());
         assert(world.unhandled_type_counts.find("HAIR") == world.unhandled_type_counts.end());
@@ -2030,7 +2063,7 @@ int main(int argc, char** argv) {
         assert(world.animated_objects.front().idle_animation_id == 0x01000090);
         assert(world.unhandled_type_counts.find("ANIO") == world.unhandled_type_counts.end());
     } else {
-        assert(world.armor_addons.empty() && world.eyes.empty() && world.hairs.empty());
+        assert(world.armor_addons.empty() && world.eyes.empty() && world.head_parts.empty() && world.hairs.empty());
     }
 
     const std::string audit_mode = argc > 1 ? argv[1] : "";
@@ -2076,7 +2109,7 @@ int main(int argc, char** argv) {
         "WTHR", "CLMT", "WATR", "GRAS", "TREE", "FURN", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "ARMA", "EYES", "HAIR", "CLOT", "BOOK",
         "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
     if (audit_mode == "--appearance-fo3")
-        audit_types = {"NPC_", "ARMA", "EYES", "HAIR"};
+        audit_types = {"NPC_", "ARMA", "EYES", "HAIR", "HDPT"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -2096,6 +2129,13 @@ int main(int argc, char** argv) {
             std::cerr << argv[argument] << ": NPC_ semantic count does not match selected records\n";
             return 1;
         }
+        if (appearance_audit && (real_reader.count_of("ARMA") != real_world.armor_addons.size() ||
+            real_reader.count_of("EYES") != real_world.eyes.size() ||
+            real_reader.count_of("HAIR") != real_world.hairs.size() ||
+            real_reader.count_of("HDPT") != real_world.head_parts.size())) {
+            std::cerr << argv[argument] << ": appearance semantic counts do not match selected records\n";
+            return 1;
+        }
         if (!appearance_audit && (real_reader.count_of("WTHR") != real_world.weathers.size() ||
             real_reader.count_of("CLMT") != real_world.climates.size() ||
             real_reader.count_of("WATR") != real_world.waters.size() ||
@@ -2113,6 +2153,7 @@ int main(int argc, char** argv) {
             real_reader.count_of("ARMO") != real_world.armors.size() ||
             real_reader.count_of("ARMA") != real_world.armor_addons.size() ||
             real_reader.count_of("EYES") != real_world.eyes.size() ||
+            real_reader.count_of("HDPT") != real_world.head_parts.size() ||
             real_reader.count_of("HAIR") != real_world.hairs.size() ||
             real_reader.count_of("CLOT") != real_world.clothings.size() ||
             real_reader.count_of("BOOK") != real_world.books.size() ||

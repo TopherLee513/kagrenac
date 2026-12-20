@@ -564,6 +564,25 @@ bool RecordParser::ingest_eyes(const ESMRecord& rec, std::vector<EyesRecord>& ou
     return true;
 }
 
+bool RecordParser::ingest_head_part(const ESMRecord& rec, std::vector<HeadPartRecord>& out) {
+    HeadPartRecord part;
+    part.form_id = rec.form_id;
+    part.editor_id = rec.get_string("EDID");
+    part.display_name = rec.get_string("FULL");
+    part.model_path = rec.get_string("MODL");
+    if (const auto* data = rec.find("DATA"); data && !data->data.empty())
+        part.flags = read_uint8(data, 0);
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "HNAM" && sub.data.size() >= 4)
+            part.extra_parts.push_back(read_formid(&sub));
+        else if (sub.type == "MODB" || sub.type == "MODT" || sub.type == "MODS" ||
+                 sub.type == "MODD")
+            part.model_metadata[sub.type] = sub.data;
+    }
+    out.push_back(std::move(part));
+    return true;
+}
+
 bool RecordParser::ingest_hair(const ESMRecord& rec, std::vector<HairRecord>& out) {
     HairRecord hair;
     hair.form_id = rec.form_id;
