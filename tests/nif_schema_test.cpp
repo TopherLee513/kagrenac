@@ -3,6 +3,7 @@
 #include <sunder/nif_document.hpp>
 #include <sunder/nif_scene.hpp>
 #include <sunder/scene_json.hpp>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -826,6 +827,27 @@ int main(int argc, char** argv) {
         !legacy_scene.parse(legacy_document, error) ||
         legacy_scene.nodes().empty() || legacy_scene.nodes().front().name != legacy_name) {
         std::cerr << "10.0.1.2 padded NiNode parse failed: " << error << '\n';
+        return 1;
+    }
+
+    // Bethesda 20.0 NIFs use 0xffffffff as an absent sized string in some
+    // particle modifier names. Keep the schema skip aligned for the modifier
+    // base and its GrowFade fields (25 bytes total in 20.0.0.4).
+    const std::vector<uint8_t> grow_fade_modifier(25, 0);
+    std::vector<uint8_t> nullable_grow_fade = grow_fade_modifier;
+    std::fill(nullable_grow_fade.begin(), nullable_grow_fade.begin() + 4, 0xff);
+    sunder::nif::Reader grow_fade_reader(nullable_grow_fade);
+    if (!schema.skip_block(grow_fade_reader, "NiPSysGrowFadeModifier", 0x14000004u,
+                           error, 10, 11) || grow_fade_reader.tell() != nullable_grow_fade.size()) {
+        std::cerr << "20.0.0.4 nullable NiPSysGrowFadeModifier skip failed: " << error << '\n';
+        return 1;
+    }
+    std::vector<uint8_t> nullable_position(13, 0);
+    std::fill(nullable_position.begin(), nullable_position.begin() + 4, 0xff);
+    sunder::nif::Reader position_reader(nullable_position);
+    if (!schema.skip_block(position_reader, "NiPSysPositionModifier", 0x14000004u,
+                           error, 10, 11) || position_reader.tell() != nullable_position.size()) {
+        std::cerr << "20.0.0.4 nullable NiPSysPositionModifier skip failed: " << error << '\n';
         return 1;
     }
     sunder::scene::Scene source;

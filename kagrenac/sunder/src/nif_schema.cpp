@@ -621,8 +621,26 @@ bool NifSchema::skip_type(Reader& r, const std::string& type_name, uint32_t file
         return false;
     }
     if (name == "string" || name == "SizedString") {
-        std::string value;
-        if (!r.sized_string(value)) { error = r.error(); return false; }
+        // Bethesda 20.0 NIF streams use 0xffffffff for an absent string in
+        // fields that still use the legacy length-prefixed encoding.  The
+        // string-table encoding introduced at 20.1 uses the same sentinel,
+        // but has its own branch in Document::read_string.  Treating this as
+        // a 4 GiB string rejects otherwise valid particle modifier blocks.
+        uint32_t length = 0;
+        if (file_version >= 0x14010001u) {
+            if (!r.skip(sizeof(uint32_t))) { error = r.error(); return false; }
+        } else if (file_version >= 0x14000000u) {
+            if (!r.u32(length)) { error = r.error(); return false; }
+            if (length == UINT32_MAX) return true;
+            if (length > 1024u * 1024u || length > r.remaining()) {
+                error = "invalid NIF string length " + std::to_string(length);
+                return false;
+            }
+            if (!r.skip(length)) { error = r.error(); return false; }
+        } else {
+            std::string value;
+            if (!r.sized_string(value)) { error = r.error(); return false; }
+        }
         return true;
     }
     if (name == "HeaderString" || name == "LineString") {
