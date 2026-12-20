@@ -379,6 +379,7 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     }
     cell_root->set_meta("kagrenac_player_start_position", player_start);
     cell_root->set_meta("kagrenac_player_start_yaw", player_yaw);
+    cell_root->set_meta("kagrenac_has_player_start", has_player_start);
     if (register_for_unload && std::find(m_loaded_roots.begin(), m_loaded_roots.end(), cell_root) == m_loaded_roots.end())
         m_loaded_roots.push_back(cell_root);
     godot::UtilityFunctions::print("GodowindRuntime: built TES4 test cell ", std_to_gd(cell.editor_id),
