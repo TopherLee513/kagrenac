@@ -26,12 +26,13 @@ New Vegas share the TES4-family mesh and archive path. See
 - [x] Read supported TES3 and selected later Gamebryo NIF data through bounded reader/document/scene layers.
 - [x] Decode conditional Bethesda stream-header fields and expose the secondary stream version in synthetic Oblivion `20.0.0.5` and FO3/FNV `20.2.0.7` NIF headers (`sunder_nif_schema`). This verifies header layout only, not full scene decoding.
 - [x] Preserve modern NIF header string tables and resolve string-table references in scene strings; decode Bethesda `NiAVObject` flags as 32-bit values when the stream version is above 26, and honor FO3 material field conditions. Synthetic FO3 fixtures and 15/15 selected retail Fallout 3 marker NIF conversions pass.
-- [x] Consume Oblivion 10.1 per-block Group IDs, versioned `NiSkinPartition` presence fields, TES4 `TexDesc` flags, and FO3 string-table-backed `NiControllerSequence` / `NiFloatExtraDataController` fields. Synthetic alignment fixtures pass; stratified 300-file samples converted 294 Oblivion and 300 Fallout 3 NIFs to glTF. Remaining Oblivion failures are documented below; neither sample establishes full-format coverage.
+- [x] Consume Oblivion 10.1 per-block Group IDs, versioned `NiSkinPartition` presence fields, TES4 `TexDesc` flags, and FO3 string-table-backed `NiControllerSequence` / `NiFloatExtraDataController` fields. Synthetic alignment fixtures pass; the latest stratified 300-file samples converted 297 Oblivion and 300 Fallout 3 NIFs to glTF. Remaining Oblivion failures are documented below; neither sample establishes full-format coverage.
 - [x] Preserve the NIF attached-collision-object link as portable scene metadata, keep it distinct from decoded collision geometry, and round-trip it through scene JSON (`sunder_nif_schema_test`). This records collision presence only; it does not decode Havok shapes or establish collision behavior.
 - [x] Decode TES4 BSA v103/v104 header and table integers explicitly as little-endian values; cover synthetic Oblivion and FO3 archives in `sunder_bsa_audio`. Host big-endian execution remains unverified.
 - [x] Convert supported NIF scene geometry to glTF using TinyGLTF-backed writing.
 - [ ] Preserve attached Havok collision bodies and decode exact Oblivion/FO3/FNV physics shapes. The Godot runtime currently uses a bounded AABB box proxy when the NIF has a collision-object link but no decoded shape; this is approximate and not checked as collision support.
 - [x] Parse supported KF animation data and provide conversion/export paths.
+- [ ] Extend KF parsing beyond the TES3 4.0.0.2 layout. Retail audits found 1,843 Oblivion and 2,740 Fallout 3 KF files in their mesh archives; the current converter rejects all sampled files with `unsupported KF version; expected Morrowind 4.0.0.2`.
 - [x] Decode supported DDS and TGA inputs and convert supported images to PNG.
 - [x] Convert BIK video to OGV when the configured FFmpeg backend is available.
 - [x] Detect BIKf/BIKb/BIKi signatures and identify NIF files by their NetImmerse header for asset routing (`sunder_format_detection`). This does not establish full decode/conversion coverage for every variant.
@@ -59,7 +60,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunde
 - [ ] Maintain an independently authored format/version support matrix and parser fixtures.
 - [ ] Complete needed TES3 NIF block coverage, material/texture semantics, skinning, controllers, collision, and animation.
 - [ ] Validate selected Oblivion/FO3/FNV variants and report per-block unsupported diagnostics.
-- [ ] Resolve the remaining retail sample failures: the 300-file Oblivion sample has 6 failures across animation data, `NiStringPalette`, `NiSourceTexture`, `NiMaterialProperty`, and `NiBlendTransformInterpolator`.
+- [ ] Resolve the remaining retail sample failures: three of the 300 stratified Oblivion NIFs fail in `NiNode` property layout, `NiPSysColorModifier`, and `NiPSysPositionModifier` blocks.
 - [ ] Complete glTF export for transforms, material slots, textures, skinning, animation, coordinate systems, and embedded/external asset policy.
 - [ ] Add deterministic round-trip and geometry/image golden tests from synthetic, independently created fixtures.
 
