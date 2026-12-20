@@ -1034,6 +1034,45 @@ struct BodyPartDataRecord {
     std::map<std::string, std::vector<uint8_t>> model_metadata; // MODB/MODT/MODS/MODD.
 };
 
+/** Fallout impact-definition table indexed by physical material. */
+struct ImpactDatasetRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::array<FormID, 12> impacts{};    // DATA: material ordered IPCT FormIDs.
+    std::vector<uint8_t> raw_data;       // Short or extended DATA payload.
+};
+
+/** Fallout impact decal, texture, and sound definition. */
+struct ImpactRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    ModelPath model_path;
+    std::map<std::string, std::vector<uint8_t>> model_metadata; // MODB/MODT/MODS/MODD.
+    float effect_duration = 0.0f;
+    uint32_t effect_orientation = 0;
+    float angle_threshold = 0.0f;
+    float placement_radius = 0.0f;
+    uint32_t sound_level = 0;
+    uint32_t flags = 0;
+    std::vector<uint8_t> raw_data;
+    bool has_decal_data = false;
+    float decal_min_width = 0.0f;
+    float decal_max_width = 0.0f;
+    float decal_min_height = 0.0f;
+    float decal_max_height = 0.0f;
+    float decal_depth = 0.0f;
+    float decal_shininess = 0.0f;
+    float decal_parallax_scale = 0.0f;
+    uint8_t decal_parallax_passes = 0;
+    uint8_t decal_flags = 0;
+    std::array<uint8_t, 2> decal_unused{};
+    uint32_t decal_color = 0;
+    FormID texture_set_id = 0;            // DNAM.
+    FormID sound_id = 0;                  // SNAM.
+    FormID secondary_sound_id = 0;        // NAM1.
+    std::vector<uint8_t> decal_data_raw;
+};
+
 struct NPCRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
@@ -1476,6 +1515,8 @@ struct WorldData {
     std::vector<NPCRecord> npcs;
     std::vector<CreatureRecord> creatures;
     std::vector<BodyPartDataRecord> body_part_data;
+    std::vector<ImpactDatasetRecord> impact_datasets;
+    std::vector<ImpactRecord> impacts;
     std::vector<ClassRecord> classes;
     std::vector<RaceRecord> races;
     std::vector<FactionRecord> factions;
@@ -1529,6 +1570,8 @@ struct WorldData {
     std::map<FormID, HairRecord*> hairs_by_id;
     std::map<FormID, CreatureRecord*> creatures_by_id;
     std::map<FormID, BodyPartDataRecord*> body_part_data_by_id;
+    std::map<FormID, ImpactDatasetRecord*> impact_datasets_by_id;
+    std::map<FormID, ImpactRecord*> impacts_by_id;
     std::map<FormID, ContainerRecord*> containers_by_id;
     std::map<FormID, DoorRecord*> doors_by_id;
     std::map<FormID, ScriptRecord*> scripts_by_id;

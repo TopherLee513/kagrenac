@@ -95,6 +95,12 @@ Tes4RecordRegistry build_tes4_registry() {
     add("BPTD", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_body_part_data(r, w.body_part_data);
     });
+    add("IPDS", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_impact_dataset(r, w.impact_datasets);
+    });
+    add("IPCT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_impact(r, w.impacts);
+    });
     add("HAIR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_hair(r, w.hairs);
     });

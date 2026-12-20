@@ -1554,6 +1554,8 @@ void RecordParser::build_indexes(WorldData& world) {
     world.hairs_by_id.clear();
     world.creatures_by_id.clear();
     world.body_part_data_by_id.clear();
+    world.impact_datasets_by_id.clear();
+    world.impacts_by_id.clear();
     world.containers_by_id.clear();
     world.doors_by_id.clear();
     world.scripts_by_id.clear();
@@ -1628,6 +1630,10 @@ void RecordParser::build_indexes(WorldData& world) {
     }
     for (auto& body : world.body_part_data)
         world.body_part_data_by_id[body.form_id] = &body;
+    for (auto& impact_dataset : world.impact_datasets)
+        world.impact_datasets_by_id[impact_dataset.form_id] = &impact_dataset;
+    for (auto& impact : world.impacts)
+        world.impacts_by_id[impact.form_id] = &impact;
     
     for (auto& c : world.containers) {
         world.containers_by_id[c.form_id] = &c;

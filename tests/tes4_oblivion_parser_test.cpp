@@ -1061,7 +1061,7 @@ int main(int argc, char** argv) {
         u32(bpnd, 3); u32(bpnd, 0x01002003); u32(bpnd, 0x01002004); f32(bpnd, 0.75f);
         f32(bpnd, 1.0f); f32(bpnd, 2.0f); f32(bpnd, 3.0f);
         f32(bpnd, 4.0f); f32(bpnd, 5.0f); f32(bpnd, 6.0f);
-        u32(bpnd, 0x01002005); u32(bpnd, 0x01002006);
+        u32(bpnd, 0x0100003d); u32(bpnd, 0x0100003d);
         bpnd.insert(bpnd.end(), {7, 8, 0xaa, 0xbb}); f32(bpnd, 1.5f);
         assert(bpnd.size() == 84);
         sub(body_payload, "BPND", bpnd);
@@ -1078,6 +1078,38 @@ int main(int argc, char** argv) {
         const auto body_group = grup(fourcc("BPTD"), 0,
                                      record("BPTD", 0x0100003c, body_payload));
         file.insert(file.end(), body_group.begin(), body_group.end());
+        std::vector<uint8_t> impact_payload;
+        sub(impact_payload, "EDID", str("TestImpactDataset"));
+        std::vector<uint8_t> impacts;
+        u32(impacts, 0x01003000);
+        for (uint32_t i = 1; i < 12; ++i) u32(impacts, 0);
+        impacts.insert(impacts.end(), {0xde, 0xad});
+        sub(impact_payload, "DATA", impacts);
+        const auto impact_group = grup(fourcc("IPDS"), 0,
+                                       record("IPDS", 0x0100003d, impact_payload));
+        file.insert(file.end(), impact_group.begin(), impact_group.end());
+        std::vector<uint8_t> impact_record_payload;
+        sub(impact_record_payload, "EDID", str("TestStoneImpact"));
+        sub(impact_record_payload, "MODL", str(R"(Effects\Impact\Stone.nif)"));
+        sub(impact_record_payload, "MODT", {0x12, 0x34});
+        std::vector<uint8_t> impact_data;
+        f32(impact_data, 0.5f); u32(impact_data, 1); f32(impact_data, 35.0f);
+        f32(impact_data, 12.0f); u32(impact_data, 2); u32(impact_data, 0x04);
+        sub(impact_record_payload, "DATA", impact_data);
+        std::vector<uint8_t> decal;
+        f32(decal, 0.1f); f32(decal, 0.9f); f32(decal, 0.2f); f32(decal, 0.8f);
+        f32(decal, 0.3f); f32(decal, 0.4f); f32(decal, 1.5f);
+        decal.insert(decal.end(), {3, 7, 0xaa, 0xbb}); u32(decal, 0x11223344);
+        sub(impact_record_payload, "DODT", decal);
+        std::vector<uint8_t> texture_set; u32(texture_set, 0x01003100);
+        sub(impact_record_payload, "DNAM", texture_set);
+        std::vector<uint8_t> impact_sound; u32(impact_sound, 0x01003101);
+        sub(impact_record_payload, "SNAM", impact_sound);
+        std::vector<uint8_t> second_sound; u32(second_sound, 0x01003102);
+        sub(impact_record_payload, "NAM1", second_sound);
+        const auto impact_record_group = grup(fourcc("IPCT"), 0,
+            record("IPCT", 0x01003000, impact_record_payload));
+        file.insert(file.end(), impact_record_group.begin(), impact_record_group.end());
     } else {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
@@ -2080,7 +2112,33 @@ int main(int argc, char** argv) {
         assert(torso.sever_explosion_id == 0x01002004 && torso.sever_debris_scale == 0.75f);
         assert(torso.gore_translation.x == 1.0f && torso.gore_translation.y == 2.0f && torso.gore_translation.z == 3.0f);
         assert(torso.gore_rotation.x == 4.0f && torso.gore_rotation.y == 5.0f && torso.gore_rotation.z == 6.0f);
-        assert(torso.sever_impact_dataset_id == 0x01002005 && torso.explosion_impact_dataset_id == 0x01002006);
+        assert(torso.sever_impact_dataset_id == 0x0100003d && torso.explosion_impact_dataset_id == 0x0100003d);
+        assert(world.impact_datasets.size() == 1 && world.impact_datasets_by_id.size() == 1);
+        const auto& impact_dataset = *world.impact_datasets_by_id.at(0x0100003d);
+        assert(impact_dataset.editor_id == "TestImpactDataset");
+        assert(impact_dataset.impacts[0] == 0x01003000 && impact_dataset.impacts[11] == 0);
+        assert(impact_dataset.raw_data.size() == 50);
+        assert(impact_dataset.raw_data[48] == 0xde && impact_dataset.raw_data[49] == 0xad);
+        assert(world.unhandled_type_counts.find("IPDS") == world.unhandled_type_counts.end());
+        assert(world.impacts.size() == 1 && world.impacts_by_id.size() == 1);
+        const auto& parsed_impact = *world.impacts_by_id.at(0x01003000);
+        assert(parsed_impact.editor_id == "TestStoneImpact");
+        assert(parsed_impact.model_path == R"(Effects\Impact\Stone.nif)");
+        assert(parsed_impact.effect_duration == 0.5f && parsed_impact.effect_orientation == 1);
+        assert(parsed_impact.angle_threshold == 35.0f && parsed_impact.placement_radius == 12.0f);
+        assert(parsed_impact.sound_level == 2 && parsed_impact.flags == 0x04);
+        assert(parsed_impact.raw_data.size() == 24);
+        assert(parsed_impact.has_decal_data && parsed_impact.decal_min_width == 0.1f);
+        assert(parsed_impact.decal_max_width == 0.9f && parsed_impact.decal_min_height == 0.2f);
+        assert(parsed_impact.decal_max_height == 0.8f && parsed_impact.decal_depth == 0.3f);
+        assert(parsed_impact.decal_shininess == 0.4f && parsed_impact.decal_parallax_scale == 1.5f);
+        assert(parsed_impact.decal_parallax_passes == 3 && parsed_impact.decal_flags == 7);
+        assert(parsed_impact.decal_unused == (std::array<uint8_t, 2>{0xaa, 0xbb}));
+        assert(parsed_impact.decal_color == 0x11223344 && parsed_impact.decal_data_raw.size() == 36);
+        assert(parsed_impact.texture_set_id == 0x01003100 && parsed_impact.sound_id == 0x01003101);
+        assert(parsed_impact.secondary_sound_id == 0x01003102);
+        assert(parsed_impact.model_metadata.at("MODT") == (std::vector<uint8_t>{0x12, 0x34}));
+        assert(world.unhandled_type_counts.find("IPCT") == world.unhandled_type_counts.end());
         assert(torso.sever_decal_count == 7 && torso.explosion_decal_count == 8);
         assert(torso.unused == (std::array<uint8_t, 2>{0xaa, 0xbb}));
         assert(torso.limb_replacement_scale == 1.5f);
@@ -2125,7 +2183,8 @@ int main(int argc, char** argv) {
         assert(world.unhandled_type_counts.find("ANIO") == world.unhandled_type_counts.end());
     } else {
         assert(world.armor_addons.empty() && world.eyes.empty() && world.head_parts.empty() &&
-               world.body_part_data.empty() && world.hairs.empty());
+               world.body_part_data.empty() && world.impact_datasets.empty() && world.impacts.empty() &&
+               world.hairs.empty());
     }
 
     const std::string audit_mode = argc > 1 ? argv[1] : "";
@@ -2171,11 +2230,11 @@ int main(int argc, char** argv) {
     std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "REGN", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
         "WTHR", "CLMT", "WATR", "GRAS", "TREE", "FURN", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "ARMA", "EYES", "HAIR", "CLOT", "BOOK",
-        "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
+        "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT", "IPDS", "IPCT"};
     if (audit_mode == "--appearance-fo3")
         audit_types = {"NPC_", "ARMA", "EYES", "HAIR", "HDPT"};
     if (bodypart_audit)
-        audit_types = {"NPC_", "CREA", "BPTD"};
+        audit_types = {"NPC_", "CREA", "BPTD", "IPDS", "IPCT"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -2206,6 +2265,44 @@ int main(int argc, char** argv) {
             std::cerr << argv[argument] << ": BPTD semantic count does not match selected records\n";
             return 1;
         }
+        if (bodypart_audit && real_reader.count_of("IPDS") != real_world.impact_datasets.size()) {
+            std::cerr << argv[argument] << ": IPDS semantic count does not match selected records\n";
+            return 1;
+        }
+        if (bodypart_audit && real_reader.count_of("IPCT") != real_world.impacts.size()) {
+            std::cerr << argv[argument] << ": IPCT semantic count does not match selected records\n";
+            return 1;
+        }
+        if (bodypart_audit) {
+            size_t impact_links = 0;
+            size_t unresolved_impact_links = 0;
+            size_t body_dataset_links = 0;
+            size_t unresolved_body_dataset_links = 0;
+            for (const auto& body : real_world.body_part_data) {
+                for (const auto& part : body.parts) {
+                    for (const auto dataset_id : {part.sever_impact_dataset_id,
+                                                   part.explosion_impact_dataset_id}) {
+                        if (dataset_id == 0) continue;
+                        ++body_dataset_links;
+                        if (real_world.impact_datasets_by_id.find(dataset_id) ==
+                            real_world.impact_datasets_by_id.end())
+                            ++unresolved_body_dataset_links;
+                    }
+                }
+            }
+            for (const auto& dataset : real_world.impact_datasets) {
+                for (const auto impact_id : dataset.impacts) {
+                    if (impact_id == 0) continue;
+                    ++impact_links;
+                    if (real_world.impacts_by_id.find(impact_id) == real_world.impacts_by_id.end())
+                        ++unresolved_impact_links;
+                }
+            }
+            std::cout << "  IPDS->IPCT links: " << impact_links << ", unresolved: "
+                      << unresolved_impact_links << "\n";
+            std::cout << "  BPTD->IPDS links: " << body_dataset_links << ", unresolved: "
+                      << unresolved_body_dataset_links << "\n";
+        }
         if (!focused_audit && (real_reader.count_of("WTHR") != real_world.weathers.size() ||
             real_reader.count_of("CLMT") != real_world.climates.size() ||
             real_reader.count_of("WATR") != real_world.waters.size() ||
@@ -2231,6 +2328,8 @@ int main(int argc, char** argv) {
             real_reader.count_of("SPEL") != real_world.spells.size() ||
             real_reader.count_of("ENCH") != real_world.enchantments.size() ||
             real_reader.count_of("CREA") != real_world.creatures.size() ||
+            real_reader.count_of("IPDS") != real_world.impact_datasets.size() ||
+            real_reader.count_of("IPCT") != real_world.impacts.size() ||
             real_reader.count_of("DIAL") != real_world.dialogues.size() ||
             real_reader.count_of("INFO") != real_world.dialogue_infos.size() ||
             real_reader.count_of("QUST") != real_world.quests.size() ||

@@ -668,6 +668,72 @@ bool RecordParser::ingest_body_part_data(const ESMRecord& rec,
     return true;
 }
 
+bool RecordParser::ingest_impact_dataset(const ESMRecord& rec,
+                                         std::vector<ImpactDatasetRecord>& out) {
+    constexpr size_t kImpactCount = 12;
+    constexpr size_t kDataSize = kImpactCount * sizeof(FormID);
+    ImpactDatasetRecord dataset;
+    dataset.form_id = rec.form_id;
+    dataset.editor_id = rec.get_string("EDID");
+    if (const auto* data = rec.find("DATA")) {
+        dataset.raw_data = data->data;
+        if (data->data.size() >= kDataSize) {
+            for (size_t i = 0; i < dataset.impacts.size(); ++i)
+                dataset.impacts[i] = read_formid(data, i * sizeof(FormID));
+        }
+    }
+    out.push_back(std::move(dataset));
+    return true;
+}
+
+bool RecordParser::ingest_impact(const ESMRecord& rec, std::vector<ImpactRecord>& out) {
+    ImpactRecord impact;
+    impact.form_id = rec.form_id;
+    impact.editor_id = rec.get_string("EDID");
+    impact.model_path = rec.get_string("MODL");
+    if (const auto* data = rec.find("DATA")) {
+        impact.raw_data = data->data;
+        if (data->data.size() >= 24) {
+            impact.effect_duration = read_float(data, 0);
+            impact.effect_orientation = read_uint32(data, 4);
+            impact.angle_threshold = read_float(data, 8);
+            impact.placement_radius = read_float(data, 12);
+            impact.sound_level = read_uint32(data, 16);
+            impact.flags = read_uint32(data, 20);
+        }
+    }
+    if (const auto* decal = rec.find("DODT")) {
+        impact.decal_data_raw = decal->data;
+        if (decal->data.size() >= 36) {
+            impact.has_decal_data = true;
+            impact.decal_min_width = read_float(decal, 0);
+            impact.decal_max_width = read_float(decal, 4);
+            impact.decal_min_height = read_float(decal, 8);
+            impact.decal_max_height = read_float(decal, 12);
+            impact.decal_depth = read_float(decal, 16);
+            impact.decal_shininess = read_float(decal, 20);
+            impact.decal_parallax_scale = read_float(decal, 24);
+            impact.decal_parallax_passes = read_uint8(decal, 28);
+            impact.decal_flags = read_uint8(decal, 29);
+            impact.decal_unused = {read_uint8(decal, 30), read_uint8(decal, 31)};
+            impact.decal_color = read_uint32(decal, 32);
+        }
+    }
+    if (const auto* texture_set = rec.find("DNAM"); texture_set && texture_set->data.size() >= 4)
+        impact.texture_set_id = read_formid(texture_set);
+    if (const auto* sound = rec.find("SNAM"); sound && sound->data.size() >= 4)
+        impact.sound_id = read_formid(sound);
+    if (const auto* sound = rec.find("NAM1"); sound && sound->data.size() >= 4)
+        impact.secondary_sound_id = read_formid(sound);
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "MODB" || sub.type == "MODT" || sub.type == "MODS" ||
+            sub.type == "MODD")
+            impact.model_metadata[sub.type] = sub.data;
+    }
+    out.push_back(std::move(impact));
+    return true;
+}
+
 bool RecordParser::ingest_hair(const ESMRecord& rec, std::vector<HairRecord>& out) {
     HairRecord hair;
     hair.form_id = rec.form_id;
