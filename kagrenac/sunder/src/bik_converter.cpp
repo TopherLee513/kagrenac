@@ -127,10 +127,9 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         }
         vdec = avcodec_alloc_context3(decoder);
         avcodec_parameters_to_context(vdec, ifmt->streams[video_stream]->codecpar);
-        // The Godot caller may run this converter on a worker while the game
-        // still renders and plays audio. Bound FFmpeg's internal pool instead
-        // of letting each codec claim every logical CPU.
-        vdec->thread_count = 2;
+        // The Godot caller transcodes on a worker while the game still renders
+        // and plays audio. Keep one codec worker available for the UI/game loop.
+        vdec->thread_count = 1;
         if (avcodec_open2(vdec, decoder, nullptr) < 0) {
             std::cerr << "[BikConverter] avcodec_open2(video decoder) failed\n";
             goto cleanup;
@@ -180,7 +179,7 @@ static bool embed_transcode(const std::string& input, const std::string& output,
         out_v_index = out_stream->index;
 
         venc = avcodec_alloc_context3(encoder);
-        venc->thread_count = 2;
+        venc->thread_count = 1;
         double resize_scale = 1.0;
         if (options.preserve_aspect_ratio && options.width > 0 && options.height > 0) {
             resize_scale = std::min({1.0,
@@ -523,9 +522,9 @@ std::vector<std::string> BikConverter::build_argv(const std::string& input, cons
     argv.push_back(m_ffmpeg_path);
     argv.push_back("-hide_banner");
     argv.push_back("-y");
-    // Keep this utility usable on low-core mobile/desktop devices when called
-    // asynchronously by the launcher. FFmpeg otherwise consumes every core.
-    argv.insert(argv.end(), {"-threads", "2", "-filter_threads", "1"});
+    // The launcher transcodes in the background while Godot remains
+    // interactive. One codec worker leaves CPU capacity for the UI/game loop.
+    argv.insert(argv.end(), {"-threads", "1", "-filter_threads", "1"});
     argv.push_back("-i");
     argv.push_back(input);
     argv.insert(argv.end(), {"-map", "0"});
@@ -556,7 +555,7 @@ std::vector<std::string> BikConverter::build_argv(const std::string& input, cons
             });
             break;
     }
-    argv.insert(argv.end(), {"-threads", "2"});
+    argv.insert(argv.end(), {"-threads", "1"});
     argv.push_back(output);
     return argv;
 }
@@ -754,7 +753,7 @@ bool BikConverter::convert(const std::string& input, const std::string& output,
         argv2.push_back(ff);
         argv2.push_back("-hide_banner");
         argv2.push_back("-y");
-        argv2.insert(argv2.end(), {"-threads", "2", "-filter_threads", "1"});
+        argv2.insert(argv2.end(), {"-threads", "1", "-filter_threads", "1"});
         argv2.push_back("-i");
         argv2.push_back(input);
         if (actual_format == VideoFormat::OGV) {
@@ -778,7 +777,7 @@ bool BikConverter::convert(const std::string& input, const std::string& output,
                 "-f", "webm"
             });
         }
-        argv2.insert(argv2.end(), {"-threads", "2"});
+        argv2.insert(argv2.end(), {"-threads", "1"});
         argv2.push_back(actual_output);
         return execute_argv(argv2, options.progress);
     }
