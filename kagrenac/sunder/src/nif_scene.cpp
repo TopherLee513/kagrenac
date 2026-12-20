@@ -269,23 +269,41 @@ bool Scene::parse(Document& document, std::string& error) {
             !document.has_block_sizes() && r.remaining() >= 8) {
             const size_t local_start = r.tell();
             const size_t absolute_start = document.body_offset() + local_start;
-            const auto can_skip_block = [&](size_t absolute_offset) {
+            const auto can_parse_candidate = [&](size_t absolute_offset) {
                 Reader candidate = document.reader(absolute_offset);
                 std::string candidate_error;
-                return schema.skip_block(candidate, block.type, document.version(), candidate_error,
-                                         document.user_version(), document.user_version_2());
+                if (schema.skip_block(candidate, block.type, document.version(), candidate_error,
+                                      document.user_version(), document.user_version_2()))
+                    return true;
+
+                // The schema skip is the primary boundary check, but some
+                // older generic streams have schema-known records whose
+                // semantic decoder understands a stricter/earlier layout.
+                // Probe in an isolated Scene so candidate checks cannot alter
+                // the real scene's nodes, geometry, or reference indexes.
+                Scene probe;
+                probe.document_ = &document;
+                probe.nodes_.resize(n);
+                probe.integer_extra_data_.resize(n);
+                probe.next_extra_data_.resize(n, -1);
+                probe.geometry_by_block_.resize(n, -1);
+                probe.material_by_block_.resize(n, -1);
+                probe.texture_by_block_.resize(n, -1);
+                probe.skin_by_block_.resize(n, -1);
+                candidate = document.reader(absolute_offset);
+                return probe.parse_bethesda_block(i, block.type, candidate, candidate_error);
             };
-            const bool unaligned_block_is_valid = can_skip_block(absolute_start);
+            const bool unaligned_block_is_valid = can_parse_candidate(absolute_start);
             if (generic_10_stream || !unaligned_block_is_valid) {
                 // Some 10.0.1.0 files align the next block payload to a
                 // 16-byte boundary with a short non-zero preamble. Do not
                 // interpret that preamble as the next object's name/count:
-                // accept the alignment only when the authoritative schema
-                // successfully consumes the block at the aligned position.
+                // accept the alignment only when the schema or semantic
+                // decoder validates the block at the aligned position.
                 const size_t alignment_padding = (16u - (absolute_start & 15u)) & 15u;
                 if (!unaligned_block_is_valid && alignment_padding != 0 &&
                     alignment_padding + 4 <= r.remaining() &&
-                    can_skip_block(absolute_start + alignment_padding)) {
+                    can_parse_candidate(absolute_start + alignment_padding)) {
                     r.seek(local_start + alignment_padding);
                     block.header_offset = absolute_start + alignment_padding;
                     block.data_offset = absolute_start + alignment_padding;
@@ -297,7 +315,7 @@ bool Scene::parse(Document& document, std::string& error) {
                     for (size_t byte = 0; byte < padding; ++byte)
                         all_zero = all_zero && document.data()[absolute_start + byte] == 0;
                     if (!all_zero) break;
-                    if (can_skip_block(absolute_start + padding)) {
+                    if (can_parse_candidate(absolute_start + padding)) {
                         r.seek(local_start + padding);
                         block.header_offset = absolute_start + padding;
                         block.data_offset = absolute_start + padding;
@@ -664,7 +682,10 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
     uint16_t num_triangles=0;if(!r.u16(num_triangles)){error=r.error();return false;}
     if(type=="NiTriShapeData" || type=="NiScreenElementsData"){
         uint32_t tri_points=0;if(!r.u32(tri_points)){error=r.error();return false;}
-        bool has_triangles=true;if(!old && !r.boolean(has_triangles,false)){error=r.error();return false;}
+        bool has_triangles=true;
+        if(!old && document_->version()>=0x0A010000u && !r.boolean(has_triangles,false)){
+            error=r.error();return false;
+        }
         if(has_triangles){
             if(tri_points/3u!=num_triangles){error="triangle point count does not match triangle count";return false;}
             g.indices.reserve(static_cast<size_t>(num_triangles)*3);

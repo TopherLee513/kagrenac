@@ -8,7 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Fix legacy NetImmerse boolean widths and schema-validate 16-byte block alignment recovery for generic 10.0.1.0 NIF streams; the installed Oblivion root-marker sample now converts 25/27 assets (two format failures remain documented).
+- Fix legacy NetImmerse boolean widths, generic 10.0.1.0 block recovery, and the version gate for `NiTriShapeData.Has Triangles`; the installed Oblivion root-marker sample now converts 26/27 assets (one boundary failure remains documented).
 - Keep Launcher Tools BIK conversion progress and video playback active while the game is paused; do not silently start Oblivion at cell origin when its XMarkerHeading reference is missing.
 - Decode Fallout 3 WTHR cloud textures/speeds/colors, time-of-day colors, fog, image-space links, weather parameters, lightning color, and sound types; decode CLMT weather chances, globals, sun textures, and timing. Synthetic assertions and the installed Fallout3.esm audit pass for all 27 WTHR and 18 CLMT records.
 - Decode Fallout 3 WATR noise/material/audio/effect links, opacity, flags, damage, related water types, and the 196-byte visual payload for fog, colors, rain/displacement, and surface parameters. Synthetic offset assertions and the installed Fallout3.esm audit pass for all 53 records.

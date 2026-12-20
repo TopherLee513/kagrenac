@@ -480,6 +480,50 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // NIF 10.0.1.0 writes triangle indices directly after Num Triangle Points;
+    // the Has Triangles byte is introduced in 10.1.0.0.
+    std::vector<uint8_t> generic_geometry_nif;
+    const std::string generic_geometry_header = "NetImmerse File Format, Version 10.0.1.0\n";
+    generic_geometry_nif.insert(generic_geometry_nif.end(), generic_geometry_header.begin(), generic_geometry_header.end());
+    append_u32(generic_geometry_nif, 0x0A000100u);
+    append_u32(generic_geometry_nif, 1); // One block.
+    generic_geometry_nif.push_back(1); generic_geometry_nif.push_back(0); // One block type.
+    const std::string generic_geometry_type = "NiTriShapeData";
+    append_u32(generic_geometry_nif, static_cast<uint32_t>(generic_geometry_type.size()));
+    generic_geometry_nif.insert(generic_geometry_nif.end(), generic_geometry_type.begin(), generic_geometry_type.end());
+    generic_geometry_nif.push_back(0); generic_geometry_nif.push_back(0); // Block type index.
+    append_u32(generic_geometry_nif, 0); // No groups.
+    const auto append_generic_float = [&generic_geometry_nif, &append_u32](float value) {
+        uint32_t raw = 0; std::memcpy(&raw, &value, sizeof(raw)); append_u32(generic_geometry_nif, raw);
+    };
+    generic_geometry_nif.push_back(3); generic_geometry_nif.push_back(0); // Three vertices.
+    generic_geometry_nif.push_back(1); // Has vertices (no 10.1 keep/compress flags).
+    for (const auto point : {std::array<float, 3>{0,0,0}, {1,0,0}, {0,1,0}})
+        for (float coordinate : point) append_generic_float(coordinate);
+    generic_geometry_nif.push_back(0); generic_geometry_nif.push_back(0); // No UV sets.
+    generic_geometry_nif.push_back(0); // No normals.
+    generic_geometry_nif.insert(generic_geometry_nif.end(), 16, 0); // Bounds.
+    generic_geometry_nif.push_back(0); // No vertex colors.
+    generic_geometry_nif.push_back(0); generic_geometry_nif.push_back(0); // Consistency flags.
+    generic_geometry_nif.push_back(1); generic_geometry_nif.push_back(0); // One triangle.
+    append_u32(generic_geometry_nif, 3); // Three triangle points.
+    for (uint16_t index : {uint16_t{0}, uint16_t{1}, uint16_t{2}}) {
+        generic_geometry_nif.push_back(static_cast<uint8_t>(index));
+        generic_geometry_nif.push_back(static_cast<uint8_t>(index >> 8));
+    }
+    generic_geometry_nif.push_back(0); generic_geometry_nif.push_back(0); // No match groups.
+    append_u32(generic_geometry_nif, 0); // No roots.
+    sunder::nif::Document generic_geometry_document;
+    sunder::nif::Scene generic_geometry_scene;
+    if (!generic_geometry_document.parse(generic_geometry_nif, error) ||
+        !generic_geometry_scene.parse(generic_geometry_document, error) ||
+        generic_geometry_scene.geometries().size() != 1 ||
+        generic_geometry_scene.geometries().front().positions.size() != 9 ||
+        generic_geometry_scene.geometries().front().indices.size() != 3) {
+        std::cerr << "Generic NetImmerse 10.0.1.0 triangle data layout failed: " << error << '\n';
+        return 1;
+    }
+
     // NetImmerse 3.3 and 4.x store normals, bounds, and colors before the UV
     // flags. Only 4.0.0.2 includes the separate Has UV boolean.
     const auto make_legacy_geometry = [&](uint32_t version, const std::string& header) {
