@@ -32,7 +32,7 @@ inline const char* nif_format_string(NifFormat f) {
     switch (f) {
     case NifFormat::NetImmerse_4_0_0_2: return "NetImmerse 4.0.0.2 (Morrowind)";
     case NifFormat::NetImmerse_4_x: return "NetImmerse 4.x";
-    case NifFormat::Gamebryo_20: return "Gamebryo 20.x (Oblivion-era)";
+    case NifFormat::Gamebryo_20: return "Gamebryo 20.x";
     default: return "Unknown";
     }
 }

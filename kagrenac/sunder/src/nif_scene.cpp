@@ -301,7 +301,7 @@ bool Scene::parse(Document& document, std::string& error) {
                 }
             }
         }
-        // Retail Oblivion's 10.1.0.101 and 10.1.0.106 streams prefix each
+        // NIF 10.1.0.101 and 10.1.0.106 streams prefix each
         // un-sized block body with a zero Group ID. It predates the later
         // geometry-only Group ID represented in nif.xml, so consume it here
         // at the block boundary rather than inside a particular block parser.
@@ -309,7 +309,7 @@ bool Scene::parse(Document& document, std::string& error) {
         if (document.modern_block_table() && !document.has_block_sizes() &&
             (nif_version == 0x0A010065u || nif_version == 0x0A01006Au)) {
             if (!r.skip(sizeof(uint32_t))) {
-                error = "truncated Oblivion 10.1 block Group ID";
+                error = "truncated Gamebryo 10.1 block Group ID";
                 return false;
             }
             block.data_offset = document.body_offset() + r.tell();

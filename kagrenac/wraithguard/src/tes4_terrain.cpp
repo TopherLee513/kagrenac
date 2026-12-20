@@ -1,0 +1,96 @@
+#include <wraithguard/core/tes4_terrain.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace wraithguard::tes4 {
+
+TerrainQuadrantBlend resolve_land_quadrant_blend(
+    const keening::tes4::LandRecord& land, uint8_t quadrant) {
+    TerrainQuadrantBlend result;
+    if (quadrant > 3) {
+        ++result.invalid_vertex_indices;
+        return result;
+    }
+
+    constexpr int grid_side = 33;
+    constexpr int quadrant_span = 16;
+    const int quadrant_x = static_cast<int>(quadrant % 2) * quadrant_span;
+    const int quadrant_y = quadrant < 2 ? quadrant_span : 0;
+
+    const keening::tes4::LandRecord::Layer* base = nullptr;
+    std::vector<const keening::tes4::LandRecord::Layer*> overlays;
+    for (const auto& layer : land.layers) {
+        if (layer.quadrant != quadrant || layer.texture_id == 0) continue;
+        if (!layer.alpha) {
+            if (!base || layer.layer < base->layer) base = &layer;
+        } else {
+            overlays.push_back(&layer);
+        }
+    }
+    std::stable_sort(overlays.begin(), overlays.end(), [](const auto* left, const auto* right) {
+        return left->layer < right->layer;
+    });
+    const auto fallback_texture = base ? base->texture_id
+        : land.textures.empty() ? keening::tes4::FormID{0} : land.textures.front();
+    std::vector<std::map<uint16_t, float>> opacity_by_position;
+    opacity_by_position.reserve(overlays.size());
+    for (const auto* overlay : overlays) {
+        auto& opacity = opacity_by_position.emplace_back();
+        for (const auto& alpha : overlay->alpha_vertices) {
+            if (alpha.position >= grid_side * grid_side || !std::isfinite(alpha.opacity)) {
+                ++result.invalid_vertex_indices;
+                continue;
+            }
+            opacity[alpha.position] = std::clamp(alpha.opacity, 0.0f, 1.0f);
+        }
+    }
+
+    for (int local_y = 0; local_y <= quadrant_span; ++local_y) {
+        for (int local_x = 0; local_x <= quadrant_span; ++local_x) {
+            const auto local_index = static_cast<std::size_t>(local_y * 17 + local_x);
+            const uint16_t grid_position = static_cast<uint16_t>(
+                (quadrant_y + local_y) * grid_side + quadrant_x + local_x);
+            std::map<keening::tes4::FormID, float> weights;
+            if (fallback_texture != 0) weights[fallback_texture] = 1.0f;
+
+            for (std::size_t overlay_index = 0; overlay_index < overlays.size(); ++overlay_index) {
+                const auto& opacity_map = opacity_by_position[overlay_index];
+                const auto opacity_it = opacity_map.find(grid_position);
+                if (opacity_it == opacity_map.end() || opacity_it->second <= 0.0f) continue;
+                const float opacity = opacity_it->second;
+                const auto* overlay = overlays[overlay_index];
+                for (auto& [texture_id, weight] : weights) {
+                    (void)texture_id;
+                    weight *= 1.0f - opacity;
+                }
+                weights[overlay->texture_id] += opacity;
+            }
+
+            std::vector<TerrainTextureWeight> contributors;
+            contributors.reserve(weights.size());
+            for (const auto& [texture_id, weight] : weights) {
+                if (weight > 0.00001f) contributors.push_back({texture_id, weight});
+            }
+            std::stable_sort(contributors.begin(), contributors.end(), [](const auto& left, const auto& right) {
+                return left.weight > right.weight;
+            });
+            if (contributors.size() > land_max_vertex_layers) {
+                result.truncated_vertex_layers += contributors.size() - land_max_vertex_layers;
+                contributors.resize(land_max_vertex_layers);
+            }
+            float total = 0.0f;
+            for (const auto& contributor : contributors) total += contributor.weight;
+            if (total > 0.00001f) {
+                for (std::size_t i = 0; i < contributors.size(); ++i) {
+                    contributors[i].weight /= total;
+                    result.vertices[local_index].layers[i] = contributors[i];
+                }
+            }
+        }
+    }
+    return result;
+}
+
+} // namespace wraithguard::tes4

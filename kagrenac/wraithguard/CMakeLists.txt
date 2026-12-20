@@ -13,7 +13,7 @@ if(KEENING_ENABLE_TES3)
     target_sources(wraithguard_core PRIVATE src/tes3_content.cpp src/tes3_actor.cpp src/tes3_save.cpp)
 endif()
 if(KEENING_ENABLE_TES4)
-    target_sources(wraithguard_core PRIVATE src/tes4_environment.cpp)
+    target_sources(wraithguard_core PRIVATE src/tes4_environment.cpp src/tes4_terrain.cpp)
 endif()
 if(NOT MSVC)
     target_compile_options(wraithguard_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -38,6 +38,7 @@ if(KEENING_ENABLE_TES3)
 endif()
 if(KEENING_ENABLE_TES4)
     install(FILES include/wraithguard/core/tes4_environment.hpp
+                  include/wraithguard/core/tes4_terrain.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
     )
 endif()

@@ -122,7 +122,7 @@ namespace {
     // Version thresholds actually referenced by this translation unit
     constexpr uint32_t V_4_2_1_0  = 0x04020100u;  // skin weights bool
     constexpr uint32_t V_10_1_0_0 = 0x0A010000u;  // TES4 skin partition ref boundary
-    constexpr uint32_t V_10_0_1_0 = 0x0A000100u;  // Oblivion-era field layout
+    constexpr uint32_t V_10_0_1_0 = 0x0A000100u;  // Gamebryo 10.0.1.0 field layout
     constexpr uint32_t V_20_2_0_5 = 0x14020005u;  // Skyrim-era extras
 }
 

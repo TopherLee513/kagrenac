@@ -11,14 +11,18 @@
 #include <godot_cpp/classes/omni_light3d.hpp>
 #include <godot_cpp/classes/light3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
+#include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/classes/texture2d_array.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -26,12 +30,14 @@
 #include <wraithguard/asset_builder.hpp>
 #include <wraithguard/core/model_assets.hpp>
 #include <wraithguard/core/tes4_environment.hpp>
+#include <wraithguard/core/tes4_terrain.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -98,13 +104,7 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
 
     godot::Ref<godot::ArrayMesh> mesh;
     mesh.instantiate();
-    const auto texture_for_quadrant = [&](int quadrant) -> godot::Ref<godot::Image> {
-        keening::tes4::FormID texture_id = 0;
-        const auto layer = std::find_if(land.layers.begin(), land.layers.end(), [&](const auto& item) {
-            return !item.alpha && item.quadrant == quadrant;
-        });
-        if (layer != land.layers.end()) texture_id = layer->texture_id;
-        else if (!land.textures.empty()) texture_id = land.textures.front();
+    const auto texture_path_for = [&](keening::tes4::FormID texture_id) {
         std::string texture_path;
         for (const auto& ltex : m_tes4_world.ltex) {
             if (ltex.form_id != texture_id) continue;
@@ -117,11 +117,72 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
             }
             break;
         }
-        if (texture_path.empty()) return {};
+        if (texture_path.empty()) return texture_path;
         if (texture_path.find_first_of("/\\") == std::string::npos)
             texture_path = "textures/landscape/" + texture_path;
-        return load_asset_image(std_to_gd(texture_path));
+        return texture_path;
     };
+
+    std::array<wraithguard::tes4::TerrainQuadrantBlend, 4> quadrant_blends;
+    std::set<keening::tes4::FormID> texture_ids;
+    for (uint8_t quadrant = 0; quadrant < quadrant_blends.size(); ++quadrant) {
+        quadrant_blends[quadrant] = wraithguard::tes4::resolve_land_quadrant_blend(land, quadrant);
+        const auto& blend = quadrant_blends[quadrant];
+        if (blend.invalid_vertex_indices != 0 || blend.truncated_vertex_layers != 0) {
+            godot::UtilityFunctions::push_warning("GodowindRuntime: LAND ", std_to_gd(key),
+                " quadrant ", quadrant, " has invalid alpha indices=", blend.invalid_vertex_indices,
+                " truncated texture weights=", blend.truncated_vertex_layers);
+        }
+        for (const auto& vertex : blend.vertices)
+            for (const auto& layer : vertex.layers)
+                if (layer.texture_id != 0 && layer.weight > 0.0f) texture_ids.insert(layer.texture_id);
+    }
+
+    constexpr int layer_size = 256;
+    godot::TypedArray<godot::Image> image_layers;
+    std::map<keening::tes4::FormID, float> texture_slot;
+    int slot = 0;
+    for (const auto texture_id : texture_ids) {
+        auto image = load_asset_image(std_to_gd(texture_path_for(texture_id)));
+        godot::Ref<godot::Image> prepared;
+        if (image.is_valid()) prepared = image->duplicate();
+        if (!prepared.is_valid() || prepared->is_empty()) {
+            prepared = godot::Image::create(layer_size, layer_size, false, godot::Image::FORMAT_RGBA8);
+            prepared->fill(godot::Color(0.42f, 0.38f, 0.30f));
+            godot::UtilityFunctions::push_warning("GodowindRuntime: missing LAND texture ",
+                std_to_gd(texture_path_for(texture_id)), " (FormID ", static_cast<int64_t>(texture_id), ")");
+        } else {
+            if (prepared->get_format() != godot::Image::FORMAT_RGBA8)
+                prepared->convert(godot::Image::FORMAT_RGBA8);
+            if (prepared->get_width() != layer_size || prepared->get_height() != layer_size)
+                prepared->resize(layer_size, layer_size, godot::Image::INTERPOLATE_LANCZOS);
+        }
+        prepared->generate_mipmaps();
+        image_layers.push_back(prepared);
+        texture_slot.emplace(texture_id, static_cast<float>(slot++));
+    }
+    if (image_layers.is_empty()) {
+        auto fallback = godot::Image::create(layer_size, layer_size, false, godot::Image::FORMAT_RGBA8);
+        fallback->fill(godot::Color(0.42f, 0.38f, 0.30f));
+        fallback->generate_mipmaps();
+        image_layers.push_back(fallback);
+    }
+    godot::Ref<godot::Texture2DArray> texture_array;
+    texture_array.instantiate();
+    const bool textures_ready = texture_array->create_from_images(image_layers) == godot::OK;
+    if (!m_land_shader.is_valid()) {
+        if (auto* loader = godot::ResourceLoader::get_singleton())
+            m_land_shader = loader->load("res://shaders/terrain_blend.gdshader");
+    }
+    if (!m_land_shader.is_valid()) {
+        m_last_error = "Could not load terrain blend shader";
+        return nullptr;
+    }
+    godot::Ref<godot::ShaderMaterial> material;
+    material.instantiate();
+    material->set_shader(m_land_shader);
+    if (textures_ready) material->set_shader_parameter("land_textures", texture_array);
+
     for (int quadrant = 0; quadrant < 4; ++quadrant) {
         const int qx = quadrant % 2;
         const int qz = quadrant < 2 ? 16 : 0; // BTXT: bottom-left, bottom-right, top-left, top-right.
@@ -153,22 +214,48 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
                 static_cast<float>(z - qz) / half));
         godot::Array arrays;
         arrays.resize(godot::Mesh::ARRAY_MAX);
+        godot::PackedFloat32Array weights;
+        godot::PackedFloat32Array layer_ids;
+        weights.resize(count * 4);
+        layer_ids.resize(count * 4);
+        const auto& blend = quadrant_blends[static_cast<size_t>(quadrant)];
+        const int quadrant_x = qx * half;
+        for (int z = 0; z < side; ++z) for (int x = 0; x < side; ++x) {
+            const int vertex_index = z * side + x;
+            const int local_x = x - quadrant_x;
+            const int local_y = z - qz;
+            std::array<wraithguard::tes4::TerrainTextureWeight, 4> vertex_layers{};
+            if (local_x >= 0 && local_x <= half && local_y >= 0 && local_y <= half) {
+                const auto local_index = static_cast<size_t>(local_y * 17 + local_x);
+                vertex_layers = blend.vertices[local_index].layers;
+            }
+            float total = 0.0f;
+            for (const auto& layer : vertex_layers) total += layer.weight;
+            if (total <= 0.0001f) {
+                weights.set(vertex_index * 4, 1.0f);
+                layer_ids.set(vertex_index * 4, 0.0f);
+                continue;
+            }
+            for (size_t i = 0; i < vertex_layers.size(); ++i) {
+                const auto& layer = vertex_layers[i];
+                const auto found_slot = texture_slot.find(layer.texture_id);
+                weights.set(vertex_index * 4 + static_cast<int64_t>(i), layer.weight / total);
+                layer_ids.set(vertex_index * 4 + static_cast<int64_t>(i),
+                    found_slot == texture_slot.end() ? 0.0f : found_slot->second);
+            }
+        }
         arrays[godot::Mesh::ARRAY_VERTEX] = vertices;
         arrays[godot::Mesh::ARRAY_NORMAL] = normals;
         arrays[godot::Mesh::ARRAY_TEX_UV] = uvs;
         arrays[godot::Mesh::ARRAY_INDEX] = packed_indices;
+        arrays[godot::Mesh::ARRAY_CUSTOM0] = weights;
+        arrays[godot::Mesh::ARRAY_CUSTOM1] = layer_ids;
         if (!colors.is_empty()) arrays[godot::Mesh::ARRAY_COLOR] = colors;
-        mesh->add_surface_from_arrays(godot::Mesh::PRIMITIVE_TRIANGLES, arrays);
-        const auto image = texture_for_quadrant(quadrant);
-        godot::Ref<godot::Shader> shader;
-        shader.instantiate();
-        shader->set_code(image.is_valid()
-            ? "shader_type spatial;\nuniform sampler2D land_texture : source_color, repeat_enable, filter_linear_mipmap;\nvoid fragment(){ ALBEDO=texture(land_texture,UV).rgb*COLOR.rgb; }\n"
-            : "shader_type spatial;\nvoid fragment(){ ALBEDO=COLOR.rgb; }\n");
-        godot::Ref<godot::ShaderMaterial> material;
-        material.instantiate();
-        material->set_shader(shader);
-        if (image.is_valid()) material->set_shader_parameter("land_texture", godot::ImageTexture::create_from_image(image));
+        const uint64_t custom_flags =
+            (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT) |
+            (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM1_SHIFT);
+        mesh->add_surface_from_arrays(godot::Mesh::PRIMITIVE_TRIANGLES, arrays, {}, {},
+            static_cast<godot::BitField<godot::Mesh::ArrayFormat>>(custom_flags));
         mesh->surface_set_material(quadrant, material);
     }
 

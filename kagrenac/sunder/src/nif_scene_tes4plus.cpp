@@ -299,7 +299,7 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         return true;
     }
     if(document_->has_block_sizes()) { diagnostics_[index]="preserved unsupported block"; return true; }
-    error="unsupported Oblivion/Gamebryo block type "+type+" (no block-size table available)";return false;
+    error="unsupported TES4+ Gamebryo block type "+type+" (no block-size table available)";return false;
 }
 
 

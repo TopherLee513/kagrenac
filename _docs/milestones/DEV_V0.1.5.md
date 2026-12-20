@@ -157,6 +157,14 @@ a file into `kagrenac/` does not complete a handler.
 
 ### 3. Move reconstruction incrementally into Wraithguard core
 
+Prioritize visible game-world slices in this order: Morrowind and Oblivion
+terrain (including texture layers and collision), static meshes and their
+materials/collision, world environment, simple door interactions, books and
+basic inventory. Expand to actors, animation, VFX/SFX, combat, dialogue,
+scripts, and quests after those foundations are reliable. This is a delivery
+order, not a reduction in the requirement to keep parsing work complete and
+auditable.
+
 - [ ] Consolidate effective-record and record-to-asset resolution used by
   streaming and baking.
 - [ ] Prepare portable interior/exterior CELL content with stable references,
@@ -172,6 +180,10 @@ a file into `kagrenac/` does not complete a handler.
   dialogue/quest, and script attachments as their Keening/Sunder inputs become
   reliable. Do not claim a subsystem complete merely because its data model
   exists.
+- [ ] Prepare game-specific main-menu content descriptions, resolving each
+  game's menu textures, sounds, effects, and video assets through Keening and
+  Sunder. Keep the descriptions portable; Godot and future console adapters
+  own scene/node realization and input behavior.
 - [ ] Expose shared deterministic operations for streamed, baked, and hybrid
   modes; do not let Godowind and Vivec implement separate policy.
 - [ ] Add focused portable regression coverage and Godot-free downstream

@@ -1,4 +1,5 @@
 #include <wraithguard/core/tes4_environment.hpp>
+#include <wraithguard/core/tes4_terrain.hpp>
 
 #include <cassert>
 #include <cmath>
@@ -8,6 +9,32 @@ static bool close(float actual, float expected) {
 }
 
 int main() {
+    keening::tes4::LandRecord land;
+    auto& base_layer = land.layers.emplace_back();
+    base_layer.texture_id = 101;
+    base_layer.quadrant = 0;
+    base_layer.layer = 0;
+    auto& first_overlay = land.layers.emplace_back();
+    first_overlay.texture_id = 102;
+    first_overlay.quadrant = 0;
+    first_overlay.layer = 1;
+    first_overlay.alpha = true;
+    first_overlay.alpha_vertices.push_back({662, 0.5f}); // global grid vertex (2,20)
+    auto& second_overlay = land.layers.emplace_back();
+    second_overlay.texture_id = 103;
+    second_overlay.quadrant = 0;
+    second_overlay.layer = 2;
+    second_overlay.alpha = true;
+    second_overlay.alpha_vertices.push_back({662, 0.5f});
+    second_overlay.alpha_vertices.push_back({1089, 1.0f}); // outside the 33x33 LAND grid
+    const auto terrain_blend = wraithguard::tes4::resolve_land_quadrant_blend(land, 0);
+    const auto& blended_vertex = terrain_blend.vertices[4 * 17 + 2].layers;
+    assert(blended_vertex[0].texture_id == 103 && close(blended_vertex[0].weight, 0.5f));
+    assert(blended_vertex[1].texture_id == 101 && close(blended_vertex[1].weight, 0.25f));
+    assert(blended_vertex[2].texture_id == 102 && close(blended_vertex[2].weight, 0.25f));
+    assert(terrain_blend.invalid_vertex_indices == 1);
+    assert(wraithguard::tes4::resolve_land_quadrant_blend(land, 4).invalid_vertex_indices == 1);
+
     keening::tes4::WorldData world;
     auto& source = world.waters.emplace_back();
     source.form_id = 0x01000042;

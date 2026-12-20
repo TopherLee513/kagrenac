@@ -38,7 +38,32 @@ Godowind: user interface, input, orchestration, and presentation
 This is planned work; it does not describe a completed refactor. Details and
 sequencing are in [`DEV_V0.1.5.md`](DEV_V0.1.5.md).
 
-## Work order
+## Game implementation priority
+
+Build game presentation in vertical slices, with complete parsing and
+portable resolution as the data foundation for each slice:
+
+1. Keening and Sunder parse source records/assets with verified game and
+   format identity; Wraithguard resolves them into engine-neutral descriptions
+   with source provenance and explicit unsupported-data diagnostics.
+2. Generate exterior terrain with its texture layers and collision, then
+   render static meshes with materials, transforms, and collision. Prioritize
+   Morrowind and Oblivion together, with the current implementation effort
+   weighted toward Oblivion terrain and scene assembly.
+3. Add the world environment: water, lighting, sky/weather, ambient sound and
+   location audio. Then make simple world interactions reliable, starting
+   with doors and cell transitions.
+4. Add readable books and basic inventory/container interactions.
+5. Expand into NPCs and creatures, skeletons/animation, VFX/SFX, combat,
+   dialogue, scripts, and quests.
+
+Keep each game’s menus and presentation theme data-driven. Wraithguard should
+prepare a game-specific main-menu description and resolve its textures, sounds,
+effects, and video assets; the target adapter realizes that description for
+Godot or another engine. Keening and Sunder may use game-specific parsers, but
+the Wraithguard handoff must retain game identity and avoid requiring Godot.
+
+## Refactor work order
 
 1. **Record the baseline.** Map CMake targets, public APIs, runtime call paths,
    duplicated resolution/reconstruction, and current verification by preset.

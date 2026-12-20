@@ -59,8 +59,8 @@ block indexing, version-aware scene decoding, and export/conversion APIs:
 NIF bytes -> NifReader -> NifDocument -> NifScene -> NIFConverter / GltfWriter
 ```
 
-Supported code paths include TES3 `4.0.0.2` and selected Oblivion-era
-Gamebryo layouts. Geometry, nodes, transforms, materials, texture links, skin
+Supported code paths include TES3 `4.0.0.2` and selected Gamebryo 10.x/20.x
+layouts. Geometry, nodes, transforms, materials, texture links, skin
 data, controllers, and common animation blocks have varying coverage. A
 format version in the supported range is not a claim that every block or
 animation is implemented. Unsupported blocks must remain bounded so later
