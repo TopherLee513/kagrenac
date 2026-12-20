@@ -6,7 +6,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # ─── Sources ──────────────────────────────────────────────────────────────
 
-set(KEENING_SOURCES
+set(KEENING_CORE_SOURCES
     src/core/esm_reader.cpp
     src/core/game_context.cpp
     src/core/game_reader.cpp
@@ -20,7 +20,7 @@ set(KEENING_SOURCES
 )
 
 if(KEENING_ENABLE_TES3)
-    list(APPEND KEENING_SOURCES
+    set(KEENING_TES3_SOURCES
         src/tes3/record_registry.cpp
         src/tes3/record_parser.cpp
         src/tes3/esm_writer.cpp
@@ -41,7 +41,7 @@ if(KEENING_ENABLE_TES3)
 endif()
 
 if(KEENING_ENABLE_TES4)
-    list(APPEND KEENING_SOURCES
+    set(KEENING_TES4_SOURCES
         src/tes4/record_parser.cpp
         src/tes4/record_registry.cpp
         src/tes4/parse_extended.cpp
@@ -49,8 +49,55 @@ if(KEENING_ENABLE_TES4)
 endif()
 
 
-# ─── Library ──────────────────────────────────────────────────────────────
-add_library(keening ${KEENING_SOURCES})
+# Compile the shared reader and each implemented game family independently.
+# They are folded into the same public archive so downstream link names stay
+# stable while incremental builds can target one parser family.
+add_library(keening_core_obj OBJECT ${KEENING_CORE_SOURCES})
+set(KEENING_COMPONENT_TARGETS keening_core_obj)
+set(KEENING_COMPONENT_OBJECTS $<TARGET_OBJECTS:keening_core_obj>)
+if(KEENING_ENABLE_TES3)
+    add_library(keening_tes3_obj OBJECT ${KEENING_TES3_SOURCES})
+    list(APPEND KEENING_COMPONENT_TARGETS keening_tes3_obj)
+    list(APPEND KEENING_COMPONENT_OBJECTS $<TARGET_OBJECTS:keening_tes3_obj>)
+endif()
+if(KEENING_ENABLE_TES4)
+    add_library(keening_tes4_obj OBJECT ${KEENING_TES4_SOURCES})
+    list(APPEND KEENING_COMPONENT_TARGETS keening_tes4_obj)
+    list(APPEND KEENING_COMPONENT_OBJECTS $<TARGET_OBJECTS:keening_tes4_obj>)
+endif()
+
+add_library(keening STATIC ${KEENING_COMPONENT_OBJECTS})
+
+foreach(_component IN LISTS KEENING_COMPONENT_TARGETS)
+    set_target_properties(${_component} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(${_component} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/common
+    )
+    if(KEENING_ENABLE_TES3)
+        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES3=1)
+    else()
+        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES3=0)
+    endif()
+    if(KEENING_ENABLE_TES4)
+        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES4=1)
+    else()
+        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES4=0)
+    endif()
+    target_link_libraries(${_component} PRIVATE ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    if(TARGET nlohmann_json)
+        target_link_libraries(${_component} PRIVATE nlohmann_json)
+    elseif(TARGET nlohmann_json::nlohmann_json)
+        target_link_libraries(${_component} PRIVATE nlohmann_json::nlohmann_json)
+    endif()
+    if(TARGET rapidxml)
+        target_link_libraries(${_component} PRIVATE rapidxml)
+    endif()
+    if(NOT MSVC)
+        target_compile_options(${_component} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endforeach()
 
 target_include_directories(keening
     PUBLIC

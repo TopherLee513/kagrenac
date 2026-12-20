@@ -29,6 +29,11 @@ internal `godowind_runtime_video`, `godowind_runtime_terrain`, and
 extension. `vivec_core` and `vivec` are CLI/TUI targets and are only added when
 `ENABLE_CLI` is enabled. Godot and `godot-cpp` are only required when
 `ENABLE_GODOT` is enabled. Registered tests are collected from root `tests/`.
+Keening's shared, TES3, and TES4 sources now compile as `keening_core_obj`,
+`keening_tes3_obj`, and `keening_tes4_obj` object targets folded into the
+unchanged `keening` static library. This family split is intended to support
+targeted incremental builds. The `godot-desktop` preset built all targets and
+the full 23-test CTest suite passed after the change.
 
 ## C++ findings
 
