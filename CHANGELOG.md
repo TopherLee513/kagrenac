@@ -9,7 +9,7 @@ and the linked game and library checklists.
 ## Unreleased
 
 - Fix legacy NetImmerse boolean widths, generic 10.0.1.0 block recovery, and the version gate for `NiTriShapeData.Has Triangles`; the installed Oblivion root-marker sample now converts 26/27 assets (one boundary failure remains documented).
-- Keep Launcher Tools BIK conversion progress and video playback active while the game is paused; do not silently start Oblivion at cell origin when its XMarkerHeading reference is missing.
+- Keep Launcher Tools BIK conversion progress and video playback active while the game is paused; convert previews at 480×270 and 10 FPS, with a versioned cache filename so old larger videos are not reused. Do not silently start Oblivion at cell origin when its XMarkerHeading reference is missing.
 - Decode Fallout 3 WTHR cloud textures/speeds/colors, time-of-day colors, fog, image-space links, weather parameters, lightning color, and sound types; decode CLMT weather chances, globals, sun textures, and timing. Synthetic assertions and the installed Fallout3.esm audit pass for all 27 WTHR and 18 CLMT records.
 - Decode Fallout 3 WATR noise/material/audio/effect links, opacity, flags, damage, related water types, and the 196-byte visual payload for fog, colors, rain/displacement, and surface parameters. Synthetic offset assertions and the installed Fallout3.esm audit pass for all 53 records.
 - Resolve TES4-family CELL water FormIDs through an engine-neutral Wraithguard surface description; apply available water color, opacity, and shininess-derived roughness in Godowind's TES4 terrain adapter.
