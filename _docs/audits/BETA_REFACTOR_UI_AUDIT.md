@@ -74,5 +74,8 @@ pass with both library splits enabled.
   and Android storage picker permissions still need device verification. Do
   not infer touch usability from source dimensions alone; verify 48 dp targets,
   safe areas, keyboard focus, and landscape layout on device.
+- The staged `_godot` main project starts headless under Godot 4.3 for 120
+  frames with `Godowind: Initialized` and no script/runtime error lines. This
+  checks startup logic, not visual clipping or Android touch behavior.
 - UI work should be performed after the runtime ownership split stabilizes so
   scene-facing API changes do not need to be repeated during module moves.
