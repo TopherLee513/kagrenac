@@ -869,11 +869,11 @@ bool Scene::parse_texturing(uint32_t index, Reader& r, std::string& error, bool 
             if (!r.u32(clamp) || !r.u32(filter) || !r.u32(uv)) return false;
         }
         if (uv_set_out) *uv_set_out = uv;
-        // PS2 L/K remain in the generic Gamebryo TexDesc through 10.4.0.0,
+        // PS2 L/K remain in the generic Gamebryo TexDesc through 10.4.0.1,
         // including TES4-era files; the final unknown ushort is an older
         // field that ends at 4.1.0.12. These values are present regardless
         // of whether the containing scene uses the TES3 block layout.
-        if (version <= 0x0A040000u && !r.skip(4)) return false;
+        if (version <= 0x0A040001u && !r.skip(4)) return false;
         if (version <= 0x0401000Cu && !r.skip(2)) return false;
         if (version >= 0x0A010000u) {
             bool transform = false;
