@@ -1045,6 +1045,39 @@ int main(int argc, char** argv) {
         const auto extra_head_part_group = grup(fourcc("HDPT"), 0,
             record("HDPT", 0x0100003b, extra_head_part_payload));
         file.insert(file.end(), extra_head_part_group.begin(), extra_head_part_group.end());
+
+        std::vector<uint8_t> body_payload;
+        sub(body_payload, "EDID", str("TestBodyParts"));
+        sub(body_payload, "MODL", str(R"(Characters\TestBody.nif)"));
+        sub(body_payload, "MODT", {0x10, 0x20});
+        sub(body_payload, "BPTN", str("Torso"));
+        sub(body_payload, "BPNN", str("Bip01 Spine2"));
+        sub(body_payload, "BPNT", str("Bip01 Spine2"));
+        sub(body_payload, "BPNI", str("Bip01 Spine1"));
+        std::vector<uint8_t> bpnd;
+        f32(bpnd, 2.5f); bpnd.insert(bpnd.end(), {0x09, 0x01, 75, 0xfd, 64, 25});
+        u16(bpnd, 4); u32(bpnd, 0x01002001); u32(bpnd, 0x01002002);
+        f32(bpnd, 45.0f); f32(bpnd, 1.25f);
+        u32(bpnd, 3); u32(bpnd, 0x01002003); u32(bpnd, 0x01002004); f32(bpnd, 0.75f);
+        f32(bpnd, 1.0f); f32(bpnd, 2.0f); f32(bpnd, 3.0f);
+        f32(bpnd, 4.0f); f32(bpnd, 5.0f); f32(bpnd, 6.0f);
+        u32(bpnd, 0x01002005); u32(bpnd, 0x01002006);
+        bpnd.insert(bpnd.end(), {7, 8, 0xaa, 0xbb}); f32(bpnd, 1.5f);
+        assert(bpnd.size() == 84);
+        sub(body_payload, "BPND", bpnd);
+        sub(body_payload, "NAM1", str(R"(Characters\Gore\Torso.nif)"));
+        sub(body_payload, "NAM4", str("Bip01 Spine2"));
+        sub(body_payload, "NAM5", {0xaa, 0xbb, 0xcc});
+        sub(body_payload, "BPNN", str("Bip01 Head")); // FNV unnamed body part.
+        sub(body_payload, "BPNT", str("Bip01 Head"));
+        std::vector<uint8_t> unnamed_bpnd;
+        f32(unnamed_bpnd, 1.0f); unnamed_bpnd.insert(unnamed_bpnd.end(), 80, 0);
+        assert(unnamed_bpnd.size() == 84);
+        sub(body_payload, "BPND", unnamed_bpnd);
+        std::vector<uint8_t> ragdoll; u32(ragdoll, 0x01002007); sub(body_payload, "RAGA", ragdoll);
+        const auto body_group = grup(fourcc("BPTD"), 0,
+                                     record("BPTD", 0x0100003c, body_payload));
+        file.insert(file.end(), body_group.begin(), body_group.end());
     } else {
         append_leveled_list("LVLC", 0x01000030);
         append_leveled_list("LVLI", 0x01000031);
@@ -2031,6 +2064,34 @@ int main(int argc, char** argv) {
         assert(head_part.model_metadata.at("MODT") == (std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
         assert(head_part.model_metadata.at("MODS") == (std::vector<uint8_t>{0x01, 0x02, 0x03, 0x04}));
         assert(head_part.model_metadata.at("MODD") == (std::vector<uint8_t>{0x01}));
+        assert(world.body_part_data.size() == 1 && world.body_part_data_by_id.size() == 1);
+        const auto& body_data = *world.body_part_data_by_id.at(0x0100003c);
+        assert(body_data.editor_id == "TestBodyParts" && body_data.model_path == R"(Characters\TestBody.nif)");
+        assert(body_data.ragdoll_id == 0x01002007 && body_data.parts.size() == 2);
+        const auto& torso = body_data.parts[0];
+        assert(torso.name == "Torso" && torso.node_name == "Bip01 Spine2");
+        assert(torso.vats_target == "Bip01 Spine2" && torso.ik_start_node == "Bip01 Spine1");
+        assert(torso.damage_multiplier == 2.5f && torso.flags == 0x09 && torso.part_type == 1);
+        assert(torso.health_percent == 75 && torso.actor_value == -3 && torso.to_hit_chance == 64);
+        assert(torso.explosion_chance == 25 && torso.explosion_debris_count == 4);
+        assert(torso.explosion_debris_id == 0x01002001 && torso.explosion_id == 0x01002002);
+        assert(torso.tracking_max_angle == 45.0f && torso.explosion_debris_scale == 1.25f);
+        assert(torso.sever_debris_count == 3 && torso.sever_debris_id == 0x01002003);
+        assert(torso.sever_explosion_id == 0x01002004 && torso.sever_debris_scale == 0.75f);
+        assert(torso.gore_translation.x == 1.0f && torso.gore_translation.y == 2.0f && torso.gore_translation.z == 3.0f);
+        assert(torso.gore_rotation.x == 4.0f && torso.gore_rotation.y == 5.0f && torso.gore_rotation.z == 6.0f);
+        assert(torso.sever_impact_dataset_id == 0x01002005 && torso.explosion_impact_dataset_id == 0x01002006);
+        assert(torso.sever_decal_count == 7 && torso.explosion_decal_count == 8);
+        assert(torso.unused == (std::array<uint8_t, 2>{0xaa, 0xbb}));
+        assert(torso.limb_replacement_scale == 1.5f);
+        assert(torso.limb_replacement_model == R"(Characters\Gore\Torso.nif)");
+        assert(torso.gore_target_bone == "Bip01 Spine2");
+        assert(torso.texture_file_hashes == (std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
+        const auto& unnamed_part = body_data.parts[1];
+        assert(unnamed_part.name.empty() && unnamed_part.node_name == "Bip01 Head");
+        assert(unnamed_part.vats_target == "Bip01 Head" && unnamed_part.damage_multiplier == 1.0f);
+        assert(body_data.model_metadata.at("MODT") == (std::vector<uint8_t>{0x10, 0x20}));
+        assert(world.unhandled_type_counts.find("BPTD") == world.unhandled_type_counts.end());
         assert(world.unhandled_type_counts.find("HDPT") == world.unhandled_type_counts.end());
         assert(world.unhandled_type_counts.find("ARMA") == world.unhandled_type_counts.end());
         assert(world.unhandled_type_counts.find("EYES") == world.unhandled_type_counts.end());
@@ -2063,15 +2124,18 @@ int main(int argc, char** argv) {
         assert(world.animated_objects.front().idle_animation_id == 0x01000090);
         assert(world.unhandled_type_counts.find("ANIO") == world.unhandled_type_counts.end());
     } else {
-        assert(world.armor_addons.empty() && world.eyes.empty() && world.head_parts.empty() && world.hairs.empty());
+        assert(world.armor_addons.empty() && world.eyes.empty() && world.head_parts.empty() &&
+               world.body_part_data.empty() && world.hairs.empty());
     }
 
     const std::string audit_mode = argc > 1 ? argv[1] : "";
     const bool filtered_real_plugins = audit_mode == "--filtered" ||
         audit_mode == "--filtered-fo3" || audit_mode == "--filtered-fnv" ||
-        audit_mode == "--appearance-fo3";
+        audit_mode == "--appearance-fo3" || audit_mode == "--bodyparts-fo3";
     const bool appearance_audit = audit_mode == "--appearance-fo3";
-    const auto audit_game = (audit_mode == "--filtered-fo3" || audit_mode == "--appearance-fo3")
+    const bool bodypart_audit = audit_mode == "--bodyparts-fo3";
+    const bool focused_audit = appearance_audit || bodypart_audit;
+    const auto audit_game = (audit_mode == "--filtered-fo3" || appearance_audit || bodypart_audit)
         ? keening::GameId::Fo3
         : audit_mode == "--filtered-fnv" ? keening::GameId::Fnv : keening::GameId::Tes4;
     if (family_dispatch) {
@@ -2110,6 +2174,8 @@ int main(int argc, char** argv) {
         "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
     if (audit_mode == "--appearance-fo3")
         audit_types = {"NPC_", "ARMA", "EYES", "HAIR", "HDPT"};
+    if (bodypart_audit)
+        audit_types = {"NPC_", "CREA", "BPTD"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
         const bool loaded = filtered_real_plugins
@@ -2136,7 +2202,11 @@ int main(int argc, char** argv) {
             std::cerr << argv[argument] << ": appearance semantic counts do not match selected records\n";
             return 1;
         }
-        if (!appearance_audit && (real_reader.count_of("WTHR") != real_world.weathers.size() ||
+        if (bodypart_audit && real_reader.count_of("BPTD") != real_world.body_part_data.size()) {
+            std::cerr << argv[argument] << ": BPTD semantic count does not match selected records\n";
+            return 1;
+        }
+        if (!focused_audit && (real_reader.count_of("WTHR") != real_world.weathers.size() ||
             real_reader.count_of("CLMT") != real_world.climates.size() ||
             real_reader.count_of("WATR") != real_world.waters.size() ||
             real_reader.count_of("GRAS") != real_world.grasses.size() ||
@@ -2146,7 +2216,7 @@ int main(int argc, char** argv) {
             std::cerr << argv[argument] << ": environment/grass/tree semantic counts do not match selected records\n";
             return 1;
         }
-        if (!appearance_audit && (real_reader.count_of("ALCH") != real_world.alchemies.size() ||
+        if (!focused_audit && (real_reader.count_of("ALCH") != real_world.alchemies.size() ||
             real_reader.count_of("INGR") != real_world.ingredients.size() ||
             real_reader.count_of("MISC") != real_world.misc_items.size() ||
             real_reader.count_of("WEAP") != real_world.weapons.size() ||
@@ -2154,6 +2224,7 @@ int main(int argc, char** argv) {
             real_reader.count_of("ARMA") != real_world.armor_addons.size() ||
             real_reader.count_of("EYES") != real_world.eyes.size() ||
             real_reader.count_of("HDPT") != real_world.head_parts.size() ||
+            real_reader.count_of("BPTD") != real_world.body_part_data.size() ||
             real_reader.count_of("HAIR") != real_world.hairs.size() ||
             real_reader.count_of("CLOT") != real_world.clothings.size() ||
             real_reader.count_of("BOOK") != real_world.books.size() ||

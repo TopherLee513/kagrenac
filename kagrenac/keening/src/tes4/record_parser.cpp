@@ -1553,6 +1553,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.head_parts_by_id.clear();
     world.hairs_by_id.clear();
     world.creatures_by_id.clear();
+    world.body_part_data_by_id.clear();
     world.containers_by_id.clear();
     world.doors_by_id.clear();
     world.scripts_by_id.clear();
@@ -1625,6 +1626,8 @@ void RecordParser::build_indexes(WorldData& world) {
     for (auto& c : world.creatures) {
         world.creatures_by_id[c.form_id] = &c;
     }
+    for (auto& body : world.body_part_data)
+        world.body_part_data_by_id[body.form_id] = &body;
     
     for (auto& c : world.containers) {
         world.containers_by_id[c.form_id] = &c;

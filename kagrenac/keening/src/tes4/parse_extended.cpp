@@ -8,6 +8,7 @@
 #include "keening/tes4/record_parser.hpp"
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace keening::tes4 {
 
@@ -580,6 +581,90 @@ bool RecordParser::ingest_head_part(const ESMRecord& rec, std::vector<HeadPartRe
             part.model_metadata[sub.type] = sub.data;
     }
     out.push_back(std::move(part));
+    return true;
+}
+
+bool RecordParser::ingest_body_part_data(const ESMRecord& rec,
+                                         std::vector<BodyPartDataRecord>& out) {
+    constexpr size_t kBpnDataSize = 84;
+    BodyPartDataRecord record;
+    record.form_id = rec.form_id;
+    record.editor_id = rec.get_string("EDID");
+    record.model_path = rec.get_string("MODL");
+
+    size_t current_part = std::numeric_limits<size_t>::max();
+    bool current_has_bpn_data = false;
+    auto ensure_current_part = [&]() -> BodyPartDefinition& {
+        if (current_part == std::numeric_limits<size_t>::max()) {
+            record.parts.emplace_back();
+            current_part = record.parts.size() - 1;
+        }
+        return record.parts[current_part];
+    };
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "RAGA" && sub.data.size() >= 4) {
+            record.ragdoll_id = read_formid(&sub);
+        } else if (sub.type == "MODB" || sub.type == "MODT" || sub.type == "MODS" ||
+                   sub.type == "MODD") {
+            record.model_metadata[sub.type] = sub.data;
+        } else if (sub.type == "BPTN") {
+            record.parts.emplace_back();
+            current_part = record.parts.size() - 1;
+            current_has_bpn_data = false;
+            record.parts[current_part].name = read_string(&sub);
+        } else if (sub.type == "BPNN") {
+            // In FNV, unnamed body-part rows omit BPTN and begin with BPNN.
+            if (current_part == std::numeric_limits<size_t>::max() || current_has_bpn_data) {
+                record.parts.emplace_back();
+                current_part = record.parts.size() - 1;
+                current_has_bpn_data = false;
+            }
+            record.parts[current_part].node_name = read_string(&sub);
+        } else if (sub.type == "BPNT") {
+            ensure_current_part().vats_target = read_string(&sub);
+        } else if (sub.type == "BPNI") {
+            ensure_current_part().ik_start_node = read_string(&sub);
+        } else if (sub.type == "BPND") {
+            auto& part = ensure_current_part();
+            part.bpn_data_raw = sub.data;
+            current_has_bpn_data = true;
+            if (sub.data.size() < kBpnDataSize) continue;
+            part.damage_multiplier = read_float(&sub, 0);
+            part.flags = read_uint8(&sub, 4);
+            part.part_type = read_uint8(&sub, 5);
+            part.health_percent = read_uint8(&sub, 6);
+            part.actor_value = static_cast<int8_t>(read_uint8(&sub, 7));
+            part.to_hit_chance = read_uint8(&sub, 8);
+            part.explosion_chance = read_uint8(&sub, 9);
+            part.explosion_debris_count = read_uint16(&sub, 10);
+            part.explosion_debris_id = read_formid(&sub, 12);
+            part.explosion_id = read_formid(&sub, 16);
+            part.tracking_max_angle = read_float(&sub, 20);
+            part.explosion_debris_scale = read_float(&sub, 24);
+            part.sever_debris_count = read_int32(&sub, 28);
+            part.sever_debris_id = read_formid(&sub, 32);
+            part.sever_explosion_id = read_formid(&sub, 36);
+            part.sever_debris_scale = read_float(&sub, 40);
+            part.gore_translation = read_vector3(&sub, 44);
+            part.gore_rotation = read_vector3(&sub, 56);
+            part.sever_impact_dataset_id = read_formid(&sub, 68);
+            part.explosion_impact_dataset_id = read_formid(&sub, 72);
+            part.sever_decal_count = read_uint8(&sub, 76);
+            part.explosion_decal_count = read_uint8(&sub, 77);
+            part.unused = {read_uint8(&sub, 78), read_uint8(&sub, 79)};
+            part.limb_replacement_scale = read_float(&sub, 80);
+            if (sub.data.size() > kBpnDataSize)
+                part.extended_data.assign(sub.data.begin() + kBpnDataSize, sub.data.end());
+        } else if (sub.type == "NAM1") {
+            ensure_current_part().limb_replacement_model = read_string(&sub);
+        } else if (sub.type == "NAM4") {
+            ensure_current_part().gore_target_bone = read_string(&sub);
+        } else if (sub.type == "NAM5") {
+            ensure_current_part().texture_file_hashes = sub.data;
+        }
+    }
+    out.push_back(std::move(record));
     return true;
 }
 

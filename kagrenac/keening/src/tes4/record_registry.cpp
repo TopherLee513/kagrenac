@@ -92,6 +92,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("HDPT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_head_part(r, w.head_parts);
     });
+    add("BPTD", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_body_part_data(r, w.body_part_data);
+    });
     add("HAIR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_hair(r, w.hairs);
     });

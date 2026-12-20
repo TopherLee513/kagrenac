@@ -987,6 +987,53 @@ struct CreatureSoundGroup {
     std::vector<CreatureSoundEntry> sounds;
 };
 
+/** A named or unnamed FO3/FNV actor body-part hit region. */
+struct BodyPartDefinition {
+    std::string name;                    // BPTN; absent for unnamed FNV parts.
+    std::string node_name;               // BPNN.
+    std::string vats_target;             // BPNT.
+    std::string ik_start_node;           // BPNI.
+    float damage_multiplier = 0.0f;       // BPND.
+    uint8_t flags = 0;
+    uint8_t part_type = 0;
+    uint8_t health_percent = 0;
+    int8_t actor_value = 0;
+    uint8_t to_hit_chance = 0;
+    uint8_t explosion_chance = 0;
+    uint16_t explosion_debris_count = 0;
+    FormID explosion_debris_id = 0;
+    FormID explosion_id = 0;
+    float tracking_max_angle = 0.0f;
+    float explosion_debris_scale = 0.0f;
+    int32_t sever_debris_count = 0;
+    FormID sever_debris_id = 0;
+    FormID sever_explosion_id = 0;
+    float sever_debris_scale = 0.0f;
+    Vector3 gore_translation;
+    Vector3 gore_rotation;
+    FormID sever_impact_dataset_id = 0;
+    FormID explosion_impact_dataset_id = 0;
+    uint8_t sever_decal_count = 0;
+    uint8_t explosion_decal_count = 0;
+    std::array<uint8_t, 2> unused{};
+    float limb_replacement_scale = 0.0f;
+    std::string limb_replacement_model;   // NAM1.
+    std::string gore_target_bone;         // NAM4.
+    std::vector<uint8_t> texture_file_hashes; // NAM5, opaque per xEdit.
+    std::vector<uint8_t> bpn_data_raw;    // BPND retained for format-specific consumers.
+    std::vector<uint8_t> extended_data;   // BPND trailing bytes, if present.
+};
+
+/** FO3/FNV body-part damage and limb replacement definition. */
+struct BodyPartDataRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    ModelPath model_path;
+    FormID ragdoll_id = 0;                // RAGA.
+    std::vector<BodyPartDefinition> parts;
+    std::map<std::string, std::vector<uint8_t>> model_metadata; // MODB/MODT/MODS/MODD.
+};
+
 struct NPCRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
@@ -1428,6 +1475,7 @@ struct WorldData {
     // Characters
     std::vector<NPCRecord> npcs;
     std::vector<CreatureRecord> creatures;
+    std::vector<BodyPartDataRecord> body_part_data;
     std::vector<ClassRecord> classes;
     std::vector<RaceRecord> races;
     std::vector<FactionRecord> factions;
@@ -1480,6 +1528,7 @@ struct WorldData {
     std::map<FormID, HeadPartRecord*> head_parts_by_id;
     std::map<FormID, HairRecord*> hairs_by_id;
     std::map<FormID, CreatureRecord*> creatures_by_id;
+    std::map<FormID, BodyPartDataRecord*> body_part_data_by_id;
     std::map<FormID, ContainerRecord*> containers_by_id;
     std::map<FormID, DoorRecord*> doors_by_id;
     std::map<FormID, ScriptRecord*> scripts_by_id;
