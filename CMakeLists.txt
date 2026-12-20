@@ -75,9 +75,9 @@ include("${CMAKE_SOURCE_DIR}/cmake/KagrenacDependencies.cmake")
 # ---------------------------------------------------------------------------
 # Project libraries
 # ---------------------------------------------------------------------------
-add_subdirectory(keening)
-add_subdirectory(sunder)
-add_subdirectory(wraithguard)
+add_subdirectory(kagrenac/keening)
+add_subdirectory(kagrenac/sunder)
+add_subdirectory(kagrenac/wraithguard)
 
 if(ENABLE_GODOT)
     # Fixed staging path MUST be set before godowind so POST_BUILD can use it.
@@ -99,7 +99,7 @@ if(ENABLE_GODOT)
 endif()
 
 if(ENABLE_CLI)
-    add_subdirectory(vivec)
+    add_subdirectory(kagrenac/vivec)
 endif()
 
 # Godot packaging installs every target into the selected platform prefix.
@@ -121,8 +121,8 @@ endif()
 # ---------------------------------------------------------------------------
 # Install
 # ---------------------------------------------------------------------------
-install(DIRECTORY keening/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY sunder/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY kagrenac/keening/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY kagrenac/sunder/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 if(ENABLE_GODOT)
     install(DIRECTORY godowind/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 endif()
@@ -140,12 +140,12 @@ if(KAGRENAC_BUILD_DOCS)
         set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/docs")
         set(DOXYGEN_OUTPUT_LANGUAGE "English")
         set(DOXYGEN_INPUT
-            "${CMAKE_SOURCE_DIR}/keening/include \
-             ${CMAKE_SOURCE_DIR}/sunder/include \
-             ${CMAKE_SOURCE_DIR}/wraithguard/include \
-             ${CMAKE_SOURCE_DIR}/wraithguard/adapters/godot/include \
+            "${CMAKE_SOURCE_DIR}/kagrenac/keening/include \
+             ${CMAKE_SOURCE_DIR}/kagrenac/sunder/include \
+             ${CMAKE_SOURCE_DIR}/kagrenac/wraithguard/include \
+             ${CMAKE_SOURCE_DIR}/kagrenac/wraithguard/adapters/godot/include \
              ${CMAKE_SOURCE_DIR}/godowind/include \
-             ${CMAKE_SOURCE_DIR}/vivec/include \
+             ${CMAKE_SOURCE_DIR}/kagrenac/vivec/include \
              ${CMAKE_SOURCE_DIR}/_docs")
         set(DOXYGEN_RECURSIVE YES)
         set(DOXYGEN_EXTRACT_ALL YES)

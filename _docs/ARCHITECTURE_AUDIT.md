@@ -6,9 +6,9 @@ This audit follows the source files from game install and plugin selection throu
 
 The intended ownership for `dev-v0.1.5` is defined by
 [`ARCHITECTURE.md`](ARCHITECTURE.md) and
-[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md). Alpha still uses the
-root `keening/`, `sunder/`, and `wraithguard/` directories. The beta branch
-moves them under `kagrenac/` without changing this audit's ownership rules.
+[`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md). The beta source move
+places Keening, Sunder, and Wraithguard under `kagrenac/` without changing
+this audit's ownership rules.
 The current
 `godowind/src/runtime.cpp` responsibilities below describe the implementation
 today, not the desired endpoint: reusable reconstruction should move to
@@ -42,7 +42,7 @@ The primary risk is two frontends making independent copies of the same policy. 
 |---|---|---|
 | Launcher/settings | `godowind/editor_shell/scripts/launcher.gd`; `kagrenac_main.gd::_ready`, `_refresh_plugins`, `_start_game` | Collect install path/load order and call the runtime; avoid adding format parsing here |
 | Plugin session | `godowind/src/runtime.cpp::load_game`, `load_plugin`; Keening `Plugin`/TES3 parser APIs | Select masters, parse plugin records, reset runtime-owned caches |
-| Runtime asset lookup | `GodowindRuntime::open_asset_stream`, `mount_all_bsas`; `sunder/src/asset_resolver.cpp::build/resolve/read` | Runtime BSA/loose lookup currently coexists with the reusable Sunder resolver; parity is a concrete audit target |
+| Runtime asset lookup | `GodowindRuntime::open_asset_stream`, `mount_all_bsas`; `kagrenac/sunder/src/asset_resolver.cpp::build/resolve/read` | Runtime BSA/loose lookup currently coexists with the reusable Sunder resolver; parity is a concrete audit target |
 | Portable cell join | `GodowindRuntime::load_cell_into`; `wraithguard::tes3::resolve_cell_content` | Wraithguard associates CELL references, object records, and model paths before native Godot realization |
 | Resource realization | `runtime.cpp::load_cell_into`, `load_terrain`; Wraithguard `Pipeline::run` and `SceneBuilder` | Runtime creates Godot meshes, collision, lights and audio; adapter creates baked resources and scenes |
 | Exterior prefetch | `GodowindRuntime::start_cell_asset_prefetch`; `kagrenac_main.gd::_stream_exterior_grid`, `_process` | Worker reads NIF bytes; Godot resource/node creation remains on main thread; current scheduling may wait for/serialize work |

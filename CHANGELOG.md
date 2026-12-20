@@ -8,10 +8,12 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Correct legacy NetImmerse NIF geometry parsing so normals, bounds, and vertex colors are consumed before UV flags, and read the standalone `Has UV` field only for version 4.0.0.2 and earlier. Added synthetic regression fixtures for 3.3.0.13, 4.0.0.2, and 4.2.1.0; full parser execution is still pending.
+- Correct legacy NetImmerse NIF geometry parsing so normals, bounds, and vertex colors are consumed before UV flags, and read the standalone `Has UV` field only for version 4.0.0.2 and earlier. Synthetic regression fixtures for 3.3.0.13, 4.0.0.2, and 4.2.1.0 pass in the full 23-test suite.
 - Use the TES4 `XMarkerHeading` transform directly for the Oblivion test-cell spawn; the player controller's own capsule offset handles ground clearance. Run Tools-tab BIK-to-OGV conversion on a worker thread and report completion or encoder errors without blocking Godot's UI.
 - Make the launcher path field apply on Enter or an explicit button, put Browse below it, enlarge Android tabs and touch targets, request Android runtime storage permissions, provide an app-settings route for the all-files special grant, start filesystem browsing at removable storage, and resolve Android shared-storage document URIs to paths.
 - Split TES4-family CELL realization and exterior LAND streaming into position-independent `godowind_runtime_world` and `godowind_runtime_terrain` archives while preserving the single Godowind-GX extension binary and ordered static-link topology.
+- Extract BIK conversion into `godowind_runtime_video` under `godowind/src/runtime/` as the first beta runtime component refactor; this new component has not yet been build-verified.
+- Move Keening, Sunder, Wraithguard, and Vivec source trees under `kagrenac/` without changing target names, public namespaces, or library artifacts. Godot desktop target and registered test suite pass after the move.
 - Report game-family-specific CELL/LAND/LTEX counts in Godowind-GX status and count APIs; TES4-family runs no longer report zero LAND data through TES3-only fields.
 - Qualify TES4-family terrain grids by worldspace; resolve Oblivion LTEX basenames through `textures/landscape/`, Fallout LTEX `TNAM` links through TXST diffuse paths, and render base textures with CELL water planes and distance-based terrain tessellation. Alpha VTXT layer blending and visual seam validation remain open.
 - Preserve NIF `collision_object` links in Sunder's portable scene and Godot adapter. TES4 runtime creates bounded AABB collision proxies where attached Havok shapes are not decoded yet; exact physics parsing remains open. Add plans for an independently implemented NIF parser and read-only Companion Mode.

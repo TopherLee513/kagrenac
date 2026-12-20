@@ -12,7 +12,7 @@ This directory contains source headers and format data used by the portable libr
 
 `nif.xml` is format/schema data, not an MIT-licensed Kagrenac implementation.
 The provenance review identifies the matching upstream nifxml repository as
-GPL-3.0 and has not established a schema exception. `sunder/include/sunder/nif_structs.hpp`
+GPL-3.0 and has not established a schema exception. `kagrenac/sunder/include/sunder/nif_structs.hpp`
 identifies itself as generated from a NifTools schema. Review their license
 compatibility before redistributing the bundled schema or generated header.
 

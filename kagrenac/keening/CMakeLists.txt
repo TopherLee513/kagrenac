@@ -84,7 +84,7 @@ target_link_libraries(keening
 )
 # ESMReader contains the shared TES4 compressed-record decoder even when the
 # TES4 semantic module is disabled, so zlib remains a small platform dependency.
-target_include_directories(keening PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../common")
+target_include_directories(keening PRIVATE "${CMAKE_SOURCE_DIR}/common")
 target_link_libraries(keening PRIVATE ZLIB::ZLIB)
 if(TARGET rapidxml)
     target_link_libraries(keening PUBLIC rapidxml)

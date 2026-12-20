@@ -35,7 +35,7 @@ vivec build-all --stream
 ```
 
 `--stream` defaults the Godot project root to `./_godot` when unset (never into
-`vivec/`, component source dirs, or the repo root).
+`kagrenac/vivec/`, component source dirs, or the repo root).
 It does **not** parse ESM files or convert assets at build time.
 
 The runtime menu persists the install path and plugin selection in Godot's

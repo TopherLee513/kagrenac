@@ -1,8 +1,8 @@
 # `dev-v0.1.5` reconstruction and Godot boundary
 
-**Alpha status: in progress.** `dev-v0.1.5-alpha4` keeps today's source layout.
-Build and test that branch before opening `dev-v0.1.5-beta`. The beta is the
-source move described under [Beta source layout](#beta-source-layout). No
+**Beta status: in progress.** `dev-v0.1.5-alpha5` is the feature baseline.
+`dev-v0.1.5-beta` has begun the source move described under
+[Beta source layout](#beta-source-layout). No
 architecture checkbox below is complete until its implementation and
 verification exist. The Wraithguard, adapter, GDExtension, and Godowind
 responsibility move is still planned and is separate from the beta directory
@@ -53,11 +53,17 @@ Sunder assets ───┘     reconstructs       realizes Godot resources/scene
 
 ### Beta source layout
 
-Do this on `dev-v0.1.5-beta`, after the alpha branch has been built and tested.
-The move is organizational. Presets, installed library names, and the bytes
+This work is underway on `dev-v0.1.5-beta`. The move is organizational.
+Presets, installed library names, and the bytes
 those libraries export stay the same.
 
 Put the C++ modules under `kagrenac/`:
+
+The initial move of Keening, Sunder, Wraithguard, and Vivec is complete and
+verified by the `godot-desktop` full build and 23 passing CTest cases. Their
+public targets and library names remain unchanged. The focused Keening and
+Sunder component targets and engine-neutral Wraithguard contract work remain
+open; source relocation alone does not complete those milestones.
 
 ```text
 kagrenac/
@@ -120,7 +126,8 @@ a file into `kagrenac/` does not complete a handler.
 
 ### 1. Baseline and ownership map
 
-- [ ] Record the current CMake target graph and which builds require Godot.
+- [x] Record the current CMake target graph and which builds require Godot in
+  [`audits/BETA_REFACTOR_UI_AUDIT.md`](../audits/BETA_REFACTOR_UI_AUDIT.md).
 - [ ] Trace `GodowindRuntime` calls from plugin load through asset resolution,
   cell/terrain reconstruction, resource creation, cache management, and errors.
 - [ ] Identify duplicated asset precedence, record-to-model mapping, terrain
@@ -230,10 +237,9 @@ a file into `kagrenac/` does not complete a handler.
 - [ ] Update architecture, GDExtension API, streaming, asset pipeline, component
   audits, and capability matrix to reflect implementation and actual evidence.
 
-## Follow-on v0.1.5 project refactor
+## v0.1.5 project refactor
 
-These previously planned v0.1.5 goals remain in scope. Start them after the
-portable contracts and adapter handoff are defined. The Godowind module split
+These v0.1.5 goals remain in scope. The Godowind module split
 below proceeds throughout the repository reorganization, one ownership seam at
 a time; it does not wait for every source directory to move.
 

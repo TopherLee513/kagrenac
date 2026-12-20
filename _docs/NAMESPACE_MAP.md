@@ -1,7 +1,7 @@
 # Namespace map
 
 Current C++ namespaces in Keening, Sunder, and Wraithguard. This is the tree
-on `dev-v0.1.5-alpha`. The beta move under `kagrenac/` should keep these
+on `dev-v0.1.5-beta` after the initial source move. The new layout keeps these
 names. A directory is not a namespace: Keening's `core/` headers live in
 `keening`, and the Godot adapter lives in `wraithguard`.
 
@@ -22,7 +22,7 @@ There is no `keening::fo3` or `keening::fnv`. Fallout 3 and New Vegas are
 shared parser applies that game's field differences.
 
 Core types such as `FormID`, the ESM reader, and the load-order resolver are
-`keening`, even though the headers are under `keening/include/keening/core/`.
+`keening`, even though the headers are under `kagrenac/keening/include/keening/core/`.
 
 ## Sunder
 
@@ -55,7 +55,7 @@ wraithguard                      model lookup and the Godot adapter
   godot_types                    Godot conversion boundary; not for core builds
 ```
 
-Adapter sources under `wraithguard/adapters/godot/` are namespace
+Adapter sources under `kagrenac/wraithguard/adapters/godot/` are namespace
 `wraithguard`, except `wraithguard::godot_types`. Core code must not include
 that header.
 
@@ -64,12 +64,16 @@ starts, Wraithguard selects the game and calls the shared `keening::tes4` and
 Sunder TES4-family paths. New Vegas differences are applied at that request.
 They do not require a second Keening or Sunder library.
 
-## What beta changes
+## Beta layout status
 
-| Today | Beta directory | Namespace stays |
+| Module | Current directory | Namespace stays |
 |---|---|---|
-| `keening/` | `kagrenac/keening/{core,tes3,tes4}` | `keening`, `keening::tes3`, `keening::tes4` |
-| `sunder/` | `kagrenac/sunder/{sunder-archive,sunder-mesh,sunder-image,sunder-video,sunder-audio}` | `sunder`, `sunder::nif`, `sunder::scene`, `sunder::terrain`, `sunder::tes3` |
-| `wraithguard/` | `kagrenac/wraithguard/` | `wraithguard`, `wraithguard::types`, `wraithguard::tes3`, `wraithguard::godot_types` |
+| `keening` | `kagrenac/keening/` | `keening`, `keening::tes3`, `keening::tes4` |
+| `sunder` | `kagrenac/sunder/` | `sunder`, `sunder::nif`, `sunder::scene`, `sunder::terrain`, `sunder::tes3` |
+| `wraithguard` | `kagrenac/wraithguard/` | `wraithguard`, `wraithguard::types`, `wraithguard::tes3`, `wraithguard::godot_types` |
+
+The planned Keening and Sunder component subprojects have not yet been split;
+their existing `keening` and `sunder` CMake targets and library filenames are
+preserved during this source relocation.
 
 Linked artifacts stay `libkeening.a` and `libsunder.a`.

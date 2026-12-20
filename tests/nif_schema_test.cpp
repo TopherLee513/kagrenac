@@ -475,6 +475,7 @@ int main(int argc, char** argv) {
         for (const auto uv : {std::array<float, 2>{0,0}, {1,0}, {0,1}})
             for (float coordinate : uv) append_legacy_float(coordinate);
         bytes.push_back(1); bytes.push_back(0); // One triangle.
+        append_u32(bytes, 3); // Three triangle points.
         for (uint16_t index : {uint16_t{0}, uint16_t{1}, uint16_t{2}}) {
             bytes.push_back(static_cast<uint8_t>(index));
             bytes.push_back(static_cast<uint8_t>(index >> 8));

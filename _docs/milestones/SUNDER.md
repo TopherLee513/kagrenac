@@ -39,7 +39,7 @@ New Vegas share the TES4-family mesh and archive path. See
 - [x] Keep Sunder terrain vertices and NIF-derived geometry in source-space units by default. Generic glTF export can apply a caller-selected `unit_scale`; the Godot adapter owns TES3-to-meter conversion. This keeps engine choice out of Sunder's public API and implementation.
 - [x] Exercise BSA/audio, NIF schema, and KF converter paths with synthetic tests.
 
-Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunder_source_units`, Wraithguard content fixtures, a CLI-only Sunder build with `ENABLE_GODOT=OFF`, and the Godot desktop adapter build. Supported versions and unimplemented block behavior are described in `sunder/README.md`.
+Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunder_source_units`, Wraithguard content fixtures, a CLI-only Sunder build with `ENABLE_GODOT=OFF`, and the Godot desktop adapter build. Supported versions and unimplemented block behavior are described in `../kagrenac/sunder/README.md`.
 
 ## Archives and resolution
 

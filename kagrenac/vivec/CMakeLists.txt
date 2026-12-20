@@ -27,8 +27,8 @@ target_include_directories(vivec_core
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/keening/include
-        ${CMAKE_SOURCE_DIR}/sunder/include
+        ${CMAKE_SOURCE_DIR}/kagrenac/keening/include
+        ${CMAKE_SOURCE_DIR}/kagrenac/sunder/include
 )
 target_compile_definitions(vivec_core PRIVATE KAGRENAC_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
 

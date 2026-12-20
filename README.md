@@ -11,11 +11,11 @@ editor shell.
 
 | Component | Responsibility |
 |---|---|
-| [Keening](keening/README.md) | ESM/ESP records, plugin metadata, load order, overrides, save inspection, and serialization |
-| [Sunder](sunder/README.md) | BSA/loose assets, NIF/KF and media decoding/conversion, provenance |
-| [Wraithguard](wraithguard/README.md) | Portable game/world reconstruction from Keening and Sunder, plus an optional Godot realization adapter |
+| [Keening](kagrenac/keening/README.md) | ESM/ESP records, plugin metadata, load order, overrides, save inspection, and serialization |
+| [Sunder](kagrenac/sunder/README.md) | BSA/loose assets, NIF/KF and media decoding/conversion, provenance |
+| [Wraithguard](kagrenac/wraithguard/README.md) | Portable game/world reconstruction from Keening and Sunder, plus an optional Godot realization adapter |
 | [Godowind](godowind/README.md) | Godot project/runtime and UI, backed by a planned minimal GDExtension bridge |
-| [Vivec](vivec/README.md) | CLI/TUI and optional desktop GUI orchestration |
+| [Vivec](kagrenac/vivec/README.md) | CLI/TUI and optional desktop GUI orchestration |
 
 Start with the [documentation index](_docs/README.md). The planned
 `dev-v0.1.5` architecture makes Wraithguard the reusable reconstruction layer,

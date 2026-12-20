@@ -75,7 +75,7 @@ in `dev-v0.1.5`; these target responsibilities are not all implemented yet.
 - `wraithguard/core/model_assets.hpp` prepares Sunder model results and keeps
   selected/alternate asset provenance and structured diagnostics. It does not
   construct engine objects.
-- `wraithguard/adapters/godot/` converts portable content to Godot meshes,
+- `kagrenac/wraithguard/adapters/godot/` converts portable content to Godot meshes,
   resources, projects, and scenes. `Pipeline` owns baked output orchestration;
   `SceneBuilder` writes per-cell scene data. It uses Keening records and
   Sunder's decoded asset representations rather than adding another parser.

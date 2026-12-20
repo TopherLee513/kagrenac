@@ -136,19 +136,20 @@ are all at or above the CELL water height.
 
 ## Godowind-GX runtime component split
 
-Godowind's gameplay/runtime facade currently remains a large translation unit.
-TES4-family CELL realization and exterior LAND streaming are now separate
-position-independent static component libraries: `godowind_runtime_world` and
-`godowind_runtime_terrain`. Godowind-GX still ships as one shared extension;
+Godowind's gameplay/runtime facade remains a large orchestration translation
+unit and needs further extraction. Runtime components now live under
+`godowind/src/runtime/`: TES4-family CELL realization, exterior LAND streaming,
+and BIK conversion are separate position-independent static component
+libraries (`godowind_runtime_world`, `godowind_runtime_terrain`, and
+`godowind_runtime_video`). Godowind-GX still ships as one shared extension;
 these are internal compile and ownership boundaries, not extra runtime
 binaries. The methods remain members of `GodowindRuntime` so they can use its
 game state, asset resolver, caches, and Godot adapter without duplicate APIs.
 
-The two component archives link successfully with the configured Linux Release target using
-the terrain archive before the CELL archive, followed by the adapter, core, and
-Godot libraries. Each new component archive is scanned once; the adapter is
-not privately linked into the components.
-The resulting extension passed headless Godot loading and retail smoke checks:
+The component archives link in the configured order with the runtime video
+archive before terrain and CELL realization, followed by the adapter, core, and
+Godot libraries. Each component archive is scanned once; the adapter is not
+privately linked into the components. The previous alpha smoke checks were:
 Morrowind loaded 2,538 CELLs/1,390 LANDs and built terrain grid `23_7`; Oblivion
 loaded 35,494 CELLs and built `ImperialDungeon01` (434 references, 371 visuals,
 305 collision bodies, and a start marker). Fallout 3 loaded 42,410 CELLs/40,256

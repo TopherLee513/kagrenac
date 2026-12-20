@@ -129,7 +129,7 @@ endif()
 
 # PRIVATE so shared libz.so.1 is not forced into GDExtension link lines.
 # Godowind links zlib itself (static on Android).
-target_include_directories(sunder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../common")
+target_include_directories(sunder PRIVATE "${CMAKE_SOURCE_DIR}/common")
 target_link_libraries(sunder PRIVATE ZLIB::ZLIB)
 if(TARGET ZLIB::ZLIB)
     target_include_directories(sunder PUBLIC $<TARGET_PROPERTY:ZLIB::ZLIB,INTERFACE_INCLUDE_DIRECTORIES>)

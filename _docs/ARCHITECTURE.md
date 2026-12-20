@@ -77,10 +77,9 @@ modules move.
 ## Build and support claims
 
 Keening, Sunder, and Wraithguard core remain independently buildable. Building
-the Wraithguard-Godot adapter or GDExtension is optional. Until
-`dev-v0.1.5-beta`, those libraries still live at the repository root
-(`keening/`, `sunder/`, `wraithguard/`). The beta moves them under `kagrenac/`
-without changing the linked artifacts. Current C++ namespaces are listed in
+the Wraithguard-Godot adapter or GDExtension is optional. The libraries now
+live under `kagrenac/` without changing the linked artifacts. Current C++
+namespaces are listed in
 the [namespace map](NAMESPACE_MAP.md).
 
 Game-family and platform support are separate axes. Fallout 3 and New Vegas

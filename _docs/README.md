@@ -94,7 +94,7 @@ sync with the `dev-v0.1.5` plan.
 - [Doxygen](DOXYGEN.md)
 - [Reusable pipeline audit prompt](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md)
 
-`vivec/PROJECT_GOALS.md` redirects to the roadmap. The duplicate root
+`kagrenac/vivec/PROJECT_GOALS.md` redirects to the roadmap. The duplicate root
 `PROJECT_GOALS.md` was removed; the root `README.md` links directly to this
 index. `WRAITHGUARD_ENGINE_NEUTRAL.md` redirects to the canonical Wraithguard
 milestone to preserve existing links. Third-party package documentation stays
