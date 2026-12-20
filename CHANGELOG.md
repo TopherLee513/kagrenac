@@ -13,6 +13,7 @@ and the linked game and library checklists.
 - Resolve TES4-family CELL water FormIDs through an engine-neutral Wraithguard surface description; apply available water color, opacity, and shininess-derived roughness in Godowind's TES4 terrain adapter.
 - Decode Fallout 3 GRAS placement constraints and TREE model, SpeedTree, leaf-motion, and billboard fields. Include TREE NIF paths in runtime FormID resolution so placed Fallout trees can use the existing asset builder.
 - Decode Fallout 3 REGN polygon areas and nested data entries, including grass lists, object placement settings, weather chances/globals, sounds, and music links.
+- Decode Fallout 3 FURN model, display name, script link, and marker flags; map furniture FormIDs to model paths during runtime cell construction.
 - Apply TES4-family placed-reference overrides by FormID, including cell relocation and deletion records, instead of retaining duplicate or deleted `REFR`/`ACHR`/`ACRE` placements.
 - Merge TES4-family CELL overrides by FormID, retaining omitted cell settings and prior placed references; deleted CELL records are removed from the effective world.
 - Convert BIK videos to a 960×540, 24 FPS OGV playback profile to reduce CPU decode load in Godot on low-end Android devices; preserve aspect ratio, avoid upscaling, and use a versioned cache filename so old high-resolution conversions are regenerated.

@@ -125,6 +125,7 @@ public:
     bool ingest_grass(const ESMRecord& rec, std::vector<GrassRecord>& out);
     bool ingest_tree(const ESMRecord& rec, std::vector<TreeRecord>& out);
     bool ingest_static(const ESMRecord& rec, std::vector<StaticRecord>& out);
+    bool ingest_furniture(const ESMRecord& rec, std::vector<FurnitureRecord>& out);
     bool ingest_container(const ESMRecord& rec, std::vector<ContainerRecord>& out);
     bool ingest_door(const ESMRecord& rec, std::vector<DoorRecord>& out);
     bool ingest_activator(const ESMRecord& rec, std::vector<ActivatorRecord>& out);

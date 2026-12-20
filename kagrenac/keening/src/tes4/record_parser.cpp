@@ -742,6 +742,21 @@ bool RecordParser::parse_statics(const ESMReader& reader, std::vector<StaticReco
     return true;
 }
 
+bool RecordParser::ingest_furniture(const ESMRecord& rec, std::vector<FurnitureRecord>& out) {
+    FurnitureRecord furniture;
+    furniture.form_id = rec.form_id;
+    furniture.editor_id = rec.get_string("EDID");
+    furniture.model_path = rec.get_string("MODL");
+    furniture.display_name = rec.get_string("FULL");
+    if (const auto* script = rec.find("SCRI"); script && script->data.size() >= 4)
+        furniture.script_id = read_formid(script);
+    for (const auto& sub : rec.subrecords)
+        if (sub.type == "MNAM")
+            furniture.marker_flags.insert(furniture.marker_flags.end(), sub.data.begin(), sub.data.end());
+    out.push_back(std::move(furniture));
+    return true;
+}
+
 bool RecordParser::ingest_container(const ESMRecord& rec, std::vector<ContainerRecord>& out) {
         ContainerRecord c;
         c.form_id = rec.form_id;
@@ -1504,7 +1519,7 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
             world.masters.push_back(master.name);
     }
 
-    world.total_objects = world.statics.size() + world.containers.size() +
+    world.total_objects = world.statics.size() + world.furniture.size() + world.containers.size() +
                           world.doors.size() + world.activators.size() + world.lights.size();
     world.total_items = world.weapons.size() + world.ammunition.size() + world.armors.size() +
                         world.clothings.size() + world.books.size() +
@@ -1528,6 +1543,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.lands_by_id.clear();
     world.lands_by_cell_id.clear();
     world.statics_by_id.clear();
+    world.furniture_by_id.clear();
     world.npcs_by_id.clear();
     world.weapons_by_id.clear();
     world.ammunition_by_id.clear();
@@ -1580,6 +1596,8 @@ void RecordParser::build_indexes(WorldData& world) {
     for (auto& s : world.statics) {
         world.statics_by_id[s.form_id] = &s;
     }
+    for (auto& furniture : world.furniture)
+        world.furniture_by_id[furniture.form_id] = &furniture;
     
     for (auto& w : world.weapons) {
         world.weapons_by_id[w.form_id] = &w;

@@ -556,6 +556,15 @@ struct StaticRecord {
     float health = 0.0f;               // DATA - health
 };
 
+struct FurnitureRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    ModelPath model_path;
+    std::string display_name;
+    FormID script_id = 0;
+    std::vector<uint8_t> marker_flags;
+};
+
 struct ContainerRecord {
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
@@ -1343,6 +1352,7 @@ struct WorldData {
     
     // Objects
     std::vector<StaticRecord> statics;
+    std::vector<FurnitureRecord> furniture;
     std::vector<ContainerRecord> containers;
     std::vector<DoorRecord> doors;
     std::vector<ActivatorRecord> activators;
@@ -1404,6 +1414,7 @@ struct WorldData {
     std::map<FormID, LandRecord*> lands_by_id;
     std::map<FormID, LandRecord*> lands_by_cell_id;
     std::map<FormID, StaticRecord*> statics_by_id;
+    std::map<FormID, FurnitureRecord*> furniture_by_id;
     std::map<FormID, NPCRecord*> npcs_by_id;
     std::map<FormID, WeaponRecord*> weapons_by_id;
     std::map<FormID, AmmunitionRecord*> ammunition_by_id;

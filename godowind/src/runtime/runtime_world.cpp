@@ -206,6 +206,10 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         models[record.form_id] = record.model_path;
         names[record.form_id] = record.editor_id;
     }
+    for (const auto& record : m_tes4_world.furniture) {
+        models[record.form_id] = record.model_path;
+        names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
+    }
     for (const auto& record : m_tes4_world.containers) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }
     for (const auto& record : m_tes4_world.doors) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; door_ids.insert(record.form_id); }
     for (const auto& record : m_tes4_world.activators) { models[record.form_id] = record.model_path; names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name; }

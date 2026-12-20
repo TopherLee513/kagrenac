@@ -825,6 +825,17 @@ int main(int argc, char** argv) {
     auto tree_group = grup(fourcc("TREE"), 0, tree_record);
     file.insert(file.end(), tree_group.begin(), tree_group.end());
 
+    std::vector<uint8_t> furniture_payload;
+    sub(furniture_payload, "EDID", str("TestFurniture"));
+    sub(furniture_payload, "FULL", str("Synthetic Chair"));
+    sub(furniture_payload, "MODL", str("Meshes\\Furniture\\Chair.nif"));
+    std::vector<uint8_t> furniture_script; u32(furniture_script, 0x0100004e);
+    sub(furniture_payload, "SCRI", furniture_script);
+    sub(furniture_payload, "MNAM", {1, 2, 3, 4});
+    auto furniture_record = record("FURN", 0x0100004f, furniture_payload);
+    auto furniture_group = grup(fourcc("FURN"), 0, furniture_record);
+    file.insert(file.end(), furniture_group.begin(), furniture_group.end());
+
     std::vector<uint8_t> region_payload;
     sub(region_payload, "EDID", str("TestRegion"));
     sub(region_payload, "ICON", str("Interface\\WorldMap\\Region.dds"));
@@ -1510,6 +1521,7 @@ int main(int argc, char** argv) {
     if (!parser.parse_all(reader, world)) return 13;
     assert(world.weathers.size() == 1 && world.climates.size() == 1 && world.waters.size() == 1);
     assert(world.grasses.size() == 1 && world.trees.size() == 1);
+    assert(world.furniture.size() == 1);
     assert(world.regions.size() == 1);
     const auto& parsed_weather = world.weathers.front();
     assert(parsed_weather.editor_id == "TestWeather");
@@ -1563,6 +1575,13 @@ int main(int argc, char** argv) {
     assert(world.waters_by_id.at(parsed_water.form_id) == &world.waters.front());
     assert(world.grasses_by_id.at(parsed_grass.form_id) == &world.grasses.front());
     assert(world.trees_by_id.at(parsed_tree.form_id) == &world.trees.front());
+    const auto& parsed_furniture = world.furniture.front();
+    assert(parsed_furniture.editor_id == "TestFurniture");
+    assert(parsed_furniture.display_name == "Synthetic Chair");
+    assert(parsed_furniture.model_path == "Meshes\\Furniture\\Chair.nif");
+    assert(parsed_furniture.script_id == 0x0100004e);
+    assert(parsed_furniture.marker_flags == (std::vector<uint8_t>{1, 2, 3, 4}));
+    assert(world.furniture_by_id.at(parsed_furniture.form_id) == &world.furniture.front());
     const auto& parsed_region = world.regions.front();
     assert(parsed_region.editor_id == "TestRegion");
     assert(parsed_region.icon_path == "Interface\\WorldMap\\Region.dds");
@@ -1975,7 +1994,7 @@ int main(int argc, char** argv) {
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "REGN", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
-        "WTHR", "CLMT", "WATR", "GRAS", "TREE", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
+        "WTHR", "CLMT", "WATR", "GRAS", "TREE", "FURN", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
         "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
@@ -2001,7 +2020,8 @@ int main(int argc, char** argv) {
             real_reader.count_of("WATR") != real_world.waters.size() ||
             real_reader.count_of("GRAS") != real_world.grasses.size() ||
             real_reader.count_of("TREE") != real_world.trees.size() ||
-            real_reader.count_of("REGN") != real_world.regions.size()) {
+            real_reader.count_of("REGN") != real_world.regions.size() ||
+            real_reader.count_of("FURN") != real_world.furniture.size()) {
             std::cerr << argv[argument] << ": environment/grass/tree semantic counts do not match selected records\n";
             return 1;
         }
