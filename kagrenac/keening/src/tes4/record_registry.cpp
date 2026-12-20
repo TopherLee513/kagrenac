@@ -37,6 +37,15 @@ Tes4RecordRegistry build_tes4_registry() {
     add("REGN", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_region(r, w.regions);
     });
+    add("WTHR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_weather(r, w.weathers);
+    });
+    add("CLMT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_climate(r, w.climates);
+    });
+    add("WATR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_water(r, w.waters);
+    });
 
     // Objects
     add("STAT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {

@@ -119,6 +119,9 @@ public:
     bool ingest_land(const ESMRecord& rec, std::vector<LandRecord>& out);
     bool ingest_texture_set(const ESMRecord& rec, std::vector<TextureSetRecord>& out);
     bool ingest_region(const ESMRecord& rec, std::vector<RegionRecord>& out);
+    bool ingest_weather(const ESMRecord& rec, std::vector<WeatherRecord>& out);
+    bool ingest_climate(const ESMRecord& rec, std::vector<ClimateRecord>& out);
+    bool ingest_water(const ESMRecord& rec, std::vector<WaterRecord>& out);
     bool ingest_static(const ESMRecord& rec, std::vector<StaticRecord>& out);
     bool ingest_container(const ESMRecord& rec, std::vector<ContainerRecord>& out);
     bool ingest_door(const ESMRecord& rec, std::vector<DoorRecord>& out);

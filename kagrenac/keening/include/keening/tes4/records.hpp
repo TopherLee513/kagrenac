@@ -61,6 +61,87 @@ struct Color4 {
     float a = 1.0f;
 };
 
+using WeatherRgba = std::array<uint8_t, 4>;
+
+struct WeatherSound {
+    FormID sound_id = 0;
+    uint32_t type = 0; // 0 default, 1 precipitation, 2 wind, 3 thunder
+};
+
+struct WeatherRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::array<FormID, 4> image_space_modifiers{}; // sunrise, day, sunset, night
+    std::array<std::string, 4> cloud_textures;
+    std::array<uint8_t, 4> cloud_layer_speeds{}; // schema speed = byte / 2550.0
+    std::array<std::array<WeatherRgba, 4>, 4> cloud_layer_colors{};
+    std::array<std::array<WeatherRgba, 4>, 10> time_of_day_colors{};
+    std::array<float, 6> fog{}; // day near/far, night near/far, day/night power
+    std::vector<uint8_t> unused_data;
+    uint8_t wind_speed = 0;
+    uint8_t lower_cloud_speed = 0;
+    uint8_t upper_cloud_speed = 0;
+    uint8_t transition_delta = 0;
+    uint8_t sun_glare = 0;
+    uint8_t sun_damage = 0;
+    uint8_t precipitation_fade_in = 0;
+    uint8_t precipitation_fade_out = 0;
+    uint8_t lightning_fade_in = 0;
+    uint8_t lightning_fade_out = 0;
+    uint8_t lightning_frequency = 0;
+    uint8_t classification = 0;
+    std::array<uint8_t, 3> lightning_color{};
+    std::vector<WeatherSound> sounds;
+};
+
+struct ClimateRecord {
+    struct WeatherChance {
+        FormID weather_id = 0;
+        int32_t chance = 0;
+        FormID global_id = 0;
+    };
+    FormID form_id = 0;
+    std::string editor_id;
+    std::vector<WeatherChance> weather;
+    std::string sun_texture;
+    std::string sun_glare_texture;
+    std::array<uint8_t, 6> timing{}; // sunrise begin/end, sunset begin/end, volatility, moon phase length
+};
+
+struct WaterRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    std::string noise_map;
+    uint8_t opacity = 0;
+    uint8_t flags = 0;
+    std::string material_id;
+    FormID sound_id = 0;
+    FormID actor_effect_id = 0;
+    uint16_t damage = 0;
+    std::array<uint8_t, 16> unknown_visual_prefix{};
+    std::array<float, 3> primary_properties{}; // sun power, reflection, Fresnel
+    std::array<uint8_t, 4> unused_before_fog{};
+    std::array<float, 2> above_water_fog_distances{};
+    std::array<WeatherRgba, 3> colors{}; // shallow, deep, reflection
+    std::array<uint8_t, 4> unused_after_colors{};
+    std::array<float, 4> rain_simulator{};
+    std::array<float, 5> displacement_simulator{};
+    float rain_starting_size = 0.0f;
+    float noise_scale = 0.0f;
+    std::array<float, 3> noise_wind_directions{};
+    std::array<float, 3> noise_wind_speeds{};
+    std::array<float, 2> normal_depth_falloff{};
+    float above_water_fog_amount = 0.0f;
+    float normal_uv_scale = 0.0f;
+    std::array<float, 3> underwater_fog{}; // amount, near distance, far distance
+    std::array<float, 5> surface_properties{}; // distortion, shininess, HDR, light radius, brightness
+    std::array<float, 3> noise_layer_uv_scales{};
+    std::array<float, 3> noise_layer_amplitudes{};
+    std::vector<uint8_t> raw_visual_data;
+    std::array<FormID, 3> related_water_ids{}; // day, night, underwater
+};
+
 // ─── CELL REFERENCE ─────────────────────────────────────────────────────────
 
 struct CellReference {
@@ -1166,6 +1247,9 @@ struct WorldData {
     std::vector<LandRecord> lands;
     std::vector<TextureSetRecord> texture_sets;
     std::vector<RegionRecord> regions;
+    std::vector<WeatherRecord> weathers;
+    std::vector<ClimateRecord> climates;
+    std::vector<WaterRecord> waters;
     std::vector<PathgridRecord> pathgrids;
     std::vector<NavmeshRecord> navmeshes;
     std::vector<IdleAnimationRecord> idle_animations;
@@ -1228,6 +1312,9 @@ struct WorldData {
     
     // Lookup maps
     std::map<FormID, WorldspaceRecord*> worldspaces_by_id;
+    std::map<FormID, WeatherRecord*> weathers_by_id;
+    std::map<FormID, ClimateRecord*> climates_by_id;
+    std::map<FormID, WaterRecord*> waters_by_id;
     std::map<FormID, CellRecord*> cells_by_id;
     std::map<std::string, CellRecord*> cells_by_editor_id;
     std::map<std::string, LandRecord*> lands_by_grid;

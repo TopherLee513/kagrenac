@@ -727,6 +727,74 @@ int main(int argc, char** argv) {
     auto top_group = grup(fourcc("STAT"), 0, stat);
     file.insert(file.end(),top_group.begin(),top_group.end());
 
+    std::vector<uint8_t> weather_payload;
+    sub(weather_payload, "EDID", str("TestWeather"));
+    std::vector<uint8_t> image_space; u32(image_space, 0x01000041);
+    sub(weather_payload, "\0IAD", image_space);
+    sub(weather_payload, "DNAM", str("Textures\\Sky\\Cloud0.dds"));
+    sub(weather_payload, "CNAM", str("Textures\\Sky\\Cloud1.dds"));
+    sub(weather_payload, "ANAM", str("Textures\\Sky\\Cloud2.dds"));
+    sub(weather_payload, "BNAM", str("Textures\\Sky\\Cloud3.dds"));
+    sub(weather_payload, "ONAM", {10, 20, 30, 40});
+    std::vector<uint8_t> cloud_colors(64);
+    for (size_t i = 0; i < cloud_colors.size(); ++i) cloud_colors[i] = static_cast<uint8_t>(i);
+    sub(weather_payload, "PNAM", cloud_colors);
+    std::vector<uint8_t> weather_colors(160);
+    for (size_t i = 0; i < weather_colors.size(); ++i) weather_colors[i] = static_cast<uint8_t>(i + 1);
+    sub(weather_payload, "NAM0", weather_colors);
+    std::vector<uint8_t> fog; for (float value : {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}) f32(fog, value);
+    sub(weather_payload, "FNAM", fog);
+    std::vector<uint8_t> weather_data{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 4, 12, 13, 14};
+    sub(weather_payload, "DATA", weather_data);
+    std::vector<uint8_t> weather_sound; u32(weather_sound, 0x01000042); u32(weather_sound, 3);
+    sub(weather_payload, "SNAM", weather_sound);
+    sub(weather_payload, "INAM", std::vector<uint8_t>(304, 0xaa));
+    auto weather_record = record("WTHR", 0x01000040, weather_payload);
+    auto weather_group = grup(fourcc("WTHR"), 0, weather_record);
+    file.insert(file.end(), weather_group.begin(), weather_group.end());
+
+    std::vector<uint8_t> climate_payload;
+    sub(climate_payload, "EDID", str("TestClimate"));
+    std::vector<uint8_t> weather_list; u32(weather_list, 0x01000040); u32(weather_list, 65);
+    u32(weather_list, 0x01000043); u32(weather_list, 0x01000044); u32(weather_list, 35); u32(weather_list, 0);
+    sub(climate_payload, "WLST", weather_list);
+    sub(climate_payload, "FNAM", str("Textures\\Sky\\Sun.dds"));
+    sub(climate_payload, "GNAM", str("Textures\\Sky\\Glare.dds"));
+    sub(climate_payload, "TNAM", {6, 7, 18, 19, 20, 8});
+    auto climate_record = record("CLMT", 0x01000045, climate_payload);
+    auto climate_group = grup(fourcc("CLMT"), 0, climate_record);
+    file.insert(file.end(), climate_group.begin(), climate_group.end());
+
+    std::vector<uint8_t> water_payload;
+    sub(water_payload, "EDID", str("TestWater"));
+    sub(water_payload, "FULL", str("Synthetic Water"));
+    sub(water_payload, "NNAM", str("Textures\\Water\\Noise.dds"));
+    sub(water_payload, "ANAM", {192});
+    sub(water_payload, "FNAM", {3});
+    sub(water_payload, "MNAM", str("WaterMaterial"));
+    std::vector<uint8_t> water_sound; u32(water_sound, 0x01000046);
+    sub(water_payload, "SNAM", water_sound);
+    std::vector<uint8_t> water_effect; u32(water_effect, 0x01000047);
+    sub(water_payload, "XNAM", water_effect);
+    std::vector<uint8_t> water_damage; u16(water_damage, 275);
+    sub(water_payload, "DATA", water_damage);
+    std::vector<uint8_t> water_visual;
+    for (int i = 0; i < 16; ++i) water_visual.push_back(static_cast<uint8_t>(i + 1));
+    for (float value : {0.5f, 1.5f, 2.5f}) f32(water_visual, value);
+    water_visual.insert(water_visual.end(), {0, 0, 0, 0});
+    for (float value : {3.5f, 4.5f}) f32(water_visual, value);
+    water_visual.insert(water_visual.end(), {10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120});
+    water_visual.insert(water_visual.end(), {0, 0, 0, 0});
+    for (int i = 0; i < 35; ++i) f32(water_visual, static_cast<float>(i + 1));
+    assert(water_visual.size() == 196);
+    sub(water_payload, "DNAM", water_visual);
+    std::vector<uint8_t> related_waters; u32(related_waters, 0x01000048);
+    u32(related_waters, 0x01000049); u32(related_waters, 0x0100004a);
+    sub(water_payload, "GNAM", related_waters);
+    auto water_record = record("WATR", 0x0100004b, water_payload);
+    auto water_group = grup(fourcc("WATR"), 0, water_record);
+    file.insert(file.end(), water_group.begin(), water_group.end());
+
     const auto append_leveled_list = [&](const char* type, uint32_t form_id) {
         std::vector<uint8_t> payload;
         sub(payload, "EDID", str("TestLeveledList"));
@@ -1366,6 +1434,43 @@ int main(int argc, char** argv) {
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
     if (!parser.parse_all(reader, world)) return 13;
+    assert(world.weathers.size() == 1 && world.climates.size() == 1 && world.waters.size() == 1);
+    const auto& parsed_weather = world.weathers.front();
+    assert(parsed_weather.editor_id == "TestWeather");
+    assert(parsed_weather.image_space_modifiers[0] == 0x01000041);
+    assert(parsed_weather.cloud_textures[3] == "Textures\\Sky\\Cloud3.dds");
+    assert(parsed_weather.cloud_layer_speeds == (std::array<uint8_t, 4>{10, 20, 30, 40}));
+    assert(parsed_weather.cloud_layer_colors[3][3] == (keening::tes4::WeatherRgba{60, 61, 62, 63}));
+    assert(parsed_weather.time_of_day_colors[9][3] == (keening::tes4::WeatherRgba{157, 158, 159, 160}));
+    assert(parsed_weather.fog == (std::array<float, 6>{1, 2, 3, 4, 5, 6}));
+    assert(parsed_weather.wind_speed == 1 && parsed_weather.classification == 4);
+    assert(parsed_weather.lightning_color == (std::array<uint8_t, 3>{12, 13, 14}));
+    assert(parsed_weather.sounds.size() == 1 && parsed_weather.sounds.front().sound_id == 0x01000042);
+    assert(parsed_weather.sounds.front().type == 3 && parsed_weather.unused_data.size() == 304);
+    const auto& parsed_climate = world.climates.front();
+    assert(parsed_climate.editor_id == "TestClimate" && parsed_climate.weather.size() == 2);
+    assert(parsed_climate.weather[0].weather_id == 0x01000040 && parsed_climate.weather[0].chance == 65);
+    assert(parsed_climate.weather[0].global_id == 0x01000043);
+    assert(parsed_climate.weather[1].weather_id == 0x01000044 && parsed_climate.weather[1].chance == 35);
+    assert(parsed_climate.sun_texture == "Textures\\Sky\\Sun.dds");
+    assert(parsed_climate.sun_glare_texture == "Textures\\Sky\\Glare.dds");
+    assert(parsed_climate.timing == (std::array<uint8_t, 6>{6, 7, 18, 19, 20, 8}));
+    const auto& parsed_water = world.waters.front();
+    assert(parsed_water.editor_id == "TestWater" && parsed_water.display_name == "Synthetic Water");
+    assert(parsed_water.noise_map == "Textures\\Water\\Noise.dds" && parsed_water.opacity == 192);
+    assert(parsed_water.flags == 3 && parsed_water.material_id == "WaterMaterial");
+    assert(parsed_water.sound_id == 0x01000046 && parsed_water.actor_effect_id == 0x01000047);
+    assert(parsed_water.damage == 275 && parsed_water.raw_visual_data.size() == 196);
+    assert(parsed_water.primary_properties == (std::array<float, 3>{0.5f, 1.5f, 2.5f}));
+    assert(parsed_water.above_water_fog_distances == (std::array<float, 2>{3.5f, 4.5f}));
+    assert(parsed_water.colors[0] == (keening::tes4::WeatherRgba{10, 20, 30, 40}));
+    assert(parsed_water.rain_simulator == (std::array<float, 4>{1, 2, 3, 4}));
+    assert(parsed_water.underwater_fog == (std::array<float, 3>{22, 23, 24}));
+    assert(parsed_water.noise_layer_amplitudes == (std::array<float, 3>{33, 34, 35}));
+    assert(parsed_water.related_water_ids == (std::array<keening::FormID, 3>{0x01000048, 0x01000049, 0x0100004a}));
+    assert(world.weathers_by_id.at(parsed_weather.form_id) == &world.weathers.front());
+    assert(world.climates_by_id.at(parsed_climate.form_id) == &world.climates.front());
+    assert(world.waters_by_id.at(parsed_water.form_id) == &world.waters.front());
     if (!g_extended_tes4_headers) {
         assert(world.dialogues.size() == 1);
         assert(world.dialogues.front().type == 5 && world.dialogues.front().flags == 0);
@@ -1747,7 +1852,7 @@ int main(int argc, char** argv) {
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
-        "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
+        "WTHR", "CLMT", "WATR", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
         "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
@@ -1766,6 +1871,12 @@ int main(int argc, char** argv) {
         }
         if (real_reader.count_of("NPC_") != real_world.npcs.size()) {
             std::cerr << argv[argument] << ": NPC_ semantic count does not match selected records\n";
+            return 1;
+        }
+        if (real_reader.count_of("WTHR") != real_world.weathers.size() ||
+            real_reader.count_of("CLMT") != real_world.climates.size() ||
+            real_reader.count_of("WATR") != real_world.waters.size()) {
+            std::cerr << argv[argument] << ": WTHR/CLMT/WATR semantic counts do not match selected records\n";
             return 1;
         }
         if (real_reader.count_of("ALCH") != real_world.alchemies.size() ||

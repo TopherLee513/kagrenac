@@ -447,6 +447,157 @@ bool RecordParser::parse_regions(const ESMReader& reader, std::vector<RegionReco
     return true;
 }
 
+bool RecordParser::ingest_weather(const ESMRecord& rec, std::vector<WeatherRecord>& out) {
+    WeatherRecord weather;
+    weather.form_id = rec.form_id;
+    weather.editor_id = rec.get_string("EDID");
+    for (const auto& sub : rec.subrecords) {
+        // FO3's four image-space fields have a leading control byte in their
+        // four-character subrecord code (00..03 followed by "IAD").
+        if (sub.type.size() == 4 && sub.type[1] == 'I' && sub.type[2] == 'A' && sub.type[3] == 'D') {
+            const auto index = static_cast<uint8_t>(sub.type[0]);
+            if (index < weather.image_space_modifiers.size() && sub.data.size() >= 4)
+                weather.image_space_modifiers[index] = read_formid(&sub);
+            continue;
+        }
+        const auto texture_index = [&sub]() -> int {
+            if (sub.type == "DNAM") return 0;
+            if (sub.type == "CNAM") return 1;
+            if (sub.type == "ANAM") return 2;
+            if (sub.type == "BNAM") return 3;
+            return -1;
+        }();
+        if (texture_index >= 0) {
+            weather.cloud_textures[static_cast<size_t>(texture_index)] = read_string(&sub);
+        } else if (sub.type == "ONAM" && sub.data.size() >= 4) {
+            std::copy_n(sub.data.begin(), 4, weather.cloud_layer_speeds.begin());
+        } else if (sub.type == "PNAM" && sub.data.size() >= 64) {
+            for (size_t layer = 0; layer < 4; ++layer)
+                for (size_t time = 0; time < 4; ++time)
+                    std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>((layer * 4 + time) * 4), 4,
+                                weather.cloud_layer_colors[layer][time].begin());
+        } else if (sub.type == "NAM0" && sub.data.size() >= 160) {
+            for (size_t color = 0; color < 10; ++color)
+                for (size_t time = 0; time < 4; ++time)
+                    std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>((color * 4 + time) * 4), 4,
+                                weather.time_of_day_colors[color][time].begin());
+        } else if (sub.type == "FNAM" && sub.data.size() >= 24) {
+            for (size_t i = 0; i < weather.fog.size(); ++i)
+                weather.fog[i] = read_float(&sub, i * sizeof(float));
+        } else if (sub.type == "INAM") {
+            weather.unused_data = sub.data;
+        } else if (sub.type == "DATA" && sub.data.size() >= 15) {
+            weather.wind_speed = sub.data[0];
+            weather.lower_cloud_speed = sub.data[1];
+            weather.upper_cloud_speed = sub.data[2];
+            weather.transition_delta = sub.data[3];
+            weather.sun_glare = sub.data[4];
+            weather.sun_damage = sub.data[5];
+            weather.precipitation_fade_in = sub.data[6];
+            weather.precipitation_fade_out = sub.data[7];
+            weather.lightning_fade_in = sub.data[8];
+            weather.lightning_fade_out = sub.data[9];
+            weather.lightning_frequency = sub.data[10];
+            weather.classification = sub.data[11];
+            std::copy_n(sub.data.begin() + 12, 3, weather.lightning_color.begin());
+        } else if (sub.type == "SNAM" && sub.data.size() >= 8) {
+            weather.sounds.push_back({read_formid(&sub), read_uint32(&sub, 4)});
+        }
+    }
+    out.push_back(std::move(weather));
+    return true;
+}
+
+bool RecordParser::ingest_climate(const ESMRecord& rec, std::vector<ClimateRecord>& out) {
+    ClimateRecord climate;
+    climate.form_id = rec.form_id;
+    climate.editor_id = rec.get_string("EDID");
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "WLST") {
+            // WLST is an array of FormID, int32 chance, FormID entries.
+            for (size_t offset = 0; offset + 12 <= sub.data.size(); offset += 12) {
+                climate.weather.push_back({read_formid(&sub, offset), read_int32(&sub, offset + 4),
+                                           read_formid(&sub, offset + 8)});
+            }
+        } else if (sub.type == "FNAM") {
+            climate.sun_texture = read_string(&sub);
+        } else if (sub.type == "GNAM") {
+            climate.sun_glare_texture = read_string(&sub);
+        } else if (sub.type == "TNAM" && sub.data.size() >= climate.timing.size()) {
+            std::copy_n(sub.data.begin(), climate.timing.size(), climate.timing.begin());
+        }
+    }
+    out.push_back(std::move(climate));
+    return true;
+}
+
+bool RecordParser::ingest_water(const ESMRecord& rec, std::vector<WaterRecord>& out) {
+    WaterRecord water;
+    water.form_id = rec.form_id;
+    water.editor_id = rec.get_string("EDID");
+    water.display_name = rec.get_string("FULL");
+
+    const auto read_visual_data = [&water](const SubRecord& sub, size_t offset) {
+        constexpr size_t visual_size = 196;
+        if (offset > sub.data.size() || visual_size > sub.data.size() - offset) return;
+        const auto begin = sub.data.begin() + static_cast<std::ptrdiff_t>(offset);
+        water.raw_visual_data.assign(begin, begin + static_cast<std::ptrdiff_t>(visual_size));
+        std::copy_n(begin, water.unknown_visual_prefix.size(), water.unknown_visual_prefix.begin());
+        const auto read_float_at = [&sub, offset](size_t local_offset) {
+            return RecordParser::read_float(&sub, offset + local_offset);
+        };
+        for (size_t i = 0; i < water.primary_properties.size(); ++i)
+            water.primary_properties[i] = read_float_at(16 + i * 4);
+        std::copy_n(begin + 28, water.unused_before_fog.size(), water.unused_before_fog.begin());
+        for (size_t i = 0; i < water.above_water_fog_distances.size(); ++i)
+            water.above_water_fog_distances[i] = read_float_at(32 + i * 4);
+        for (size_t color = 0; color < water.colors.size(); ++color)
+            std::copy_n(begin + static_cast<std::ptrdiff_t>(40 + color * 4), 4, water.colors[color].begin());
+        std::copy_n(begin + 52, water.unused_after_colors.size(), water.unused_after_colors.begin());
+
+        size_t cursor = 56;
+        const auto read_float_array = [&read_float_at, &cursor](auto& values) {
+            for (auto& value : values) {
+                value = read_float_at(cursor);
+                cursor += sizeof(float);
+            }
+        };
+        read_float_array(water.rain_simulator);
+        read_float_array(water.displacement_simulator);
+        water.rain_starting_size = read_float_at(cursor); cursor += 4;
+        water.noise_scale = read_float_at(cursor); cursor += 4;
+        read_float_array(water.noise_wind_directions);
+        read_float_array(water.noise_wind_speeds);
+        read_float_array(water.normal_depth_falloff);
+        water.above_water_fog_amount = read_float_at(cursor); cursor += 4;
+        water.normal_uv_scale = read_float_at(cursor); cursor += 4;
+        read_float_array(water.underwater_fog);
+        read_float_array(water.surface_properties);
+        read_float_array(water.noise_layer_uv_scales);
+        read_float_array(water.noise_layer_amplitudes);
+    };
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "NNAM") water.noise_map = read_string(&sub);
+        else if (sub.type == "ANAM" && !sub.data.empty()) water.opacity = sub.data[0];
+        else if (sub.type == "FNAM" && !sub.data.empty()) water.flags = sub.data[0];
+        else if (sub.type == "MNAM") water.material_id = read_string(&sub);
+        else if (sub.type == "SNAM" && sub.data.size() >= 4) water.sound_id = read_formid(&sub);
+        else if (sub.type == "XNAM" && sub.data.size() >= 4) water.actor_effect_id = read_formid(&sub);
+        else if (sub.type == "DATA" && sub.data.size() == 2) water.damage = read_uint16(&sub);
+        else if (sub.type == "DATA" && sub.data.size() >= 196) {
+            read_visual_data(sub, 0);
+            if (sub.data.size() >= 198) water.damage = read_uint16(&sub, 196);
+        } else if (sub.type == "DNAM") read_visual_data(sub, 0);
+        else if (sub.type == "GNAM" && sub.data.size() >= 12) {
+            for (size_t i = 0; i < water.related_water_ids.size(); ++i)
+                water.related_water_ids[i] = read_formid(&sub, i * 4);
+        }
+    }
+    out.push_back(std::move(water));
+    return true;
+}
+
 bool RecordParser::ingest_static(const ESMRecord& rec, std::vector<StaticRecord>& out) {
         StaticRecord s;
         s.form_id = rec.form_id;
@@ -1247,6 +1398,9 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
 
 void RecordParser::build_indexes(WorldData& world) {
     world.worldspaces_by_id.clear();
+    world.weathers_by_id.clear();
+    world.climates_by_id.clear();
+    world.waters_by_id.clear();
     world.cells_by_id.clear();
     world.cells_by_editor_id.clear();
     world.lands_by_grid.clear();
@@ -1268,6 +1422,12 @@ void RecordParser::build_indexes(WorldData& world) {
     for (auto& ws : world.worldspaces) {
         world.worldspaces_by_id[ws.form_id] = &ws;
     }
+    for (auto& weather : world.weathers)
+        world.weathers_by_id[weather.form_id] = &weather;
+    for (auto& climate : world.climates)
+        world.climates_by_id[climate.form_id] = &climate;
+    for (auto& water : world.waters)
+        world.waters_by_id[water.form_id] = &water;
     
     for (auto& cell : world.cells) {
         world.cells_by_id[cell.form_id] = &cell;
