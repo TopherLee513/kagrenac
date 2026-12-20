@@ -598,6 +598,53 @@ bool RecordParser::ingest_water(const ESMRecord& rec, std::vector<WaterRecord>& 
     return true;
 }
 
+bool RecordParser::ingest_grass(const ESMRecord& rec, std::vector<GrassRecord>& out) {
+    GrassRecord grass;
+    grass.form_id = rec.form_id;
+    grass.editor_id = rec.get_string("EDID");
+    grass.model_path = rec.get_string("MODL");
+    if (const auto* data = rec.find("DATA"); data && data->data.size() >= 32) {
+        grass.density = read_uint8(data, 0);
+        grass.min_slope = read_uint8(data, 1);
+        grass.max_slope = read_uint8(data, 2);
+        grass.units_from_water = read_uint16(data, 4);
+        grass.units_from_water_type = read_uint32(data, 8);
+        grass.position_range = read_float(data, 12);
+        grass.height_range = read_float(data, 16);
+        grass.color_range = read_float(data, 20);
+        grass.wave_period = read_float(data, 24);
+        grass.flags = read_uint8(data, 28);
+    }
+    out.push_back(std::move(grass));
+    return true;
+}
+
+bool RecordParser::ingest_tree(const ESMRecord& rec, std::vector<TreeRecord>& out) {
+    TreeRecord tree;
+    tree.form_id = rec.form_id;
+    tree.editor_id = rec.get_string("EDID");
+    tree.model_path = rec.get_string("MODL");
+    tree.icon_path = rec.get_string("ICON");
+    tree.small_icon_path = rec.get_string("MICO");
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "SNAM") {
+            for (size_t offset = 0; offset + 4 <= sub.data.size(); offset += 4)
+                tree.speedtree_seeds.push_back(read_uint32(&sub, offset));
+        } else if (sub.type == "CNAM" && sub.data.size() >= 32) {
+            for (size_t i = 0; i < tree.leaf_properties.size(); ++i)
+                tree.leaf_properties[i] = read_float(&sub, i * sizeof(float));
+            tree.shadow_radius = read_int32(&sub, 20);
+            tree.motion_properties[0] = read_float(&sub, 24);
+            tree.motion_properties[1] = read_float(&sub, 28);
+        } else if (sub.type == "BNAM" && sub.data.size() >= 8) {
+            tree.billboard_dimensions[0] = read_float(&sub, 0);
+            tree.billboard_dimensions[1] = read_float(&sub, 4);
+        }
+    }
+    out.push_back(std::move(tree));
+    return true;
+}
+
 bool RecordParser::ingest_static(const ESMRecord& rec, std::vector<StaticRecord>& out) {
         StaticRecord s;
         s.form_id = rec.form_id;
@@ -1401,6 +1448,8 @@ void RecordParser::build_indexes(WorldData& world) {
     world.weathers_by_id.clear();
     world.climates_by_id.clear();
     world.waters_by_id.clear();
+    world.grasses_by_id.clear();
+    world.trees_by_id.clear();
     world.cells_by_id.clear();
     world.cells_by_editor_id.clear();
     world.lands_by_grid.clear();
@@ -1428,6 +1477,10 @@ void RecordParser::build_indexes(WorldData& world) {
         world.climates_by_id[climate.form_id] = &climate;
     for (auto& water : world.waters)
         world.waters_by_id[water.form_id] = &water;
+    for (auto& grass : world.grasses)
+        world.grasses_by_id[grass.form_id] = &grass;
+    for (auto& tree : world.trees)
+        world.trees_by_id[tree.form_id] = &tree;
     
     for (auto& cell : world.cells) {
         world.cells_by_id[cell.form_id] = &cell;

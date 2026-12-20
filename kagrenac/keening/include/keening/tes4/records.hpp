@@ -323,6 +323,35 @@ struct RegionRecord {
     std::vector<FormID> tree_list;      // TREE - tree types
 };
 
+struct GrassRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string model_path;
+    uint8_t density = 0;
+    uint8_t min_slope = 0;
+    uint8_t max_slope = 0;
+    uint16_t units_from_water = 0;
+    uint32_t units_from_water_type = 0;
+    float position_range = 0.0f;
+    float height_range = 0.0f;
+    float color_range = 0.0f;
+    float wave_period = 0.0f;
+    uint8_t flags = 0;
+};
+
+struct TreeRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string model_path;
+    std::string icon_path;
+    std::string small_icon_path;
+    std::vector<uint32_t> speedtree_seeds;
+    std::array<float, 5> leaf_properties{}; // curvature, min/max angle, branch/leaf dimming
+    int32_t shadow_radius = 0;
+    std::array<float, 2> motion_properties{}; // rock and rustle speed
+    std::array<float, 2> billboard_dimensions{}; // width and height
+};
+
 struct PathgridRecord {
     FormID form_id = 0;                  // FormID
     int16_t grid_x = 0;                 // GRID - cell grid
@@ -1247,6 +1276,8 @@ struct WorldData {
     std::vector<LandRecord> lands;
     std::vector<TextureSetRecord> texture_sets;
     std::vector<RegionRecord> regions;
+    std::vector<GrassRecord> grasses;
+    std::vector<TreeRecord> trees;
     std::vector<WeatherRecord> weathers;
     std::vector<ClimateRecord> climates;
     std::vector<WaterRecord> waters;
@@ -1315,6 +1346,8 @@ struct WorldData {
     std::map<FormID, WeatherRecord*> weathers_by_id;
     std::map<FormID, ClimateRecord*> climates_by_id;
     std::map<FormID, WaterRecord*> waters_by_id;
+    std::map<FormID, GrassRecord*> grasses_by_id;
+    std::map<FormID, TreeRecord*> trees_by_id;
     std::map<FormID, CellRecord*> cells_by_id;
     std::map<std::string, CellRecord*> cells_by_editor_id;
     std::map<std::string, LandRecord*> lands_by_grid;

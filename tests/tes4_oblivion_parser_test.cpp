@@ -795,6 +795,36 @@ int main(int argc, char** argv) {
     auto water_group = grup(fourcc("WATR"), 0, water_record);
     file.insert(file.end(), water_group.begin(), water_group.end());
 
+    std::vector<uint8_t> grass_payload;
+    sub(grass_payload, "EDID", str("TestGrass"));
+    sub(grass_payload, "MODL", str("Meshes\\Grass\\TestGrass.nif"));
+    std::vector<uint8_t> grass_data{20, 3, 45, 0}; u16(grass_data, 256);
+    grass_data.insert(grass_data.end(), {0, 0}); u32(grass_data, 4);
+    for (float value : {0.25f, 1.5f, 0.5f, 2.25f}) f32(grass_data, value);
+    grass_data.push_back(5); grass_data.insert(grass_data.end(), {0, 0, 0});
+    assert(grass_data.size() == 32);
+    sub(grass_payload, "DATA", grass_data);
+    auto grass_record = record("GRAS", 0x0100004c, grass_payload);
+    auto grass_group = grup(fourcc("GRAS"), 0, grass_record);
+    file.insert(file.end(), grass_group.begin(), grass_group.end());
+
+    std::vector<uint8_t> tree_payload;
+    sub(tree_payload, "EDID", str("TestTree"));
+    sub(tree_payload, "MODL", str("Meshes\\Trees\\TestTree.nif"));
+    sub(tree_payload, "ICON", str("Interface\\Icons\\Tree.dds"));
+    sub(tree_payload, "MICO", str("Interface\\Icons\\TreeSmall.dds"));
+    std::vector<uint8_t> seeds; u32(seeds, 0x1234); u32(seeds, 0x5678);
+    sub(tree_payload, "SNAM", seeds);
+    std::vector<uint8_t> tree_data;
+    for (float value : {0.1f, 0.2f, 0.3f, 0.4f, 0.5f}) f32(tree_data, value);
+    u32(tree_data, 6); f32(tree_data, 7.5f); f32(tree_data, 8.5f);
+    sub(tree_payload, "CNAM", tree_data);
+    std::vector<uint8_t> billboard; f32(billboard, 9.5f); f32(billboard, 10.5f);
+    sub(tree_payload, "BNAM", billboard);
+    auto tree_record = record("TREE", 0x0100004d, tree_payload);
+    auto tree_group = grup(fourcc("TREE"), 0, tree_record);
+    file.insert(file.end(), tree_group.begin(), tree_group.end());
+
     const auto append_leveled_list = [&](const char* type, uint32_t form_id) {
         std::vector<uint8_t> payload;
         sub(payload, "EDID", str("TestLeveledList"));
@@ -1435,6 +1465,7 @@ int main(int argc, char** argv) {
     keening::tes4::RecordParser parser;
     if (!parser.parse_all(reader, world)) return 13;
     assert(world.weathers.size() == 1 && world.climates.size() == 1 && world.waters.size() == 1);
+    assert(world.grasses.size() == 1 && world.trees.size() == 1);
     const auto& parsed_weather = world.weathers.front();
     assert(parsed_weather.editor_id == "TestWeather");
     assert(parsed_weather.image_space_modifiers[0] == 0x01000041);
@@ -1468,9 +1499,25 @@ int main(int argc, char** argv) {
     assert(parsed_water.underwater_fog == (std::array<float, 3>{22, 23, 24}));
     assert(parsed_water.noise_layer_amplitudes == (std::array<float, 3>{33, 34, 35}));
     assert(parsed_water.related_water_ids == (std::array<keening::FormID, 3>{0x01000048, 0x01000049, 0x0100004a}));
+    const auto& parsed_grass = world.grasses.front();
+    assert(parsed_grass.editor_id == "TestGrass" && parsed_grass.model_path == "Meshes\\Grass\\TestGrass.nif");
+    assert(parsed_grass.density == 20 && parsed_grass.min_slope == 3 && parsed_grass.max_slope == 45);
+    assert(parsed_grass.units_from_water == 256 && parsed_grass.units_from_water_type == 4);
+    assert(parsed_grass.position_range == 0.25f && parsed_grass.height_range == 1.5f);
+    assert(parsed_grass.color_range == 0.5f && parsed_grass.wave_period == 2.25f && parsed_grass.flags == 5);
+    const auto& parsed_tree = world.trees.front();
+    assert(parsed_tree.editor_id == "TestTree" && parsed_tree.model_path == "Meshes\\Trees\\TestTree.nif");
+    assert(parsed_tree.icon_path == "Interface\\Icons\\Tree.dds");
+    assert(parsed_tree.small_icon_path == "Interface\\Icons\\TreeSmall.dds");
+    assert(parsed_tree.speedtree_seeds == (std::vector<uint32_t>{0x1234, 0x5678}));
+    assert(parsed_tree.leaf_properties == (std::array<float, 5>{0.1f, 0.2f, 0.3f, 0.4f, 0.5f}));
+    assert(parsed_tree.shadow_radius == 6 && parsed_tree.motion_properties == (std::array<float, 2>{7.5f, 8.5f}));
+    assert(parsed_tree.billboard_dimensions == (std::array<float, 2>{9.5f, 10.5f}));
     assert(world.weathers_by_id.at(parsed_weather.form_id) == &world.weathers.front());
     assert(world.climates_by_id.at(parsed_climate.form_id) == &world.climates.front());
     assert(world.waters_by_id.at(parsed_water.form_id) == &world.waters.front());
+    assert(world.grasses_by_id.at(parsed_grass.form_id) == &world.grasses.front());
+    assert(world.trees_by_id.at(parsed_tree.form_id) == &world.trees.front());
     if (!g_extended_tes4_headers) {
         assert(world.dialogues.size() == 1);
         assert(world.dialogues.front().type == 5 && world.dialogues.front().flags == 0);
@@ -1852,7 +1899,7 @@ int main(int argc, char** argv) {
     const int first_plugin_argument = filtered_real_plugins ? 2 : (family_dispatch ? argc : 1);
     const std::set<std::string> audit_types{
         "GMST", "WRLD", "CELL", "LAND", "STAT", "LIGH", "SOUN", "REFR", "ACHR", "ACRE",
-        "WTHR", "CLMT", "WATR", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
+        "WTHR", "CLMT", "WATR", "GRAS", "TREE", "LVLC", "LVLI", "LVSP", "NPC_", "CREA", "WEAP", "ARMO", "CLOT", "BOOK",
         "ALCH", "INGR", "MISC", "SPEL", "ENCH", "DIAL", "INFO", "QUST", "SCPT"};
     for (int argument = first_plugin_argument; argument < argc; ++argument) {
         keening::ESMReader real_reader;
@@ -1875,8 +1922,10 @@ int main(int argc, char** argv) {
         }
         if (real_reader.count_of("WTHR") != real_world.weathers.size() ||
             real_reader.count_of("CLMT") != real_world.climates.size() ||
-            real_reader.count_of("WATR") != real_world.waters.size()) {
-            std::cerr << argv[argument] << ": WTHR/CLMT/WATR semantic counts do not match selected records\n";
+            real_reader.count_of("WATR") != real_world.waters.size() ||
+            real_reader.count_of("GRAS") != real_world.grasses.size() ||
+            real_reader.count_of("TREE") != real_world.trees.size()) {
+            std::cerr << argv[argument] << ": environment/grass/tree semantic counts do not match selected records\n";
             return 1;
         }
         if (real_reader.count_of("ALCH") != real_world.alchemies.size() ||

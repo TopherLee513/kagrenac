@@ -988,7 +988,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         // records out of this first world pass; Keening's general reader still
         // exposes them to audits and later gameplay loaders.
         static const std::set<std::string> runtime_record_types = {
-            "WRLD", "CELL", "LAND", "TXST", "REGN", "WTHR", "CLMT", "WATR",
+            "WRLD", "CELL", "LAND", "TXST", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE",
             "STAT", "CONT", "DOOR", "ACTI", "LIGH",
             "WEAP", "AMMO", "ARMO", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
             "NPC_", "CREA", "LTEX", "REFR", "ACHR", "ACRE"

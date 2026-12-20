@@ -46,6 +46,12 @@ Tes4RecordRegistry build_tes4_registry() {
     add("WATR", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_water(r, w.waters);
     });
+    add("GRAS", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_grass(r, w.grasses);
+    });
+    add("TREE", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_tree(r, w.trees);
+    });
 
     // Objects
     add("STAT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {

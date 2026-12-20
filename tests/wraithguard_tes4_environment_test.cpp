@@ -11,6 +11,7 @@ int main() {
     keening::tes4::WorldData world;
     auto& source = world.waters.emplace_back();
     source.form_id = 0x01000042;
+    source.raw_visual_data.resize(196);
     source.editor_id = "WastelandWater";
     source.noise_map = "textures/water/noise.dds";
     source.material_id = "Metal";
@@ -36,6 +37,7 @@ int main() {
     assert(surface.has_value());
     assert(surface->form_id == source.form_id && surface->editor_id == "WastelandWater");
     assert(surface->noise_map == source.noise_map && surface->material_id == source.material_id);
+    assert(surface->has_visual_data);
     assert(close(surface->shallow_color.r, 64.0f / 255.0f));
     assert(close(surface->shallow_color.g, 128.0f / 255.0f));
     assert(close(surface->shallow_color.b, 192.0f / 255.0f));
