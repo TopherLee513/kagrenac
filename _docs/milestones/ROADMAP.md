@@ -53,9 +53,16 @@ portable resolution as the data foundation for each slice:
 3. Add the world environment: water, lighting, sky/weather, ambient sound and
    location audio. Then make simple world interactions reliable, starting
    with doors and cell transitions.
-4. Add readable books and basic inventory/container interactions.
-5. Expand into NPCs and creatures, skeletons/animation, VFX/SFX, combat,
-   dialogue, scripts, and quests.
+4. Add Morrowind actor foundations: meshes, skeletons, and animations, followed
+   by character creation/profile data (name, race, class, attributes, skills,
+   and derived stats).
+5. Add dialogue, then AI packages and navigation needed to make NPCs behave.
+6. Attach and execute MWScript for objects, actors, dialogue, and quests.
+   Preserve a runtime-compatible interpreter as the behavioral reference;
+   allow baked GDScript generation for a tested subset with explicit reports
+   for commands that need runtime support.
+7. Add readable books and basic inventory/container interactions, then expand
+   into more complex combat, magic, VFX/SFX, and quest progression.
 
 Keep each game’s menus and presentation theme data-driven. Wraithguard should
 prepare a game-specific main-menu description and resolve its textures, sounds,
@@ -186,12 +193,15 @@ build.
   `sunder-audio` shares that FFmpeg backend when a decoder is real. Choosing
   a sound record, volume, and world position stays in Wraithguard and the
   gameplay façade. Archive reads already return the bytes.
-- Bake and live play walk the same records twice. `Pipeline` /
-  `SceneBuilder` bake `.tscn` files from `WorldData`. `GodowindRuntime` keeps
-  its own `WorldData`, mounts archives itself, and builds `ArrayMesh` nodes
-  in `runtime.cpp`. Both call `wraithguard::tes3::CellContent` and
-  `PreparedModel` for the prepared cell, then the adapter is the only place
-  that creates Godot meshes.
+- Bake and live play still do not share a complete prepared-world path.
+  `Pipeline` / `SceneBuilder` bake `.tscn` files from `WorldData`, while
+  `GodowindRuntime` keeps its own `WorldData` and archive mounts. Live TES3
+  terrain is still built in `runtime.cpp`; TES4 CELL and terrain realization
+  has been split into `godowind_runtime_world` and
+  `godowind_runtime_terrain`, but those components still construct Godot nodes
+  from Keening records directly. Wraithguard has an engine-neutral TES4 LAND
+  texture-weight resolver; moving shared prepared-world descriptions across
+  both bake and live paths remains open.
 - Two export trees exist: `wraithguard::ExportLayout` and the Godot
   `godowind::ExportLayout` resource. The Godot resource projects the portable
   paths.

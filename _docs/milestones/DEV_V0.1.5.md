@@ -159,11 +159,13 @@ a file into `kagrenac/` does not complete a handler.
 
 Prioritize visible game-world slices in this order: Morrowind and Oblivion
 terrain (including texture layers and collision), static meshes and their
-materials/collision, world environment, simple door interactions, books and
-basic inventory. Expand to actors, animation, VFX/SFX, combat, dialogue,
-scripts, and quests after those foundations are reliable. This is a delivery
-order, not a reduction in the requirement to keep parsing work complete and
-auditable.
+materials/collision, world environment, and simple door interactions. Then
+advance Morrowind character meshes/skeletons/animations, character profiles,
+dialogue, AI packages, and MWScript attachments/execution. Keep script
+interpretation authoritative at runtime; make GDScript baking an optional,
+verified-subset output. Books, basic inventory, and then more complex combat,
+magic, VFX/SFX, and quest progression follow. This is delivery order, not a
+reduction in the requirement to keep parsing work complete and auditable.
 
 - [ ] Consolidate effective-record and record-to-asset resolution used by
   streaming and baking.
