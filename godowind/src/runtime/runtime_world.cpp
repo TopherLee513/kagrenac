@@ -204,6 +204,11 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         editor_ids[record.form_id] = record.editor_id;
         if (lower_copy(record.editor_id) == "xmarkerheading") player_heading_ids.insert(record.form_id);
     }
+    for (const auto& record : m_tes4_world.static_collections) {
+        models[record.form_id] = record.model_path;
+        names[record.form_id] = record.editor_id;
+        editor_ids[record.form_id] = record.editor_id;
+    }
     for (const auto& record : m_tes4_world.movable_statics) {
         models[record.form_id] = record.model_path;
         names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;

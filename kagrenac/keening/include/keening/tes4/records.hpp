@@ -556,6 +556,27 @@ struct StaticRecord {
     float health = 0.0f;               // DATA - health
 };
 
+struct StaticCollectionPlacement {
+    Vector3 position;
+    Vector3 rotation;
+    float scale = 1.0f;
+};
+
+struct StaticCollectionPart {
+    FormID static_id = 0;
+    std::vector<StaticCollectionPlacement> placements;
+};
+
+struct StaticCollectionRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    ModelPath model_path;
+    std::array<int16_t, 6> bounds{};
+    std::vector<StaticCollectionPart> parts;
+    std::vector<SubRecord> model_subrecords;
+    std::vector<SubRecord> extension_subrecords;
+};
+
 /** Fallout-family movable static mesh, with opaque extension payloads retained. */
 struct MovableStaticRecord {
     FormID form_id = 0;
@@ -1528,6 +1549,7 @@ struct WorldData {
     
     // Objects
     std::vector<StaticRecord> statics;
+    std::vector<StaticCollectionRecord> static_collections;
     std::vector<MovableStaticRecord> movable_statics;
     std::vector<FurnitureRecord> furniture;
     std::vector<ContainerRecord> containers;
@@ -1600,6 +1622,7 @@ struct WorldData {
     std::map<FormID, LandRecord*> lands_by_id;
     std::map<FormID, LandRecord*> lands_by_cell_id;
     std::map<FormID, StaticRecord*> statics_by_id;
+    std::map<FormID, StaticCollectionRecord*> static_collections_by_id;
     std::map<FormID, MovableStaticRecord*> movable_statics_by_id;
     std::map<FormID, FurnitureRecord*> furniture_by_id;
     std::map<FormID, NPCRecord*> npcs_by_id;

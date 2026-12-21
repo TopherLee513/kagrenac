@@ -735,6 +735,50 @@ bool RecordParser::ingest_static(const ESMRecord& rec, std::vector<StaticRecord>
     return true;
 }
 
+bool RecordParser::ingest_static_collection(
+    const ESMRecord& rec, std::vector<StaticCollectionRecord>& out) {
+    StaticCollectionRecord collection;
+    collection.form_id = rec.form_id;
+    collection.editor_id = rec.get_string("EDID");
+    collection.model_path = rec.get_string("MODL");
+    StaticCollectionPart* current_part = nullptr;
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "OBND" && sub.data.size() >= sizeof(int16_t) * collection.bounds.size()) {
+            for (size_t i = 0; i < collection.bounds.size(); ++i)
+                collection.bounds[i] = read_int16(&sub, i * sizeof(int16_t));
+        } else if (sub.type == "ONAM" && sub.data.size() >= sizeof(FormID)) {
+            collection.parts.push_back({});
+            current_part = &collection.parts.back();
+            current_part->static_id = read_formid(&sub);
+        } else if (sub.type == "DATA" && current_part != nullptr) {
+            constexpr size_t placement_size = sizeof(float) * 7;
+            const size_t count = sub.data.size() / placement_size;
+            current_part->placements.reserve(current_part->placements.size() + count);
+            for (size_t i = 0; i < count; ++i) {
+                const size_t offset = i * placement_size;
+                StaticCollectionPlacement placement;
+                placement.position = {read_float(&sub, offset), read_float(&sub, offset + 4),
+                                      read_float(&sub, offset + 8)};
+                placement.rotation = {read_float(&sub, offset + 12), read_float(&sub, offset + 16),
+                                      read_float(&sub, offset + 20)};
+                placement.scale = read_float(&sub, offset + 24);
+                current_part->placements.push_back(placement);
+            }
+            if (sub.data.size() % placement_size != 0)
+                collection.extension_subrecords.push_back(sub);
+        } else if (sub.type.starts_with("MOD") || sub.type.starts_with("MO2") ||
+                   sub.type.starts_with("MO3") || sub.type.starts_with("MO4")) {
+            collection.model_subrecords.push_back(sub);
+        } else if (sub.type != "EDID" && sub.type != "OBND" && sub.type != "ONAM") {
+            collection.extension_subrecords.push_back(sub);
+        }
+    }
+
+    out.push_back(std::move(collection));
+    return true;
+}
+
 bool RecordParser::ingest_movable_static(const ESMRecord& rec, std::vector<MovableStaticRecord>& out) {
     MovableStaticRecord movable;
     movable.form_id = rec.form_id;
@@ -1593,7 +1637,7 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
             world.masters.push_back(master.name);
     }
 
-    world.total_objects = world.statics.size() + world.movable_statics.size() +
+    world.total_objects = world.statics.size() + world.static_collections.size() + world.movable_statics.size() +
                           world.furniture.size() + world.containers.size() +
                           world.doors.size() + world.activators.size() + world.lights.size();
     world.total_items = world.weapons.size() + world.ammunition.size() + world.armors.size() +
@@ -1618,6 +1662,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.lands_by_id.clear();
     world.lands_by_cell_id.clear();
     world.statics_by_id.clear();
+    world.static_collections_by_id.clear();
     world.movable_statics_by_id.clear();
     world.furniture_by_id.clear();
     world.npcs_by_id.clear();
@@ -1645,6 +1690,8 @@ void RecordParser::build_indexes(WorldData& world) {
     }
     for (auto& movable : world.movable_statics)
         world.movable_statics_by_id[movable.form_id] = &movable;
+    for (auto& collection : world.static_collections)
+        world.static_collections_by_id[collection.form_id] = &collection;
     for (auto& weather : world.weathers)
         world.weathers_by_id[weather.form_id] = &weather;
     for (auto& climate : world.climates)

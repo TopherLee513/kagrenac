@@ -746,6 +746,34 @@ int main(int argc, char** argv) {
     auto movable_static_group = grup(fourcc("MSTT"), 0, movable_static_record);
     file.insert(file.end(), movable_static_group.begin(), movable_static_group.end());
 
+    std::vector<uint8_t> collection_payload;
+    sub(collection_payload, "EDID", str("TestStaticCollection"));
+    std::vector<uint8_t> collection_bounds;
+    for (const int16_t value : {-100, -200, -300, 100, 200, 300})
+        u16(collection_bounds, static_cast<uint16_t>(value));
+    sub(collection_payload, "OBND", collection_bounds);
+    sub(collection_payload, "MODL", str("Meshes\\Collections\\Test.nif"));
+    sub(collection_payload, "MODT", {0x31, 0x32});
+    std::vector<uint8_t> collection_part; u32(collection_part, 0x01000001);
+    sub(collection_payload, "ONAM", collection_part);
+    std::vector<uint8_t> collection_placements;
+    const std::array<std::array<float, 7>, 2> first_part_placements{{
+        {1.0f, 2.0f, 3.0f, 0.1f, 0.2f, 0.3f, 1.0f},
+        {4.0f, 5.0f, 6.0f, 0.4f, 0.5f, 0.6f, 0.75f}}};
+    for (const auto& placement : first_part_placements)
+        for (const float value : placement) f32(collection_placements, value);
+    sub(collection_payload, "DATA", collection_placements);
+    collection_part.clear(); u32(collection_part, 0x01000004);
+    sub(collection_payload, "ONAM", collection_part);
+    collection_placements.clear();
+    for (const float value : std::array<float, 7>{-1.0f, -2.0f, -3.0f, 0.0f, 0.5f, 1.0f, 2.0f})
+        f32(collection_placements, value);
+    sub(collection_payload, "DATA", collection_placements);
+    sub(collection_payload, "CNAM", {0xde, 0xad});
+    const auto collection_group = grup(fourcc("SCOL"), 0,
+        record("SCOL", 0x01000099, collection_payload));
+    file.insert(file.end(), collection_group.begin(), collection_group.end());
+
     std::vector<uint8_t> form_list_payload;
     sub(form_list_payload, "EDID", str("TestFormList"));
     std::vector<uint8_t> form_list_entry; u32(form_list_entry, 0x01000004);
@@ -1999,6 +2027,25 @@ int main(int argc, char** argv) {
         assert(creature.spells == std::vector<keening::FormID>{0x0100100e});
     }
     assert(world.statics.size() == 1);
+    assert(world.static_collections.size() == 1 && world.static_collections_by_id.size() == 1);
+    const auto& static_collection = world.static_collections.front();
+    assert(static_collection.form_id == 0x01000099);
+    assert(static_collection.editor_id == "TestStaticCollection");
+    assert(static_collection.model_path == R"(Meshes\Collections\Test.nif)");
+    assert((static_collection.bounds == std::array<int16_t, 6>{-100, -200, -300, 100, 200, 300}));
+    assert(static_collection.parts.size() == 2);
+    assert(static_collection.parts[0].static_id == 0x01000001);
+    assert(static_collection.parts[0].placements.size() == 2);
+    assert(static_collection.parts[0].placements[0].position.x == 1.0f);
+    assert(static_collection.parts[0].placements[0].rotation.z == 0.3f);
+    assert(static_collection.parts[0].placements[1].scale == 0.75f);
+    assert(static_collection.parts[1].static_id == 0x01000004);
+    assert(static_collection.parts[1].placements.size() == 1);
+    assert(static_collection.parts[1].placements[0].position.y == -2.0f);
+    assert(static_collection.parts[1].placements[0].scale == 2.0f);
+    assert(static_collection.model_subrecords.size() == 2);
+    assert(static_collection.extension_subrecords.size() == 1);
+    assert(world.unhandled_type_counts.find("SCOL") == world.unhandled_type_counts.end());
     assert(world.movable_statics.size() == 1 && world.movable_statics_by_id.size() == 1);
     const auto& movable_static = world.movable_statics.front();
     assert(movable_static.form_id == 0x01000004 && movable_static.editor_id == "TestMovableStatic");

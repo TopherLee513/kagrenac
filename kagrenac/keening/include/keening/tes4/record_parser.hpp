@@ -125,6 +125,7 @@ public:
     bool ingest_grass(const ESMRecord& rec, std::vector<GrassRecord>& out);
     bool ingest_tree(const ESMRecord& rec, std::vector<TreeRecord>& out);
     bool ingest_static(const ESMRecord& rec, std::vector<StaticRecord>& out);
+    bool ingest_static_collection(const ESMRecord& rec, std::vector<StaticCollectionRecord>& out);
     bool ingest_movable_static(const ESMRecord& rec, std::vector<MovableStaticRecord>& out);
     bool ingest_form_list(const ESMRecord& rec, std::vector<FormListRecord>& out);
     bool ingest_key_item(const ESMRecord& rec, std::vector<KeyItemRecord>& out);

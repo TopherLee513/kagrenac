@@ -57,6 +57,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("STAT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_static(r, w.statics);
     });
+    add("SCOL", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_static_collection(r, w.static_collections);
+    });
     add("MSTT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_movable_static(r, w.movable_statics);
     });
