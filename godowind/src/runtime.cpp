@@ -995,8 +995,9 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         static const std::set<std::string> runtime_record_types = {
             "WRLD", "CELL", "LAND", "TXST", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE",
             "STAT", "SCOL", "MSTT", "FURN", "CONT", "DOOR", "ACTI", "LIGH", "KEYM", "FLST",
-            "WEAP", "AMMO", "ARMO", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
-            "NPC_", "CREA", "LTEX", "REFR", "ACHR", "ACRE"
+            "WEAP", "AMMO", "ARMO", "ARMA", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
+            "NPC_", "CREA", "RACE", "HDPT", "HAIR", "EYES", "BPTD", "CLAS", "FACT", "PACK",
+            "LTEX", "REFR", "ACHR", "ACRE"
         };
         keening::tes4::RecordParser tes4_parser;
         int loaded = 0;

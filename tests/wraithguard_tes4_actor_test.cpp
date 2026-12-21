@@ -1,4 +1,5 @@
 #include <wraithguard/core/tes4_actor.hpp>
+#include <keening/tes4/record_parser.hpp>
 
 #include <cassert>
 #include <variant>
@@ -18,6 +19,7 @@ int main() {
     npc.template_id = 0x01000003;
     npc.combat_style = 0x01000004;
     npc.configuration_flags = 0x00000021;
+    npc.height = 1.25f;
     npc.ai_flags = 0x00000008;
     npc.ai_services = 0x00000010;
     npc.inventory.emplace_back(0x01000005, 2);
@@ -33,6 +35,7 @@ int main() {
     assert(npc_definition.model_path == npc.model_path);
     assert(npc_definition.race_id == npc.race_id);
     assert(npc_definition.class_id == npc.class_id);
+    assert(npc_definition.base_scale == npc.height && npc_definition.has_base_scale);
     assert(npc_definition.inventory == npc.inventory);
     assert(npc_definition.spells == npc.spells);
     assert(npc_definition.factions.size() == 1);
@@ -68,4 +71,77 @@ int main() {
     assert(creature_definition.spells == creature.spells);
     assert(std::get<CreatureRecord>(creature_definition.source_record).sound_groups.size() ==
            creature.sound_groups.size());
+
+    WorldData world;
+    RaceRecord race;
+    race.form_id = 0x01001000;
+    race.female_body_parts.push_back({0, "Meshes/FemaleBody.nif", {}, {}, {}});
+    race.male_body_parts.push_back({0, "Meshes/MaleBody.nif", {}, {}, {}});
+    race.female_head_parts.push_back({0, "Meshes/FemaleHead.nif", {}, {}, {}});
+    race.male_head_parts.push_back({0, "Meshes/MaleHead.nif", {}, {}, {}});
+    race.male_default_hair_id = 0x01001020;
+    race.female_default_hair_id = 0x01001021;
+    race.eye_ids.push_back(0x01001030);
+    world.races.push_back(race);
+
+    HeadPartRecord head;
+    head.form_id = 0x01001010;
+    head.model_path = "Meshes/Head.nif";
+    head.extra_parts.push_back(0x01001011);
+    world.head_parts.push_back(head);
+    HeadPartRecord extra_head;
+    extra_head.form_id = 0x01001011;
+    extra_head.model_path = "Meshes/Mouth.nif";
+    extra_head.extra_parts.push_back(0x01001010); // Cycles must not duplicate parts.
+    world.head_parts.push_back(extra_head);
+
+    HairRecord hair;
+    hair.form_id = 0x01001021;
+    hair.model_path = "Meshes/Hair.nif";
+    world.hairs.push_back(hair);
+    HairRecord male_hair;
+    male_hair.form_id = 0x01001020;
+    male_hair.model_path = "Meshes/MaleHair.nif";
+    world.hairs.push_back(male_hair);
+    EyesRecord eyes;
+    eyes.form_id = 0x01001030;
+    eyes.texture_path = "Textures/Eyes.dds";
+    world.eyes.push_back(eyes);
+    RecordParser::build_indexes(world);
+
+    NPCRecord female_npc;
+    female_npc.race_id = race.form_id;
+    female_npc.configuration_flags = 1;
+    female_npc.head_parts.push_back(head.form_id);
+    female_npc.eye_ids.push_back(eyes.form_id);
+    const auto female_appearance = wraithguard::tes4::resolve_npc_appearance(world, female_npc);
+    assert(female_appearance.female);
+    assert(female_appearance.model_parts.size() == 4);
+    assert(female_appearance.model_parts[0].model_path == "Meshes/FemaleBody.nif");
+    assert(female_appearance.model_parts[1].model_path == "Meshes/Head.nif");
+    assert(female_appearance.model_parts[2].model_path == "Meshes/Mouth.nif");
+    assert(female_appearance.model_parts[3].model_path == "Meshes/Hair.nif");
+    assert(female_appearance.eye_texture_paths.size() == 1);
+    assert(female_appearance.eye_texture_paths.front() == "Textures/Eyes.dds");
+    assert(female_appearance.unresolved_form_ids.empty());
+
+    NPCRecord male_npc;
+    male_npc.race_id = race.form_id;
+    const auto male_appearance = wraithguard::tes4::resolve_npc_appearance(world, male_npc);
+    assert(!male_appearance.female);
+    assert(male_appearance.model_parts.size() == 3);
+    assert(male_appearance.model_parts[0].model_path == "Meshes/MaleBody.nif");
+    assert(male_appearance.model_parts[1].model_path == "Meshes/MaleHead.nif");
+    assert(male_appearance.model_parts[2].model_path == "Meshes/MaleHair.nif");
+
+    NPCRecord partial_npc;
+    partial_npc.race_id = 0x0100FFFF;
+    partial_npc.head_parts.push_back(head.form_id);
+    partial_npc.hair_id = hair.form_id;
+    partial_npc.eye_ids.push_back(eyes.form_id);
+    const auto partial_appearance = wraithguard::tes4::resolve_npc_appearance(world, partial_npc);
+    assert(partial_appearance.model_parts.size() == 3);
+    assert(partial_appearance.eye_texture_paths.size() == 1);
+    assert(partial_appearance.unresolved_form_ids.size() == 1);
+    assert(partial_appearance.unresolved_form_ids.front() == partial_npc.race_id);
 }

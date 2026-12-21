@@ -46,7 +46,25 @@ struct ActorDefinition {
     std::variant<keening::tes4::NPCRecord, keening::tes4::CreatureRecord> source_record;
 };
 
+struct ActorModelPart {
+    enum class Kind : std::uint8_t { Body, Head, Hair };
+    Kind kind = Kind::Body;
+    keening::tes4::FormID source_form_id = 0;
+    std::uint32_t part_index = 0;
+    std::string model_path;
+};
+
+/** Race- and NPC-selected model paths for an unarmored TES4-family actor. */
+struct ActorAppearance {
+    bool female = false;
+    std::vector<ActorModelPart> model_parts;
+    std::vector<std::string> eye_texture_paths;
+    std::vector<keening::tes4::FormID> unresolved_form_ids;
+};
+
 ActorDefinition actor_definition(const keening::tes4::NPCRecord& record);
 ActorDefinition actor_definition(const keening::tes4::CreatureRecord& record);
+ActorAppearance resolve_npc_appearance(const keening::tes4::WorldData& world,
+                                       const keening::tes4::NPCRecord& record);
 
 } // namespace wraithguard::tes4

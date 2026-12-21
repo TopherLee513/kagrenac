@@ -1271,6 +1271,14 @@ struct ClassRecord {
 };
 
 struct RaceRecord {
+    struct ModelPart {
+        uint32_t index = 0;
+        ModelPath model_path;
+        TexturePath icon_path;
+        TexturePath message_icon_path;
+        std::map<std::string, std::vector<uint8_t>> model_metadata;
+    };
+
     FormID form_id = 0;                  // FormID
     std::string editor_id;               // EDID
     std::string display_name;           // FULL
@@ -1293,6 +1301,25 @@ struct RaceRecord {
     std::string female_hair;            // FNAM - female hair
     std::vector<FormID> powers;         // SPEL - racial powers
     std::vector<FormID> abilities;      // SPEL - racial abilities
+    // FO3/FNV RACE body/head model collections grouped by sex.
+    std::vector<ModelPart> male_head_parts;
+    std::vector<ModelPart> female_head_parts;
+    std::vector<ModelPart> male_body_parts;
+    std::vector<ModelPart> female_body_parts;
+    std::vector<FormID> hair_ids;
+    std::vector<FormID> eye_ids;
+    FormID male_default_hair_id = 0;
+    FormID female_default_hair_id = 0;
+    uint8_t male_hair_color = 0;
+    uint8_t female_hair_color = 0;
+    FormID male_voice_id = 0;
+    FormID female_voice_id = 0;
+    float male_height = 1.0f;
+    float female_height = 1.0f;
+    float male_weight = 0.0f;
+    float female_weight = 0.0f;
+    uint32_t race_flags = 0;
+    std::vector<uint8_t> raw_data;
 };
 
 struct FactionRecord {
@@ -1626,6 +1653,7 @@ struct WorldData {
     std::map<FormID, MovableStaticRecord*> movable_statics_by_id;
     std::map<FormID, FurnitureRecord*> furniture_by_id;
     std::map<FormID, NPCRecord*> npcs_by_id;
+    std::map<FormID, RaceRecord*> races_by_id;
     std::map<FormID, WeaponRecord*> weapons_by_id;
     std::map<FormID, AmmunitionRecord*> ammunition_by_id;
     std::map<FormID, ArmorRecord*> armors_by_id;

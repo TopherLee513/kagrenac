@@ -163,7 +163,8 @@ public:
     bool ingest_creature(const ESMRecord& rec, std::vector<CreatureRecord>& out,
                          GameId game_id = GameId::Tes4);
     bool ingest_class(const ESMRecord& rec, std::vector<ClassRecord>& out);
-    bool ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& out);
+    bool ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& out,
+                     GameId game = GameId::Unknown);
     bool ingest_faction(const ESMRecord& rec, std::vector<FactionRecord>& out);
     bool ingest_birthsign(const ESMRecord& rec, std::vector<BirthsignRecord>& out);
 

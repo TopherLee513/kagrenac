@@ -1,5 +1,9 @@
 #include <wraithguard/core/tes4_actor.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <set>
+
 namespace wraithguard::tes4 {
 
 ActorDefinition actor_definition(const keening::tes4::NPCRecord& record) {
@@ -16,6 +20,7 @@ ActorDefinition actor_definition(const keening::tes4::NPCRecord& record) {
     result.template_id = record.template_id;
     result.combat_style_id = record.combat_style;
     result.base_scale = record.height;
+    result.has_base_scale = std::isfinite(record.height) && record.height > 0.0f;
     result.configuration_flags = record.configuration_flags;
     result.ai_flags = record.ai_flags;
     result.ai_services = record.ai_services;
@@ -51,6 +56,84 @@ ActorDefinition actor_definition(const keening::tes4::CreatureRecord& record) {
     result.spells = record.spells;
     result.factions = record.factions;
     result.source_record = record;
+    return result;
+}
+
+ActorAppearance resolve_npc_appearance(const keening::tes4::WorldData& world,
+                                       const keening::tes4::NPCRecord& record) {
+    using ModelPart = keening::tes4::RaceRecord::ModelPart;
+    using PartKind = ActorModelPart::Kind;
+
+    ActorAppearance result;
+    // In TES4-family NPC ACBS flags, bit 0 selects the female appearance.
+    result.female = (record.configuration_flags & 0x00000001u) != 0;
+
+    const keening::tes4::RaceRecord* race = nullptr;
+    if (const auto found = world.races_by_id.find(record.race_id);
+        found != world.races_by_id.end()) race = found->second;
+    if (race == nullptr) {
+        if (record.race_id != 0) result.unresolved_form_ids.push_back(record.race_id);
+    } else {
+        const auto& body_parts = result.female ? race->female_body_parts : race->male_body_parts;
+        for (const ModelPart& part : body_parts) {
+            if (!part.model_path.empty())
+                result.model_parts.push_back({PartKind::Body, race->form_id, part.index, part.model_path});
+        }
+        if (body_parts.empty()) {
+            const auto& legacy_body = result.female ? race->female_body : race->male_body;
+            if (!legacy_body.empty())
+                result.model_parts.push_back({PartKind::Body, race->form_id, 0, legacy_body});
+        }
+    }
+
+    std::vector<keening::tes4::FormID> selected_head_parts = record.head_parts;
+    if (selected_head_parts.empty()) {
+        if (race != nullptr) {
+            const auto& race_head_parts = result.female ? race->female_head_parts : race->male_head_parts;
+            for (const auto& part : race_head_parts) {
+                if (!part.model_path.empty())
+                    result.model_parts.push_back({PartKind::Head, race->form_id, part.index, part.model_path});
+            }
+        }
+    } else {
+        std::set<keening::tes4::FormID> visited;
+        std::vector<keening::tes4::FormID> pending(selected_head_parts.rbegin(), selected_head_parts.rend());
+        while (!pending.empty()) {
+            const auto id = pending.back();
+            pending.pop_back();
+            if (id == 0 || !visited.insert(id).second) continue;
+            const auto found = world.head_parts_by_id.find(id);
+            if (found == world.head_parts_by_id.end() || found->second == nullptr) {
+                result.unresolved_form_ids.push_back(id);
+                continue;
+            }
+            const auto& part = *found->second;
+            if (!part.model_path.empty())
+                result.model_parts.push_back({PartKind::Head, part.form_id, 0, part.model_path});
+            for (auto extra = part.extra_parts.rbegin(); extra != part.extra_parts.rend(); ++extra)
+                pending.push_back(*extra);
+        }
+    }
+
+    auto hair_id = record.hair_id;
+    if (hair_id == 0 && race != nullptr)
+        hair_id = result.female ? race->female_default_hair_id : race->male_default_hair_id;
+    if (hair_id != 0) {
+        const auto found = world.hairs_by_id.find(hair_id);
+        if (found == world.hairs_by_id.end() || found->second == nullptr)
+            result.unresolved_form_ids.push_back(hair_id);
+        else if (!found->second->model_path.empty())
+            result.model_parts.push_back({PartKind::Hair, hair_id, 0, found->second->model_path});
+    }
+
+    const auto& eye_ids = record.eye_ids.empty() && race != nullptr ? race->eye_ids : record.eye_ids;
+    for (const auto eye_id : eye_ids) {
+        const auto found = world.eyes_by_id.find(eye_id);
+        if (found == world.eyes_by_id.end() || found->second == nullptr)
+            result.unresolved_form_ids.push_back(eye_id);
+        else if (!found->second->texture_path.empty())
+            result.eye_texture_paths.push_back(found->second->texture_path);
+    }
     return result;
 }
 

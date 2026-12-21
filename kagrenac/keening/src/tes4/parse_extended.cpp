@@ -1052,19 +1052,32 @@ bool RecordParser::parse_classes(const ESMReader& reader, std::vector<ClassRecor
     return true;
 }
 
-bool RecordParser::ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& out) {
+bool RecordParser::ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& out, GameId game) {
     RaceRecord r;
     r.form_id = rec.form_id;
     r.editor_id = rec.get_string("EDID");
     r.display_name = rec.get_string("FULL");
     r.description = rec.get_string("DESC");
-    r.male_body = rec.get_string("BNAM");
-    r.female_body = rec.get_string("CNAM");
-    r.male_hair = rec.get_string("MNAM");
-    r.female_hair = rec.get_string("FNAM");
-    if (const auto* data = rec.find("DATA")) {
-        // Attribute bonuses: up to 8 int8/int32 — best effort
-        if (data->data.size() >= 8) {
+    const bool fallout_layout = game == GameId::Fo3 || game == GameId::Fnv;
+    const SubRecord* data = rec.find("DATA");
+    if (data) {
+        r.raw_data = data->data;
+        if (fallout_layout && data->data.size() >= 36) {
+            // FO3/FNV RACE DATA contains seven (skill, bonus) byte pairs,
+            // two unused bytes, four floats, then the race flags.
+            for (size_t i = 0; i < 7; ++i) {
+                const auto skill = static_cast<int8_t>(read_uint8(data, i * 2));
+                const auto bonus = static_cast<int8_t>(read_uint8(data, i * 2 + 1));
+                if (skill >= 0) r.skill_bonuses[static_cast<uint32_t>(skill)] = bonus;
+            }
+            r.male_height = read_float(data, 16);
+            r.female_height = read_float(data, 20);
+            r.male_weight = read_float(data, 24);
+            r.female_weight = read_float(data, 28);
+            r.race_flags = read_uint32(data, 32);
+        } else if (!fallout_layout && data->data.size() >= 8) {
+            // Keep the existing best-effort Oblivion attribute interpretation
+            // separate from the documented Fallout byte-pair layout.
             r.attribute_bonuses.strength = static_cast<int32_t>(static_cast<int8_t>(data->data[0]));
             r.attribute_bonuses.intelligence = static_cast<int32_t>(static_cast<int8_t>(data->data[1]));
             r.attribute_bonuses.willpower = static_cast<int32_t>(static_cast<int8_t>(data->data[2]));
@@ -1075,9 +1088,71 @@ bool RecordParser::ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& ou
             r.attribute_bonuses.luck = static_cast<int32_t>(static_cast<int8_t>(data->data[7]));
         }
     }
+
+    enum class ModelSet { None, MaleHead, FemaleHead, MaleBody, FemaleBody };
+    ModelSet model_set = ModelSet::None;
+    RaceRecord::ModelPart* current_part = nullptr;
     for (const auto& sub : rec.subrecords) {
+        if ((sub.type == "NAM0" || sub.type == "NAM1") && fallout_layout) {
+            model_set = ModelSet::None;
+            current_part = nullptr;
+            if (sub.type == "NAM1") model_set = ModelSet::MaleBody;
+            continue;
+        }
+        if (fallout_layout && sub.type == "MNAM") {
+            model_set = model_set == ModelSet::MaleBody || model_set == ModelSet::FemaleBody
+                ? ModelSet::MaleBody : ModelSet::MaleHead;
+            current_part = nullptr;
+            continue;
+        }
+        if (fallout_layout && sub.type == "FNAM") {
+            model_set = model_set == ModelSet::MaleBody || model_set == ModelSet::FemaleBody
+                ? ModelSet::FemaleBody : ModelSet::FemaleHead;
+            current_part = nullptr;
+            continue;
+        }
+        if (fallout_layout && sub.type == "INDX" && sub.data.size() >= 4) {
+            std::vector<RaceRecord::ModelPart>* parts = nullptr;
+            switch (model_set) {
+            case ModelSet::MaleHead: parts = &r.male_head_parts; break;
+            case ModelSet::FemaleHead: parts = &r.female_head_parts; break;
+            case ModelSet::MaleBody: parts = &r.male_body_parts; break;
+            case ModelSet::FemaleBody: parts = &r.female_body_parts; break;
+            case ModelSet::None: break;
+            }
+            if (parts) {
+                parts->emplace_back();
+                parts->back().index = read_uint32(&sub);
+                current_part = &parts->back();
+            }
+            continue;
+        }
+        if (fallout_layout && current_part != nullptr) {
+            if (sub.type == "MODL") current_part->model_path = read_string(&sub);
+            else if (sub.type == "ICON") current_part->icon_path = read_string(&sub);
+            else if (sub.type == "MICO") current_part->message_icon_path = read_string(&sub);
+            else if (sub.type == "MODB" || sub.type == "MODT" || sub.type == "MODS" ||
+                     sub.type == "MODD") current_part->model_metadata[sub.type] = sub.data;
+        }
+
         if ((sub.type == "SPLO" || sub.type == "SPEL") && sub.data.size() >= 4)
             r.powers.push_back(read_formid(&sub, 0));
+        else if (fallout_layout && sub.type == "VTCK" && sub.data.size() >= 8) {
+            r.male_voice_id = read_formid(&sub, 0);
+            r.female_voice_id = read_formid(&sub, 4);
+        } else if (fallout_layout && sub.type == "DNAM" && sub.data.size() >= 8) {
+            r.male_default_hair_id = read_formid(&sub, 0);
+            r.female_default_hair_id = read_formid(&sub, 4);
+        } else if (fallout_layout && sub.type == "CNAM" && sub.data.size() >= 2) {
+            r.male_hair_color = read_uint8(&sub, 0);
+            r.female_hair_color = read_uint8(&sub, 1);
+        } else if (fallout_layout && sub.type == "HNAM") {
+            for (size_t offset = 0; offset + 4 <= sub.data.size(); offset += 4)
+                r.hair_ids.push_back(read_formid(&sub, offset));
+        } else if (fallout_layout && sub.type == "ENAM") {
+            for (size_t offset = 0; offset + 4 <= sub.data.size(); offset += 4)
+                r.eye_ids.push_back(read_formid(&sub, offset));
+        }
     }
     out.push_back(std::move(r));
     return true;
@@ -1085,7 +1160,7 @@ bool RecordParser::ingest_race(const ESMRecord& rec, std::vector<RaceRecord>& ou
 
 bool RecordParser::parse_races(const ESMReader& reader, std::vector<RaceRecord>& out) {
     for (const auto* r : reader.records_of_type("RACE"))
-        ingest_race(*r, out);
+        ingest_race(*r, out, reader.game_id());
     return true;
 }
 

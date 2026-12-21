@@ -163,8 +163,8 @@ Tes4RecordRegistry build_tes4_registry() {
     add("CLAS", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_class(r, w.classes);
     });
-    add("RACE", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
-        return p.ingest_race(r, w.races);
+    reg.add("RACE", [](const ESMRecord& r, ParseContext& ctx) {
+        return ctx.parser.ingest_race(r, ctx.world.races, ctx.game_id);
     });
     add("FACT", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_faction(r, w.factions);

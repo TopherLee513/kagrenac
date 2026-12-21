@@ -36,6 +36,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace godowind {
 namespace {
@@ -218,7 +219,10 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     std::unordered_map<keening::tes4::FormID, std::string> models;
     std::unordered_map<keening::tes4::FormID, std::string> names;
     std::unordered_map<keening::tes4::FormID, std::string> editor_ids;
-    std::unordered_map<keening::tes4::FormID, float> creature_scales;
+    std::unordered_map<keening::tes4::FormID, float> actor_scales;
+    std::set<keening::tes4::FormID> creature_ids;
+    std::set<keening::tes4::FormID> npc_ids;
+    std::unordered_map<keening::tes4::FormID, wraithguard::tes4::ActorAppearance> npc_appearances;
     std::set<keening::tes4::FormID> door_ids;
     std::set<keening::tes4::FormID> light_ids;
     std::set<keening::tes4::FormID> player_heading_ids;
@@ -253,14 +257,20 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         models[actor.form_id] = actor.model_path;
         names[actor.form_id] = actor.display_name.empty() ? actor.editor_id : actor.display_name;
         editor_ids[actor.form_id] = actor.editor_id;
-        creature_scales[actor.form_id] = actor.has_base_scale ? actor.base_scale : 1.0f;
+        actor_scales[actor.form_id] = actor.has_base_scale ? actor.base_scale : 1.0f;
+        creature_ids.insert(actor.form_id);
     }
     for (const auto& record : m_tes4_world.npcs) {
         const auto actor = wraithguard::tes4::actor_definition(record);
-        if (actor.model_path.empty()) continue;
-        models[actor.form_id] = actor.model_path;
         names[actor.form_id] = actor.display_name.empty() ? actor.editor_id : actor.display_name;
         editor_ids[actor.form_id] = actor.editor_id;
+        if (!actor.model_path.empty()) models[actor.form_id] = actor.model_path;
+        npc_ids.insert(actor.form_id);
+        auto appearance = wraithguard::tes4::resolve_npc_appearance(m_tes4_world, record);
+        if (actor.model_path.empty() && !appearance.model_parts.empty())
+            npc_appearances.emplace(actor.form_id, std::move(appearance));
+        actor_scales[actor.form_id] = actor.has_base_scale && actor.base_scale > 0.0f
+            ? actor.base_scale : 1.0f;
     }
     for (const auto& record : m_tes4_world.furniture) {
         models[record.form_id] = record.model_path;
@@ -302,9 +312,9 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
                                       -ref.position.y / 70.0f);
         const godot::Vector3 euler(ref.rotation.x, ref.rotation.z, -ref.rotation.y);
         float object_scale = ref.scale > 0.0f ? ref.scale : 1.0f;
-        const auto creature_scale = creature_scales.find(ref.base_form_id);
-        if (creature_scale != creature_scales.end()) {
-            object_scale *= creature_scale->second;
+        const auto actor_scale = actor_scales.find(ref.base_form_id);
+        if (actor_scale != actor_scales.end()) {
+            object_scale *= actor_scale->second;
         }
         godot::Basis basis = godot::Basis::from_euler(euler).scaled(godot::Vector3(object_scale, object_scale, object_scale));
         const godot::Transform3D transform(basis, position);
@@ -325,9 +335,16 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         object_root->set_transform(transform);
         object_root->set_meta("tes4_ref_form_id", static_cast<int64_t>(ref.ref_form_id));
         object_root->set_meta("tes4_base_form_id", static_cast<int64_t>(ref.base_form_id));
-        if (creature_scale != creature_scales.end()) {
+        if (creature_ids.count(ref.base_form_id) != 0) {
             object_root->set_meta("tes4_creature", true);
-            object_root->set_meta("tes4_creature_scale", creature_scale->second);
+            object_root->set_meta("tes4_creature_scale", actor_scale->second);
+        } else if (npc_ids.count(ref.base_form_id) != 0) {
+            object_root->set_meta("tes4_npc", true);
+        }
+        const auto npc_appearance = npc_appearances.find(ref.base_form_id);
+        if (npc_appearance != npc_appearances.end()) {
+            object_root->set_meta("tes4_npc", true);
+            object_root->set_meta("tes4_appearance_female", npc_appearance->second.female);
         }
 
         bool collection_parts_realized = false;
@@ -440,6 +457,35 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
             object_root->set_meta("nif_decode_error", "Asset missing, unreadable, or unsupported: " + std_to_gd(model_path));
         }
 
+        godot::AABB actor_appearance_bounds;
+        bool has_actor_appearance_bounds = false;
+        if (npc_appearance != npc_appearances.end()) {
+            int part_index = 0;
+            for (const auto& part : npc_appearance->second.model_parts) {
+                const auto part_mesh = load_tes4_mesh(part.model_path);
+                if (!part_mesh.is_valid() || part_mesh->get_surface_count() == 0) continue;
+                auto* part_visual = memnew(godot::MeshInstance3D);
+                part_visual->set_name(std_to_gd("Appearance_" + std::to_string(part_index++)));
+                part_visual->set_mesh(part_mesh);
+                part_visual->set_meta("nif_decoded", true);
+                part_visual->set_meta("modl", std_to_gd(part.model_path));
+                part_visual->set_meta("tes4_appearance_kind", static_cast<int>(part.kind));
+                part_visual->set_meta("tes4_appearance_source", static_cast<int64_t>(part.source_form_id));
+                part_visual->set_meta("tes4_appearance_part_index", static_cast<int64_t>(part.part_index));
+                object_root->add_child(part_visual);
+                const auto part_bounds = part_mesh->get_aabb();
+                if (!has_actor_appearance_bounds) {
+                    actor_appearance_bounds = part_bounds;
+                    has_actor_appearance_bounds = true;
+                } else {
+                    actor_appearance_bounds = actor_appearance_bounds.merge(part_bounds);
+                }
+                ++rendered;
+            }
+            if (part_index == 0)
+                object_root->set_meta("tes4_appearance_error", "No resolved NPC appearance mesh could be loaded.");
+        }
+
         if (light) {
             for (const auto& record : m_tes4_world.lights) {
                 if (record.form_id != ref.base_form_id) continue;
@@ -461,11 +507,18 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         const bool has_proxy_bounds = has_havok_link && nif_bounds_size.x > 0.01f
             && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
             && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
-        const bool has_creature_bounds = creature_scale != creature_scales.end() && mesh.is_valid()
+        const bool has_creature_bounds = creature_ids.count(ref.base_form_id) != 0 && mesh.is_valid()
             && nif_bounds_size.x > 0.01f && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
             && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
+        const godot::AABB actor_bounds = has_actor_appearance_bounds ? actor_appearance_bounds : nif_bounds;
+        const godot::Vector3 actor_bounds_size = actor_bounds.size;
+        const float actor_bounds_largest = std::max({actor_bounds_size.x, actor_bounds_size.y, actor_bounds_size.z});
+        const bool has_npc_bounds = npc_ids.count(ref.base_form_id) != 0 &&
+            (has_actor_appearance_bounds || mesh.is_valid())
+            && actor_bounds_size.x > 0.01f && actor_bounds_size.y > 0.01f && actor_bounds_size.z > 0.01f
+            && std::isfinite(actor_bounds_largest) && actor_bounds_largest <= 100.0f;
         const bool solid = !collection_parts_realized && !marker &&
-            (door || !faces.is_empty() || has_proxy_bounds || has_creature_bounds);
+            (door || !faces.is_empty() || has_proxy_bounds || has_creature_bounds || has_npc_bounds);
         if (solid) {
             auto* body = memnew(godot::StaticBody3D);
             body->set_name("CollisionAndInteraction");
@@ -500,6 +553,14 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
                 shape->set_radius(radius);
                 shape->set_height(std::max(nif_bounds_size.y, radius * 2.0f));
                 collision->set_position(nif_bounds.position + nif_bounds_size * 0.5f);
+                collision->set_shape(shape);
+            } else if (has_npc_bounds) {
+                const float radius = std::max(actor_bounds_size.x, actor_bounds_size.z) * 0.5f;
+                godot::Ref<godot::CapsuleShape3D> shape;
+                shape.instantiate();
+                shape->set_radius(radius);
+                shape->set_height(std::max(actor_bounds_size.y, radius * 2.0f));
+                collision->set_position(actor_bounds.position + actor_bounds_size * 0.5f);
                 collision->set_shape(shape);
             } else {
                 godot::Ref<godot::BoxShape3D> shape;
