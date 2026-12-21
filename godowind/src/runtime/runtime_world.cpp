@@ -216,6 +216,7 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     std::unordered_map<keening::tes4::FormID, std::string> models;
     std::unordered_map<keening::tes4::FormID, std::string> names;
     std::unordered_map<keening::tes4::FormID, std::string> editor_ids;
+    std::unordered_map<keening::tes4::FormID, float> creature_scales;
     std::set<keening::tes4::FormID> door_ids;
     std::set<keening::tes4::FormID> light_ids;
     std::set<keening::tes4::FormID> player_heading_ids;
@@ -244,6 +245,12 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         models[record.form_id] = record.model_path;
         names[record.form_id] = record.editor_id;
         editor_ids[record.form_id] = record.editor_id;
+    }
+    for (const auto& record : m_tes4_world.creatures) {
+        models[record.form_id] = record.model_path;
+        names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
+        editor_ids[record.form_id] = record.editor_id;
+        creature_scales[record.form_id] = record.has_scale ? record.scale : 1.0f;
     }
     for (const auto& record : m_tes4_world.furniture) {
         models[record.form_id] = record.model_path;
@@ -284,7 +291,11 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         const godot::Vector3 position(ref.position.x / 70.0f, ref.position.z / 70.0f,
                                       -ref.position.y / 70.0f);
         const godot::Vector3 euler(ref.rotation.x, ref.rotation.z, -ref.rotation.y);
-        const float object_scale = ref.scale > 0.0f ? ref.scale : 1.0f;
+        float object_scale = ref.scale > 0.0f ? ref.scale : 1.0f;
+        const auto creature_scale = creature_scales.find(ref.base_form_id);
+        if (creature_scale != creature_scales.end()) {
+            object_scale *= creature_scale->second;
+        }
         godot::Basis basis = godot::Basis::from_euler(euler).scaled(godot::Vector3(object_scale, object_scale, object_scale));
         const godot::Transform3D transform(basis, position);
 
@@ -304,6 +315,10 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         object_root->set_transform(transform);
         object_root->set_meta("tes4_ref_form_id", static_cast<int64_t>(ref.ref_form_id));
         object_root->set_meta("tes4_base_form_id", static_cast<int64_t>(ref.base_form_id));
+        if (creature_scale != creature_scales.end()) {
+            object_root->set_meta("tes4_creature", true);
+            object_root->set_meta("tes4_creature_scale", creature_scale->second);
+        }
 
         bool collection_parts_realized = false;
         const auto collection_it = m_tes4_world.static_collections_by_id.find(ref.base_form_id);

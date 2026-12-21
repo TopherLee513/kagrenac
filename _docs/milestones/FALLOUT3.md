@@ -27,6 +27,7 @@ differences inside the shared pipeline instead of building a second library.
 - [x] Expose Fallout 3 in the Godowind game selector, store its install path separately, validate `Fallout3.esm` as TES4, and default the scanned load order to that master.
 - [x] Build `Vault101Demo` from the installed Fallout3.esm in the Godot runtime smoke test: 539 placed references, 367 decoded visuals, and 47 collision bodies. Three locked doors were discovered, and the shared debug-unlock helper clears their locked state. The cell has no `XMarkerHeading`; current test spawning falls back to the cell origin and needs in-game validation.
 - [ ] Load Fallout3.esm into a playable Vault 101 start cell with collision, a player controller, and working door locks/transitions.
+- [x] Resolve TES4-family creature records to their NIF model and place them at `ACRE` transforms, composing base-record and reference scale. The runtime-world library and Godowind extension build, and the Godot headless startup loads the extension; retail visual, animation, collision, and AI behavior are not yet validated.
 
 ### Shared asset/container preflight (verified; not full game support)
 
