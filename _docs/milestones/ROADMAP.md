@@ -194,9 +194,12 @@ build.
   a sound record, volume, and world position stays in Wraithguard and the
   gameplay façade. Archive reads already return the bytes.
 - Bake and live play still do not share a complete prepared-world path.
-  `Pipeline` / `SceneBuilder` bake `.tscn` files from `WorldData`, while
-  `GodowindRuntime` keeps its own `WorldData` and archive mounts. Live TES3
-  terrain is still built in `runtime.cpp`; TES4 CELL and terrain realization
+  `Pipeline` / `SceneBuilder` bake `.tscn` files from `WorldData`; Morrowind
+  CELL references now pass through Wraithguard's portable resolved-cell view,
+  so deleted references are omitted consistently with live loading. The
+  broader scene/resource construction paths remain separate. `GodowindRuntime`
+  keeps its own `WorldData` and archive mounts. Live TES3 terrain is still built
+  in `runtime.cpp`; TES4 CELL and terrain realization
   has been split into `godowind_runtime_world` and
   `godowind_runtime_terrain`, but those components still construct Godot nodes
   from Keening records directly. Wraithguard has an engine-neutral TES4 LAND

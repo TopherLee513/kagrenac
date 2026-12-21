@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Route Morrowind Editor CELL scene references through Wraithguard's portable `resolve_cell_content` view. Baked scenes now omit deleted references like the live runtime and use the portable model-path result; full baked/live world parity remains open.
 - Preserve parsed TES3 NPC inventory, spells, script and death-item links, disposition, gold, AI service flags, thresholds, and AI packages in Wraithguard's portable actor definition. This closes a data-loss gap between Keening records and actor-facing systems; runtime inventory, script execution, and AI behavior are still unimplemented.
 - Preserve Morrowind NIF skin transforms, skeleton-root and bone-node references, bind transforms, and lossless per-vertex weights in Sunder's portable scene and JSON v2 output. Synthetic TES3 skin fixture and scene JSON round-trip pass; full Linux Godot desktop build, all 24 CTest cases, and a Godot headless runtime startup pass. Godot rig realization and retail-asset validation remain open.
 - Resolve Oblivion/TES4 LAND BTXT base layers and ATXT/VTXT per-vertex overlays in portable Wraithguard terrain data, then apply normalized texture weights through the Godot terrain texture-array material while retaining terrain collision. Full Godowind extension link and all 24 CTest cases pass; in-game visual/seam validation remains open.

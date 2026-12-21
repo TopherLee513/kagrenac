@@ -313,13 +313,18 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
                 }
             }
 
+            // Match live-cell resolution: deleted references are absent and
+            // model lookup comes from the portable Wraithguard handoff.
+            const auto portable_cell = tes3::resolve_cell_content(world, model_index, cell);
             size_t ref_i = 0;
-            for (const auto& ref : cell.references) {
+            for (const auto& content : portable_cell.references) {
+                if (!content.reference) continue;
+                const auto& ref = *content.reference;
                 std::string child = "ref_" + std::to_string(ref_i++);
                 std::string label = ref.object_id.empty() ? child : std::string(ref.object_id);
                 for (char& c : label) if (c == '/' || c == '\\' || c == '"' || c == '%' || c == ':') c = '_';
 
-                std::string mesh_hint = normalize_asset_path(model_index.model_path(ref.object_id));
+                std::string mesh_hint = normalize_asset_path(content.model_path);
                 if (!mesh_hint.empty()) {
                     if (mesh_hint.ends_with(".nif")) mesh_hint.replace(mesh_hint.size() - 4, 4, ".gltf");
                     ++meshes_resolved;
@@ -342,7 +347,7 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
                     scene << "[node name=\"" << label << "\" type=\"Node3D\" parent=\".\"]\n";
                     if (!mesh_hint.empty()) scene << "metadata/kagrenac_mesh = \"" << mesh_hint << "\"\n";
                 }
-                write_reference_metadata(scene, ref, model_index.model_path(ref.object_id));
+                write_reference_metadata(scene, ref, content.model_path);
                 const auto origin = tes3_point_to_godot(placement.translation);
                 const auto basis = tes3_rotation_to_godot(placement.rotation);
                 scene << "transform = Transform3D(";
