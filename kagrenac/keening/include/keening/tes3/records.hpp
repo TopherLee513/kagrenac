@@ -710,20 +710,29 @@ struct DialogueCondition {
 
 struct DialogueInfoRecord {
     EditorID topic_id;                  // INAM - topic ID
-    EditorID speaker;                   // ANAM - speaker
+    EditorID speaker;                   // Compatibility alias for ONAM actor
     EditorID previous_info;             // PNAM - previous info
     uint32_t next_info = 0;            // NNAM - next info
     std::string result_script;          // BNAM - result script
-    EditorID cell;                      // CNAM - cell
+    EditorID cell;                      // ANAM - cell filter
     EditorID faction;                   // FNAM - faction
     EditorID actor;                     // ONAM - actor
+    EditorID race;                      // RNAM - speaker race filter
+    EditorID class_id;                  // CNAM - speaker class filter
+    EditorID player_faction;            // DNAM - player faction filter
     EditorID topic;                     // TNAM - topic
     EditorID sound;                     // SNAM - sound
     std::string response_text;          // NAME - response text
     std::string previous_text;          // PNAM - previous text
-    int32_t flags = 0;                 // DATA - flags
-    int32_t type = 0;                  // DATA - type
-    float condition_value = 0.0f;      // DATA - condition value
+    int32_t flags = 0;                 // INFO record-header flags
+    int32_t type = 0;                  // Parent DIAL type
+    int32_t data_type = 0;             // DATA offset 0 (TESCS stores parent DIAL type here)
+    int32_t disposition = 0;            // DATA offset 4
+    int32_t speaker_rank = -1;         // DATA byte 8; 0xFF means unrestricted
+    int32_t speaker_gender = -1;       // DATA byte 9; 0xFF means unrestricted
+    int32_t player_rank = -1;          // DATA byte 10; 0xFF means unrestricted
+    uint8_t data_unknown = 0;          // DATA byte 11
+    float condition_value = 0.0f;      // Legacy alias for disposition
     int32_t condition_function = 0;    // DATA - condition function
     std::vector<std::string> conditions; // Legacy textual condition values
     std::vector<DialogueCondition> parsed_conditions; // SCVR + INTV/FLTV condition chain

@@ -201,9 +201,14 @@ inline json RecordSerializer::to_json<tes3::DialogueInfoRecord>(const tes3::Dial
     }
     return json{{"topic_id", r.topic_id}, {"speaker", r.speaker}, {"previous_info", r.previous_info},
         {"next_info", r.next_info}, {"result_script", r.result_script}, {"cell", r.cell},
-        {"faction", r.faction}, {"actor", r.actor}, {"topic", r.topic}, {"sound", r.sound},
+        {"faction", r.faction}, {"actor", r.actor}, {"race", r.race},
+        {"class_id", r.class_id}, {"player_faction", r.player_faction},
+        {"topic", r.topic}, {"sound", r.sound},
         {"response_text", r.response_text}, {"previous_text", r.previous_text}, {"flags", r.flags},
-        {"type", r.type}, {"condition_value", r.condition_value},
+        {"type", r.type}, {"data_type", r.data_type}, {"disposition", r.disposition},
+        {"speaker_rank", r.speaker_rank}, {"speaker_gender", r.speaker_gender},
+        {"player_rank", r.player_rank}, {"data_unknown", r.data_unknown},
+        {"condition_value", r.condition_value},
         {"condition_function", r.condition_function}, {"conditions", r.conditions},
         {"parsed_conditions", std::move(parsed_conditions)},
         {"quest_stage_flags", r.quest_stage_flags}, {"quest_result", r.quest_result}};
@@ -215,10 +220,18 @@ inline bool RecordSerializer::from_json<tes3::DialogueInfoRecord>(const json& j,
         r.previous_info = j.value("previous_info", ""); r.next_info = j.value("next_info", 0u);
         r.result_script = j.value("result_script", ""); r.cell = j.value("cell", "");
         r.faction = j.value("faction", ""); r.actor = j.value("actor", "");
+        r.race = j.value("race", ""); r.class_id = j.value("class_id", "");
+        r.player_faction = j.value("player_faction", "");
         r.topic = j.value("topic", ""); r.sound = j.value("sound", "");
         r.response_text = j.value("response_text", ""); r.previous_text = j.value("previous_text", "");
         r.flags = j.value("flags", 0); r.type = j.value("type", 0);
         r.condition_value = j.value("condition_value", 0.0f);
+        r.data_type = j.value("data_type", r.type);
+        r.disposition = j.value("disposition", static_cast<int32_t>(r.condition_value));
+        r.speaker_rank = j.value("speaker_rank", -1);
+        r.speaker_gender = j.value("speaker_gender", -1);
+        r.player_rank = j.value("player_rank", -1);
+        r.data_unknown = j.value("data_unknown", uint8_t{0});
         r.condition_function = j.value("condition_function", 0);
         r.conditions = j.value("conditions", std::vector<std::string>{});
         r.parsed_conditions.clear();

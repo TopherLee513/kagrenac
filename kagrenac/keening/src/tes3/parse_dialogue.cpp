@@ -44,23 +44,42 @@ bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<Dialog
     i.previous_info = rec.get_string("PNAM");
     if (const auto* next = rec.find("NNAM"); next && next->data.size() >= 4)
         i.next_info = read_uint32(next, 0);
-    i.speaker = rec.get_string("ANAM");
     i.actor = rec.get_string("ONAM");
-    i.cell = rec.get_string("CNAM");
+    i.speaker = i.actor;
+    i.race = rec.get_string("RNAM");
+    i.class_id = rec.get_string("CNAM");
     i.faction = rec.get_string("FNAM");
+    i.cell = rec.get_string("ANAM");
+    i.player_faction = rec.get_string("DNAM");
     i.response_text = rec.get_string("NAME");
     i.result_script = rec.get_string("BNAM");
     i.sound = rec.get_string("SNAM");
     i.quest_result = rec.get_string("QSTR");
     if (const auto* qstf = rec.find("QSTF")) if (!qstf->data.empty()) i.quest_stage_flags = qstf->data[0];
+    i.flags = static_cast<int32_t>(rec.flags);
     if (const auto* data = rec.find("DATA")) {
-        // disposition (i32), rank (u8), gender (u8), pcRank (u8), …
-        if (data->data.size() >= 4)
-            i.condition_value = static_cast<float>(read_int32(data, 0)); // disposition
-        if (data->data.size() >= 8)
-            i.flags = read_int32(data, 4);
-        i.type = last_dial_type; // inherit parent DIAL type
+        // DATA is 12 bytes: DIAL type/unknown, disposition, speaker rank,
+        // speaker gender, player rank, and one reserved byte.
+        if (data->data.size() >= 4) i.data_type = read_int32(data, 0);
+        if (data->data.size() >= 8) {
+            i.disposition = read_int32(data, 4);
+            i.condition_value = static_cast<float>(i.disposition);
+        }
+        if (data->data.size() >= 9) {
+            const uint8_t rank = read_uint8(data, 8);
+            i.speaker_rank = rank == 0xff ? -1 : static_cast<int32_t>(rank);
+        }
+        if (data->data.size() >= 10) {
+            const uint8_t gender = read_uint8(data, 9);
+            i.speaker_gender = gender == 0xff ? -1 : static_cast<int32_t>(gender);
+        }
+        if (data->data.size() >= 11) {
+            const uint8_t rank = read_uint8(data, 10);
+            i.player_rank = rank == 0xff ? -1 : static_cast<int32_t>(rank);
+        }
+        if (data->data.size() >= 12) i.data_unknown = read_uint8(data, 11);
     }
+    i.type = last_dial_type; // inherit parent DIAL type
     DialogueCondition* pending_condition = nullptr;
     for (const auto& sub : rec.subrecords) {
         if (sub.type == "SCVR") {

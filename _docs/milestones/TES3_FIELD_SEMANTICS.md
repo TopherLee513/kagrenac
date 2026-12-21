@@ -19,6 +19,7 @@ when records are inspected or re-emitted.
 | `SCPT/SCHD` | Fixed 32-byte name followed by short/long/float counts, compiled-data size, and local-variable size. SCVR names retain their declared variable type and index. |
 | `SOUN/DATA` | Three bytes for volume, minimum range, and maximum range. |
 | `LAND/VHGT` | 4-byte height offset, preserved unknown byte, 65×65 signed deltas, and two preserved trailing bytes. |
+| `DIAL/INFO` | INFO filters map `ONAM` actor, `RNAM` race, `CNAM` class, `FNAM` faction, `ANAM` cell, and `DNAM` player faction; record flags come from the INFO header. The 12-byte `DATA` payload is retained as type/unknown, disposition, speaker rank, speaker gender, player rank, and reserved byte. |
 
 The old single-body-part armor/clothing members and several earlier field names
 remain as compatibility views. New code should use the typed body-part vectors,
@@ -34,6 +35,10 @@ The portable TES3 test label currently passes 7/7 tests:
 cmake --build _build/portable --target keening_tes3_field_semantics_test
 ctest --test-dir _build/portable -L tes3 --output-on-failure
 ```
+
+Installed dialogue masters were separately parsed and JSON-round-tripped:
+Morrowind.esm (21,204 INFO), Tribunal.esm (4,500), and Bloodmoon.esm (4,107).
+All 29,811 INFO records round-tripped with zero malformed `SCVR`/value pairs.
 
 ## Remaining work
 

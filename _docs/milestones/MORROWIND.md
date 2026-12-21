@@ -92,8 +92,10 @@ migration. See [architecture](../ARCHITECTURE.md) and
 ## Dialogue and quests
 
 - [x] Keening parses TES3 DIAL/INFO and journal/quest records, resolves INFO ordering under DIAL topics, retains embedded result-script text, and decodes INFO `SCVR` conditions with paired `INTV`/`FLTV` values while preserving raw descriptors through JSON
+- [x] Decode TES3 INFO speaker and player filters from ONAM/RNAM/CNAM/FNAM/ANAM/DNAM, keep INFO record flags distinct from DATA, and decode the full 12-byte DATA payload; preserve the typed fields in Keening JSON
 - [x] Wraithguard exposes a portable TES3 dialogue catalog for topic lookup and ordered response access
 - [x] Audit parsed INFO `SCVR` conditions in installed Morrowind.esm, Tribunal.esm, and Bloodmoon.esm: 36,656 conditions decode with correct four-byte `INTV`/`FLTV` pairing, and all 29,811 INFO records round-trip through Keening JSON without malformed values; the Keening target compiles
+- [x] Audit decoded INFO filter fields and typed DATA round-trips across installed Morrowind.esm (21,204 INFO), Tribunal.esm (4,500), and Bloodmoon.esm (4,107); no malformed records or condition descriptors
 - [ ] Verify dialogue condition selection against representative in-game topics and mod plugins
 - [ ] Evaluate dialogue filters against actor, cell, faction, globals, and quest state
 - [ ] Execute INFO result scripts and connect dialogue to the MWScript runtime

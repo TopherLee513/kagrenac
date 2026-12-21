@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Correct TES3 dialogue INFO subrecord mapping: decode actor/race/class/cell/faction/player-faction filters and all DATA bytes, and preserve them through JSON serialization. The Keening target builds; direct audits of installed Morrowind, Tribunal, and Bloodmoon parse 29,811 INFO records and round-trip all of them without malformed conditions.
 - Parse TES3 dialogue INFO `SCVR` condition descriptors and associate their `INTV`/`FLTV` comparison values. Preserve raw descriptor bytes plus decoded index, type, function, comparison, identifier, and typed value through Keening JSON serialization. The Keening target compiles; direct parser and JSON round-trip audits of installed Morrowind, Tribunal, and Bloodmoon processed all 36,656 conditions with no malformed values (`INTV` 36,616, `FLTV` 40) and round-tripped all 29,811 INFO records. Runtime evaluation remains open.
 - Add Wraithguard's engine-neutral TES3 `DialogueCatalog` to expose parsed DIAL topics and linked INFO responses in original order, with case-insensitive topic lookup and a fallback for selectively parsed INFO data. Dialogue condition evaluation, MWScript result execution, and UI remain unimplemented.
 - Route Morrowind Editor CELL scene references through Wraithguard's portable `resolve_cell_content` view. Baked scenes now omit deleted references like the live runtime and use the portable model-path result; full baked/live world parity remains open.
