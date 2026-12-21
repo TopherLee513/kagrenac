@@ -2,9 +2,13 @@
 #include <keening/tes4/record_parser.hpp>
 
 #include <cassert>
+#include <cstddef>
+#include <iostream>
+#include <set>
+#include <string>
 #include <variant>
 
-int main() {
+int main(int argc, char** argv) {
     using namespace keening::tes4;
 
     NPCRecord npc;
@@ -170,4 +174,53 @@ int main() {
     assert(partial_appearance.eye_texture_paths.size() == 1);
     assert(partial_appearance.unresolved_form_ids.size() == 1);
     assert(partial_appearance.unresolved_form_ids.front() == partial_npc.race_id);
+
+    if (argc == 3 && std::string(argv[1]) == "--retail-fo3") {
+        keening::ESMReader reader;
+        const std::set<std::string> types{
+            "NPC_", "RACE", "ARMO", "ARMA", "FLST", "HDPT", "HAIR", "EYES"};
+        if (!reader.load_types(argv[2], types, keening::GameId::Fo3)) {
+            std::cerr << "Failed to read Fallout 3 plugin: " << reader.last_error() << '\n';
+            return 1;
+        }
+        keening::tes4::RecordParser parser;
+        keening::tes4::WorldData retail_world;
+        if (!parser.parse_all(reader, retail_world)) {
+            std::cerr << "Failed to parse selected Fallout 3 actor records\n";
+            return 2;
+        }
+        if (reader.count_of("NPC_") != retail_world.npcs.size() ||
+            reader.count_of("RACE") != retail_world.races.size() ||
+            reader.count_of("ARMO") != retail_world.armors.size() ||
+            reader.count_of("ARMA") != retail_world.armor_addons.size() ||
+            reader.count_of("FLST") != retail_world.form_lists.size()) {
+            std::cerr << "Selected record counts do not match typed records\n";
+            return 3;
+        }
+
+        size_t npcs_with_armor = 0;
+        size_t armor_candidates = 0;
+        size_t candidates_with_models = 0;
+        size_t unresolved_ids = 0;
+        for (const auto& retail_npc : retail_world.npcs) {
+            if (retail_npc.inventory.empty()) continue;
+            const auto appearance = wraithguard::tes4::resolve_npc_appearance(retail_world, retail_npc);
+            if (!appearance.armor_candidates.empty()) ++npcs_with_armor;
+            armor_candidates += appearance.armor_candidates.size();
+            for (const auto& candidate : appearance.armor_candidates) {
+                if (!candidate.model_path.empty()) ++candidates_with_models;
+            }
+            unresolved_ids += appearance.unresolved_form_ids.size();
+        }
+        std::cout << "Fallout 3 retail actor resolver: " << retail_world.npcs.size()
+                  << " NPCs, " << npcs_with_armor << " with resolved armor candidates, "
+                  << candidates_with_models << '/' << armor_candidates
+                  << " candidates with model paths, " << unresolved_ids
+                  << " unresolved appearance links\n";
+        return 0;
+    }
+    if (argc != 1) {
+        std::cerr << "Usage: wraithguard_tes4_actor_test [--retail-fo3 Fallout3.esm]\n";
+        return 4;
+    }
 }
