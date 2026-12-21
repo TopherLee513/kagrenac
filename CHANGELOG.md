@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Extend `vivec audit` with typed TES4 RACE, race model-part, ARMA, and HDPT totals to make actor appearance coverage visible during retail plugin audits. The CLI builds and focused TES4 RACE/actor tests pass; auditing the full 718,951-record `Fallout3.esm` exceeded a 120-second verification window, so retail semantic totals remain unverified.
 - Parse TES4-family `SCOL` static collection parts and transforms, preserve model metadata and unknown subrecords, and realize resolved STAT parts as transformed Godowind child meshes with available collision. Fall back to the combined SCOL NIF when parts or assets are missing. Synthetic Oblivion/FO3/FNV dispatch tests and the runtime-world library build pass; retail validation remains open.
 - Decode TES4-family `KEYM` records into typed key items and resolve their placed NIFs in the Godowind cell builder. Synthetic Oblivion/FO3/FNV dispatch tests pass; retail record counts remain unaudited.
 - Decode TES4-family `FLST` records into typed ordered FormID lists, preserving null entries and indexing lists by FormID. The synthetic Oblivion/FO3/FNV dispatch regression passes; retail plugin counts are not yet re-audited.

@@ -951,6 +951,15 @@ int cmd_audit(const CommandArgs& args) {
                   << " actor_value_info=" << world.actor_value_info.size()
                   << " voice_types=" << world.voice_types.size()
                   << " animated_objects=" << world.animated_objects.size() << "\n";
+        size_t race_model_parts = 0;
+        for (const auto& race : world.races) {
+            race_model_parts += race.male_head_parts.size() + race.female_head_parts.size()
+                + race.male_body_parts.size() + race.female_body_parts.size();
+        }
+        std::cout << "TES4 actor appearance: races=" << world.races.size()
+                  << " race_model_parts=" << race_model_parts
+                  << " armor_addons=" << world.armor_addons.size()
+                  << " head_parts=" << world.head_parts.size() << "\n";
         if (world.unhandled_type_counts.empty()) {
             std::cout << "Unhandled record types: none\n";
         } else {
