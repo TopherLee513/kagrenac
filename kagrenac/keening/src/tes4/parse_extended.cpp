@@ -56,6 +56,7 @@ void read_attributes(const SubRecord* sub, Attributes& a) {
 bool RecordParser::ingest_pathgrid(const ESMRecord& rec, std::vector<PathgridRecord>& out) {
     PathgridRecord p;
     p.form_id = rec.form_id;
+    p.cell_id = rec.parent_form_id;
     if (const auto* data = rec.find("DATA"); data && data->data.size() >= 2)
         p.declared_point_count = read_uint16(data, 0);
     std::vector<uint8_t> connection_bytes;

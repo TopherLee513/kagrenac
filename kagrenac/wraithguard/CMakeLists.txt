@@ -23,6 +23,7 @@ if(KEENING_ENABLE_TES4)
         src/tes4_actor.cpp
         src/tes4_environment.cpp
         src/tes4_terrain.cpp
+        src/tes4_navigation.cpp
     )
 endif()
 if(NOT MSVC)
@@ -52,6 +53,7 @@ if(KEENING_ENABLE_TES4)
     install(FILES include/wraithguard/core/tes4_actor.hpp
                   include/wraithguard/core/tes4_environment.hpp
                   include/wraithguard/core/tes4_terrain.hpp
+                  include/wraithguard/core/tes4_navigation.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
     )
 endif()

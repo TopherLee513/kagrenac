@@ -403,6 +403,7 @@ struct TreeRecord {
 
 struct PathgridRecord {
     FormID form_id = 0;                  // FormID
+    FormID cell_id = 0;                   // Containing CELL group
     uint16_t declared_point_count = 0;  // DATA
     struct PathPoint {
         Vector3 position;               // PGRP
