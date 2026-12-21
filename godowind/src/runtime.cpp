@@ -994,7 +994,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         // exposes them to audits and later gameplay loaders.
         static const std::set<std::string> runtime_record_types = {
             "WRLD", "CELL", "LAND", "TXST", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE",
-            "STAT", "FURN", "CONT", "DOOR", "ACTI", "LIGH",
+            "STAT", "SCOL", "MSTT", "FURN", "CONT", "DOOR", "ACTI", "LIGH", "KEYM", "FLST",
             "WEAP", "AMMO", "ARMO", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
             "NPC_", "CREA", "LTEX", "REFR", "ACHR", "ACRE"
         };
@@ -3160,7 +3160,8 @@ godot::String GodowindRuntime::get_status() const {
     s += " game=" + m_game_id;
     s += " cells=" + std::to_string(m_game_id == "tes3" ? m_world.cells.size() : m_tes4_world.cells.size());
     s += " statics=" + std::to_string(m_game_id == "tes3" ? m_world.statics.size() :
-        m_tes4_world.statics.size() + m_tes4_world.movable_statics.size());
+        m_tes4_world.statics.size() + m_tes4_world.static_collections.size() +
+        m_tes4_world.movable_statics.size());
     s += " lands=" + std::to_string(m_game_id == "tes3" ? m_world.lands.size() : m_tes4_world.lands.size());
     s += " ltex=" + std::to_string(m_game_id == "tes3" ? m_world.ltex.size() : m_tes4_world.ltex.size());
     return std_to_gd(s);
@@ -3172,7 +3173,8 @@ int GodowindRuntime::get_cell_count() const {
 
 int GodowindRuntime::get_static_count() const {
     return static_cast<int>(m_game_id == "tes3" ? m_world.statics.size() :
-        m_tes4_world.statics.size() + m_tes4_world.movable_statics.size());
+        m_tes4_world.statics.size() + m_tes4_world.static_collections.size() +
+        m_tes4_world.movable_statics.size());
 }
 
 int GodowindRuntime::get_land_count() const {
