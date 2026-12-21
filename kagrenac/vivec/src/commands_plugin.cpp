@@ -61,6 +61,50 @@ std::string upper_copy(std::string s) {
     return s;
 }
 
+bool tes4_typed_count(const std::string& type, const keening::tes4::WorldData& world,
+                      size_t& count) {
+#define KAGRENAC_TES4_TYPED_COUNT(code, member) \
+    if (type == code) { count = world.member.size(); return true; }
+    KAGRENAC_TES4_TYPED_COUNT("WRLD", worldspaces)
+    KAGRENAC_TES4_TYPED_COUNT("CELL", cells)
+    KAGRENAC_TES4_TYPED_COUNT("LAND", lands)
+    KAGRENAC_TES4_TYPED_COUNT("REGN", regions)
+    KAGRENAC_TES4_TYPED_COUNT("WTHR", weathers)
+    KAGRENAC_TES4_TYPED_COUNT("CLMT", climates)
+    KAGRENAC_TES4_TYPED_COUNT("WATR", waters)
+    KAGRENAC_TES4_TYPED_COUNT("GRAS", grasses)
+    KAGRENAC_TES4_TYPED_COUNT("TREE", trees)
+    KAGRENAC_TES4_TYPED_COUNT("LTEX", ltex)
+    KAGRENAC_TES4_TYPED_COUNT("STAT", statics)
+    KAGRENAC_TES4_TYPED_COUNT("SCOL", static_collections)
+    KAGRENAC_TES4_TYPED_COUNT("MSTT", movable_statics)
+    KAGRENAC_TES4_TYPED_COUNT("FURN", furniture)
+    KAGRENAC_TES4_TYPED_COUNT("CONT", containers)
+    KAGRENAC_TES4_TYPED_COUNT("DOOR", doors)
+    KAGRENAC_TES4_TYPED_COUNT("ACTI", activators)
+    KAGRENAC_TES4_TYPED_COUNT("LIGH", lights)
+    KAGRENAC_TES4_TYPED_COUNT("WEAP", weapons)
+    KAGRENAC_TES4_TYPED_COUNT("AMMO", ammunition)
+    KAGRENAC_TES4_TYPED_COUNT("CLOT", clothings)
+    KAGRENAC_TES4_TYPED_COUNT("BOOK", books)
+    KAGRENAC_TES4_TYPED_COUNT("ALCH", alchemies)
+    KAGRENAC_TES4_TYPED_COUNT("INGR", ingredients)
+    KAGRENAC_TES4_TYPED_COUNT("MISC", misc_items)
+    KAGRENAC_TES4_TYPED_COUNT("LVLI", leveled_lists)
+    KAGRENAC_TES4_TYPED_COUNT("FLST", form_lists)
+    KAGRENAC_TES4_TYPED_COUNT("KEYM", key_items)
+    KAGRENAC_TES4_TYPED_COUNT("NPC_", npcs)
+    KAGRENAC_TES4_TYPED_COUNT("CREA", creatures)
+    KAGRENAC_TES4_TYPED_COUNT("RACE", races)
+    KAGRENAC_TES4_TYPED_COUNT("ARMO", armors)
+    KAGRENAC_TES4_TYPED_COUNT("ARMA", armor_addons)
+    KAGRENAC_TES4_TYPED_COUNT("BPTD", body_part_data)
+    KAGRENAC_TES4_TYPED_COUNT("IPDS", impact_datasets)
+    KAGRENAC_TES4_TYPED_COUNT("IPCT", impacts)
+#undef KAGRENAC_TES4_TYPED_COUNT
+    return false;
+}
+
 fs::path plugin_from_args(const CommandArgs& args, size_t index, std::string* err) {
     auto& settings = get_settings();
     settings.load();
@@ -946,6 +990,36 @@ int cmd_audit(const CommandArgs& args) {
         if (!parser.parse_all(reader, world)) {
             std::cerr << "TES4 semantic parse failed\n";
             return 1;
+        }
+        if (!record_type.empty()) {
+            size_t typed_count = 0;
+            if (tes4_typed_count(record_type, world, typed_count)) {
+                const size_t raw_count = reader.count_of(record_type);
+                std::cout << "Typed records (" << record_type << "): " << typed_count << "\n";
+                if (typed_count != raw_count) {
+                    std::cerr << "INVALID: " << record_type << " raw/typed count mismatch ("
+                              << raw_count << " raw, " << typed_count << " typed)\n";
+                    return 1;
+                }
+            }
+        } else {
+            const std::vector<std::string> world_building_types{
+                "WRLD", "CELL", "LAND", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE", "LTEX",
+                "STAT", "SCOL", "MSTT", "FURN", "CONT", "DOOR", "ACTI", "LIGH", "NPC_", "CREA",
+                "RACE", "ARMO", "ARMA", "WEAP", "AMMO", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
+                "LVLI", "FLST", "KEYM"};
+            bool counts_match = true;
+            for (const auto& type : world_building_types) {
+                const size_t raw_count = reader.count_of(type);
+                size_t typed_count = 0;
+                if (raw_count == 0 || !tes4_typed_count(type, world, typed_count)) continue;
+                std::cout << "Typed records (" << type << "): " << typed_count << '/' << raw_count << "\n";
+                counts_match = counts_match && typed_count == raw_count;
+            }
+            if (!counts_match) {
+                std::cerr << "INVALID: one or more world-building record families have raw/typed count mismatches\n";
+                return 1;
+            }
         }
         std::cout << "TES4 semantic records: objects=" << world.total_objects
                   << " items=" << world.total_items
