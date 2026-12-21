@@ -47,17 +47,23 @@ struct ActorDefinition {
 };
 
 struct ActorModelPart {
-    enum class Kind : std::uint8_t { Body, Head, Hair };
+    enum class Kind : std::uint8_t { Body, Head, Hair, Armor };
     Kind kind = Kind::Body;
     keening::tes4::FormID source_form_id = 0;
     std::uint32_t part_index = 0;
     std::string model_path;
+    keening::tes4::FormID inventory_item_form_id = 0;
+    std::uint32_t biped_flags = 0;
 };
 
 /** Race- and NPC-selected model paths for an unarmored TES4-family actor. */
 struct ActorAppearance {
     bool female = false;
     std::vector<ActorModelPart> model_parts;
+    // ARMO inventory items resolved through BIPL -> FLST -> ARMA. NPC_ does
+    // not identify the equipped subset, so adapters receive candidates and
+    // slot masks rather than an asserted final outfit.
+    std::vector<ActorModelPart> armor_candidates;
     std::vector<std::string> eye_texture_paths;
     std::vector<keening::tes4::FormID> unresolved_form_ids;
 };

@@ -107,6 +107,22 @@ int main() {
     eyes.form_id = 0x01001030;
     eyes.texture_path = "Textures/Eyes.dds";
     world.eyes.push_back(eyes);
+
+    ArmorRecord armor;
+    armor.form_id = 0x01001040;
+    armor.biped_model_list_id = 0x01001041;
+    armor.biped_flags = 0x00000002;
+    world.armors.push_back(armor);
+    FormListRecord armor_parts;
+    armor_parts.form_id = armor.biped_model_list_id;
+    armor_parts.entries.push_back(0x01001042);
+    world.form_lists.push_back(armor_parts);
+    ArmorAddonRecord armor_addon;
+    armor_addon.form_id = 0x01001042;
+    armor_addon.biped_flags = 0x00000004;
+    armor_addon.male_biped_model_path = "Meshes/ArmorMale.nif";
+    armor_addon.female_biped_model_path = "Meshes/ArmorFemale.nif";
+    world.armor_addons.push_back(armor_addon);
     RecordParser::build_indexes(world);
 
     NPCRecord female_npc;
@@ -114,6 +130,7 @@ int main() {
     female_npc.configuration_flags = 1;
     female_npc.head_parts.push_back(head.form_id);
     female_npc.eye_ids.push_back(eyes.form_id);
+    female_npc.inventory.emplace_back(armor.form_id, 1);
     const auto female_appearance = wraithguard::tes4::resolve_npc_appearance(world, female_npc);
     assert(female_appearance.female);
     assert(female_appearance.model_parts.size() == 4);
@@ -123,6 +140,11 @@ int main() {
     assert(female_appearance.model_parts[3].model_path == "Meshes/Hair.nif");
     assert(female_appearance.eye_texture_paths.size() == 1);
     assert(female_appearance.eye_texture_paths.front() == "Textures/Eyes.dds");
+    assert(female_appearance.armor_candidates.size() == 1);
+    assert(female_appearance.armor_candidates.front().model_path == "Meshes/ArmorFemale.nif");
+    assert(female_appearance.armor_candidates.front().source_form_id == armor_addon.form_id);
+    assert(female_appearance.armor_candidates.front().inventory_item_form_id == armor.form_id);
+    assert(female_appearance.armor_candidates.front().biped_flags == armor_addon.biped_flags);
     assert(female_appearance.unresolved_form_ids.empty());
 
     NPCRecord male_npc;
@@ -133,6 +155,10 @@ int main() {
     assert(male_appearance.model_parts[0].model_path == "Meshes/MaleBody.nif");
     assert(male_appearance.model_parts[1].model_path == "Meshes/MaleHead.nif");
     assert(male_appearance.model_parts[2].model_path == "Meshes/MaleHair.nif");
+    male_npc.inventory.emplace_back(armor.form_id, 1);
+    const auto male_armor_appearance = wraithguard::tes4::resolve_npc_appearance(world, male_npc);
+    assert(male_armor_appearance.armor_candidates.size() == 1);
+    assert(male_armor_appearance.armor_candidates.front().model_path == "Meshes/ArmorMale.nif");
 
     NPCRecord partial_npc;
     partial_npc.race_id = 0x0100FFFF;

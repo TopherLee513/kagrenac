@@ -134,6 +134,41 @@ ActorAppearance resolve_npc_appearance(const keening::tes4::WorldData& world,
         else if (!found->second->texture_path.empty())
             result.eye_texture_paths.push_back(found->second->texture_path);
     }
+
+    for (const auto& [item_id, count] : record.inventory) {
+        if (item_id == 0 || count <= 0) continue;
+        const auto armor_found = world.armors_by_id.find(item_id);
+        if (armor_found == world.armors_by_id.end() || armor_found->second == nullptr) continue;
+        const auto& armor = *armor_found->second;
+        if (armor.biped_model_list_id == 0) {
+            const auto& path = result.female && !armor.female_model_path.empty()
+                ? armor.female_model_path : armor.model_path;
+            if (!path.empty())
+                result.armor_candidates.push_back({PartKind::Armor, armor.form_id, 0, path,
+                                                   armor.form_id, armor.biped_flags});
+            continue;
+        }
+
+        const auto list_found = world.form_lists_by_id.find(armor.biped_model_list_id);
+        if (list_found == world.form_lists_by_id.end() || list_found->second == nullptr) {
+            result.unresolved_form_ids.push_back(armor.biped_model_list_id);
+            continue;
+        }
+        for (const auto addon_id : list_found->second->entries) {
+            if (addon_id == 0) continue;
+            const auto addon_found = world.armor_addons_by_id.find(addon_id);
+            if (addon_found == world.armor_addons_by_id.end() || addon_found->second == nullptr) {
+                result.unresolved_form_ids.push_back(addon_id);
+                continue;
+            }
+            const auto& addon = *addon_found->second;
+            const auto& path = result.female && !addon.female_biped_model_path.empty()
+                ? addon.female_biped_model_path : addon.male_biped_model_path;
+            if (!path.empty())
+                result.armor_candidates.push_back({PartKind::Armor, addon.form_id, 0, path,
+                                                   armor.form_id, addon.biped_flags});
+        }
+    }
     return result;
 }
 

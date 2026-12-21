@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Resolve FO3/FNV NPC inventory armor into engine-neutral appearance candidates through ARMO `BIPL` lists, ordered FLST entries, and gender-specific ARMA meshes. Preserve the source armor FormID and biped slot mask; NPC records do not identify the currently equipped subset, so final outfit selection and rendering remain open. Wraithguard actor regression passes.
 - Add `vivec audit <plugin> --type <TYPE>` to load and semantically audit one TES4 record family without constructing every typed record in the plugin. The installed Fallout 3 master audit typed all 22 RACE records (528 model slots, 484 non-empty paths), 92 ARMA, 8 EYES, 67 HAIR, and 61 HDPT records. Full-plugin audit remains slow.
 - Parse TES4-family `SCOL` static collection parts and transforms, preserve model metadata and unknown subrecords, and realize resolved STAT parts as transformed Godowind child meshes with available collision. Fall back to the combined SCOL NIF when parts or assets are missing. Synthetic Oblivion/FO3/FNV dispatch tests and the runtime-world library build pass; retail validation remains open.
 - Decode TES4-family `KEYM` records into typed key items and resolve their placed NIFs in the Godowind cell builder. Synthetic Oblivion/FO3/FNV dispatch tests pass; retail record counts remain unaudited.
