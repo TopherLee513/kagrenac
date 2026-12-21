@@ -15,6 +15,7 @@ if(KEENING_ENABLE_TES3)
         src/tes3_actor.cpp
         src/tes3_dialogue.cpp
         src/tes3_save.cpp
+        src/tes3_navigation.cpp
     )
 endif()
 if(KEENING_ENABLE_TES4)
@@ -43,6 +44,7 @@ if(KEENING_ENABLE_TES3)
                   include/wraithguard/core/tes3_actor.hpp
                   include/wraithguard/core/tes3_dialogue.hpp
                   include/wraithguard/core/tes3_save.hpp
+                  include/wraithguard/core/tes3_navigation.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
     )
 endif()

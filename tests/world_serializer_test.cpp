@@ -100,7 +100,7 @@ int main() {
     CellRecord cell; cell.editor_id = "Balmora"; cell.is_interior = true;
     CellReference ref; ref.refr_index = 42; ref.object_id = "ex_door_01"; ref.position = {1,2,3}; ref.rotation = {4,5,6}; ref.scale = 2.0f; ref.has_scale = true;
     cell.references.push_back(ref); source.cells.push_back(cell);
-    PathGridRecord pg; pg.editor_id = "Balmora"; pg.width=2; pg.height=1; pg.points.push_back({{1,2,3}, 5}); pg.edges.push_back(0); source.pathgrids.push_back(pg);
+    PathGridRecord pg; pg.editor_id = "Balmora"; pg.width=2; pg.height=1; pg.points.push_back({{1,2,3}, 0x12340201, 2, 1, 0x1234}); pg.edges.push_back(0); source.pathgrids.push_back(pg);
 
     assert(serializer.serialize_land_binary(source, (dir/"land.bin").string()));
     assert(serializer.serialize_refs_binary(source, (dir/"refs.bin").string()));
@@ -112,6 +112,7 @@ int main() {
     assert(refs_out.cells.size() == 1 && refs_out.cells[0].references.size() == 1 && refs_out.cells[0].references[0].object_id == "ex_door_01");
     WorldData pg_out; assert(serializer.deserialize_pathgrid_binary((dir/"pathgrid.bin").string(), pg_out));
     assert(pg_out.pathgrids.size() == 1 && pg_out.pathgrids[0].points.size() == 1 && pg_out.pathgrids[0].edges.size() == 1);
+    assert(pg_out.pathgrids[0].points[0].connection_count == 2 && pg_out.pathgrids[0].points[0].flags == 1 && pg_out.pathgrids[0].points[0].unknown == 0x1234);
 
     fs::remove_all(dir);
     std::cout << "world_serializer_test: PASS\n";

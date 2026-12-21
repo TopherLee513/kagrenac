@@ -149,6 +149,24 @@ int main() {
     land.subrecords.push_back(std::move(vhgt));
     records.push_back(std::move(land));
 
+    ESMRecord pathgrid{"PGRD"};
+    pathgrid.subrecords.push_back({"NAME", {'t','e','s','t','_','g','r','i','d',0}});
+    auto grid_data = sub("DATA", 8);
+    put<int32_t>(grid_data.data, 0, 2); put<int32_t>(grid_data.data, 4, 1);
+    pathgrid.subrecords.push_back(std::move(grid_data));
+    auto points = sub("PGRP", 32);
+    put<int32_t>(points.data, 0, 100); put<int32_t>(points.data, 4, 200);
+    put<int32_t>(points.data, 8, -300);
+    points.data[12] = 1; points.data[13] = 2;
+    points.data[14] = 0x34; points.data[15] = 0x12;
+    put<int32_t>(points.data, 16, -400); put<int32_t>(points.data, 20, 500);
+    put<int32_t>(points.data, 24, 600); points.data[29] = 1;
+    pathgrid.subrecords.push_back(std::move(points));
+    auto connections = sub("PGRC", 8);
+    put<uint32_t>(connections.data, 0, 1); put<uint32_t>(connections.data, 4, 0);
+    pathgrid.subrecords.push_back(std::move(connections));
+    records.push_back(std::move(pathgrid));
+
     const auto path = (std::filesystem::temp_directory_path() / "kagrenac-field-semantics.esm").string();
     std::string error;
     if (!ESMWriter::write_tes3(path, header, records, error)) {
@@ -216,6 +234,12 @@ int main() {
     if (RecordSerializer::from_json(json_land, restored)) return 15;
     if (world.npcs.size() != 1 || world.npcs.front().script_id != "npc_s" ||
         world.creatures.size() != 1 || world.creatures.front().script_id != "crea_s") return 16;
+    const auto& grid = world.pathgrids.at(0);
+    if (grid.width != 2 || grid.height != 1 || grid.points.size() != 2 ||
+        grid.points[0].position.x != 100.0f || grid.points[0].position.y != 200.0f ||
+        grid.points[0].position.z != -300.0f || grid.points[0].connection_count != 2 ||
+        grid.points[0].flags != 1 || grid.points[0].unknown != 0x1234 ||
+        grid.points[0].connections != 0x12340201 || grid.edges != std::vector<uint32_t>{1, 0}) return 17;
     tes3::NPCRecord restored_npc;
     if (!RecordSerializer::from_json(RecordSerializer::to_json(world.npcs.front()), restored_npc) ||
         restored_npc.script_id != "npc_s") return 17;

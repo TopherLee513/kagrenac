@@ -8,6 +8,8 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode TES3 PGRP integer game coordinates, point connection counts/flags, and PGRC links correctly; resolve the data to an engine-neutral Wraithguard graph, validate malformed links, and keep deleted-coordinate sentinels out of navigation edges. Synthetic coverage and an installed Morrowind.esm audit verify this path.
+- Enable Debug GitHub Actions build and package artifacts on `dev-v0.1.5-beta`; publish hyphenated version tags as GitHub prereleases after the workflow's existing `dev` ancestry check.
 - Resolve FO3/FNV NPC inventory armor into engine-neutral appearance candidates through ARMO `BIPL` lists, ordered FLST entries, and gender-specific ARMA meshes. Preserve the source armor FormID and biped slot mask; NPC records do not identify the currently equipped subset, so final outfit selection and rendering remain open. Wraithguard actor regression passes.
 - Add an optional retail Fallout 3 actor audit to `wraithguard_tes4_actor_test`: it verifies selected NPC/RACE/ARMO/FLST/ARMA semantic counts, then resolves actual NPC armor links. The installed `Fallout3.esm` produced 1,208 model-bearing armor candidates across 608 NPCs, with three unresolved appearance links; no proprietary data is stored in the repository.
 - Add `vivec audit <plugin> --type <TYPE>` to load and semantically audit one TES4 record family without constructing every typed record in the plugin. The installed Fallout 3 master audit typed all 22 RACE records (528 model slots, 484 non-empty paths), 92 ARMA, 8 EYES, 67 HAIR, and 61 HDPT records. Full-plugin audit remains slow.

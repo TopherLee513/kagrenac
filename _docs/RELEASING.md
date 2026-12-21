@@ -31,14 +31,14 @@ intended platforms.
 ## Current automation boundary
 
 The build and package workflows currently run branch builds for `dev`,
-`dev-v0.1.4-beta`, and `main`. The current `dev-v0.1.4-beta3` candidate is not
-in those push triggers; test it locally until it is promoted, or update the
-workflow triggers as a separate requested change. `dev` and candidate branch
-builds use Debug settings; `main` uses Release settings.
+`dev-v0.1.5-beta`, and `main`. The active candidate branch is included in push
+and manual workflow runs and produces Debug CLI/library, Linux, and Android
+artifacts. `main` uses Release settings.
 
 Branch builds upload GitHub Actions artifacts; they do not create GitHub
-Releases. The package workflow creates a GitHub Release only for a `v*` tag.
-Its current tag guard requires the tagged commit to be reachable from `dev`.
+Releases. The package workflow creates a GitHub Release only for a `v*` tag;
+hyphenated version tags (for example, `v0.1.5-beta1`) are marked as
+pre-releases. Its current tag guard requires the tagged commit to be reachable from `dev`.
 Before tagging a merge commit that exists only on `main`, align that guard with
 the agreed promotion policy and verify it on a non-release test. Do not push a
 version tag while the ancestry rule is unresolved.

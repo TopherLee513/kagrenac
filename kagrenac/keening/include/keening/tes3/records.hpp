@@ -196,8 +196,11 @@ struct PathGridRecord {
     int32_t width = 0;                  // DATA - grid width
     int32_t height = 0;                 // DATA - grid height
     struct PathPoint {
-        Vector3 position;               // PGRP - position
-        uint32_t connections;           // PGRP - connection flags
+        Vector3 position;               // PGRP - integer TES3 world coordinates
+        uint32_t connections = 0;        // PGRP trailing bytes, retained for compatibility
+        uint8_t connection_count = 0;    // PGRP byte 13; number of PGRC point indices
+        uint8_t flags = 0;               // PGRP byte 12
+        uint16_t unknown = 0;            // PGRP bytes 14-15
     };
     std::vector<PathPoint> points;
     std::vector<uint32_t> edges;        // PGRC - edge connections

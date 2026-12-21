@@ -251,9 +251,20 @@ bool RecordParser::ingest_pathgrid(const ESMRecord& rec, std::vector<PathGridRec
             size_t n = pgrp->data.size() / 16;
             for (size_t i = 0; i < n; ++i) {
                 PathGridRecord::PathPoint pt;
-                pt.position = read_vector3(pgrp, i * 16);
-                if (pgrp->data.size() >= i * 16 + 16)
-                    pt.connections = read_uint32(pgrp, i * 16 + 12);
+                const size_t offset = i * 16;
+                // TES3 stores PGRP coordinates as signed 32-bit game units.
+                // TES4 uses floating-point coordinates in its similarly sized
+                // PGRP layout, so keep this game-specific decoding here.
+                pt.position = {
+                    static_cast<float>(read_int32(pgrp, offset)),
+                    static_cast<float>(read_int32(pgrp, offset + 4)),
+                    static_cast<float>(read_int32(pgrp, offset + 8))
+                };
+                pt.connections = read_uint32(pgrp, offset + 12);
+                pt.flags = pgrp->data[offset + 12];
+                pt.connection_count = pgrp->data[offset + 13];
+                pt.unknown = static_cast<uint16_t>(pgrp->data[offset + 14])
+                    | static_cast<uint16_t>(pgrp->data[offset + 15] << 8);
                 r.points.push_back(pt);
             }
         }
