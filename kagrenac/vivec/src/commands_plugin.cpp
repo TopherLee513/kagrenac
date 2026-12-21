@@ -130,7 +130,6 @@ bool tes4_model_path_count(const std::string& type, const keening::tes4::WorldDa
     KAGRENAC_TES4_MODEL_PATH_COUNT("INGR", ingredients, IngredientRecord)
     KAGRENAC_TES4_MODEL_PATH_COUNT("MISC", misc_items, MiscRecord)
     KAGRENAC_TES4_MODEL_PATH_COUNT("AMMO", ammunition, AmmunitionRecord)
-    KAGRENAC_TES4_MODEL_PATH_COUNT("NPC_", npcs, NPCRecord)
     KAGRENAC_TES4_MODEL_PATH_COUNT("CREA", creatures, CreatureRecord)
 #undef KAGRENAC_TES4_MODEL_PATH_COUNT
     return false;
@@ -1000,10 +999,17 @@ int cmd_audit(const CommandArgs& args) {
     if (plugin.empty()) { std::cerr << err << "\n"; return 1; }
 
     const std::string record_type = upper_copy(args.get_value("--type", ""));
+    const std::string game_name = args.get_value("--game", "");
+    const keening::GameId game_hint = game_name.empty()
+        ? keening::GameId::Unknown : keening::game_id_from_string(game_name);
+    if (!game_name.empty() && game_hint == keening::GameId::Unknown) {
+        std::cerr << "Invalid game id: " << game_name << " (expected tes3, tes4, fo3, or fnv)\n";
+        return 1;
+    }
     keening::ESMReader reader;
     const bool loaded = record_type.empty()
-        ? reader.load(plugin.string())
-        : reader.load_types(plugin.string(), std::set<std::string>{record_type});
+        ? reader.load(plugin.string(), game_hint)
+        : reader.load_types(plugin.string(), std::set<std::string>{record_type}, game_hint);
     if (!loaded) {
         std::cerr << "INVALID: " << reader.last_error() << "\n";
         return 1;

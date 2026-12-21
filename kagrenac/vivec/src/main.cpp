@@ -133,7 +133,7 @@ Workspace:
 
 Keening (required):
   info / masters / load-order / dump / stats / audit / find / validate
-  audit <plugin> [--type TYPE]  Parse all records or one selected record family
+  audit <plugin> [--type TYPE] [--game ID]  Parse records with explicit TES4-family identity
   plugin-json / plugin-godot / export-bin / export-plugin / export-all-plugins / convert / clean / patch
   validate / manifest           Validate/export plugin metadata
 
