@@ -91,8 +91,9 @@ migration. See [architecture](../ARCHITECTURE.md) and
 
 ## Dialogue and quests
 
-- [x] Keening parses TES3 DIAL/INFO and journal/quest records, resolves INFO ordering under DIAL topics, and retains embedded result-script text
+- [x] Keening parses TES3 DIAL/INFO and journal/quest records, resolves INFO ordering under DIAL topics, retains embedded result-script text, and decodes INFO `SCVR` conditions with paired `INTV`/`FLTV` values while preserving raw descriptors through JSON
 - [x] Wraithguard exposes a portable TES3 dialogue catalog for topic lookup and ordered response access
+- [ ] Verify INFO condition decoding and `INTV`/`FLTV` pairing against representative vanilla and mod plugin records, including round-trip serialization
 - [ ] Evaluate dialogue filters against actor, cell, faction, globals, and quest state
 - [ ] Execute INFO result scripts and connect dialogue to the MWScript runtime
 - [ ] Build the runtime conversation, persuasion, journal, and quest UI/behavior

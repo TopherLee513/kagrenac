@@ -694,6 +694,20 @@ struct DialogueRecord {
     std::vector<std::size_t> info_indices; // resolved INFO records, in source order
 };
 
+/** Decoded TES3 INFO condition; raw SCVR bytes are retained for forward support. */
+struct DialogueCondition {
+    std::vector<std::uint8_t> raw_scv;
+    char index_code = 0;
+    char type_code = 0;
+    std::string function_code;
+    char comparison_code = 0;
+    std::string name;
+    bool has_int_value = false;
+    std::int32_t int_value = 0;
+    bool has_float_value = false;
+    float float_value = 0.0f;
+};
+
 struct DialogueInfoRecord {
     EditorID topic_id;                  // INAM - topic ID
     EditorID speaker;                   // ANAM - speaker
@@ -711,7 +725,8 @@ struct DialogueInfoRecord {
     int32_t type = 0;                  // DATA - type
     float condition_value = 0.0f;      // DATA - condition value
     int32_t condition_function = 0;    // DATA - condition function
-    std::vector<std::string> conditions; // QSTN - quest conditions
+    std::vector<std::string> conditions; // Legacy textual condition values
+    std::vector<DialogueCondition> parsed_conditions; // SCVR + INTV/FLTV condition chain
     uint8_t quest_stage_flags = 0;       // QSTF
     std::string quest_result;             // QSTR
 

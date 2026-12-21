@@ -184,12 +184,28 @@ inline bool RecordSerializer::from_json<tes3::DialogueRecord>(const json& j, tes
 
 template<>
 inline json RecordSerializer::to_json<tes3::DialogueInfoRecord>(const tes3::DialogueInfoRecord& r) {
+    json parsed_conditions = json::array();
+    for (const auto& condition : r.parsed_conditions) {
+        parsed_conditions.push_back({
+            {"raw_scv", condition.raw_scv},
+            {"index_code", static_cast<unsigned char>(condition.index_code)},
+            {"type_code", static_cast<unsigned char>(condition.type_code)},
+            {"function_code", condition.function_code},
+            {"comparison_code", static_cast<unsigned char>(condition.comparison_code)},
+            {"name", condition.name},
+            {"has_int_value", condition.has_int_value},
+            {"int_value", condition.int_value},
+            {"has_float_value", condition.has_float_value},
+            {"float_value", condition.float_value}
+        });
+    }
     return json{{"topic_id", r.topic_id}, {"speaker", r.speaker}, {"previous_info", r.previous_info},
         {"next_info", r.next_info}, {"result_script", r.result_script}, {"cell", r.cell},
         {"faction", r.faction}, {"actor", r.actor}, {"topic", r.topic}, {"sound", r.sound},
         {"response_text", r.response_text}, {"previous_text", r.previous_text}, {"flags", r.flags},
         {"type", r.type}, {"condition_value", r.condition_value},
         {"condition_function", r.condition_function}, {"conditions", r.conditions},
+        {"parsed_conditions", std::move(parsed_conditions)},
         {"quest_stage_flags", r.quest_stage_flags}, {"quest_result", r.quest_result}};
 }
 template<>
@@ -205,6 +221,23 @@ inline bool RecordSerializer::from_json<tes3::DialogueInfoRecord>(const json& j,
         r.condition_value = j.value("condition_value", 0.0f);
         r.condition_function = j.value("condition_function", 0);
         r.conditions = j.value("conditions", std::vector<std::string>{});
+        r.parsed_conditions.clear();
+        if (j.contains("parsed_conditions") && j["parsed_conditions"].is_array()) {
+            for (const auto& entry : j["parsed_conditions"]) {
+                tes3::DialogueCondition condition;
+                condition.raw_scv = entry.value("raw_scv", std::vector<uint8_t>{});
+                condition.index_code = static_cast<char>(entry.value("index_code", 0u));
+                condition.type_code = static_cast<char>(entry.value("type_code", 0u));
+                condition.function_code = entry.value("function_code", std::string{});
+                condition.comparison_code = static_cast<char>(entry.value("comparison_code", 0u));
+                condition.name = entry.value("name", std::string{});
+                condition.has_int_value = entry.value("has_int_value", false);
+                condition.int_value = entry.value("int_value", 0);
+                condition.has_float_value = entry.value("has_float_value", false);
+                condition.float_value = entry.value("float_value", 0.0f);
+                r.parsed_conditions.push_back(std::move(condition));
+            }
+        }
         r.quest_stage_flags = j.value("quest_stage_flags", uint8_t{0});
         r.quest_result = j.value("quest_result", "");
         return true;

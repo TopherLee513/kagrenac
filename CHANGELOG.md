@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Parse TES3 dialogue INFO `SCVR` condition descriptors and associate their `INTV`/`FLTV` comparison values. Preserve raw descriptor bytes plus decoded index, type, function, comparison, identifier, and typed value through Keening JSON serialization. Runtime condition evaluation is still open.
 - Add Wraithguard's engine-neutral TES3 `DialogueCatalog` to expose parsed DIAL topics and linked INFO responses in original order, with case-insensitive topic lookup and a fallback for selectively parsed INFO data. Dialogue condition evaluation, MWScript result execution, and UI remain unimplemented.
 - Route Morrowind Editor CELL scene references through Wraithguard's portable `resolve_cell_content` view. Baked scenes now omit deleted references like the live runtime and use the portable model-path result; full baked/live world parity remains open.
 - Preserve parsed TES3 NPC inventory, spells, script and death-item links, disposition, gold, AI service flags, thresholds, and AI packages in Wraithguard's portable actor definition. This closes a data-loss gap between Keening records and actor-facing systems; runtime inventory, script execution, and AI behavior are still unimplemented.

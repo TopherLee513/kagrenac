@@ -61,6 +61,39 @@ bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<Dialog
             i.flags = read_int32(data, 4);
         i.type = last_dial_type; // inherit parent DIAL type
     }
+    DialogueCondition* pending_condition = nullptr;
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "SCVR") {
+            DialogueCondition condition;
+            condition.raw_scv = sub.data;
+            if (sub.data.size() >= 5) {
+                condition.index_code = static_cast<char>(sub.data[0]);
+                condition.type_code = static_cast<char>(sub.data[1]);
+                condition.function_code.assign(
+                    reinterpret_cast<const char*>(sub.data.data() + 2), 2);
+                condition.comparison_code = static_cast<char>(sub.data[4]);
+                // TES3 encodes function conditions without a variable name.
+                // For the other condition types, retain the trailing ID bytes
+                // without assuming that they are NUL terminated.
+                if (condition.type_code != '1' && sub.data.size() > 5) {
+                    const auto* begin = reinterpret_cast<const char*>(sub.data.data() + 5);
+                    std::size_t length = sub.data.size() - 5;
+                    while (length > 0 && begin[length - 1] == '\0') --length;
+                    condition.name.assign(begin, length);
+                }
+            }
+            i.parsed_conditions.push_back(std::move(condition));
+            pending_condition = &i.parsed_conditions.back();
+        } else if (sub.type == "INTV" && pending_condition && sub.data.size() >= 4) {
+            pending_condition->int_value = read_int32(&sub);
+            pending_condition->has_int_value = true;
+            pending_condition = nullptr;
+        } else if (sub.type == "FLTV" && pending_condition && sub.data.size() >= 4) {
+            pending_condition->float_value = read_float(&sub);
+            pending_condition->has_float_value = true;
+            pending_condition = nullptr;
+        }
+    }
     out.push_back(std::move(i));
     return true;
 }
