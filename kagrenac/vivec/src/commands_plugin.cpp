@@ -33,6 +33,8 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <set>
+#include <vector>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -922,8 +924,12 @@ int cmd_audit(const CommandArgs& args) {
     fs::path plugin = plugin_from_args(args, 0, &err);
     if (plugin.empty()) { std::cerr << err << "\n"; return 1; }
 
+    const std::string record_type = upper_copy(args.get_value("--type", ""));
     keening::ESMReader reader;
-    if (!reader.load(plugin.string())) {
+    const bool loaded = record_type.empty()
+        ? reader.load(plugin.string())
+        : reader.load_types(plugin.string(), std::set<std::string>{record_type});
+    if (!loaded) {
         std::cerr << "INVALID: " << reader.last_error() << "\n";
         return 1;
     }
@@ -931,7 +937,8 @@ int cmd_audit(const CommandArgs& args) {
     std::cout << "Plugin: " << plugin.filename().string() << "\n"
               << "Game: " << keening::game_id_to_string(reader.game_id()) << "\n"
               << "Format: " << keening::esm_format_string(reader.format()) << "\n"
-              << "Records: " << reader.get_records().size() << "\n";
+              << (record_type.empty() ? "Records: " : "Filtered records (" + record_type + "): ")
+              << reader.get_records().size() << "\n";
 
     if (reader.format() == keening::EsmFormat::TES4) {
         keening::tes4::WorldData world;
@@ -952,15 +959,28 @@ int cmd_audit(const CommandArgs& args) {
                   << " voice_types=" << world.voice_types.size()
                   << " animated_objects=" << world.animated_objects.size() << "\n";
         size_t race_model_parts = 0;
+        size_t race_model_paths = 0;
         for (const auto& race : world.races) {
-            race_model_parts += race.male_head_parts.size() + race.female_head_parts.size()
-                + race.male_body_parts.size() + race.female_body_parts.size();
+            const std::vector<const std::vector<keening::tes4::RaceRecord::ModelPart>*> groups = {
+                &race.male_head_parts, &race.female_head_parts,
+                &race.male_body_parts, &race.female_body_parts,
+            };
+            for (const auto* group : groups) {
+                race_model_parts += group->size();
+                race_model_paths += static_cast<size_t>(std::count_if(group->begin(), group->end(),
+                    [](const auto& part) { return !part.model_path.empty(); }));
+            }
         }
         std::cout << "TES4 actor appearance: races=" << world.races.size()
                   << " race_model_parts=" << race_model_parts
+                  << " race_model_paths=" << race_model_paths
                   << " armor_addons=" << world.armor_addons.size()
                   << " head_parts=" << world.head_parts.size() << "\n";
-        if (world.unhandled_type_counts.empty()) {
+        if (!record_type.empty()) {
+            const auto unhandled = world.unhandled_type_counts.find(record_type);
+            if (unhandled != world.unhandled_type_counts.end())
+                std::cout << "Filtered type remains raw: " << record_type << ": " << unhandled->second << "\n";
+        } else if (world.unhandled_type_counts.empty()) {
             std::cout << "Unhandled record types: none\n";
         } else {
             std::cout << "Unhandled record types (raw records retained):\n";
