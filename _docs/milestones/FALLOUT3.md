@@ -29,6 +29,7 @@ differences inside the shared pipeline instead of building a second library.
 - [ ] Load Fallout3.esm into a playable Vault 101 start cell with collision, a player controller, and working door locks/transitions.
 - [x] Resolve TES4-family creature records to their NIF model and place them at `ACRE` transforms, composing base-record and reference scale. The runtime-world library and Godowind extension build, and the Godot headless startup loads the extension; retail visual, animation, collision, and AI behavior are not yet validated.
 - [x] Add a bounds-derived capsule for TES4 creature meshes without decoded NIF collision; retain decoded collision faces and Havok-linked bounds as higher-priority shapes. The runtime-world library builds and Godot headless startup loads the extension; retail collision dimensions remain unvalidated.
+- [x] Add engine-neutral Wraithguard actor definitions for TES4-family NPC and creature records, retaining the full parsed source record alongside normalized fields; route Godowind's creature model and scale resolution through the Wraithguard type. `wraithguard_tes4_actor` passes; actor rig/body-part assembly, AI execution, and retail scene behavior remain open.
 
 ### Shared asset/container preflight (verified; not full game support)
 

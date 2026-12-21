@@ -75,6 +75,10 @@ if(KEENING_ENABLE_TES4 AND TARGET wraithguard_core)
     target_link_libraries(wraithguard_tes4_environment_test PRIVATE wraithguard_core)
     target_compile_features(wraithguard_tes4_environment_test PRIVATE cxx_std_20)
     add_test(NAME wraithguard_tes4_environment COMMAND wraithguard_tes4_environment_test)
+    add_executable(wraithguard_tes4_actor_test wraithguard_tes4_actor_test.cpp)
+    target_link_libraries(wraithguard_tes4_actor_test PRIVATE wraithguard_core)
+    target_compile_features(wraithguard_tes4_actor_test PRIVATE cxx_std_20)
+    add_test(NAME wraithguard_tes4_actor COMMAND wraithguard_tes4_actor_test)
 endif()
 
 

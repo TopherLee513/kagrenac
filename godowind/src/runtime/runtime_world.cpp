@@ -26,6 +26,7 @@
 
 #include <wraithguard/asset_builder.hpp>
 #include <wraithguard/core/model_assets.hpp>
+#include <wraithguard/core/tes4_actor.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -248,10 +249,18 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         editor_ids[record.form_id] = record.editor_id;
     }
     for (const auto& record : m_tes4_world.creatures) {
-        models[record.form_id] = record.model_path;
-        names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
-        editor_ids[record.form_id] = record.editor_id;
-        creature_scales[record.form_id] = record.has_scale ? record.scale : 1.0f;
+        const auto actor = wraithguard::tes4::actor_definition(record);
+        models[actor.form_id] = actor.model_path;
+        names[actor.form_id] = actor.display_name.empty() ? actor.editor_id : actor.display_name;
+        editor_ids[actor.form_id] = actor.editor_id;
+        creature_scales[actor.form_id] = actor.has_base_scale ? actor.base_scale : 1.0f;
+    }
+    for (const auto& record : m_tes4_world.npcs) {
+        const auto actor = wraithguard::tes4::actor_definition(record);
+        if (actor.model_path.empty()) continue;
+        models[actor.form_id] = actor.model_path;
+        names[actor.form_id] = actor.display_name.empty() ? actor.editor_id : actor.display_name;
+        editor_ids[actor.form_id] = actor.editor_id;
     }
     for (const auto& record : m_tes4_world.furniture) {
         models[record.form_id] = record.model_path;
