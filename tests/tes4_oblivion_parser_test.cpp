@@ -746,6 +746,18 @@ int main(int argc, char** argv) {
     auto movable_static_group = grup(fourcc("MSTT"), 0, movable_static_record);
     file.insert(file.end(), movable_static_group.begin(), movable_static_group.end());
 
+    std::vector<uint8_t> form_list_payload;
+    sub(form_list_payload, "EDID", str("TestFormList"));
+    std::vector<uint8_t> form_list_entry; u32(form_list_entry, 0x01000004);
+    sub(form_list_payload, "LNAM", form_list_entry);
+    form_list_entry.clear(); u32(form_list_entry, 0);
+    sub(form_list_payload, "LNAM", form_list_entry);
+    form_list_entry.clear(); u32(form_list_entry, 0x01000049);
+    sub(form_list_payload, "LNAM", form_list_entry);
+    const auto form_list_group = grup(fourcc("FLST"), 0,
+        record("FLST", 0x01000097, form_list_payload));
+    file.insert(file.end(), form_list_group.begin(), form_list_group.end());
+
     std::vector<uint8_t> weather_payload;
     sub(weather_payload, "EDID", str("TestWeather"));
     std::vector<uint8_t> image_space; u32(image_space, 0x01000041);
@@ -2093,6 +2105,12 @@ int main(int argc, char** argv) {
     assert(world.unhandled_type_counts.at("KEYM") == 1);
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
     assert(world.unhandled_type_counts.find("MSTT") == world.unhandled_type_counts.end());
+    assert(world.form_lists.size() == 1 && world.form_lists_by_id.size() == 1);
+    assert(world.form_lists.front().form_id == 0x01000097);
+    assert(world.form_lists.front().editor_id == "TestFormList");
+    assert((world.form_lists.front().entries == std::vector<keening::FormID>{
+        0x01000004, 0, 0x01000049}));
+    assert(world.unhandled_type_counts.find("FLST") == world.unhandled_type_counts.end());
     if (g_extended_tes4_headers) {
         assert(world.armor_addons.size() == 1 && world.armor_addons_by_id.size() == 1);
         const auto& addon = world.armor_addons.front();

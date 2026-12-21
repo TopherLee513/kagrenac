@@ -763,6 +763,18 @@ bool RecordParser::ingest_movable_static(const ESMRecord& rec, std::vector<Movab
     return true;
 }
 
+bool RecordParser::ingest_form_list(const ESMRecord& rec, std::vector<FormListRecord>& out) {
+    FormListRecord list;
+    list.form_id = rec.form_id;
+    list.editor_id = rec.get_string("EDID");
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "LNAM" && sub.data.size() >= sizeof(FormID))
+            list.entries.push_back(read_formid(&sub));
+    }
+    out.push_back(std::move(list));
+    return true;
+}
+
 bool RecordParser::parse_statics(const ESMReader& reader, std::vector<StaticRecord>& out) {
     for (const auto* r : reader.records_of_type("STAT")) {
         ingest_static(*r, out);
@@ -1591,6 +1603,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.scripts_by_id.clear();
     world.packages_by_id.clear();
     world.leveled_lists_by_id.clear();
+    world.form_lists_by_id.clear();
     
     for (auto& ws : world.worldspaces) {
         world.worldspaces_by_id[ws.form_id] = &ws;
@@ -1683,6 +1696,9 @@ void RecordParser::build_indexes(WorldData& world) {
     }
     for (auto& list : world.leveled_lists) {
         if (list.form_id) world.leveled_lists_by_id[list.form_id] = &list;
+    }
+    for (auto& list : world.form_lists) {
+        if (list.form_id) world.form_lists_by_id[list.form_id] = &list;
     }
 }
 

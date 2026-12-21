@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode TES4-family `FLST` records into typed ordered FormID lists, preserving null entries and indexing lists by FormID. The synthetic Oblivion/FO3/FNV dispatch regression passes; retail plugin counts are not yet re-audited.
 - Decode Fallout 3/New Vegas `MSTT` movable statics in Keening, preserve their model and destruction subrecords, and resolve their placed mesh references in the Godowind TES4 cell builder. Synthetic FO3/FNV coverage passes; a scan of the installed Fallout 3 master parsed all 238 records, each with a model path.
 - Accept Bethesda 20.0 NIF's `0xffffffff` absent-string sentinel in Sunder's semantic string reader, while preserving normal length-prefixed strings. The focused `sunder_nif_schema_test` passes synthetic sentinel and ordinary-string cases; remaining retail Oblivion particle/NIF failures are still open.
 - Correct TES3 dialogue INFO subrecord mapping: decode actor/race/class/cell/faction/player-faction filters and all DATA bytes, and preserve them through JSON serialization. The Keening target builds; direct audits of installed Morrowind, Tribunal, and Bloodmoon parse 29,811 INFO records and round-trip all of them without malformed conditions.

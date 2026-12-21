@@ -569,6 +569,14 @@ struct MovableStaticRecord {
     std::vector<SubRecord> extension_subrecords; // destruction and unknown fields
 };
 
+struct FormListRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    // LNAM entries are ordered; zero-valued entries are retained because list
+    // position can be meaningful to consumers.
+    std::vector<FormID> entries;
+};
+
 struct FurnitureRecord {
     FormID form_id = 0;
     std::string editor_id;
@@ -1524,6 +1532,7 @@ struct WorldData {
     std::vector<IngredientRecord> ingredients;
     std::vector<MiscRecord> misc_items;
     std::vector<LeveledListRecord> leveled_lists;
+    std::vector<FormListRecord> form_lists;
     
     // Characters
     std::vector<NPCRecord> npcs;
@@ -1592,6 +1601,7 @@ struct WorldData {
     std::map<FormID, ScriptRecord*> scripts_by_id;
     std::map<FormID, PackageRecord*> packages_by_id;
     std::map<FormID, LeveledListRecord*> leveled_lists_by_id;
+    std::map<FormID, FormListRecord*> form_lists_by_id;
     
     // Coverage / counts
     size_t total_records = 0;
