@@ -1,8 +1,7 @@
 # TES3 NPC Rendering and Animation
 
-**Status:** Planned
-**Suggested branch:** `feature/tes3-npc-rendering-animation`
-**Prerequisite:** Complete `feature/tes3-character-system` and branch from its accepted tip.
+**Status:** In progress
+**Active branch:** `dev-v0.1.5-beta`
 
 This milestone follows the planned `dev-v0.1.5` boundary: actor composition
 and asset dependencies belong in portable Wraithguard core, rig/animation
@@ -23,7 +22,10 @@ This milestone covers NPC presentation and basic locomotion animation. It does n
 - Keening parses TES3 `NPC_` and `CREA` records and CELL object references.
 - Wraithguard has portable actor definitions/state and resolves race, class, birthsign, faction, and skill data.
 - Godowind can render supported placed creature models and assemble some NPC race/gender BODY parts when assets resolve.
-- Sunder's portable scene now retains TES3 skin transforms, skeleton/bone links, bind transforms, and per-vertex influences, verified by a synthetic Morrowind NIF fixture. The Godot adapter does not yet realize rigged meshes, and retail character/animation validation remains open.
+- Sunder's portable scene now retains TES3 skin transforms, skeleton/bone links, bind transforms, and per-vertex influences, verified by a synthetic Morrowind NIF fixture and JSON round-trip. This work was committed as `ac6b458`.
+- Wraithguard can decode KF clips through the mounted asset resolver and match animation channels to NIF nodes case-insensitively, reporting missing targets. The adapter does not yet realize rigged meshes or play those clips.
+- `CharacterCatalog` resolves NPC definitions, race/gender body-part choices, and player chargen profiles from parsed records. End-to-end actor composition and runtime presentation remain open.
+- Wraithguard's portable actor definition now preserves NPC inventory, spells, script/death-item links, disposition, gold, AI services and thresholds, and parsed AI package values instead of dropping those record fields. Runtime behavior remains open.
 - NPC gameplay spawning and skeletal animation are not verified as a complete runtime path.
 
 ## Implementation gates

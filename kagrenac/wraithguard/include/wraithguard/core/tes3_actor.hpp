@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -59,6 +60,18 @@ struct ActorDefinition {
     std::int32_t health = 100;
     std::int32_t magicka = 100;
     std::int32_t fatigue = 100;
+    std::int32_t disposition = 0;
+    std::int32_t gold = 0;
+    std::string script_id;
+    std::string death_item;
+    std::vector<std::pair<std::string, std::int32_t>> inventory;
+    std::vector<std::string> spells;
+    std::uint32_t ai_services = 0;
+    std::uint16_t ai_hello = 0;
+    std::uint8_t ai_fight = 30;
+    std::uint8_t ai_flee = 30;
+    std::uint8_t ai_alarm = 0;
+    std::vector<keening::tes3::AIPackage> ai_packages;
 };
 
 /** A race- and gender-selected TES3 skin mesh used to assemble a basic NPC. */

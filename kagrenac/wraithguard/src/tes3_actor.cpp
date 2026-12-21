@@ -110,6 +110,18 @@ ActorDefinition actor_definition(const keening::tes3::NPCRecord& npc) {
     result.health = npc.attributes.health;
     result.magicka = npc.attributes.magicka;
     result.fatigue = npc.attributes.fatigue;
+    result.disposition = npc.attributes.disposition;
+    result.gold = npc.attributes.gold;
+    result.script_id = npc.script_id;
+    result.death_item = npc.death_item;
+    result.inventory = npc.inventory;
+    result.spells = npc.spells;
+    result.ai_services = npc.ai_services;
+    result.ai_hello = npc.ai_hello;
+    result.ai_fight = npc.ai_fight;
+    result.ai_flee = npc.ai_flee;
+    result.ai_alarm = npc.ai_alarm;
+    result.ai_packages = npc.ai_packages;
     return result;
 }
 
