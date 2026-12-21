@@ -63,6 +63,9 @@ Tes4RecordRegistry build_tes4_registry() {
     add("FLST", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_form_list(r, w.form_lists);
     });
+    add("KEYM", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
+        return p.ingest_key_item(r, w.key_items);
+    });
     add("FURN", [](RecordParser& p, const ESMRecord& r, WorldData& w) {
         return p.ingest_furniture(r, w.furniture);
     });

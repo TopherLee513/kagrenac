@@ -721,9 +721,9 @@ int main(int argc, char** argv) {
 
     // A common TES4 record outside our semantic registry proves that unknown
     // types remain visible to the coverage report rather than being discarded.
-    std::vector<uint8_t> key_payload; sub(key_payload,"EDID",str("TestKey"));
-    auto key = record("KEYM",0x01000002,key_payload);
-    stat.insert(stat.end(), key.begin(), key.end());
+    std::vector<uint8_t> unknown_payload; sub(unknown_payload,"EDID",str("TestUnknown"));
+    auto unknown = record("ZZZZ",0x01000002,unknown_payload);
+    stat.insert(stat.end(), unknown.begin(), unknown.end());
     auto top_group = grup(fourcc("STAT"), 0, stat);
     file.insert(file.end(),top_group.begin(),top_group.end());
 
@@ -757,6 +757,24 @@ int main(int argc, char** argv) {
     const auto form_list_group = grup(fourcc("FLST"), 0,
         record("FLST", 0x01000097, form_list_payload));
     file.insert(file.end(), form_list_group.begin(), form_list_group.end());
+
+    std::vector<uint8_t> full_key_payload;
+    sub(full_key_payload, "EDID", str("TestKey"));
+    std::vector<uint8_t> key_bounds;
+    for (const auto value : std::array<int16_t, 6>{-1, -2, -3, 1, 2, 3}) u16(key_bounds, static_cast<uint16_t>(value));
+    sub(full_key_payload, "OBND", key_bounds);
+    sub(full_key_payload, "FULL", str("Test Key"));
+    sub(full_key_payload, "MODL", str("Meshes\\Keys\\TestKey.nif"));
+    sub(full_key_payload, "MODT", {0x11, 0x22});
+    sub(full_key_payload, "ICON", str("Menus\\Icons\\TestKey.dds"));
+    sub(full_key_payload, "MICO", str("Menus\\Icons\\TestKeySmall.dds"));
+    std::vector<uint8_t> key_script_ref; u32(key_script_ref, 0x010000a1); sub(full_key_payload, "SCRI", key_script_ref);
+    std::vector<uint8_t> key_pickup_sound; u32(key_pickup_sound, 0x010000a2); sub(full_key_payload, "YNAM", key_pickup_sound);
+    std::vector<uint8_t> key_drop_sound; u32(key_drop_sound, 0x010000a3); sub(full_key_payload, "ZNAM", key_drop_sound);
+    std::vector<uint8_t> key_data_payload; u32(key_data_payload, 25); f32(key_data_payload, 0.5f); sub(full_key_payload, "DATA", key_data_payload);
+    sub(full_key_payload, "DEST", {0xaa, 0xbb});
+    const auto key_group = grup(fourcc("KEYM"), 0, record("KEYM", 0x01000098, full_key_payload));
+    file.insert(file.end(), key_group.begin(), key_group.end());
 
     std::vector<uint8_t> weather_payload;
     sub(weather_payload, "EDID", str("TestWeather"));
@@ -1572,6 +1590,7 @@ int main(int argc, char** argv) {
     assert(reader.get_hedr().masters[0].name == "Oblivion.esm");
     assert(reader.count_of("STAT") == 1);
     assert(reader.count_of("KEYM") == 1);
+    assert(reader.count_of("ZZZZ") == 1);
     assert(reader.count_of("REFR") == 1);
     const auto references = reader.records_of_type("REFR");
     assert(references.size() == 1);
@@ -2102,7 +2121,7 @@ int main(int argc, char** argv) {
     if (world.cells[0].references.size() != 1) return 15;
     assert(world.cells[0].references[0].ref_form_id == 0x01000003);
     assert(world.cells[0].references[0].base_form_id == 0x00000123);
-    assert(world.unhandled_type_counts.at("KEYM") == 1);
+    assert(world.unhandled_type_counts.at("ZZZZ") == 1);
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
     assert(world.unhandled_type_counts.find("MSTT") == world.unhandled_type_counts.end());
     assert(world.form_lists.size() == 1 && world.form_lists_by_id.size() == 1);
@@ -2111,6 +2130,17 @@ int main(int argc, char** argv) {
     assert((world.form_lists.front().entries == std::vector<keening::FormID>{
         0x01000004, 0, 0x01000049}));
     assert(world.unhandled_type_counts.find("FLST") == world.unhandled_type_counts.end());
+    assert(world.key_items.size() == 1 && world.key_items_by_id.size() == 1);
+    const auto& key_item = world.key_items.front();
+    assert(key_item.form_id == 0x01000098 && key_item.editor_id == "TestKey");
+    assert(key_item.display_name == "Test Key" && key_item.model_path == R"(Meshes\Keys\TestKey.nif)");
+    assert(key_item.icon_path == R"(Menus\Icons\TestKey.dds)");
+    assert(key_item.small_icon_path == R"(Menus\Icons\TestKeySmall.dds)");
+    assert(key_item.script_id == 0x010000a1 && key_item.pickup_sound_id == 0x010000a2);
+    assert(key_item.drop_sound_id == 0x010000a3 && key_item.value == 25 && key_item.weight == 0.5f);
+    assert((key_item.bounds == std::array<int16_t, 6>{-1, -2, -3, 1, 2, 3}));
+    assert(key_item.model_subrecords.size() == 2 && key_item.extension_subrecords.size() == 1);
+    assert(world.unhandled_type_counts.find("KEYM") == world.unhandled_type_counts.end());
     if (g_extended_tes4_headers) {
         assert(world.armor_addons.size() == 1 && world.armor_addons_by_id.size() == 1);
         const auto& addon = world.armor_addons.front();

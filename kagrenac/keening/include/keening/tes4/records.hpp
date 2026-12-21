@@ -577,6 +577,23 @@ struct FormListRecord {
     std::vector<FormID> entries;
 };
 
+struct KeyItemRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    std::string display_name;
+    std::string model_path;
+    std::string icon_path;
+    std::string small_icon_path;
+    FormID script_id = 0;
+    FormID pickup_sound_id = 0;
+    FormID drop_sound_id = 0;
+    int32_t value = 0;
+    float weight = 0.0f;
+    std::array<int16_t, 6> bounds{};
+    std::vector<SubRecord> model_subrecords;
+    std::vector<SubRecord> extension_subrecords;
+};
+
 struct FurnitureRecord {
     FormID form_id = 0;
     std::string editor_id;
@@ -1533,6 +1550,7 @@ struct WorldData {
     std::vector<MiscRecord> misc_items;
     std::vector<LeveledListRecord> leveled_lists;
     std::vector<FormListRecord> form_lists;
+    std::vector<KeyItemRecord> key_items;
     
     // Characters
     std::vector<NPCRecord> npcs;
@@ -1602,6 +1620,7 @@ struct WorldData {
     std::map<FormID, PackageRecord*> packages_by_id;
     std::map<FormID, LeveledListRecord*> leveled_lists_by_id;
     std::map<FormID, FormListRecord*> form_lists_by_id;
+    std::map<FormID, KeyItemRecord*> key_items_by_id;
     
     // Coverage / counts
     size_t total_records = 0;

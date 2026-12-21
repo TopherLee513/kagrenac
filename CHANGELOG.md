@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode TES4-family `KEYM` records into typed key items and resolve their placed NIFs in the Godowind cell builder. Synthetic Oblivion/FO3/FNV dispatch tests pass; retail record counts remain unaudited.
 - Decode TES4-family `FLST` records into typed ordered FormID lists, preserving null entries and indexing lists by FormID. The synthetic Oblivion/FO3/FNV dispatch regression passes; retail plugin counts are not yet re-audited.
 - Decode Fallout 3/New Vegas `MSTT` movable statics in Keening, preserve their model and destruction subrecords, and resolve their placed mesh references in the Godowind TES4 cell builder. Synthetic FO3/FNV coverage passes; a scan of the installed Fallout 3 master parsed all 238 records, each with a model path.
 - Accept Bethesda 20.0 NIF's `0xffffffff` absent-string sentinel in Sunder's semantic string reader, while preserving normal length-prefixed strings. The focused `sunder_nif_schema_test` passes synthetic sentinel and ordinary-string cases; remaining retail Oblivion particle/NIF failures are still open.

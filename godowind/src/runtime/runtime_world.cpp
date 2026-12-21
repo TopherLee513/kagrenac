@@ -209,6 +209,11 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
         editor_ids[record.form_id] = record.editor_id;
     }
+    for (const auto& record : m_tes4_world.key_items) {
+        models[record.form_id] = record.model_path;
+        names[record.form_id] = record.display_name.empty() ? record.editor_id : record.display_name;
+        editor_ids[record.form_id] = record.editor_id;
+    }
     for (const auto& record : m_tes4_world.trees) {
         models[record.form_id] = record.model_path;
         names[record.form_id] = record.editor_id;

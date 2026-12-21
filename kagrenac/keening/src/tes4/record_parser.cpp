@@ -775,6 +775,40 @@ bool RecordParser::ingest_form_list(const ESMRecord& rec, std::vector<FormListRe
     return true;
 }
 
+bool RecordParser::ingest_key_item(const ESMRecord& rec, std::vector<KeyItemRecord>& out) {
+    KeyItemRecord item;
+    item.form_id = rec.form_id;
+    item.editor_id = rec.get_string("EDID");
+    item.display_name = rec.get_string("FULL");
+    item.model_path = rec.get_string("MODL");
+    item.icon_path = rec.get_string("ICON");
+    item.small_icon_path = rec.get_string("MICO");
+    item.script_id = read_script_id(rec);
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "OBND" && sub.data.size() >= sizeof(int16_t) * item.bounds.size()) {
+            for (size_t i = 0; i < item.bounds.size(); ++i)
+                item.bounds[i] = read_int16(&sub, i * sizeof(int16_t));
+        } else if (sub.type == "DATA" && sub.data.size() >= 8) {
+            item.value = read_int32(&sub, 0);
+            item.weight = read_float(&sub, 4);
+        } else if (sub.type == "YNAM" && sub.data.size() >= sizeof(FormID)) {
+            item.pickup_sound_id = read_formid(&sub);
+        } else if (sub.type == "ZNAM" && sub.data.size() >= sizeof(FormID)) {
+            item.drop_sound_id = read_formid(&sub);
+        } else if (sub.type.starts_with("MOD") || sub.type.starts_with("MO2") ||
+                   sub.type.starts_with("MO3") || sub.type.starts_with("MO4")) {
+            item.model_subrecords.push_back(sub);
+        } else if (sub.type != "EDID" && sub.type != "OBND" && sub.type != "FULL" &&
+                   sub.type != "ICON" && sub.type != "MICO" && sub.type != "SCRI" &&
+                   sub.type != "YNAM" && sub.type != "ZNAM" && sub.type != "DATA") {
+            item.extension_subrecords.push_back(sub);
+        }
+    }
+    out.push_back(std::move(item));
+    return true;
+}
+
 bool RecordParser::parse_statics(const ESMReader& reader, std::vector<StaticRecord>& out) {
     for (const auto* r : reader.records_of_type("STAT")) {
         ingest_static(*r, out);
@@ -1604,6 +1638,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.packages_by_id.clear();
     world.leveled_lists_by_id.clear();
     world.form_lists_by_id.clear();
+    world.key_items_by_id.clear();
     
     for (auto& ws : world.worldspaces) {
         world.worldspaces_by_id[ws.form_id] = &ws;
@@ -1699,6 +1734,9 @@ void RecordParser::build_indexes(WorldData& world) {
     }
     for (auto& list : world.form_lists) {
         if (list.form_id) world.form_lists_by_id[list.form_id] = &list;
+    }
+    for (auto& item : world.key_items) {
+        if (item.form_id) world.key_items_by_id[item.form_id] = &item;
     }
 }
 
