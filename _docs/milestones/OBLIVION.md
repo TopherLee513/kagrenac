@@ -35,6 +35,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [ ] FaceGen
 - [ ] Dialogue audio and lip data
 - [x] Decode selected WRLD, CELL and LAND fields (terrain assembly and complete game semantics remain open)
+- [x] Decode TES4 PGRD DATA point counts, packed PGRP positions/connection counts, PGRR point links, and PGRI inter-cell positions; preserve PGAG/PGRL payloads and unclaimed PGRR bytes. Synthetic regression covers packed arrays and truncated connection data. Retail path-grid audit and runtime navigation remain open. Schema cross-check: [xEdit TES4 record definitions](https://github.com/TheNamesDJL/skyrimconversion/blob/master/docs/reference/tes4_record_definitions.md).
 - [x] Decode TES4 LVLC/LVLI/LVSP list metadata and entries, including legacy 8-byte LVLO rows and the Oblivion LVLD high-bit flag (synthetic fixture; list evaluation and retail-wide verification remain open)
 - [x] Decode selected Oblivion NPC_ ACBS, DATA, AIDT, faction, race/class, inventory, spell, and appearance fields; verify 2,482 typed NPC records from the installed master using filtered body parsing (actor assembly and AI execution remain open)
 - [x] Decode selected REFR placement metadata: ownership/rank, lock/key, enable-parent, count, linked reference, target, emittance, and main record flags (synthetic fixture; full FormID resolution remains open)
