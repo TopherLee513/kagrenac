@@ -87,6 +87,29 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    // The same Bethesda nullable-string sentinel accepted by the schema
+    // fallback must also work in semantic readers for 20.0 NIF blocks.
+    sunder::nif::Document nullable_string_document;
+    const auto nullable_string_header = make_modern_header(0x14000005u, 11, 11, "NiNode", 0);
+    if (!nullable_string_document.parse(nullable_string_header, error)) {
+        std::cerr << "Nullable-string NIF header parse failed: " << error << '\n';
+        return 1;
+    }
+    const std::vector<uint8_t> absent_string{0xff, 0xff, 0xff, 0xff};
+    sunder::nif::Reader absent_string_reader(absent_string);
+    std::string decoded_string = "not-empty";
+    if (!nullable_string_document.read_string(absent_string_reader, decoded_string, error) ||
+        !decoded_string.empty() || absent_string_reader.tell() != absent_string.size()) {
+        std::cerr << "20.0 NIF absent-string sentinel failed: " << error << '\n';
+        return 1;
+    }
+    const std::vector<uint8_t> regular_string{4, 0, 0, 0, 't', 'e', 's', 't'};
+    sunder::nif::Reader regular_string_reader(regular_string);
+    if (!nullable_string_document.read_string(regular_string_reader, decoded_string, error) ||
+        decoded_string != "test" || regular_string_reader.tell() != regular_string.size()) {
+        std::cerr << "20.0 NIF sized-string regression: " << error << '\n';
+        return 1;
+    }
     // Generic Gamebryo 10.0.1.0 has a modern type table but no Bethesda
     // stream header or block-size table. Oblivion-era files can align the
     // first block with zero padding before the NiNode payload.

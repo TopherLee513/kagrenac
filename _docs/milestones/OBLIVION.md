@@ -23,6 +23,7 @@ record bodies were parsed, so this does not establish broad compatibility.
 
 - [x] Identify TES4 BSA headers and version 103 in a synthetic Oblivion-style archive (`sunder_bsa_audio`).
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
+- [x] Accept Bethesda 20.0 NIF's `0xffffffff` absent-string sentinel in semantic reads; synthetic coverage also checks ordinary strings and the focused Sunder NIF schema test passes. This does not resolve the retail particle-block failures listed below.
 
 - [x] Traverse TES4 record headers and nested GRUPs while retaining parent-cell context; validate on the installed Oblivion master and filtered official DLC plugin scans. Unsupported record semantics remain open.
 - [ ] Full FormID/master/override resolution (a basic MAST-slot resolver exists; see verification log)

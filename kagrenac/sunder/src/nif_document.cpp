@@ -169,9 +169,29 @@ bool Document::has_block_sizes() const noexcept { return !block_sizes_.empty(); 
 
 bool Document::read_string(Reader& reader, std::string& value, std::string& error) const {
     if (version_ < V_20_1_0_1) {
-        if (reader.sized_string(value)) return true;
-        error = reader.error();
-        return false;
+        uint32_t length = 0;
+        if (!reader.u32(length)) {
+            error = reader.error();
+            return false;
+        }
+        // Bethesda 20.0 streams retain the length-prefixed encoding but use
+        // 0xffffffff for an absent string. This is distinct from an empty
+        // string (length zero), and is valid in nullable object names.
+        if (length == UINT32_MAX) {
+            value.clear();
+            return true;
+        }
+        if (length > reader.remaining() || length > 1024u * 1024u) {
+            error = "invalid NIF string length " + std::to_string(length);
+            return false;
+        }
+        std::vector<uint8_t> bytes;
+        if (!reader.bytes(bytes, length)) {
+            error = reader.error();
+            return false;
+        }
+        value.assign(bytes.begin(), bytes.end());
+        return true;
     }
 
     uint32_t index = 0;
