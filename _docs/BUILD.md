@@ -94,6 +94,31 @@ or `cmake --build --preset godot-install-android` after the matching configure.
 They install linkable outputs to `_app/linux-x86_64/` and `_app/android-armv8/`.
 The export presets continue to produce runnable packages.
 
+### Incremental component builds
+
+Keening and Sunder compile responsibility-specific object targets. Build one
+component while iterating, then build the public archive or application target
+to relink its consumers. For example, after configuring the TES4 preset:
+
+```sh
+cmake --build _build/linux-x86_64/library-tes4 --target keening_tes4_obj --parallel 4
+cmake --build _build/linux-x86_64/library-tes4 --target sunder_tes4plus_mesh_obj --parallel 4
+cmake --build _build/linux-x86_64/library-tes4 --target wraithguard_core --parallel 4
+```
+
+Keening also exposes `keening_core_obj` and `keening_tes3_obj`. Sunder exposes
+`sunder_core_obj`, `sunder_archive_obj`, `sunder_mesh_obj`, `sunder_tes3_mesh_obj`,
+`sunder_tes4plus_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`. These
+are internal CMake targets; installed consumers continue to link `libkeening.a`
+and `libsunder.a`. Building the final `keening`, `sunder`, `wraithguard_core`,
+or executable target relinks only the changed dependency chain. Keep the same
+configured build directory so Ninja can reuse unchanged component objects.
+
+Godowind also has internal `godowind_runtime_world`,
+`godowind_runtime_terrain`, and `godowind_runtime_video` static targets. The
+final `godowind` extension target links those components with the adapter and
+Godot libraries; build that final target after changing a runtime component.
+
 See [DEPENDENCIES.md](DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
 
 ### Target-specific dependency selection
