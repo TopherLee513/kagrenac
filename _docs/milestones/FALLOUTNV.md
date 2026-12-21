@@ -12,6 +12,8 @@ New Vegas does not get its own parser pipeline. It uses the Fallout 3 / TES4
 family path in [FALLOUT3.md](FALLOUT3.md) and records only the differences
 below. Wraithguard asks for New Vegas when those differences must apply.
 
+- [x] Reuse the shared FO3/FNV Wraithguard NAVM resolver for triangle vertices, edge topology, door links, and external NAVM links. Synthetic shared-layout fixtures pass; New Vegas retail NAVM data has not yet been audited. Schema: [FNV NAVM](https://tes5edit.github.io/fopdoc/FalloutNV/Records/NAVM.html).
+
 ## Foundation
 
 ### Shared asset/container preflight (verified; not full game support)

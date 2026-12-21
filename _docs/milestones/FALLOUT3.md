@@ -76,6 +76,7 @@ differences inside the shared pipeline instead of building a second library.
 - [ ] Worldspaces and terrain
 - [ ] Interiors
 - [x] FO3 NAVM record decoding (see scoped coverage and remaining navgraph work above).
+- [x] Resolve FO3/FNV NAVM vertices, triangle topology, boundary/local/external edges, door-to-triangle links, and cross-NAVM external triangle references into engine-neutral Wraithguard data. Synthetic valid and malformed topology fixtures pass. Retail FO3/FNV NAVM audits and Godowind navigation use remain open. Schemas: [FO3 NAVM](https://tes5edit.github.io/fopdoc/Fallout3/Records/NAVM.html), [FNV NAVM](https://tes5edit.github.io/fopdoc/FalloutNV/Records/NAVM.html).
 - [ ] NPCs and creatures
 - [x] FO3 terminal record decoding and selected DIAL/INFO fields (terminal interactions and full dialogue behavior remain open).
 - [ ] Audio, radio and lip data
