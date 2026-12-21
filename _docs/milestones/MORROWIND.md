@@ -89,6 +89,14 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Character creation
 - [x] Character creation catalog/profile foundation: select playable race, class, birthsign, and gender state from parsed records and apply the profile to the player (interactive selection UI, class/birthsign rules, and derived stats remain open)
 
+## Dialogue and quests
+
+- [x] Keening parses TES3 DIAL/INFO and journal/quest records, resolves INFO ordering under DIAL topics, and retains embedded result-script text
+- [x] Wraithguard exposes a portable TES3 dialogue catalog for topic lookup and ordered response access
+- [ ] Evaluate dialogue filters against actor, cell, faction, globals, and quest state
+- [ ] Execute INFO result scripts and connect dialogue to the MWScript runtime
+- [ ] Build the runtime conversation, persuasion, journal, and quest UI/behavior
+
 ## Inventory
 
 - [x] Keening parses CONT definitions and NPC/CREA inventory fields

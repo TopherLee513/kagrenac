@@ -10,7 +10,12 @@ target_include_directories(wraithguard_core PUBLIC
 )
 target_link_libraries(wraithguard_core PUBLIC keening sunder)
 if(KEENING_ENABLE_TES3)
-    target_sources(wraithguard_core PRIVATE src/tes3_content.cpp src/tes3_actor.cpp src/tes3_save.cpp)
+    target_sources(wraithguard_core PRIVATE
+        src/tes3_content.cpp
+        src/tes3_actor.cpp
+        src/tes3_dialogue.cpp
+        src/tes3_save.cpp
+    )
 endif()
 if(KEENING_ENABLE_TES4)
     target_sources(wraithguard_core PRIVATE src/tes4_environment.cpp src/tes4_terrain.cpp)
@@ -32,6 +37,7 @@ install(FILES include/wraithguard/core/model_assets.hpp
 if(KEENING_ENABLE_TES3)
     install(FILES include/wraithguard/core/tes3_content.hpp
                   include/wraithguard/core/tes3_actor.hpp
+                  include/wraithguard/core/tes3_dialogue.hpp
                   include/wraithguard/core/tes3_save.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
     )

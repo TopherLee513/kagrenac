@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add Wraithguard's engine-neutral TES3 `DialogueCatalog` to expose parsed DIAL topics and linked INFO responses in original order, with case-insensitive topic lookup and a fallback for selectively parsed INFO data. Dialogue condition evaluation, MWScript result execution, and UI remain unimplemented.
 - Route Morrowind Editor CELL scene references through Wraithguard's portable `resolve_cell_content` view. Baked scenes now omit deleted references like the live runtime and use the portable model-path result; full baked/live world parity remains open.
 - Preserve parsed TES3 NPC inventory, spells, script and death-item links, disposition, gold, AI service flags, thresholds, and AI packages in Wraithguard's portable actor definition. This closes a data-loss gap between Keening records and actor-facing systems; runtime inventory, script execution, and AI behavior are still unimplemented.
 - Preserve Morrowind NIF skin transforms, skeleton-root and bone-node references, bind transforms, and lossless per-vertex weights in Sunder's portable scene and JSON v2 output. Synthetic TES3 skin fixture and scene JSON round-trip pass; full Linux Godot desktop build, all 24 CTest cases, and a Godot headless runtime startup pass. Godot rig realization and retail-asset validation remain open.
