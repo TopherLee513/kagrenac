@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/concave_polygon_shape3d.hpp>
 #include <godot_cpp/classes/box_shape3d.hpp>
+#include <godot_cpp/classes/capsule_shape3d.hpp>
 #include <godot_cpp/classes/omni_light3d.hpp>
 #include <godot_cpp/classes/light3d.hpp>
 #include <godot_cpp/classes/plane_mesh.hpp>
@@ -451,8 +452,11 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         const bool has_proxy_bounds = has_havok_link && nif_bounds_size.x > 0.01f
             && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
             && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
+        const bool has_creature_bounds = creature_scale != creature_scales.end() && mesh.is_valid()
+            && nif_bounds_size.x > 0.01f && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
+            && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
         const bool solid = !collection_parts_realized && !marker &&
-            (door || !faces.is_empty() || has_proxy_bounds);
+            (door || !faces.is_empty() || has_proxy_bounds || has_creature_bounds);
         if (solid) {
             auto* body = memnew(godot::StaticBody3D);
             body->set_name("CollisionAndInteraction");
@@ -475,6 +479,17 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
                 godot::Ref<godot::BoxShape3D> shape;
                 shape.instantiate();
                 shape->set_size(nif_bounds_size);
+                collision->set_position(nif_bounds.position + nif_bounds_size * 0.5f);
+                collision->set_shape(shape);
+            } else if (has_creature_bounds) {
+                // Some creature NIF variants do not expose a decoded Havok
+                // shape. Use a bounds-derived capsule for basic blocking while
+                // keeping the authored collision mesh as the preferred shape.
+                const float radius = std::max(nif_bounds_size.x, nif_bounds_size.z) * 0.5f;
+                godot::Ref<godot::CapsuleShape3D> shape;
+                shape.instantiate();
+                shape->set_radius(radius);
+                shape->set_height(std::max(nif_bounds_size.y, radius * 2.0f));
                 collision->set_position(nif_bounds.position + nif_bounds_size * 0.5f);
                 collision->set_shape(shape);
             } else {
