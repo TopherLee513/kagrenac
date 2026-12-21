@@ -1,6 +1,10 @@
 #include <wraithguard/core/tes4_navigation.hpp>
+#include <keening/core/esm_reader.hpp>
+#include <keening/tes4/record_parser.hpp>
 
 #include <cassert>
+#include <iostream>
+#include <set>
 
 namespace {
 keening::tes4::NavmeshRecord make_mesh(uint32_t id, uint32_t cell_id) {
@@ -17,7 +21,7 @@ keening::tes4::NavmeshRecord make_mesh(uint32_t id, uint32_t cell_id) {
 }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     using namespace keening::tes4;
     using namespace wraithguard::tes4;
 
@@ -63,4 +67,47 @@ int main() {
     world.navmeshes[0].external_connections[0].navmesh_id = 0x999;
     const auto missing_target = resolve_navmesh_world(world);
     assert(missing_target.issues.size() == 1);
+
+    if (argc > 1) {
+        keening::ESMReader reader;
+        if (!reader.load_types(argv[1], std::set<std::string>{"NAVM"},
+                               keening::GameId::Fo3)) {
+            std::cerr << reader.last_error() << '\n';
+            return 20;
+        }
+        WorldData retail;
+        RecordParser parser;
+        if (!parser.parse_all(reader, retail)) {
+            std::cerr << "FO3 NAVM semantic parse failed\n";
+            return 21;
+        }
+        const auto retail_world = resolve_navmesh_world(retail);
+        size_t vertices = 0;
+        size_t triangles = 0;
+        size_t invalid_meshes = 0;
+        size_t edges = 0;
+        size_t doors = 0;
+        for (const auto& mesh : retail_world.meshes) {
+            vertices += mesh.vertices.size();
+            triangles += mesh.triangles.size();
+            edges += mesh.edges.size();
+            doors += mesh.doors.size();
+            invalid_meshes += static_cast<size_t>(!mesh.valid);
+        }
+        std::cout << "Retail FO3 NAVM audit: meshes=" << retail_world.meshes.size()
+                  << " vertices=" << vertices << " triangles=" << triangles
+                  << " edges=" << edges << " doors=" << doors
+                  << " invalid_meshes=" << invalid_meshes
+                  << " cross_link_issues=" << retail_world.issues.size() << '\n';
+        size_t shown_issues = 0;
+        for (const auto& mesh : retail_world.meshes) {
+            if (mesh.valid) continue;
+            for (const auto& issue : mesh.issues) {
+                if (shown_issues++ == 10) break;
+                std::cerr << issue << '\n';
+            }
+            if (shown_issues > 10) break;
+        }
+        if (invalid_meshes != 0 || !retail_world.issues.empty()) return 22;
+    }
 }
