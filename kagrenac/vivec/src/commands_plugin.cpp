@@ -105,6 +105,37 @@ bool tes4_typed_count(const std::string& type, const keening::tes4::WorldData& w
     return false;
 }
 
+bool tes4_model_path_count(const std::string& type, const keening::tes4::WorldData& world,
+                           size_t& with_path, size_t& total) {
+    const auto count_paths = [](const auto& records, auto member) {
+        return static_cast<size_t>(std::count_if(records.begin(), records.end(),
+            [member](const auto& record) { return !(record.*member).empty(); }));
+    };
+#define KAGRENAC_TES4_MODEL_PATH_COUNT(code, collection, record_type) \
+    if (type == code) { total = world.collection.size(); \
+        with_path = count_paths(world.collection, &keening::tes4::record_type::model_path); return true; }
+    KAGRENAC_TES4_MODEL_PATH_COUNT("STAT", statics, StaticRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("SCOL", static_collections, StaticCollectionRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("MSTT", movable_statics, MovableStaticRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("FURN", furniture, FurnitureRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("CONT", containers, ContainerRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("DOOR", doors, DoorRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("ACTI", activators, ActivatorRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("LIGH", lights, LightRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("WEAP", weapons, WeaponRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("ARMO", armors, ArmorRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("CLOT", clothings, ClothingRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("BOOK", books, BookRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("ALCH", alchemies, AlchemyRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("INGR", ingredients, IngredientRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("MISC", misc_items, MiscRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("AMMO", ammunition, AmmunitionRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("NPC_", npcs, NPCRecord)
+    KAGRENAC_TES4_MODEL_PATH_COUNT("CREA", creatures, CreatureRecord)
+#undef KAGRENAC_TES4_MODEL_PATH_COUNT
+    return false;
+}
+
 fs::path plugin_from_args(const CommandArgs& args, size_t index, std::string* err) {
     auto& settings = get_settings();
     settings.load();
@@ -1002,6 +1033,11 @@ int cmd_audit(const CommandArgs& args) {
                     return 1;
                 }
             }
+            size_t model_paths = 0;
+            size_t model_records = 0;
+            if (tes4_model_path_count(record_type, world, model_paths, model_records))
+                std::cout << "Model paths (" << record_type << "): " << model_paths
+                          << '/' << model_records << "\n";
         } else {
             const std::vector<std::string> world_building_types{
                 "WRLD", "CELL", "LAND", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE", "LTEX",
