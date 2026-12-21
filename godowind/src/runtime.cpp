@@ -1024,7 +1024,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
             godot::UtilityFunctions::push_warning("Godowind: some non-startup TES4-family records had unsupported or malformed semantic fields; parsed cells remain available for test loading.");
         godot::UtilityFunctions::print("GodowindRuntime: loaded TES4-family plugins=", loaded,
             " cells=", static_cast<int64_t>(m_tes4_world.cells.size()),
-            " statics=", static_cast<int64_t>(m_tes4_world.statics.size()),
+            " statics=", static_cast<int64_t>(m_tes4_world.statics.size() + m_tes4_world.movable_statics.size()),
             " doors=", static_cast<int64_t>(m_tes4_world.doors.size()),
             " archives=", static_cast<int64_t>(m_bsas.size()));
         m_last_error.clear();
@@ -3159,7 +3159,8 @@ godot::String GodowindRuntime::get_status() const {
     s += " bsa_mounts=" + std::to_string(m_bsas.size());
     s += " game=" + m_game_id;
     s += " cells=" + std::to_string(m_game_id == "tes3" ? m_world.cells.size() : m_tes4_world.cells.size());
-    s += " statics=" + std::to_string(m_game_id == "tes3" ? m_world.statics.size() : m_tes4_world.statics.size());
+    s += " statics=" + std::to_string(m_game_id == "tes3" ? m_world.statics.size() :
+        m_tes4_world.statics.size() + m_tes4_world.movable_statics.size());
     s += " lands=" + std::to_string(m_game_id == "tes3" ? m_world.lands.size() : m_tes4_world.lands.size());
     s += " ltex=" + std::to_string(m_game_id == "tes3" ? m_world.ltex.size() : m_tes4_world.ltex.size());
     return std_to_gd(s);
@@ -3170,7 +3171,8 @@ int GodowindRuntime::get_cell_count() const {
 }
 
 int GodowindRuntime::get_static_count() const {
-    return static_cast<int>(m_game_id == "tes3" ? m_world.statics.size() : m_tes4_world.statics.size());
+    return static_cast<int>(m_game_id == "tes3" ? m_world.statics.size() :
+        m_tes4_world.statics.size() + m_tes4_world.movable_statics.size());
 }
 
 int GodowindRuntime::get_land_count() const {

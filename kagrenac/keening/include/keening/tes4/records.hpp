@@ -556,6 +556,19 @@ struct StaticRecord {
     float health = 0.0f;               // DATA - health
 };
 
+/** Fallout-family movable static mesh, with opaque extension payloads retained. */
+struct MovableStaticRecord {
+    FormID form_id = 0;
+    std::string editor_id;
+    ModelPath model_path;
+    std::string display_name;
+    std::array<int16_t, 6> bounds{};     // OBND - min/max XYZ
+    uint8_t data = 0;                   // DATA - reserved/unknown byte
+    FormID sound_id = 0;                // SNAM - sound
+    std::vector<SubRecord> model_subrecords;
+    std::vector<SubRecord> extension_subrecords; // destruction and unknown fields
+};
+
 struct FurnitureRecord {
     FormID form_id = 0;
     std::string editor_id;
@@ -1490,6 +1503,7 @@ struct WorldData {
     
     // Objects
     std::vector<StaticRecord> statics;
+    std::vector<MovableStaticRecord> movable_statics;
     std::vector<FurnitureRecord> furniture;
     std::vector<ContainerRecord> containers;
     std::vector<DoorRecord> doors;
@@ -1559,6 +1573,7 @@ struct WorldData {
     std::map<FormID, LandRecord*> lands_by_id;
     std::map<FormID, LandRecord*> lands_by_cell_id;
     std::map<FormID, StaticRecord*> statics_by_id;
+    std::map<FormID, MovableStaticRecord*> movable_statics_by_id;
     std::map<FormID, FurnitureRecord*> furniture_by_id;
     std::map<FormID, NPCRecord*> npcs_by_id;
     std::map<FormID, WeaponRecord*> weapons_by_id;

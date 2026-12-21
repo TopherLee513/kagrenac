@@ -735,6 +735,34 @@ bool RecordParser::ingest_static(const ESMRecord& rec, std::vector<StaticRecord>
     return true;
 }
 
+bool RecordParser::ingest_movable_static(const ESMRecord& rec, std::vector<MovableStaticRecord>& out) {
+    MovableStaticRecord movable;
+    movable.form_id = rec.form_id;
+    movable.editor_id = rec.get_string("EDID");
+    movable.display_name = rec.get_string("FULL");
+    movable.model_path = rec.get_string("MODL");
+
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "OBND" && sub.data.size() >= sizeof(int16_t) * movable.bounds.size()) {
+            for (size_t i = 0; i < movable.bounds.size(); ++i)
+                movable.bounds[i] = read_int16(&sub, i * sizeof(int16_t));
+        } else if (sub.type == "DATA" && !sub.data.empty()) {
+            movable.data = read_uint8(&sub);
+        } else if (sub.type == "SNAM" && sub.data.size() >= sizeof(FormID)) {
+            movable.sound_id = read_formid(&sub);
+        } else if (sub.type.starts_with("MOD") || sub.type.starts_with("MO2") ||
+                   sub.type.starts_with("MO3") || sub.type.starts_with("MO4")) {
+            movable.model_subrecords.push_back(sub);
+        } else if (sub.type != "EDID" && sub.type != "OBND" && sub.type != "FULL") {
+            // Preserve destruction and future extension data byte-for-byte.
+            movable.extension_subrecords.push_back(sub);
+        }
+    }
+
+    out.push_back(std::move(movable));
+    return true;
+}
+
 bool RecordParser::parse_statics(const ESMReader& reader, std::vector<StaticRecord>& out) {
     for (const auto* r : reader.records_of_type("STAT")) {
         ingest_static(*r, out);
@@ -1519,7 +1547,8 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
             world.masters.push_back(master.name);
     }
 
-    world.total_objects = world.statics.size() + world.furniture.size() + world.containers.size() +
+    world.total_objects = world.statics.size() + world.movable_statics.size() +
+                          world.furniture.size() + world.containers.size() +
                           world.doors.size() + world.activators.size() + world.lights.size();
     world.total_items = world.weapons.size() + world.ammunition.size() + world.armors.size() +
                         world.clothings.size() + world.books.size() +
@@ -1543,6 +1572,7 @@ void RecordParser::build_indexes(WorldData& world) {
     world.lands_by_id.clear();
     world.lands_by_cell_id.clear();
     world.statics_by_id.clear();
+    world.movable_statics_by_id.clear();
     world.furniture_by_id.clear();
     world.npcs_by_id.clear();
     world.weapons_by_id.clear();
@@ -1565,6 +1595,8 @@ void RecordParser::build_indexes(WorldData& world) {
     for (auto& ws : world.worldspaces) {
         world.worldspaces_by_id[ws.form_id] = &ws;
     }
+    for (auto& movable : world.movable_statics)
+        world.movable_statics_by_id[movable.form_id] = &movable;
     for (auto& weather : world.weathers)
         world.weathers_by_id[weather.form_id] = &weather;
     for (auto& climate : world.climates)

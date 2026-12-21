@@ -727,6 +727,25 @@ int main(int argc, char** argv) {
     auto top_group = grup(fourcc("STAT"), 0, stat);
     file.insert(file.end(),top_group.begin(),top_group.end());
 
+    std::vector<uint8_t> movable_static_payload;
+    sub(movable_static_payload, "EDID", str("TestMovableStatic"));
+    std::vector<uint8_t> movable_bounds;
+    for (const int16_t value : {-10, -20, -30, 10, 20, 30})
+        u16(movable_bounds, static_cast<uint16_t>(value));
+    sub(movable_static_payload, "OBND", movable_bounds);
+    sub(movable_static_payload, "FULL", str("Test Movable Static"));
+    sub(movable_static_payload, "MODL", str("Meshes\\Test\\Movable.nif"));
+    sub(movable_static_payload, "MODT", {0xaa, 0xbb, 0xcc});
+    sub(movable_static_payload, "MODS", {0x10, 0x20});
+    sub(movable_static_payload, "DATA", {0x05});
+    std::vector<uint8_t> movable_sound; u32(movable_sound, 0x01000049);
+    sub(movable_static_payload, "SNAM", movable_sound);
+    sub(movable_static_payload, "DEST", {0x01, 0x02, 0x03, 0x04});
+    sub(movable_static_payload, "DSTD", {0x05, 0x06});
+    auto movable_static_record = record("MSTT", 0x01000004, movable_static_payload);
+    auto movable_static_group = grup(fourcc("MSTT"), 0, movable_static_record);
+    file.insert(file.end(), movable_static_group.begin(), movable_static_group.end());
+
     std::vector<uint8_t> weather_payload;
     sub(weather_payload, "EDID", str("TestWeather"));
     std::vector<uint8_t> image_space; u32(image_space, 0x01000041);
@@ -1949,6 +1968,20 @@ int main(int argc, char** argv) {
         assert(creature.spells == std::vector<keening::FormID>{0x0100100e});
     }
     assert(world.statics.size() == 1);
+    assert(world.movable_statics.size() == 1 && world.movable_statics_by_id.size() == 1);
+    const auto& movable_static = world.movable_statics.front();
+    assert(movable_static.form_id == 0x01000004 && movable_static.editor_id == "TestMovableStatic");
+    assert(movable_static.display_name == "Test Movable Static");
+    assert(movable_static.model_path == "Meshes\\Test\\Movable.nif");
+    assert(movable_static.bounds == (std::array<int16_t, 6>{-10, -20, -30, 10, 20, 30}));
+    assert(movable_static.data == 0x05 && movable_static.sound_id == 0x01000049);
+    assert(movable_static.model_subrecords.size() == 3);
+    assert(movable_static.model_subrecords[0].type == "MODL");
+    assert(movable_static.model_subrecords[1].type == "MODT");
+    assert(movable_static.model_subrecords[2].type == "MODS");
+    assert(movable_static.extension_subrecords.size() == 2);
+    assert(movable_static.extension_subrecords[0].type == "DEST");
+    assert(movable_static.extension_subrecords[1].type == "DSTD");
     if (g_extended_tes4_headers) {
         assert(world.ammunition.size() == 1 && world.ammunition_by_id.size() == 1);
         const auto& ammo = world.ammunition.front();
@@ -2059,6 +2092,7 @@ int main(int argc, char** argv) {
     assert(world.cells[0].references[0].base_form_id == 0x00000123);
     assert(world.unhandled_type_counts.at("KEYM") == 1);
     assert(world.unhandled_type_counts.find("STAT") == world.unhandled_type_counts.end());
+    assert(world.unhandled_type_counts.find("MSTT") == world.unhandled_type_counts.end());
     if (g_extended_tes4_headers) {
         assert(world.armor_addons.size() == 1 && world.armor_addons_by_id.size() == 1);
         const auto& addon = world.armor_addons.front();
