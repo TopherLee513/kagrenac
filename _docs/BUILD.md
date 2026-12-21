@@ -106,13 +106,18 @@ cmake --build _build/linux-x86_64/library-tes4 --target sunder_tes4plus_mesh_obj
 cmake --build _build/linux-x86_64/library-tes4 --target wraithguard_core --parallel 4
 ```
 
-Keening also exposes `keening_core_obj` and `keening_tes3_obj`. Sunder exposes
+Keening also exposes `keening_core_obj`, `keening_tes3_obj`, and
+`keening_tes4_obj`. Sunder exposes
 `sunder_core_obj`, `sunder_archive_obj`, `sunder_mesh_obj`, `sunder_tes3_mesh_obj`,
 `sunder_tes4plus_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`. These
 are internal CMake targets; installed consumers continue to link `libkeening.a`
 and `libsunder.a`. Building the final `keening`, `sunder`, `wraithguard_core`,
 or executable target relinks only the changed dependency chain. Keep the same
 configured build directory so Ninja can reuse unchanged component objects.
+
+Wraithguard exposes `wraithguard_core_obj`, `wraithguard_tes3_obj`, and
+`wraithguard_tes4_obj` under the matching game-family build options. Its object
+files are combined into the unchanged public `libwraithguard_core.a` archive.
 
 Godowind also has internal `godowind_runtime_world`,
 `godowind_runtime_terrain`, and `godowind_runtime_video` static targets. The
