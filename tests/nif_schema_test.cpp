@@ -5,6 +5,7 @@
 #include <sunder/scene_json.hpp>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -1026,7 +1027,22 @@ int main(int argc, char** argv) {
     sunder::scene::Node collision_owner;
     collision_owner.name = "DoorRoot";
     collision_owner.has_collision_object = true;
+    collision_owner.meshes.push_back(0);
     source.nodes.push_back(collision_owner);
+    sunder::scene::Mesh skinned_mesh;
+    skinned_mesh.name = "Body";
+    skinned_mesh.positions = {0, 0, 0};
+    skinned_mesh.skin = 0;
+    skinned_mesh.skin_weights = {{{0, 0.75f}, {1, 0.25f}}};
+    source.meshes.push_back(skinned_mesh);
+    sunder::scene::Skin skin;
+    skin.skeleton_root = 0;
+    skin.transform.translation[0] = 3.5f;
+    sunder::scene::SkinBone bone;
+    bone.node = 0;
+    bone.bind_transform.scale = 0.5f;
+    skin.bones.push_back(bone);
+    source.skins.push_back(skin);
     sunder::scene::Material foliage;
     foliage.alpha_mode = sunder::scene::AlphaMode::Mask;
     foliage.alpha_cutoff = 0.42f;
@@ -1035,6 +1051,16 @@ int main(int argc, char** argv) {
     if (!sunder::scene::from_json(sunder::scene::to_json(source), restored, error)
         || restored.nodes.size() != 1
         || !restored.nodes.front().has_collision_object
+        || restored.meshes.size() != 1
+        || restored.meshes.front().skin != 0
+        || restored.meshes.front().skin_weights.size() != 1
+        || restored.meshes.front().skin_weights.front().size() != 2
+        || restored.meshes.front().skin_weights.front()[1].bone != 1
+        || restored.meshes.front().skin_weights.front()[1].weight < 0.249f
+        || restored.skins.size() != 1
+        || restored.skins.front().skeleton_root != 0
+        || restored.skins.front().bones.front().bind_transform.scale < 0.499f
+        || restored.skins.front().transform.translation[0] < 3.499f
         || restored.materials.size() != 1
         || restored.materials.front().alpha_mode != sunder::scene::AlphaMode::Mask
         || restored.materials.front().alpha_cutoff < 0.419f
@@ -1046,6 +1072,96 @@ int main(int argc, char** argv) {
     if (!sunder::scene::from_json(nlohmann::json{{"materials", nlohmann::json::array({nlohmann::json::object()})}}, restored, error)
         || restored.materials.front().alpha_mode != sunder::scene::AlphaMode::Opaque) {
         std::cerr << "Legacy scene JSON did not default to opaque materials: " << error << '\n';
+        return 1;
+    }
+
+    // A synthetic Morrowind skinned shape must carry NiSkinData's overall and
+    // per-bone bind transforms, node links, and every vertex influence through
+    // Sunder's portable scene conversion.
+    std::vector<uint8_t> morrowind_skin_nif;
+    const std::string morrowind_skin_header = "NetImmerse File Format, Version 4.0.0.2\n";
+    morrowind_skin_nif.insert(morrowind_skin_nif.end(), morrowind_skin_header.begin(), morrowind_skin_header.end());
+    const auto append_mw_u8 = [&morrowind_skin_nif](uint8_t value) { morrowind_skin_nif.push_back(value); };
+    const auto append_mw_u16 = [&append_mw_u8](uint16_t value) {
+        append_mw_u8(static_cast<uint8_t>(value)); append_mw_u8(static_cast<uint8_t>(value >> 8));
+    };
+    const auto append_mw_u32 = [&append_mw_u8](uint32_t value) {
+        for (int byte = 0; byte < 4; ++byte) append_mw_u8(static_cast<uint8_t>(value >> (byte * 8)));
+    };
+    const auto append_mw_float = [&append_mw_u32](float value) {
+        uint32_t raw = 0; std::memcpy(&raw, &value, sizeof(raw)); append_mw_u32(raw);
+    };
+    const auto append_mw_string = [&append_mw_u32, &append_mw_u8](const std::string& value) {
+        append_mw_u32(static_cast<uint32_t>(value.size()));
+        for (const char byte : value) append_mw_u8(static_cast<uint8_t>(byte));
+    };
+    append_mw_u32(0x04000002u);
+    append_mw_u32(6);
+    const auto append_mw_transform = [&append_mw_float](float tx, float ty, float tz, float scale) {
+        for (float value : {1.0f,0.0f,0.0f, 0.0f,1.0f,0.0f, 0.0f,0.0f,1.0f}) append_mw_float(value);
+        append_mw_float(tx); append_mw_float(ty); append_mw_float(tz); append_mw_float(scale);
+    };
+    const auto append_mw_av = [&append_mw_string, &append_mw_u32, &append_mw_u16,
+                               &append_mw_float](const std::string& name) {
+        append_mw_string(name);
+        append_mw_u32(0xffffffffu); append_mw_u32(0xffffffffu); // Extra data/controller.
+        append_mw_u16(0); // Flags.
+        append_mw_float(0); append_mw_float(0); append_mw_float(0); // Translation.
+        for (float value : {1.0f,0.0f,0.0f, 0.0f,1.0f,0.0f, 0.0f,0.0f,1.0f}) append_mw_float(value);
+        append_mw_float(1); // Scale.
+        append_mw_float(0); append_mw_float(0); append_mw_float(0); // Velocity.
+        append_mw_u32(0); // Properties.
+        append_mw_u32(0); // No bounding volume (4.0.0.2 bool width).
+    };
+
+    append_mw_string("NiNode");
+    append_mw_av("Root");
+    append_mw_u32(2); append_mw_u32(1); append_mw_u32(5); // Shape and bone children.
+    append_mw_string("NiTriShape");
+    append_mw_av("Body");
+    append_mw_u32(2); append_mw_u32(3); // Geometry data and skin instance.
+    append_mw_string("NiTriShapeData");
+    append_mw_u16(1); // One vertex.
+    append_mw_u32(1); append_mw_float(0); append_mw_float(0); append_mw_float(0); // Vertex.
+    append_mw_u32(0); // No normals.
+    append_mw_float(0); append_mw_float(0); append_mw_float(0); append_mw_float(1); // Bounds.
+    append_mw_u32(0); // No vertex colors.
+    append_mw_u16(0); append_mw_u32(0); // No UVs.
+    append_mw_u16(0); append_mw_u32(0); append_mw_u16(0); // No triangles, points, or groups.
+    append_mw_string("NiSkinInstance");
+    append_mw_u32(4); append_mw_u32(5); // Skin data and skeleton root.
+    append_mw_u32(1); append_mw_u32(5); // One bone node.
+    append_mw_string("NiSkinData");
+    append_mw_transform(4.25f, 0, 0, 1); // Skin transform.
+    append_mw_u32(1); append_mw_u32(0xffffffffu); // Bone count, no partition.
+    append_mw_transform(0, 2.5f, 0, 0.5f); // Bone bind transform.
+    append_mw_float(0); append_mw_float(0); append_mw_float(0); append_mw_float(1); // Bone bound.
+    append_mw_u16(1); append_mw_u16(0); append_mw_float(0.75f); // Vertex influence.
+    append_mw_string("NiNode");
+    append_mw_av("Bip01 Spine");
+    append_mw_u32(0); // No children.
+    append_mw_u32(1); append_mw_u32(0); // Root list.
+
+    sunder::scene::Scene portable_skin_scene;
+    sunder::NIFConverter skin_converter;
+    if (!skin_converter.parse_scene(morrowind_skin_nif, portable_skin_scene) ||
+        portable_skin_scene.skins.size() != 1 || portable_skin_scene.meshes.empty() ||
+        portable_skin_scene.nodes.size() != 6 || portable_skin_scene.nodes[1].meshes.size() != 1) {
+        std::cerr << "Morrowind skin fixture did not convert to a portable scene: "
+                  << skin_converter.last_error() << '\n';
+        return 1;
+    }
+    const auto& portable_mesh = portable_skin_scene.meshes[0];
+    const auto& portable_rig = portable_skin_scene.skins[0];
+    if (portable_mesh.skin != 0 || portable_mesh.skin_weights.size() != 1 ||
+        portable_mesh.skin_weights[0].size() != 1 || portable_mesh.skin_weights[0][0].bone != 0 ||
+        std::abs(portable_mesh.skin_weights[0][0].weight - 0.75f) > 0.001f ||
+        portable_rig.skeleton_root != 5 || portable_rig.bones.size() != 1 ||
+        portable_rig.bones[0].node != 5 ||
+        std::abs(portable_rig.transform.translation[0] - 4.25f) > 0.001f ||
+        std::abs(portable_rig.bones[0].bind_transform.translation[1] - 2.5f) > 0.001f ||
+        std::abs(portable_rig.bones[0].bind_transform.scale - 0.5f) > 0.001f) {
+        std::cerr << "Morrowind skin influences, skeleton links, or bind transforms were lost\n";
         return 1;
     }
     std::cout << "Loaded nif.xml: schema definitions available\n";

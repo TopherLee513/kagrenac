@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Preserve Morrowind NIF skin transforms, skeleton-root and bone-node references, bind transforms, and lossless per-vertex weights in Sunder's portable scene and JSON v2 output. Synthetic TES3 skin fixture and scene JSON round-trip pass; full Linux Godot desktop build, all 24 CTest cases, and a Godot headless runtime startup pass. Godot rig realization and retail-asset validation remain open.
 - Resolve Oblivion/TES4 LAND BTXT base layers and ATXT/VTXT per-vertex overlays in portable Wraithguard terrain data, then apply normalized texture weights through the Godot terrain texture-array material while retaining terrain collision. Full Godowind extension link and all 24 CTest cases pass; in-game visual/seam validation remains open.
 - Separate TES3 KF parsing from the initial version-driven TES4+ Gamebryo sequence reader. Oblivion 20.0.0.4 and Fallout 3 20.2.0.7 installed samples parse into standard transform tracks and text keys; unsupported controller channels are reported. Full spline, skeleton, and playback support remains open.
 - Fix legacy NetImmerse boolean widths, validate short generic 10.0.1.0 block prefixes against semantic scene data, and gate `NiTriShapeData.Has Triangles` by version; the installed Oblivion root-marker NIF sample now converts 27/27 assets.

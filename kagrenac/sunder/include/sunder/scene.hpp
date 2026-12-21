@@ -28,6 +28,29 @@ struct Material {
     std::string emissive_texture;
 };
 
+/** Source-space transform retained for rig bind poses and skeleton bones. */
+struct Transform {
+    float rotation[9] = {1,0,0, 0,1,0, 0,0,1};
+    float translation[3] = {0,0,0};
+    float scale = 1.0f;
+};
+
+struct SkinBone {
+    std::int32_t node = -1;
+    Transform bind_transform;
+};
+
+struct Skin {
+    std::int32_t skeleton_root = -1;
+    Transform transform;
+    std::vector<SkinBone> bones;
+};
+
+struct SkinInfluence {
+    std::uint32_t bone = 0;
+    float weight = 0.0f;
+};
+
 struct Mesh {
     std::string name;
     std::vector<float> positions;
@@ -35,6 +58,9 @@ struct Mesh {
     std::vector<float> uvs;
     std::vector<float> colors;
     std::vector<std::uint32_t> indices;
+    // Lossless per-vertex influences. Target adapters can choose their own
+    // influence limit and normalize after applying target bone-index policy.
+    std::vector<std::vector<SkinInfluence>> skin_weights;
     std::int32_t material = -1;
     std::int32_t skin = -1;
 };
@@ -58,6 +84,7 @@ struct Node {
 struct Scene {
     std::vector<Node> nodes;
     std::vector<Mesh> meshes;
+    std::vector<Skin> skins;
     std::vector<Material> materials;
     std::vector<Texture> textures;
     std::int32_t root = -1;

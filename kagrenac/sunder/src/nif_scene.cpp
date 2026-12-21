@@ -830,7 +830,7 @@ bool Scene::parse_source_texture(uint32_t index, Reader& r, std::string& error, 
 bool Scene::parse_skin_data(uint32_t index, Reader& r, std::string& error, bool old) {
     (void)old;
     Skin s;
-    NiTransform skin_transform{}; if(!r.transform(skin_transform)){error=r.error();return false;}
+    if(!r.transform(s.transform)){error=r.error();return false;}
     const uint32_t version = document_->version();
     uint32_t bones=0;if(!r.u32(bones)||bones>MAX_ARRAY){error="invalid bone count";return false;}
     // NiSkinData stores its optional partition link by NIF version, not by
@@ -1136,9 +1136,53 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
         sunder::scene::Mesh dst;
         dst.name = g.name;
         dst.positions = g.positions; dst.normals = g.normals; dst.uvs = g.uvs;
-        dst.colors = g.colors; dst.indices = g.indices; dst.skin = g.skin;
+        dst.colors = g.colors; dst.indices = g.indices;
         out.meshes.push_back(std::move(dst));
     }
+    std::vector<bool> base_geometry_used(out.meshes.size(), false);
+    std::unordered_map<int32_t, int32_t> portable_skin_by_instance;
+    const auto copy_transform = [](const NiTransform& source) {
+        sunder::scene::Transform result;
+        result.rotation[0] = source.Rotation.m11; result.rotation[1] = source.Rotation.m12;
+        result.rotation[2] = source.Rotation.m13; result.rotation[3] = source.Rotation.m21;
+        result.rotation[4] = source.Rotation.m22; result.rotation[5] = source.Rotation.m23;
+        result.rotation[6] = source.Rotation.m31; result.rotation[7] = source.Rotation.m32;
+        result.rotation[8] = source.Rotation.m33;
+        result.translation[0] = source.Translation.x;
+        result.translation[1] = source.Translation.y;
+        result.translation[2] = source.Translation.z;
+        result.scale = source.Scale;
+        return result;
+    };
+    const auto portable_skin_for = [&](int32_t instance_block) -> int32_t {
+        if (instance_block < 0 || static_cast<size_t>(instance_block) >= skin_by_block_.size()) return -1;
+        const auto cached = portable_skin_by_instance.find(instance_block);
+        if (cached != portable_skin_by_instance.end()) return cached->second;
+        const int32_t instance_index = skin_by_block_[static_cast<size_t>(instance_block)];
+        if (instance_index < 0 || static_cast<size_t>(instance_index) >= skins_.size()) return -1;
+        const auto& instance = skins_[static_cast<size_t>(instance_index)];
+        if (instance.data < 0 || static_cast<size_t>(instance.data) >= skin_by_block_.size()) return -1;
+        const int32_t data_index = skin_by_block_[static_cast<size_t>(instance.data)];
+        if (data_index < 0 || static_cast<size_t>(data_index) >= skins_.size()) return -1;
+        const auto& data = skins_[static_cast<size_t>(data_index)];
+
+        sunder::scene::Skin portable;
+        portable.skeleton_root = instance.skeleton_root;
+        portable.transform = copy_transform(data.transform);
+        const size_t bone_count = data.bone_data.size();
+        portable.bones.reserve(bone_count);
+        for (size_t bone_index = 0; bone_index < bone_count; ++bone_index) {
+            sunder::scene::SkinBone bone;
+            const int32_t node = bone_index < instance.bones.size() ? instance.bones[bone_index] : -1;
+            bone.node = node >= 0 && static_cast<size_t>(node) < nodes_.size() ? node : -1;
+            bone.bind_transform = copy_transform(data.bone_data[bone_index].transform);
+            portable.bones.push_back(std::move(bone));
+        }
+        const int32_t result = static_cast<int32_t>(out.skins.size());
+        out.skins.push_back(std::move(portable));
+        portable_skin_by_instance.emplace(instance_block, result);
+        return result;
+    };
     // NiMaterialProperty and NiTexturingProperty hang off the shape node, not
     // the geometry data. A shared data block can also be used by two shapes
     // with different textures, so the material is chosen per node.
@@ -1207,13 +1251,41 @@ bool Scene::to_scene(sunder::scene::Scene& out, std::string& error) const {
             if (gi >= 0) {
                 int32_t mesh_index = gi;
                 const int32_t mat = material_for_node(n);
-                if (mat >= 0) {
-                    if (out.meshes[static_cast<size_t>(mesh_index)].material >= 0
-                        && out.meshes[static_cast<size_t>(mesh_index)].material != mat) {
-                        out.meshes.push_back(out.meshes[static_cast<size_t>(mesh_index)]);
-                        mesh_index = static_cast<int32_t>(out.meshes.size() - 1);
+                const int32_t portable_skin = portable_skin_for(n.skin_instance);
+                auto& original = out.meshes[static_cast<size_t>(mesh_index)];
+                const bool appearance_conflict =
+                    (original.material != mat && (original.material >= 0 || mat >= 0))
+                    || original.skin != portable_skin;
+                if (base_geometry_used[static_cast<size_t>(gi)] && appearance_conflict) {
+                    out.meshes.push_back(original);
+                    mesh_index = static_cast<int32_t>(out.meshes.size() - 1);
+                } else {
+                    base_geometry_used[static_cast<size_t>(gi)] = true;
+                }
+                auto& mesh = out.meshes[static_cast<size_t>(mesh_index)];
+                if (mat >= 0) mesh.material = mat;
+                mesh.skin = portable_skin;
+                if (portable_skin >= 0) {
+                    const int32_t instance_index = skin_by_block_[static_cast<size_t>(n.skin_instance)];
+                    const auto& instance = skins_[static_cast<size_t>(instance_index)];
+                    const int32_t data_index = skin_by_block_[static_cast<size_t>(instance.data)];
+                    const auto& data = skins_[static_cast<size_t>(data_index)];
+                    const size_t vertex_count = mesh.positions.size() / 3;
+                    mesh.skin_weights.clear();
+                    mesh.skin_weights.resize(vertex_count);
+                    const size_t bone_count = std::min(out.skins[static_cast<size_t>(portable_skin)].bones.size(),
+                                                       data.bone_data.size());
+                    for (size_t bone_index = 0; bone_index < bone_count; ++bone_index) {
+                        const auto& source_bone = data.bone_data[bone_index];
+                        const size_t influence_count = std::min(source_bone.vertex_indices.size(),
+                                                                source_bone.weights.size());
+                        for (size_t influence = 0; influence < influence_count; ++influence) {
+                            const size_t vertex = source_bone.vertex_indices[influence];
+                            const float weight = source_bone.weights[influence];
+                            if (vertex >= vertex_count || !std::isfinite(weight) || weight <= 0.0f) continue;
+                            mesh.skin_weights[vertex].push_back({static_cast<uint32_t>(bone_index), weight});
+                        }
                     }
-                    out.meshes[static_cast<size_t>(mesh_index)].material = mat;
                 }
                 dst.meshes.push_back(mesh_index);
             }

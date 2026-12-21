@@ -40,6 +40,7 @@ struct SkinBone {
 struct Skin {
     int32_t data = -1;
     int32_t skeleton_root = -1;
+    NiTransform transform{};
     std::vector<int32_t> bones;
     std::vector<SkinBone> bone_data;
 };

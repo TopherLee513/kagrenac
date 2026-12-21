@@ -61,6 +61,7 @@ Evidence: `sunder_bsa_audio`, `sunder_nif_schema`, `sunder_kf_converter`, `sunde
 
 - [ ] Replace or resolve the tracked NifTools-derived XML/generated declaration licensing risk before release distribution.
 - [ ] Maintain an independently authored format/version support matrix and parser fixtures.
+- [x] Carry TES3 `NiSkinData` transforms and per-bone weights plus `NiSkinInstance` skeleton/bone links into the portable scene API and JSON v2 serializer. Synthetic end-to-end Morrowind NIF fixture and JSON round-trip pass; skin partition variants, full NIF coverage, glTF skin export, and Godot rig realization remain open.
 - [ ] Complete needed TES3 NIF block coverage, material/texture semantics, skinning, controllers, collision, and animation.
 - [ ] Validate selected Oblivion/FO3/FNV variants and report per-block unsupported diagnostics.
 - [ ] Resolve the remaining retail sample failures: three of the 300 stratified Oblivion NIFs fail in `NiNode` property layout, `NiPSysColorModifier`, and `NiPSysPositionModifier` blocks.

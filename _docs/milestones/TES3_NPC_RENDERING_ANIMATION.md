@@ -23,7 +23,7 @@ This milestone covers NPC presentation and basic locomotion animation. It does n
 - Keening parses TES3 `NPC_` and `CREA` records and CELL object references.
 - Wraithguard has portable actor definitions/state and resolves race, class, birthsign, faction, and skill data.
 - Godowind can render supported placed creature models and assemble some NPC race/gender BODY parts when assets resolve.
-- Sunder has NIF scene parsing and KF conversion, but complete skinning, skeleton/controller coverage, and real-install animation validation remain open.
+- Sunder's portable scene now retains TES3 skin transforms, skeleton/bone links, bind transforms, and per-vertex influences, verified by a synthetic Morrowind NIF fixture. The Godot adapter does not yet realize rigged meshes, and retail character/animation validation remains open.
 - NPC gameplay spawning and skeletal animation are not verified as a complete runtime path.
 
 ## Implementation gates
@@ -38,6 +38,7 @@ This milestone covers NPC presentation and basic locomotion animation. It does n
 
 ### 2. Decode rigs and animation assets in Sunder
 
+- [x] Preserve TES3 skin instance links, skeleton root, bone nodes, overall/bone bind transforms, and per-vertex weights through the engine-neutral scene API and JSON v2; synthetic end-to-end fixture passes.
 - [ ] Extend supported NIF parsing for the TES3 assets needed to identify node hierarchy, bones, skin instances, weights, bind transforms, and animation controllers.
 - [ ] Parse supported KF sequences into portable clips with target bones, key times, translations, rotations, scales, and text keys where present.
 - [ ] Resolve animation assets and dependencies through Sunder’s asset resolver, retaining source archive/path provenance.
