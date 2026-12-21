@@ -192,6 +192,27 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
 
     godot::Ref<wraithguard::AssetBuilder> builder;
     builder.instantiate();
+    const auto load_tes4_mesh = [&](const std::string& asset_path) -> godot::Ref<godot::ArrayMesh> {
+        if (asset_path.empty() || !builder.is_valid()) return {};
+        const auto cache_key = wraithguard::normalize_asset_path(asset_path);
+        if (const auto cached = m_nif_mesh_cache.find(cache_key); cached != m_nif_mesh_cache.end())
+            return cached->second;
+        auto stream = open_asset_stream(asset_path);
+        if (!stream || !stream->good()) return {};
+        const auto bytes = stream->read_all();
+        if (bytes.empty()) return {};
+        godot::PackedByteArray packed;
+        packed.resize(static_cast<int64_t>(bytes.size()));
+        std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
+        auto mesh = builder->build_nif_bytes_with_textures(packed, std_to_gd(asset_path),
+            [&](const std::string& texture_path) {
+                auto texture_stream = open_asset_stream(texture_path);
+                return texture_stream && texture_stream->good()
+                    ? texture_stream->read_all() : std::vector<uint8_t>{};
+            });
+        if (mesh.is_valid()) m_nif_mesh_cache.emplace(cache_key, mesh);
+        return mesh;
+    };
     std::unordered_map<keening::tes4::FormID, std::string> models;
     std::unordered_map<keening::tes4::FormID, std::string> names;
     std::unordered_map<keening::tes4::FormID, std::string> editor_ids;
@@ -284,30 +305,105 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         object_root->set_meta("tes4_ref_form_id", static_cast<int64_t>(ref.ref_form_id));
         object_root->set_meta("tes4_base_form_id", static_cast<int64_t>(ref.base_form_id));
 
-        godot::Ref<godot::ArrayMesh> mesh;
-        if (!model_path.empty() && builder.is_valid()) {
-            const auto cache_key = wraithguard::normalize_asset_path(model_path);
-            if (const auto cached = m_nif_mesh_cache.find(cache_key); cached != m_nif_mesh_cache.end()) {
-                mesh = cached->second;
-            } else {
-                auto stream = open_asset_stream(model_path);
-                if (stream && stream->good()) {
-                    const auto bytes = stream->read_all();
-                    godot::PackedByteArray packed;
-                    packed.resize(static_cast<int64_t>(bytes.size()));
-                    if (!bytes.empty()) std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
-                    mesh = builder->build_nif_bytes_with_textures(packed, std_to_gd(model_path),
-                        [&](const std::string& texture_path) {
-                            auto texture_stream = open_asset_stream(texture_path);
-                            return texture_stream && texture_stream->good()
-                                ? texture_stream->read_all() : std::vector<uint8_t>{};
-                        });
-                    if (mesh.is_valid()) m_nif_mesh_cache.emplace(cache_key, mesh);
+        bool collection_parts_realized = false;
+        const auto collection_it = m_tes4_world.static_collections_by_id.find(ref.base_form_id);
+        if (collection_it != m_tes4_world.static_collections_by_id.end() && collection_it->second &&
+            !collection_it->second->parts.empty()) {
+            struct ResolvedPart {
+                keening::tes4::FormID static_id = 0;
+                const keening::tes4::StaticCollectionPlacement* placement = nullptr;
+                godot::Ref<godot::ArrayMesh> mesh;
+                std::string model_path;
+            };
+            std::vector<ResolvedPart> resolved_parts;
+            bool complete = true;
+            for (const auto& part : collection_it->second->parts) {
+                const auto static_it = m_tes4_world.statics_by_id.find(part.static_id);
+                if (static_it == m_tes4_world.statics_by_id.end() || !static_it->second ||
+                    static_it->second->model_path.empty()) {
+                    complete = false;
+                    break;
                 }
+                const auto& part_path = static_it->second->model_path;
+                const auto part_mesh = load_tes4_mesh(part_path);
+                if (!part_mesh.is_valid() || part_mesh->get_surface_count() == 0) {
+                    complete = false;
+                    break;
+                }
+                for (const auto& placement : part.placements)
+                    resolved_parts.push_back({part.static_id, &placement, part_mesh, part_path});
+            }
+            if (complete && !resolved_parts.empty()) {
+                for (size_t part_index = 0; part_index < resolved_parts.size(); ++part_index) {
+                    const auto& part = resolved_parts[part_index];
+                    const auto& placement = *part.placement;
+                    const godot::Vector3 part_position(placement.position.x / 70.0f,
+                        placement.position.z / 70.0f, -placement.position.y / 70.0f);
+                    const godot::Vector3 part_euler(placement.rotation.x,
+                        placement.rotation.z, -placement.rotation.y);
+                    const float part_scale = placement.scale > 0.0f ? placement.scale : 1.0f;
+                    godot::Basis part_basis = godot::Basis::from_euler(part_euler).scaled(
+                        godot::Vector3(part_scale, part_scale, part_scale));
+                    auto* part_root = memnew(godot::Node3D);
+                    part_root->set_name(std_to_gd("Part_" + std::to_string(part_index)));
+                    part_root->set_transform(godot::Transform3D(part_basis, part_position));
+                    part_root->set_meta("tes4_static_form_id",
+                        static_cast<int64_t>(part.static_id));
+                    auto* part_visual = memnew(godot::MeshInstance3D);
+                    part_visual->set_name("Visual");
+                    part_visual->set_mesh(part.mesh);
+                    part_visual->set_meta("nif_decoded", true);
+                    part_visual->set_meta("modl", std_to_gd(part.model_path));
+                    part_root->add_child(part_visual);
+
+                    const auto faces = collision_faces_for(part.mesh);
+                    const bool has_collision_link = part.mesh->has_meta("kagrenac_has_collision_object");
+                    const auto part_bounds = part.mesh->get_aabb();
+                    const auto part_bounds_size = part_bounds.size;
+                    const float part_bounds_largest = std::max({part_bounds_size.x,
+                        part_bounds_size.y, part_bounds_size.z});
+                    const bool has_collision_proxy = has_collision_link &&
+                        part_bounds_size.x > 0.01f && part_bounds_size.y > 0.01f &&
+                        part_bounds_size.z > 0.01f && std::isfinite(part_bounds_largest) &&
+                        part_bounds_largest <= 100.0f;
+                    if (!faces.is_empty() || has_collision_proxy) {
+                        auto* body = memnew(godot::StaticBody3D);
+                        body->set_name("CollisionAndInteraction");
+                        body->set_collision_layer(3);
+                        body->set_collision_mask(0);
+                        body->set_meta("kagrenac_debug_collision", true);
+                        body->set_meta("tes4_ref_form_id", static_cast<int64_t>(ref.ref_form_id));
+                        auto* collision = memnew(godot::CollisionShape3D);
+                        collision->set_name("CollisionShape3D");
+                        collision->set_meta("kagrenac_debug_collision", true);
+                        collision->set_visible(m_debug_mode);
+                        if (!faces.is_empty()) {
+                            godot::Ref<godot::ConcavePolygonShape3D> shape;
+                            shape.instantiate();
+                            shape->set_faces(faces);
+                            collision->set_shape(shape);
+                        } else {
+                            godot::Ref<godot::BoxShape3D> shape;
+                            shape.instantiate();
+                            shape->set_size(part_bounds_size);
+                            collision->set_position(part_bounds.position + part_bounds_size * 0.5f);
+                            collision->set_shape(shape);
+                        }
+                        body->add_child(collision);
+                        part_root->add_child(body);
+                        ++colliders;
+                    }
+                    object_root->add_child(part_root);
+                    ++rendered;
+                }
+                collection_parts_realized = true;
             }
         }
 
-        if (mesh.is_valid() && mesh->get_surface_count() > 0) {
+        godot::Ref<godot::ArrayMesh> mesh;
+        if (!collection_parts_realized) mesh = load_tes4_mesh(model_path);
+
+        if (!collection_parts_realized && mesh.is_valid() && mesh->get_surface_count() > 0) {
             auto* visual = memnew(godot::MeshInstance3D);
             visual->set_name("Visual");
             visual->set_mesh(mesh);
@@ -315,7 +411,7 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
             visual->set_meta("modl", std_to_gd(model_path));
             object_root->add_child(visual);
             ++rendered;
-        } else if (!model_path.empty()) {
+        } else if (!collection_parts_realized && !model_path.empty()) {
             object_root->set_meta("nif_decode_error", "Asset missing, unreadable, or unsupported: " + std_to_gd(model_path));
         }
 
@@ -331,7 +427,8 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
             }
         }
 
-        const godot::PackedVector3Array faces = mesh.is_valid() ? collision_faces_for(mesh) : godot::PackedVector3Array{};
+        const godot::PackedVector3Array faces = !collection_parts_realized && mesh.is_valid()
+            ? collision_faces_for(mesh) : godot::PackedVector3Array{};
         const bool has_havok_link = mesh.is_valid() && mesh->has_meta("kagrenac_has_collision_object");
         const godot::AABB nif_bounds = mesh.is_valid() ? mesh->get_aabb() : godot::AABB{};
         const godot::Vector3 nif_bounds_size = nif_bounds.size;
@@ -339,7 +436,8 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         const bool has_proxy_bounds = has_havok_link && nif_bounds_size.x > 0.01f
             && nif_bounds_size.y > 0.01f && nif_bounds_size.z > 0.01f
             && std::isfinite(nif_bounds_largest) && nif_bounds_largest <= 100.0f;
-        const bool solid = !marker && (door || !faces.is_empty() || has_proxy_bounds);
+        const bool solid = !collection_parts_realized && !marker &&
+            (door || !faces.is_empty() || has_proxy_bounds);
         if (solid) {
             auto* body = memnew(godot::StaticBody3D);
             body->set_name("CollisionAndInteraction");
