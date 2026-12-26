@@ -21,6 +21,8 @@
 #pragma once
 
 #include <wraithguard/core/tes3_content.hpp>
+#include <wraithguard/core/tes3_inventory.hpp>
+#include <wraithguard/core/tes3_startup.hpp>
 
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/audio_stream_player.hpp>
@@ -89,9 +91,19 @@ public:
     godot::Dictionary inspect_save(const godot::String& path) const;
     /** Return playable TES3 race, class, and birthsign data for CharGen. */
     godot::Dictionary get_character_creation_catalog() const;
+    /** Resolve the TES3 new-game cell and transform from the loaded CharGen script. */
+    godot::Dictionary get_tes3_new_game_start() const;
+    /** Execute the supported TES3 script subset and return actions plus updated local state. */
+    godot::Dictionary execute_tes3_script(const godot::String& script_id,
+        const godot::String& event, const godot::Dictionary& local_state = {},
+        const godot::Dictionary& journal_state = {},
+        bool menu_mode = false, bool xbox = false);
+    godot::Array get_tes3_player_inventory() const;
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
+    /** Load a TES4-family test CELL and its placed references without parsing unrelated placements. */
+    bool load_game_for_cell(const godot::PackedStringArray& selected_plugins, const godot::String& cell_editor_id);
     /** Append a TES3 ESS as the final world-data layer after selected plugins. */
     bool append_save_overlay(const godot::String& save_path);
 
@@ -99,10 +111,10 @@ public:
     godot::String bake_keening_world_cache(const godot::String& output_path = {});
 
     /**
-     * Morrowind terrain load. Parses LAND and LTEX only, slots LTEX by INTV so
-     * Bloodmoon can override or extend Morrowind, and mounts the matching BSAs.
-     * An empty selection loads Morrowind.esm and Bloodmoon.esm when present.
-     * TES4-family game ids return a not-yet error and do not parse the plugin.
+     * Load terrain and its lookup records for the selected game. TES3 reads
+     * LAND/LTEX; TES4-family reads WRLD/CELL/LAND/LTEX plus related terrain,
+     * climate, and water records. TES4-family support is partial and does not
+     * imply complete worldspace streaming or playable-game compatibility.
      */
     bool load_terrain_data(const godot::PackedStringArray& selected_plugins = {});
 
@@ -257,6 +269,8 @@ public:
 
 protected:
     static void _bind_methods();
+    bool load_tes4_plugins(const godot::PackedStringArray& selected_plugins,
+                           const std::string& cell_editor_id = {});
 
 private:
     std::string m_data_files;
@@ -270,6 +284,8 @@ private:
     keening::tes3::WorldData m_world;
     keening::tes4::WorldData m_tes4_world;
     wraithguard::tes3::ModelIndex m_model_index;
+    wraithguard::tes3::ItemCatalog m_tes3_item_catalog;
+    wraithguard::tes3::Inventory m_tes3_player_inventory;
     bool m_world_loaded = false;
     bool m_debug_mode = false;
     std::vector<godot::Node3D*> m_loaded_roots;

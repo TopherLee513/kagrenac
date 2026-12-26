@@ -1,0 +1,259 @@
+#include "wraithguard/core/tes3_script.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <string_view>
+#include <utility>
+
+namespace wraithguard::tes3 {
+namespace {
+
+std::string lower_ascii(std::string_view value) {
+    std::string result(value);
+    std::transform(result.begin(), result.end(), result.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return result;
+}
+
+bool is_reference_argument(std::string_view command, std::size_t argument) {
+    const auto name = lower_ascii(command);
+    if (name == "positioncell") return argument == 4;
+    if (name == "changeweather" || name == "startscript" || name == "getitemcount" ||
+        name == "additem" || name == "removeitem") return argument == 0;
+    return false;
+}
+
+bool is_quest_argument(std::string_view command, std::size_t argument) {
+    const auto name = lower_ascii(command);
+    return argument == 0 && (name == "journal" || name == "setjournalindex" ||
+        name == "getjournalindex");
+}
+
+void append_unique(std::vector<std::string>& values, const std::string& value) {
+    if (value.empty()) return;
+    const auto key = lower_ascii(value);
+    const bool exists = std::any_of(values.begin(), values.end(), [&](const auto& current) {
+        return lower_ascii(current) == key;
+    });
+    if (!exists) values.push_back(value);
+}
+
+std::string unquote(std::string value);
+
+void collect_commands(const keening::tes3::mwscript::Statement& statement,
+                      ScriptAnalysis& analysis) {
+    using keening::tes3::mwscript::StatementKind;
+    if (statement.kind == StatementKind::Command && !statement.tokens.empty()) {
+        const auto& tokens = statement.tokens;
+        ScriptCommand command;
+        command.line = statement.line;
+        std::size_t first_argument = 1;
+        if (tokens.size() >= 3 && tokens[1].text == "->") {
+            command.receiver = tokens[0].text;
+            command.name = tokens[2].text;
+            first_argument = 3;
+            append_unique(analysis.referenced_objects, command.receiver);
+        } else {
+            command.name = tokens[0].text;
+        }
+        for (std::size_t index = first_argument; index < tokens.size(); ++index) {
+            command.arguments.push_back(tokens[index].text);
+            const auto argument_index = index - first_argument;
+            if (is_quest_argument(command.name, argument_index))
+                append_unique(analysis.referenced_quests, unquote(tokens[index].text));
+            const auto command_name = lower_ascii(command.name);
+            const bool item_reference = (command_name == "getitemcount" ||
+                command_name == "additem" || command_name == "removeitem")
+                && argument_index == 0;
+            if ((tokens[index].kind == keening::tes3::mwscript::TokenKind::String || item_reference) &&
+                is_reference_argument(command.name, argument_index)) {
+                auto reference = tokens[index].text;
+                if (reference.size() >= 2 && reference.front() == '"' && reference.back() == '"')
+                    reference = reference.substr(1, reference.size() - 2);
+                append_unique(analysis.referenced_objects, reference);
+            }
+        }
+        analysis.commands.push_back(std::move(command));
+    }
+    for (const auto& child : statement.children) collect_commands(child, analysis);
+}
+
+std::string unquote(std::string value) {
+    if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+        return value.substr(1, value.size() - 2);
+    return value;
+}
+
+double value_of(std::string_view name, const ScriptContext& context,
+                const std::unordered_map<std::string, double>& locals) {
+    const auto key = lower_ascii(name);
+    if (key == "menumode") return context.menu_mode ? 1.0 : 0.0;
+    if (key == "xbox") return context.xbox ? 1.0 : 0.0;
+    if (key == "onpcadd") return lower_ascii(context.event) == "onpcadd" ? 1.0 : 0.0;
+    if (key == "onactivate") return lower_ascii(context.event) == "onactivate" ? 1.0 : 0.0;
+    if (const auto found = locals.find(key); found != locals.end()) return found->second;
+    if (const auto found = context.globals.find(key); found != context.globals.end()) return found->second;
+    char* end = nullptr;
+    const std::string numeric(name);
+    const double value = std::strtod(numeric.c_str(), &end);
+    return end == numeric.c_str() ? 0.0 : value;
+}
+
+bool condition_value(const keening::tes3::mwscript::Statement& statement,
+                     const ScriptContext& context,
+                     const std::unordered_map<std::string, double>& locals,
+                     const std::unordered_map<std::string, int32_t>& journals) {
+    const auto& tokens = statement.tokens;
+    std::size_t index = 1;
+    while (index < tokens.size() && tokens[index].text == "(") ++index;
+    if (index >= tokens.size()) return false;
+    const auto lhs_name = lower_ascii(tokens[index].text);
+    double lhs = 0.0;
+    if (lhs_name == "getjournalindex" && index + 1 < tokens.size()) {
+        const auto quest_id = lower_ascii(unquote(tokens[index + 1].text));
+        const auto current = journals.find(quest_id);
+        const int32_t current_index = current == journals.end() ? 0 : current->second;
+        lhs = current_index;
+        index += 2;
+    } else {
+        lhs = value_of(tokens[index++].text, context, locals);
+    }
+    if (index >= tokens.size()) return lhs != 0.0;
+    const std::string op = tokens[index++].text;
+    if (index >= tokens.size()) return false;
+    std::string rhs_text = tokens[index].text;
+    if ((rhs_text == "-" || rhs_text == "+") && index + 1 < tokens.size())
+        rhs_text += tokens[++index].text;
+    const double rhs = value_of(rhs_text, context, locals);
+    if (op == "==") return lhs == rhs;
+    if (op == "!=") return lhs != rhs;
+    if (op == ">") return lhs > rhs;
+    if (op == "<") return lhs < rhs;
+    if (op == ">=") return lhs >= rhs;
+    if (op == "<=") return lhs <= rhs;
+    return false;
+}
+
+bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& statements,
+                    const ScriptContext& context,
+                    std::unordered_map<std::string, double>& locals,
+                    std::unordered_map<std::string, int32_t>& journals,
+                    std::vector<ScriptAction>& actions) {
+    using keening::tes3::mwscript::StatementKind;
+    for (const auto& statement : statements) {
+        if (statement.kind == StatementKind::Script) {
+            if (run_statements(statement.children, context, locals, journals, actions)) return true;
+            continue;
+        }
+        if (statement.kind == StatementKind::If) {
+            std::vector<keening::tes3::mwscript::Statement> true_branch;
+            const keening::tes3::mwscript::Statement* selected_branch = nullptr;
+            for (const auto& child : statement.children) {
+                if (child.kind == StatementKind::Else || child.kind == StatementKind::ElseIf) {
+                    if (selected_branch == nullptr && child.kind == StatementKind::ElseIf &&
+                        condition_value(child, context, locals, journals)) selected_branch = &child;
+                    else if (selected_branch == nullptr && child.kind == StatementKind::Else)
+                        selected_branch = &child;
+                } else {
+                    true_branch.push_back(child);
+                }
+            }
+            if (condition_value(statement, context, locals, journals)) {
+                if (run_statements(true_branch, context, locals, journals, actions)) return true;
+            } else if (selected_branch != nullptr) {
+                if (run_statements(selected_branch->children, context, locals, journals, actions)) return true;
+            }
+            continue;
+        }
+        if (statement.kind == StatementKind::Assignment && statement.tokens.size() >= 4) {
+            const auto& tokens = statement.tokens;
+            std::string rhs = tokens[3].text;
+            if ((rhs == "-" || rhs == "+") && tokens.size() > 4) rhs += tokens[4].text;
+            locals[lower_ascii(tokens[1].text)] = value_of(rhs, context, locals);
+            continue;
+        }
+        if (statement.kind != StatementKind::Command || statement.tokens.empty()) continue;
+        const auto& tokens = statement.tokens;
+        std::size_t name_index = 0;
+        std::string receiver;
+        if (tokens.size() >= 3 && tokens[1].text == "->") {
+            receiver = tokens[0].text;
+            name_index = 2;
+        }
+        const auto name = lower_ascii(tokens[name_index].text);
+        if (name == "return") return true;
+        if (name == "enablemagicmenu") {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::EnableMagicMenu;
+            actions.push_back(std::move(action));
+        } else if (name == "disablemagicmenu") {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::DisableMagicMenu;
+            actions.push_back(std::move(action));
+        } else if (name == "messagebox") {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::MessageBox;
+            if (tokens.size() > 1) action.text = unquote(tokens[1].text);
+            for (std::size_t index = 2; index < tokens.size(); ++index)
+                action.buttons.push_back(unquote(tokens[index].text));
+            actions.push_back(std::move(action));
+        } else if ((name == "journal" || name == "setjournalindex") && tokens.size() >= 3) {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::JournalUpdate;
+            action.quest_id = unquote(tokens[1].text);
+            action.journal_index = static_cast<int32_t>(value_of(tokens[2].text, context, locals));
+            action.adds_journal_entry = name == "journal";
+            auto& current_index = journals[lower_ascii(action.quest_id)];
+            if (name == "journal") current_index = std::max(current_index, action.journal_index);
+            else current_index = action.journal_index;
+            actions.push_back(std::move(action));
+        } else if (name == "additem" || name == "removeitem") {
+            std::vector<std::string> arguments;
+            for (std::size_t index = name_index + 1; index < tokens.size(); ++index) {
+                if (tokens[index].text == ",") continue;
+                arguments.push_back(tokens[index].text);
+            }
+            if (arguments.size() < 2) continue;
+            ScriptAction action;
+            action.kind = name == "additem" ? ScriptAction::Kind::AddItem
+                                              : ScriptAction::Kind::RemoveItem;
+            action.receiver = std::move(receiver);
+            action.item_id = unquote(arguments[0]);
+            action.item_count = static_cast<int32_t>(value_of(arguments[1], context, locals));
+            actions.push_back(std::move(action));
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+ScriptAnalysis analyze_script(const keening::tes3::ScriptRecord& script) {
+    ScriptAnalysis result;
+    result.script_id = script.editor_id;
+    const auto parsed = script.parse_source();
+    if (!parsed.ok()) return result;
+    for (const auto& root : parsed.scripts) collect_commands(root, result);
+    return result;
+}
+
+std::vector<ScriptAction> execute_basic_script(const keening::tes3::ScriptRecord& script,
+                                               const ScriptContext& context,
+                                               std::unordered_map<std::string, double>& local_state,
+                                               std::unordered_map<std::string, int32_t>* journal_state) {
+    std::vector<ScriptAction> actions;
+    const auto parsed = script.parse_source();
+    if (!parsed.ok()) return actions;
+    auto journals = context.journal_indices;
+    if (journal_state) {
+        for (const auto& [quest_id, index] : *journal_state)
+            journals[lower_ascii(quest_id)] = index;
+    }
+    run_statements(parsed.scripts, context, local_state, journals, actions);
+    if (journal_state) *journal_state = std::move(journals);
+    return actions;
+}
+
+} // namespace wraithguard::tes3

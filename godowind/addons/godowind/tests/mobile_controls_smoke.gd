@@ -3,6 +3,7 @@ extends SceneTree
 const OptionsMenu = preload("res://scripts/options_menu.gd")
 const Player = preload("res://addons/godowind/tes3/player.gd")
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
+const TouchHudScene = preload("res://scenes/touch_hud.tscn")
 const DebugMenu = preload("res://scripts/debug_menu.gd")
 
 var observed_movement := Vector2.ZERO
@@ -74,11 +75,20 @@ func _run() -> void:
 	if unlock_button == null or not unlock_button.visible:
 		_fail("debug touch controls are missing the unlock action")
 		return
-	var pause_button := controls.get_node("TouchControlsRoot/Pause") as Button
 	var debug_button := controls.get_node("TouchControlsRoot/Debug") as Button
-	if pause_button.text != "Pause" or debug_button.text != "Debug" \
-		or pause_button.offset_top >= debug_button.offset_top:
-		_fail("touch Pause and Debug buttons are not clearly placed and labeled")
+	var touch_hud := TouchHudScene.instantiate()
+	root.add_child(touch_hud)
+	await process_frame
+	var pause_button: Button = touch_hud.get_node("Root/PauseButton")
+	var action_row: HBoxContainer = touch_hud.get_node("Root/ActionCenter/ActionRow")
+	if pause_button.tooltip_text != "Pause" or debug_button.text != "Debug" \
+		or pause_button.offset_right >= debug_button.offset_left:
+		_fail("separate touch HUD Pause and touch-control Debug buttons overlap")
+		return
+	if action_row.get_child_count() != 3 or action_row.get_child(0).name != "InventoryButton" \
+		or action_row.get_child(1).name != "PlayerButton" \
+		or action_row.get_child(2).name != "SpellsButton":
+		_fail("touch Inventory, Player and Spells controls are not in the bottom-center action row")
 		return
 	var debug_menu := DebugMenu.new()
 	root.add_child(debug_menu)
@@ -91,6 +101,7 @@ func _run() -> void:
 		return
 	player.free()
 	controls.free()
+	touch_hud.free()
 	debug_menu.free()
 	options.free()
 	print("MOBILE_CONTROLS_PASS")

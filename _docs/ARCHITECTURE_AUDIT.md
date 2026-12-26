@@ -24,7 +24,7 @@ are maintained in `milestones/KEENING.md`, `milestones/SUNDER.md`, and
 
 ### Streamed Godowind runtime
 
-1. `godowind/editor_shell/scripts/launcher.gd` and `kagrenac_main.gd` collect game path, game id, selected plugins, and user settings.
+1. `godowind/export_shell/scripts/launcher.gd` and `kagrenac_main.gd` collect game path, game id, selected plugins, and user settings.
 2. `GodowindRuntime::load_game()` uses Keening for plugin/master parsing and effective `WorldData`; the loader currently performs some orchestration inside `godowind/src/runtime.cpp`.
 3. Godowind mounts selected archives and resolves loose files through Sunder-backed streams. Model and asset associations are prepared through Wraithguard.
 4. `wraithguard::tes3::resolve_cell_content()` joins CELL references to typed object data. Godowind creates the Godot nodes, physics, markers, lights, and audio players.
@@ -40,14 +40,14 @@ The primary risk is two frontends making independent copies of the same policy. 
 
 | Stage | Current source entry points | Observed responsibility |
 |---|---|---|
-| Launcher/settings | `godowind/editor_shell/scripts/launcher.gd`; `kagrenac_main.gd::_ready`, `_refresh_plugins`, `_start_game` | Collect install path/load order and call the runtime; avoid adding format parsing here |
+| Launcher/settings | `godowind/export_shell/scripts/launcher.gd`; `kagrenac_main.gd::_ready`, `_refresh_plugins`, `_start_game` | Collect install path/load order and call the runtime; avoid adding format parsing here |
 | Plugin session | `godowind/src/runtime.cpp::load_game`, `load_plugin`; Keening `Plugin`/TES3 parser APIs | Select masters, parse plugin records, reset runtime-owned caches |
 | Runtime asset lookup | `GodowindRuntime::open_asset_stream`, `mount_all_bsas`; `kagrenac/sunder/src/asset_resolver.cpp::build/resolve/read` | Runtime BSA/loose lookup currently coexists with the reusable Sunder resolver; parity is a concrete audit target |
 | Portable cell join | `GodowindRuntime::load_cell_into`; `wraithguard::tes3::resolve_cell_content` | Wraithguard associates CELL references, object records, and model paths before native Godot realization |
 | Resource realization | `runtime.cpp::load_cell_into`, `load_terrain`; Wraithguard `Pipeline::run` and `SceneBuilder` | Runtime creates Godot meshes, collision, lights and audio; adapter creates baked resources and scenes |
 | Exterior prefetch | `GodowindRuntime::start_cell_asset_prefetch`; `kagrenac_main.gd::_stream_exterior_grid`, `_process` | Worker reads NIF bytes; Godot resource/node creation remains on main thread; current scheduling may wait for/serialize work |
 | Player/UI | `tes3/player.gd::_physics_process`; `pause_menu.gd`; `kagrenac_main.gd::_input`, `_physics_process`, `_process` | Controller handles movement/footsteps; root coordinates input, cell transitions, pause, weather and time |
-| Project staging | `godowind/CMakeLists.txt::godowind_project` and install rules; `_godot/project.godot` | CMake stages a runnable project; Godot's platform export/signing step remains a separate operation |
+| Project staging | `godowind/export_shell/`, `godowind/addons/godowind/`, `cmake/stage_godot_project.cmake`, and `godowind/CMakeLists.txt::godowind_project` | `_godot/` is disposable generated output. CMake can recreate it from the export-shell/addon sources; Godot's platform export/signing step remains a separate operation |
 
 ## Responsibility boundaries
 

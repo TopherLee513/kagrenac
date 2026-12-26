@@ -17,6 +17,16 @@ struct DialogueTopicView {
     std::vector<const keening::tes3::DialogueInfoRecord*> responses;
 };
 
+/** Speaker/player context for applying the parsed TES3 INFO record filters. */
+struct DialogueSpeakerContext {
+    std::string actor_id;
+    std::string race_id;
+    std::string class_id;
+    std::string faction_id;
+    std::string cell_id;
+    std::string player_faction_id;
+};
+
 /**
  * Index parsed TES3 DIAL/INFO data for engine-neutral dialogue consumers.
  * Returned records borrow from the indexed WorldData and remain valid until
@@ -30,6 +40,9 @@ public:
     DialogueTopicView topic(std::string_view id) const;
     const std::vector<const keening::tes3::DialogueInfoRecord*>&
     responses(std::string_view id) const;
+    /** Apply INFO actor/race/class/faction/cell/player-faction filters. */
+    [[nodiscard]] std::vector<const keening::tes3::DialogueInfoRecord*>
+    responses_for_speaker(std::string_view id, const DialogueSpeakerContext& context) const;
 
 private:
     std::unordered_map<std::string, const keening::tes3::DialogueRecord*> m_topics;

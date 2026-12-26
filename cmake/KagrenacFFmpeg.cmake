@@ -64,7 +64,7 @@ function(kagrenac_prepare_ffmpeg platform root jobs)
     set(xiph_prefix "${root}/xiph")
     set(required_files include/libavcodec/avcodec.h)
     if(platform STREQUAL "android")
-        list(APPEND required_files libffmpeg.so)
+        list(APPEND required_files lib/libffmpeg.so)
         set(marker ".kagrenac-ffmpeg-android-7.1.1-theora-v1")
     else()
         list(APPEND required_files lib/pkgconfig/libavformat.pc
@@ -250,7 +250,7 @@ function(kagrenac_prepare_ffmpeg platform root jobs)
     kagrenac_ffmpeg_run("${binary}" ${build_env} "${make_tool}" install)
 
     if(platform STREQUAL "android")
-        set(shared_library "${root}/libffmpeg.so")
+        set(shared_library "${root}/lib/libffmpeg.so")
         kagrenac_ffmpeg_run("${binary}" "${cc}" -shared -Wl,-soname,libffmpeg.so -Wl,--no-undefined
             -Wl,--whole-archive "${root}/lib/libavformat.a" "${root}/lib/libavcodec.a"
             "${root}/lib/libswresample.a" "${root}/lib/libswscale.a" "${root}/lib/libavutil.a"

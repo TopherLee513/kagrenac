@@ -1,0 +1,91 @@
+extends Node
+
+signal message_box_requested(text: String, buttons: PackedStringArray)
+signal magic_menu_enabled_changed(enabled: bool)
+signal quest_journal_update_requested(quest_id: String, journal_index: int,
+		quest_title: String, journal_text: String, added_entry: bool)
+signal script_error(script_id: String, message: String)
+
+var _locals_by_instance: Dictionary = {}
+var journal_indices: Dictionary = {}
+var journal_entries: Dictionary = {}
+var magic_menu_enabled := false
+var _dispatch_stack: Array[String] = []
+
+
+func dispatch(runtime: Node, script_id: String, event: String, instance_id: String,
+		menu_mode: bool = false, xbox: bool = false) -> Array[Dictionary]:
+	var script_key := script_id.to_lower()
+	if _dispatch_stack.size() >= 8 or _dispatch_stack.has(script_key):
+		return []
+	_dispatch_stack.append(script_key)
+	var state_key := "%s::%s" % [instance_id, script_id.to_lower()]
+	var local_state: Dictionary = _locals_by_instance.get(state_key, {})
+	var result: Dictionary = runtime.execute_tes3_script(
+		script_id, event, local_state, journal_indices, menu_mode, xbox)
+	if not bool(result.get("ok", false)):
+		script_error.emit(script_id, str(result.get("error", "Script execution failed.")))
+		_dispatch_stack.pop_back()
+		return []
+	_locals_by_instance[state_key] = result.get("local_state", {})
+	journal_indices = result.get("journal_state", journal_indices)
+	var actions: Array[Dictionary] = []
+	var followup_scripts: Array[Dictionary] = []
+	for action_value in result.get("actions", []):
+		var action: Dictionary = action_value
+		actions.append(action)
+		match str(action.get("kind", "")):
+			"message_box":
+				var buttons: PackedStringArray = action.get("buttons", PackedStringArray())
+				message_box_requested.emit(str(action.get("text", "")), buttons)
+			"enable_magic_menu":
+				magic_menu_enabled = true
+				magic_menu_enabled_changed.emit(true)
+			"disable_magic_menu":
+				magic_menu_enabled = false
+				magic_menu_enabled_changed.emit(false)
+			"journal_update":
+				var quest_id := str(action.get("quest_id", ""))
+				var journal_index := int(action.get("journal_index", 0))
+				var added_entry := false
+				if bool(action.get("adds_journal_entry", false)):
+					var key := quest_id.to_lower()
+					var entries: Array = journal_entries.get(key, [])
+					if not entries.has(journal_index):
+						entries.append(journal_index)
+						journal_entries[key] = entries
+						added_entry = true
+				quest_journal_update_requested.emit(quest_id, journal_index,
+					str(action.get("quest_title", quest_id)),
+					str(action.get("journal_text", "")), added_entry)
+			"add_item", "remove_item":
+				if not bool(action.get("ok", false)):
+					script_error.emit(script_id, str(action.get("error", "Inventory script action failed.")))
+				elif str(action.get("kind", "")) == "add_item":
+					var item_script := str(action.get("item_script_id", ""))
+					if not item_script.is_empty():
+						followup_scripts.append({
+							"script_id": item_script,
+							"instance_id": "player_inventory::" + str(action.get("item_id", "")).to_lower(),
+						})
+	for followup in followup_scripts:
+		actions.append_array(dispatch(runtime, str(followup.script_id), "OnPCAdd",
+			str(followup.instance_id), menu_mode, xbox))
+	_dispatch_stack.pop_back()
+	return actions
+
+
+func reset_instance(instance_id: String) -> void:
+	for key in _locals_by_instance.keys():
+		if str(key).begins_with(instance_id + "::"):
+			_locals_by_instance.erase(key)
+
+
+func reset_world() -> void:
+	_locals_by_instance.clear()
+	journal_indices.clear()
+	journal_entries.clear()
+	_dispatch_stack.clear()
+	if magic_menu_enabled:
+		magic_menu_enabled = false
+		magic_menu_enabled_changed.emit(false)

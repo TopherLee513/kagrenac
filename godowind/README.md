@@ -15,8 +15,9 @@ the same Wraithguard reconstruction and adapter services.
 
 ## Build and export
 
-CMake configure presets use `_build/<platform>/<preset>`, libraries install to
-`_prefix/<platform>`, and exported projects go under `_app/<export-platform>`.
+CMake configure presets use `_build/<platform>/<preset>`. Installed libraries
+and built godot-cpp/FFmpeg live in `_build/<platform>/`. Exported projects go
+under `_app/godot-<export-platform>`.
 
 ```sh
 cmake --preset godowind-export-linux

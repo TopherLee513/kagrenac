@@ -72,9 +72,7 @@ They do not require a second Keening or Sunder library.
 | `sunder` | `kagrenac/sunder/` | `sunder`, `sunder::nif`, `sunder::scene`, `sunder::terrain`, `sunder::tes3` |
 | `wraithguard` | `kagrenac/wraithguard/` | `wraithguard`, `wraithguard::types`, `wraithguard::tes3`, `wraithguard::godot_types` |
 
-Keening and Sunder now compile through internal component object targets,
-folded into the existing `keening` and `sunder` CMake targets. Their archive
-filenames and namespaces are unchanged; source-family subdirectories remain a
-future organization step.
-
-Linked artifacts stay `libkeening.a` and `libsunder.a`.
+Keening and Sunder compile through internal component object targets. Sunder
+still folds those objects into `libsunder.a`. Keening installs `libkeening.a`
+(core) plus `libkeening_tes3.a` and `libkeening_tes4.a`; the INTERFACE target
+`keening` default-links the enabled families. Namespaces are unchanged.

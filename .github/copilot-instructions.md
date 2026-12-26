@@ -14,7 +14,7 @@ Kagrenac is a C++20 TES data and asset toolchain with Godot as one client. Prior
 
 - Use CMake presets from `CMakePresets.json`; keep each preset's output in its own `build/<preset>/` directory.
 - Godot defaults to `godot-cpp` `godot-4.3-stable`. Keep the API version, compatibility minimum, and binding source aligned.
-- `godot-cpp` sources and compiled outputs are cached under `_deps/`. Reuse that cache; do not delete or commit it.
+- `godot-cpp` source is `_deps/godot-cpp-src`. Compiled bindings live under `_build/<platform>/godot-cpp/`. Do not clone another tree or use hashed `_deps/<platform>/godot-cpp/` caches.
 - Build only the affected target when possible, for example `cmake --build _build/godot-desktop --target godowind --parallel 2`.
 - Do not add Bethesda game data, local settings, generated Godot projects, binaries, build trees, or dependency caches to commits.
 

@@ -1,0 +1,61 @@
+#pragma once
+
+#include <keening/tes3/records.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace wraithguard::tes3 {
+
+/** One source-level MWScript command with an optional object receiver. */
+struct ScriptCommand {
+    std::size_t line = 0;
+    std::string receiver;
+    std::string name;
+    std::vector<std::string> arguments;
+};
+
+/** Shallow, engine-neutral view for resolving command handlers and game refs. */
+struct ScriptAnalysis {
+    std::string script_id;
+    std::vector<std::string> referenced_objects;
+    std::vector<std::string> referenced_quests;
+    std::vector<ScriptCommand> commands;
+};
+
+struct ScriptContext {
+    std::string event;
+    std::unordered_map<std::string, double> globals;
+    std::unordered_map<std::string, int32_t> journal_indices;
+    bool menu_mode = false;
+    bool xbox = false;
+};
+
+struct ScriptAction {
+    enum class Kind {
+        MessageBox, EnableMagicMenu, DisableMagicMenu, JournalUpdate, AddItem, RemoveItem
+    };
+    Kind kind = Kind::MessageBox;
+    std::string text;
+    std::vector<std::string> buttons;
+    std::string quest_id;
+    int32_t journal_index = 0;
+    bool adds_journal_entry = false;
+    std::string receiver;
+    std::string item_id;
+    int32_t item_count = 0;
+};
+
+/** Execute only the initial TES3 gameplay command subset; preserve local state. */
+[[nodiscard]] std::vector<ScriptAction> execute_basic_script(
+    const keening::tes3::ScriptRecord& script, const ScriptContext& context,
+    std::unordered_map<std::string, double>& local_state,
+    std::unordered_map<std::string, int32_t>* journal_state = nullptr);
+
+/** Parse a TES3 script and collect its commands plus referenced game IDs. */
+[[nodiscard]] ScriptAnalysis analyze_script(const keening::tes3::ScriptRecord& script);
+
+} // namespace wraithguard::tes3

@@ -9,6 +9,8 @@ const MAX_ARCHIVE_ROWS := 3000
 var _runtime: Node
 var _data_files_path := ""
 var _tabs: TabContainer
+var _mobile_tabs: GridContainer
+var _mobile_tab_buttons: Array[Button] = []
 var _video_tree: Tree
 var _video_status: Label
 var _video_progress: ProgressBar
@@ -66,15 +68,43 @@ func set_video_preview(texture: Texture2D) -> void:
 
 
 func _build_tabs() -> void:
+	_mobile_tabs = GridContainer.new()
+	_mobile_tabs.name = "AndroidToolsNavigation"
+	_mobile_tabs.columns = 2
+	_mobile_tabs.add_theme_constant_override("h_separation", 8)
+	_mobile_tabs.add_theme_constant_override("v_separation", 8)
+	_mobile_tabs.visible = OS.get_name() == "Android"
+	add_child(_mobile_tabs)
 	_tabs = TabContainer.new()
 	_tabs.name = "DebugTabs"
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs.tabs_visible = OS.get_name() != "Android"
+	_tabs.tab_changed.connect(_sync_mobile_tabs)
 	add_child(_tabs)
 	_build_plugins_page()
 	_build_video_page()
 	_build_bsa_page()
 	_build_dds_page()
+	for index in _tabs.get_tab_count():
+		var button := Button.new()
+		button.text = _tabs.get_tab_title(index)
+		button.custom_minimum_size = Vector2(0.0, 54.0)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 18)
+		button.pressed.connect(_select_mobile_tab.bind(index))
+		_mobile_tabs.add_child(button)
+		_mobile_tab_buttons.append(button)
+	_sync_mobile_tabs(_tabs.current_tab)
+
+
+func _sync_mobile_tabs(index: int) -> void:
+	for i in _mobile_tab_buttons.size():
+		_mobile_tab_buttons[i].disabled = i == index
+
+
+func _select_mobile_tab(index: int) -> void:
+	_tabs.current_tab = index
 
 
 func _build_plugins_page() -> void:

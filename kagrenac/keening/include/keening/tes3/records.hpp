@@ -7,6 +7,7 @@
 #pragma once
 
 #include <optional>
+#include "keening/core/types.hpp"
 
 /**
  * Complete TES3 (Morrowind) record definitions - ALL record types supported
@@ -766,6 +767,7 @@ struct QuestRecord {
     std::vector<JournalRecord> journals; // INFO - journal entries
     std::vector<std::size_t> journal_indices; // resolved journal entries, in source order
     std::string quest_text;             // QSTN - quest text
+    std::vector<SubRecord> source_subrecords; // Preserve unmodeled QUST fields.
 };
 
 // ─── SCRIPTING ─────────────────────────────────────────────────────────────
@@ -792,6 +794,7 @@ struct ScriptRecord {
     std::string source_code;           // SCTX - source code
     std::vector<ScriptVariable> variables; // SCVR - variables
     std::vector<EditorID> references;   // SCDT - references
+    std::vector<SubRecord> source_subrecords; // Preserve unmodeled SCPT fields.
 
     [[nodiscard]] mwscript::ParseResult parse_source() const {
         return mwscript::Parser{}.parse(source_code);

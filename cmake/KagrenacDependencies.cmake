@@ -20,10 +20,14 @@ file(MAKE_DIRECTORY "${KAGRENAC_DEPS_DIR}")
 
 # Make the target identity visible in configure logs and to platform-specific
 # dependency checks. CMake's toolchain still owns compiler/sysroot selection.
-if(ANDROID AND NOT ANDROID_ABI STREQUAL "arm64-v8a")
-    set(_KAGRENAC_TARGET_PLATFORM "android-${ANDROID_ABI}")
-elseif(ANDROID OR DEFINED ENV{TERMUX_VERSION})
-    set(_KAGRENAC_TARGET_PLATFORM "android-armv8")
+if(ANDROID OR DEFINED ENV{TERMUX_VERSION})
+    if(ANDROID_ABI STREQUAL "armeabi-v7a")
+        set(_KAGRENAC_TARGET_PLATFORM "android-armv7")
+    elseif(NOT ANDROID_ABI OR ANDROID_ABI STREQUAL "arm64-v8a")
+        set(_KAGRENAC_TARGET_PLATFORM "android-armv8")
+    else()
+        set(_KAGRENAC_TARGET_PLATFORM "android-${ANDROID_ABI}")
+    endif()
 elseif(EMSCRIPTEN)
     set(_KAGRENAC_TARGET_PLATFORM "wasm32-emscripten")
 elseif(NXDK)
@@ -37,29 +41,59 @@ else()
 endif()
 set(KAGRENAC_TARGET_PLATFORM "${_KAGRENAC_TARGET_PLATFORM}" CACHE STRING
     "Target platform identifier used to scope dependency builds")
-set(KAGRENAC_PLATFORM_DEPS_DIR
-    "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
-    "Prebuilt or generated dependencies for this target platform")
-if(KAGRENAC_PLATFORM_DEPS_DIR STREQUAL "${KAGRENAC_DEPS_DIR}/targets/${KAGRENAC_TARGET_PLATFORM}")
-    set(KAGRENAC_PLATFORM_DEPS_DIR "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
-        "Prebuilt or generated dependencies for this target platform" FORCE)
+set(KAGRENAC_PLATFORM_ROOT "${CMAKE_SOURCE_DIR}/_build/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
+    "Shared install root for libraries and built dependencies on this platform")
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT OR
+   CMAKE_INSTALL_PREFIX MATCHES "/_app/" OR
+   CMAKE_INSTALL_PREFIX MATCHES "/_prefix/")
+    set(CMAKE_INSTALL_PREFIX "${KAGRENAC_PLATFORM_ROOT}" CACHE PATH
+        "Kagrenac local install prefix" FORCE)
 endif()
+# Dependency artifacts are shared per target, independently of the project install.
+# Never reuse a different architecture's libraries.
+set(KAGRENAC_PLATFORM_DEPS_DIR "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
+    "Installed dependency prefix for the selected target")
+file(MAKE_DIRECTORY "${KAGRENAC_PLATFORM_DEPS_DIR}/lib"
+    "${KAGRENAC_PLATFORM_DEPS_DIR}/include")
 message(STATUS "Kagrenac target platform: ${KAGRENAC_TARGET_PLATFORM}")
+message(STATUS "Kagrenac install prefix: ${CMAKE_INSTALL_PREFIX}")
 message(STATUS "Kagrenac platform dependency root: ${KAGRENAC_PLATFORM_DEPS_DIR}")
+if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(KAGRENAC_CCACHE ccache)
+    if(KAGRENAC_CCACHE)
+        set(CMAKE_CXX_COMPILER_LAUNCHER
+            "${CMAKE_COMMAND};-E;env;CCACHE_DIR=${CMAKE_INSTALL_PREFIX}/.ccache;CCACHE_BASEDIR=${CMAKE_SOURCE_DIR};${KAGRENAC_CCACHE}"
+            CACHE STRING "Ccache launcher for this platform prefix" FORCE)
+        message(STATUS "Ccache: ${KAGRENAC_CCACHE} (CCACHE_DIR=${CMAKE_INSTALL_PREFIX}/.ccache)")
+    endif()
+endif()
 
-macro(kagrenac_add_header_only name include_dir)
+# Vendored interface targets must be part of the installed export set. Use
+# build/install generator expressions so installed packages never reference the
+# source checkout.
+function(kagrenac_add_header_only name include_dir)
     if(NOT TARGET ${name})
         add_library(${name} INTERFACE)
-        target_include_directories(${name} INTERFACE "${include_dir}")
+        target_include_directories(${name} INTERFACE
+            "$<BUILD_INTERFACE:${include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+        if(KAGRENAC_INSTALL_LIBRARIES)
+            install(TARGETS ${name} EXPORT KagrenacTargets)
+        endif()
     endif()
-endmacro()
+endfunction()
 
-macro(kagrenac_add_system_header_only name include_dir)
+function(kagrenac_add_system_header_only name include_dir)
     if(NOT TARGET ${name})
         add_library(${name} INTERFACE)
-        target_include_directories(${name} SYSTEM INTERFACE "${include_dir}")
+        target_include_directories(${name} SYSTEM INTERFACE
+            "$<BUILD_INTERFACE:${include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+        if(KAGRENAC_INSTALL_LIBRARIES)
+            install(TARGETS ${name} EXPORT KagrenacTargets)
+        endif()
     endif()
-endmacro()
+endfunction()
 
 # ---------------------------------------------------------------------------
 # Header-only dependencies
@@ -130,60 +164,130 @@ else()
     find_package(ZLIB REQUIRED)
 endif()
 
+set(_KAGRENAC_ANDROID FALSE)
+if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION} OR
+   KAGRENAC_TARGET_PLATFORM STREQUAL "android-armv8")
+    set(_KAGRENAC_ANDROID TRUE)
+endif()
+
 # ---------------------------------------------------------------------------
 # godot-cpp
 # ---------------------------------------------------------------------------
-option(KAGRENAC_CACHE_GODOT_CPP "Reuse compatible compiled Godot bindings across presets" ON)
+# Drop a matching archive at `_build/<platform>/lib/libgodot-cpp.a` and keep
+# generated headers at `_build/<platform>/godot-cpp/gen/include`. CMake then
+# IMPORTs that archive and does not compile godot-cpp again.
+option(KAGRENAC_CACHE_GODOT_CPP "Unused; compiled godot-cpp is imported from the platform prefix" OFF)
+option(KAGRENAC_AUTO_FETCH_DEPS "Fetch missing dependency sources automatically" ON)
 set(KAGRENAC_GODOT_CPP_TARGET godot-cpp)
 if(ENABLE_GODOT)
     if(NOT GODOT_CPP_TAG)
         set(GODOT_CPP_TAG "godot-4.3-stable")
     endif()
-    if(NOT GODOT_CPP_PATH OR GODOT_CPP_PATH STREQUAL "${KAGRENAC_DEPS_DIR}/godot-cpp-${GODOT_CPP_TAG}")
-        set(_legacy_godot_cpp "${KAGRENAC_DEPS_DIR}/godot-cpp-${GODOT_CPP_TAG}")
-        if(GODOT_CPP_TAG STREQUAL "godot-4.3-stable")
-            set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-src")
+    if(NOT GODOT_CPP_PATH)
+        set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-src")
+    endif()
+
+    # Compiled archive: `_build/<platform>/lib/libgodot-cpp.a`
+    # Generated headers: `_build/<platform>/godot-cpp/gen/include`
+    # Source: `_deps/godot-cpp-src` (headers, and rebuilds only)
+    # Discover with locals, not the empty CACHE GODOT_CPP_PREBUILT entry. A
+    # previous configure that used add_subdirectory will keep compiling wrappers
+    # until this path IMPORTs libgodot-cpp.a.
+    set(_godot_cpp_build_dir "${KAGRENAC_PLATFORM_DEPS_DIR}/godot-cpp")
+    set(_godot_cpp_installed "${KAGRENAC_PLATFORM_DEPS_DIR}/lib/libgodot-cpp.a")
+    set(_godot_cpp_bin_dir "${_godot_cpp_build_dir}/bin")
+    set(_godot_cpp_gen "${_godot_cpp_build_dir}/gen/include/godot_cpp/classes/node.hpp")
+    set(_godot_cpp_archive "")
+    set(_godot_cpp_root "")
+    set(_godot_cpp_imported FALSE)
+
+    if(GODOT_CPP_PREBUILT AND EXISTS "${GODOT_CPP_PREBUILT}")
+        set(_godot_cpp_archive "${GODOT_CPP_PREBUILT}")
+    elseif(EXISTS "${_godot_cpp_installed}")
+        set(_godot_cpp_archive "${_godot_cpp_installed}")
+    else()
+        if(ANDROID OR _KAGRENAC_ANDROID)
+            file(GLOB _godot_cpp_found
+                "${_godot_cpp_bin_dir}/libgodot-cpp.android*.a"
+                "${CMAKE_SOURCE_DIR}/_build/libgodot-cpp.android*.a")
+        elseif(EMSCRIPTEN)
+            file(GLOB _godot_cpp_found "${_godot_cpp_bin_dir}/libgodot-cpp.emscripten*.a")
         else()
-            string(MAKE_C_IDENTIFIER "${GODOT_CPP_TAG}" _godot_tag_id)
-            set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-src-${_godot_tag_id}")
+            file(GLOB _godot_cpp_found
+                "${_godot_cpp_bin_dir}/libgodot-cpp.linux*.a"
+                "${_godot_cpp_bin_dir}/libgodot-cpp.a"
+                "${CMAKE_SOURCE_DIR}/_build/libgodot-cpp.linux*.a")
         endif()
-        # Existing offline checkouts remain usable during migration.
-        if(NOT EXISTS "${GODOT_CPP_PATH}/CMakeLists.txt" AND
-           EXISTS "${_legacy_godot_cpp}/CMakeLists.txt")
-            set(GODOT_CPP_PATH "${_legacy_godot_cpp}")
+        if(_godot_cpp_found)
+            list(GET _godot_cpp_found 0 _godot_cpp_archive)
+            file(MAKE_DIRECTORY "${KAGRENAC_PLATFORM_DEPS_DIR}/lib")
+            file(COPY_FILE "${_godot_cpp_archive}" "${_godot_cpp_installed}" ONLY_IF_DIFFERENT)
+            set(_godot_cpp_archive "${_godot_cpp_installed}")
         endif()
     endif()
-    # Generated bindings and compiler flags belong to the configured build tree.
-    set(_godot_cpp_build_dir "${CMAKE_BINARY_DIR}/_deps/godot-cpp")
 
-    if(GODOT_CPP_PREBUILT)
-        if(NOT EXISTS "${GODOT_CPP_PREBUILT}")
-            message(FATAL_ERROR "GODOT_CPP_PREBUILT does not exist: ${GODOT_CPP_PREBUILT}")
+    if(GODOT_CPP_PREBUILT_ROOT AND EXISTS "${GODOT_CPP_PREBUILT_ROOT}/gen/include/godot_cpp/classes/node.hpp")
+        set(_godot_cpp_root "${GODOT_CPP_PREBUILT_ROOT}")
+    elseif(EXISTS "${_godot_cpp_gen}")
+        set(_godot_cpp_root "${_godot_cpp_build_dir}")
+    endif()
+
+    if(_godot_cpp_archive AND _godot_cpp_root AND
+       NOT EXISTS "${GODOT_CPP_PATH}/include/godot_cpp/core/binder_common.hpp" AND
+       KAGRENAC_AUTO_FETCH_DEPS)
+        find_package(Git REQUIRED)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" clone --depth 1
+            --branch "${GODOT_CPP_TAG}"
+            https://github.com/godotengine/godot-cpp.git "${GODOT_CPP_PATH}"
+            RESULT_VARIABLE _godot_clone_result)
+        if(NOT _godot_clone_result EQUAL 0)
+            message(FATAL_ERROR "Could not fetch godot-cpp headers for prebuilt library")
         endif()
+    endif()
+    if(_godot_cpp_archive AND _godot_cpp_root)
         add_library(godot-cpp STATIC IMPORTED GLOBAL)
         set_target_properties(godot-cpp PROPERTIES
-            IMPORTED_LOCATION "${GODOT_CPP_PREBUILT}"
-            INTERFACE_INCLUDE_DIRECTORIES "${GODOT_CPP_PATH}/include;${GODOT_CPP_PREBUILT_ROOT}/gen/include;${GODOT_CPP_PATH}/gdextension")
-        message(STATUS "Godot-cpp: using prebuilt ${GODOT_CPP_PREBUILT}")
+            IMPORTED_LOCATION "${_godot_cpp_archive}"
+            INTERFACE_INCLUDE_DIRECTORIES "${GODOT_CPP_PATH}/include;${_godot_cpp_root}/gen/include;${GODOT_CPP_PATH}/gdextension"
+            INTERFACE_POSITION_INDEPENDENT_CODE ON)
+        set(_godot_cpp_imported TRUE)
+        set(GODOT_CPP_PREBUILT "${_godot_cpp_archive}" CACHE FILEPATH
+            "Prebuilt godot-cpp static library" FORCE)
+        set(GODOT_CPP_PREBUILT_ROOT "${_godot_cpp_root}" CACHE PATH
+            "Prebuilt godot-cpp tree containing gen/include" FORCE)
+        message(STATUS "Godot-cpp: importing ${_godot_cpp_archive}")
+        message(STATUS "Godot-cpp: generated headers ${_godot_cpp_root}/gen/include")
     else()
-        file(LOCK "${GODOT_CPP_PATH}.lock" TIMEOUT 600)
-        if(NOT EXISTS "${GODOT_CPP_PATH}/CMakeLists.txt")
-            if(NOT GODOT_CPP_FETCH)
-                message(FATAL_ERROR "godot-cpp is unavailable at ${GODOT_CPP_PATH}. Enable GODOT_CPP_FETCH or set GODOT_CPP_PATH.")
+        if(NOT EXISTS "${GODOT_CPP_PATH}/CMakeLists.txt" AND KAGRENAC_AUTO_FETCH_DEPS)
+            find_package(Git REQUIRED)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" clone --depth 1
+                --branch "${GODOT_CPP_TAG}"
+                https://github.com/godotengine/godot-cpp.git "${GODOT_CPP_PATH}"
+                RESULT_VARIABLE _godot_clone_result)
+            if(NOT _godot_clone_result EQUAL 0)
+                message(FATAL_ERROR "Could not fetch godot-cpp ${GODOT_CPP_TAG}; check connectivity")
             endif()
-            message(STATUS "Godot-cpp: fetching ${GODOT_CPP_TAG} into ${GODOT_CPP_PATH}")
-            FetchContent_Populate(godot_cpp
-                SUBBUILD_DIR   "${FETCHCONTENT_BASE_DIR}/godot-cpp-subbuild"
-                GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
-                GIT_TAG        ${GODOT_CPP_TAG}
-                GIT_SHALLOW    TRUE
-                SOURCE_DIR     "${GODOT_CPP_PATH}"
-                BINARY_DIR     "${_godot_cpp_build_dir}"
-            )
         endif()
-        file(LOCK "${GODOT_CPP_PATH}.lock" RELEASE)
-        message(STATUS "Godot-cpp: using ${GODOT_CPP_PATH}")
+        if(NOT EXISTS "${GODOT_CPP_PATH}/CMakeLists.txt")
+            message(FATAL_ERROR
+                "godot-cpp 4.3 source is missing at ${GODOT_CPP_PATH}. "
+                "Use the existing checkout at _deps/godot-cpp-src (Godot v4.3). "
+                "Or place libgodot-cpp.a in ${CMAKE_INSTALL_PREFIX}/lib/ and gen/include under ${CMAKE_INSTALL_PREFIX}/godot-cpp/.")
+        endif()
+        message(STATUS "Godot-cpp: compiling from ${GODOT_CPP_PATH}")
+        message(STATUS "Godot-cpp: build directory ${_godot_cpp_build_dir}")
+        if(NOT _godot_cpp_archive)
+            message(STATUS "Godot-cpp: no archive at ${_godot_cpp_installed}")
+        endif()
+        if(NOT _godot_cpp_root)
+            message(STATUS "Godot-cpp: no generated headers at ${_godot_cpp_gen}")
+        endif()
         add_subdirectory("${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}" EXCLUDE_FROM_ALL)
+        add_custom_command(TARGET godot-cpp POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${KAGRENAC_PLATFORM_DEPS_DIR}/lib"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_FILE:godot-cpp>" "${_godot_cpp_installed}"
+            COMMENT "Installing godot-cpp archive to ${CMAKE_INSTALL_PREFIX}/lib")
     endif()
 
     if(NOT TARGET godot-cpp)
@@ -193,7 +297,7 @@ if(ENABLE_GODOT)
     # The generated wrapper sources are numerous and mostly forward calls into
     # the engine. O1 keeps clean builds practical on small developer machines;
     # projects can select O3 for maximum wrapper optimization.
-    if(NOT GODOT_CPP_PREBUILT AND
+    if(NOT _godot_cpp_imported AND
        CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND
        CMAKE_BUILD_TYPE MATCHES "Release|RelWithDebInfo|MinSizeRel")
         target_compile_options(godot-cpp PRIVATE "-O${GODOT_CPP_OPTIMIZATION_LEVEL}")
@@ -201,7 +305,7 @@ if(ENABLE_GODOT)
 
     if(EMSCRIPTEN)
         target_compile_definitions(godot-cpp INTERFACE WEB_ENABLED UNIX_ENABLED)
-        if(NOT GODOT_CPP_PREBUILT)
+        if(NOT _godot_cpp_imported)
             target_compile_definitions(godot-cpp PRIVATE WEB_ENABLED UNIX_ENABLED)
             target_compile_options(godot-cpp PRIVATE -sSUPPORT_LONGJMP=wasm)
             # Upstream 4.3 supports feature profiles in SCons only.
@@ -238,12 +342,12 @@ if(ENABLE_GODOT)
         add_library(Godot-cpp::Godot-cpp ALIAS godot-cpp)
     endif()
 
-    if(SILENCE_GODOT_CPP_WARNINGS AND NOT GODOT_CPP_PREBUILT)
+    if(SILENCE_GODOT_CPP_WARNINGS AND NOT _godot_cpp_imported)
         target_compile_options(godot-cpp PRIVATE -w)
         message(STATUS "Godot-cpp warnings: suppressed for godot-cpp only")
     endif()
 
-    if(NOT GODOT_CPP_PREBUILT)
+    if(NOT _godot_cpp_imported)
         if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
             find_program(KAGRENAC_CCACHE ccache)
             if(KAGRENAC_CCACHE)
@@ -255,11 +359,8 @@ if(ENABLE_GODOT)
             POSITION_INDEPENDENT_CODE ON
             FOLDER "dependencies/godot-cpp")
     endif()
-    if(NOT GODOT_CPP_PREBUILT)
-        include("${CMAKE_CURRENT_LIST_DIR}/KagrenacGodotCppCache.cmake")
-        kagrenac_select_godot_cpp("${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}")
-    endif()
-    if(KAGRENAC_TARGET_PLATFORM MATCHES "^(linux-x86_64|android-armv8)$")
+    if(NOT _godot_cpp_imported AND KAGRENAC_INSTALL_LIBRARIES AND
+       KAGRENAC_TARGET_PLATFORM MATCHES "^(linux-x86_64|android-armv8)$")
         install(FILES "$<TARGET_FILE:${KAGRENAC_GODOT_CPP_TARGET}>" DESTINATION lib RENAME libgodot-cpp.a)
         get_target_property(_godot_headers ${KAGRENAC_GODOT_CPP_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
         foreach(_header_dir IN LISTS _godot_headers)
@@ -274,15 +375,12 @@ endif()
 # ---------------------------------------------------------------------------
 # FFmpeg
 # ---------------------------------------------------------------------------
-# Embedded FFmpeg is built from pinned source archives into _deps before Sunder
-# is configured. Keep Android and desktop outputs separate because Android
-# packages a shared arm64 library while desktop links static archives.
+# Embedded FFmpeg is built from pinned source archives in `_deps/ffmpeg-src`
+# and installed into `_build/<platform>/ffmpeg`. Keep Android and desktop
+# outputs separate because Android packages a shared arm64 library while
+# desktop links static archives. Existing `_deps/<platform>/ffmpeg` bundles
+# are reused until the prefix copy exists.
 set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "")
-set(_KAGRENAC_ANDROID FALSE)
-if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION} OR
-   KAGRENAC_TARGET_PLATFORM STREQUAL "android-armv8")
-    set(_KAGRENAC_ANDROID TRUE)
-endif()
 
 set(KAGRENAC_FFMPEG_ROOT "" CACHE PATH "Override the platform FFmpeg bundle directory")
 option(KAGRENAC_FFMPEG_FORCE_REBUILD "Reconfigure the bundled FFmpeg build" OFF)
@@ -293,6 +391,11 @@ if(NOT KAGRENAC_FFMPEG_BUILD_JOBS MATCHES "^[1-9][0-9]*$")
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/KagrenacFFmpeg.cmake")
+
+if(NOT KAGRENAC_FFMPEG_ROOT)
+    # FFmpeg installs its libraries and headers directly into the target prefix.
+    set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}")
+endif()
 
 if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     if(ANDROID AND NOT ANDROID_ABI STREQUAL "arm64-v8a")
@@ -305,17 +408,13 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
             "${CMAKE_HOST_SYSTEM_PROCESSOR}.")
     endif()
 
-    if(NOT KAGRENAC_FFMPEG_ROOT)
-        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg")
-    endif()
-
     kagrenac_prepare_ffmpeg(
         "android"
         "${KAGRENAC_FFMPEG_ROOT}"
         "${KAGRENAC_FFMPEG_BUILD_JOBS}")
 
     set(_ffmpeg_include "${KAGRENAC_FFMPEG_ROOT}/include")
-    set(_ffmpeg_library "${KAGRENAC_FFMPEG_ROOT}/libffmpeg.so")
+    set(_ffmpeg_library "${KAGRENAC_FFMPEG_ROOT}/lib/libffmpeg.so")
 
     if(NOT EXISTS "${_ffmpeg_library}")
         message(FATAL_ERROR
@@ -328,7 +427,10 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
     endif()
     add_library(ffmpeg_static INTERFACE)
     target_include_directories(ffmpeg_static INTERFACE "${_ffmpeg_include}")
-    target_link_libraries(ffmpeg_static INTERFACE "${_ffmpeg_library}")
+    target_link_libraries(ffmpeg_static INTERFACE
+        "$<BUILD_INTERFACE:${_ffmpeg_library}>"
+        "$<INSTALL_INTERFACE:ffmpeg>")
+    target_link_directories(ffmpeg_static INTERFACE "$<INSTALL_INTERFACE:lib>")
     set_target_properties(ffmpeg_static PROPERTIES
         INTERFACE_POSITION_INDEPENDENT_CODE ON)
 
@@ -346,10 +448,6 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
         message(FATAL_ERROR
             "SUNDER_EMBED_FFMPEG=ON requires a native desktop FFmpeg build or the Android arm64 build. "
             "Supply a target-matched backend or disable embedded FFmpeg for ${KAGRENAC_TARGET_PLATFORM}.")
-    endif()
-
-    if(NOT KAGRENAC_FFMPEG_ROOT)
-        set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg")
     endif()
 
     kagrenac_prepare_ffmpeg(
@@ -390,15 +488,22 @@ elseif(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND NOT _KAGRENAC_ANDROID)
     set(ENV{PKG_CONFIG_PATH} "${_ffmpeg_saved_pkg_config_path}")
 
     add_library(ffmpeg_static INTERFACE)
-    target_link_libraries(ffmpeg_static INTERFACE PkgConfig::${_ffmpeg_query})
+    target_link_libraries(ffmpeg_static INTERFACE
+        "$<BUILD_INTERFACE:PkgConfig::${_ffmpeg_query}>"
+        "$<INSTALL_INTERFACE:avformat;avcodec;swresample;swscale;avutil;theoraenc;theoradec;vorbisenc;vorbis;ogg;z;m>")
+    target_link_directories(ffmpeg_static INTERFACE
+        "$<INSTALL_INTERFACE:lib>")
     set(FFMPEG_HAS_THEORA TRUE)
     message(STATUS "Desktop FFmpeg: statically linked local bundle")
     message(STATUS "Desktop FFmpeg root: ${KAGRENAC_FFMPEG_ROOT}")
 endif()
 
-if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
+if(KAGRENAC_INSTALL_LIBRARIES AND SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
+    install(TARGETS ffmpeg_static EXPORT KagrenacTargets)
     install(DIRECTORY "${KAGRENAC_FFMPEG_ROOT}/include/" DESTINATION include)
-    if(NOT _KAGRENAC_ANDROID)
+    if(_KAGRENAC_ANDROID)
+        install(FILES "${_ffmpeg_library}" DESTINATION lib)
+    else()
         install(DIRECTORY "${KAGRENAC_FFMPEG_ROOT}/lib/" "${KAGRENAC_FFMPEG_ROOT}/xiph/lib/"
             DESTINATION lib FILES_MATCHING PATTERN "*.a")
     endif()

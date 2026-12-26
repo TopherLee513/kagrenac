@@ -58,6 +58,26 @@ DialogueCatalog::responses(std::string_view id) const {
     return found == m_responses.end() ? empty : found->second;
 }
 
+std::vector<const keening::tes3::DialogueInfoRecord*>
+DialogueCatalog::responses_for_speaker(std::string_view id,
+                                       const DialogueSpeakerContext& context) const {
+    std::vector<const keening::tes3::DialogueInfoRecord*> result;
+    for (const auto* response : responses(id)) {
+        if (!response) continue;
+        const auto matches = [](const std::string& filter, const std::string& value) {
+            return filter.empty() || (!value.empty() && fold_id(filter) == fold_id(value));
+        };
+        if (matches(response->actor, context.actor_id)
+            && matches(response->race, context.race_id)
+            && matches(response->class_id, context.class_id)
+            && matches(response->faction, context.faction_id)
+            && matches(response->cell, context.cell_id)
+            && matches(response->player_faction, context.player_faction_id))
+            result.push_back(response);
+    }
+    return result;
+}
+
 DialogueTopicView DialogueCatalog::topic(std::string_view id) const {
     return {find_topic(id), responses(id)};
 }

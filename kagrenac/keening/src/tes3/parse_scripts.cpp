@@ -12,6 +12,7 @@ namespace keening::tes3 {
 
 bool RecordParser::ingest_script(const ESMRecord& rec, std::vector<ScriptRecord>& out) {
         ScriptRecord s;
+        s.source_subrecords = rec.subrecords;
         s.editor_id = rec.get_string("SCHD");
         if (s.editor_id.empty()) s.editor_id = rec.get_string("NAME");
         if (const auto* schd = rec.find("SCHD")) {

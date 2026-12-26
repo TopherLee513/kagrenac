@@ -185,6 +185,11 @@ func _build_player_page() -> Control:
 	summary.name = "Summary"
 	summary.custom_minimum_size.x = 240
 	page.add_child(summary)
+	var identity := Label.new()
+	identity.name = "Identity"
+	identity.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	identity.add_theme_font_size_override("font_size", 18)
+	summary.add_child(identity)
 	var level_label := Label.new()
 	level_label.name = "Level"
 	level_label.add_theme_font_size_override("font_size", 22)
@@ -268,6 +273,12 @@ func open(page_name: String, profile: Dictionary, runtime: Node = null) -> void:
 
 
 func _populate_profile() -> void:
+	var identity := _player_page.get_node("Summary/Identity") as Label
+	var identity_lines := [str(_profile.get("character_name", "Player"))]
+	for field in ["race_name", "class_name", "birthsign_name"]:
+		var value := str(_profile.get(field, ""))
+		if not value.is_empty(): identity_lines.append(value)
+	identity.text = "\n".join(identity_lines)
 	var level := _player_page.get_node("Summary/Level") as Label
 	level.text = "Level %d" % int(_profile.get("level", 1))
 	for stat in ["Health", "Magicka", "Fatigue"]:
@@ -324,8 +335,16 @@ func _on_inventory_selected() -> void:
 	if selected == null: return
 	var item: Dictionary = selected.get_metadata(0)
 	_item_name.text = str(item.get("name", item.get("id", "Unknown item")))
-	_item_stats.text = "Weight  %.2f     Value  %s     Count  %s" % [
-		float(item.get("weight", 0.0)), str(item.get("value", 0)), str(item.get("count", 1))]
+	var stats := ["Weight %.2f" % float(item.get("weight", 0.0)),
+		"Value %s" % str(item.get("value", 0)), "Count %s" % str(item.get("count", 1))]
+	if int(item.get("weapon_type", -1)) >= 0:
+		stats.append("Chop %d–%d" % [int(item.get("chop_min", 0)), int(item.get("chop_max", 0))])
+		stats.append("Slash %d–%d" % [int(item.get("slash_min", 0)), int(item.get("slash_max", 0))])
+		stats.append("Thrust %d–%d" % [int(item.get("thrust_min", 0)), int(item.get("thrust_max", 0))])
+		stats.append("Speed %.2f  Reach %.2f" % [float(item.get("weapon_speed", 0.0)), float(item.get("weapon_reach", 0.0))])
+	if int(item.get("armor_type", -1)) >= 0:
+		stats.append("Armor %d" % int(item.get("armor_rating", 0)))
+	_item_stats.text = "     ".join(stats)
 	var item_id := str(item.get("id", ""))
 	if item_id == _last_icon_id: return
 	_last_icon_id = item_id

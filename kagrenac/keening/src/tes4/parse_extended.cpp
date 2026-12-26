@@ -1370,6 +1370,7 @@ bool RecordParser::ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& 
                                 GameId game_id) {
     QuestRecord q;
     q.form_id = rec.form_id;
+    q.source_subrecords = rec.subrecords;
     q.editor_id = rec.get_string("EDID");
     q.display_name = rec.get_string("FULL");
     q.icon_path = rec.get_string("ICON");
@@ -1422,6 +1423,7 @@ bool RecordParser::parse_quests(const ESMReader& reader, std::vector<QuestRecord
 bool RecordParser::ingest_script(const ESMRecord& rec, std::vector<ScriptRecord>& out) {
     ScriptRecord s;
     s.form_id = rec.form_id;
+    s.source_subrecords = rec.subrecords;
     s.editor_id = rec.get_string("EDID");
     s.source_code = rec.get_string("SCTX");
     if (const auto* header = rec.find("SCHR")) {

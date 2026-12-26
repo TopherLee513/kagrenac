@@ -2,16 +2,9 @@ cmake_minimum_required(VERSION 3.22)
 
 project(Kagrenac VERSION 0.2.1 LANGUAGES CXX)
 
-# Never default a Termux/Android checkout to /usr/local. A local install tree
-# keeps the CLI, headers and GDExtension artifacts inside the repository.
-if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    if(ANDROID OR DEFINED ENV{TERMUX_VERSION})
-        set(_kagrenac_default_prefix "${CMAKE_SOURCE_DIR}/_app/android-armv8")
-    else()
-        set(_kagrenac_default_prefix "${CMAKE_SOURCE_DIR}/_app/linux-x86_64")
-    endif()
-    set(CMAKE_INSTALL_PREFIX "${_kagrenac_default_prefix}" CACHE PATH "Kagrenac local install prefix" FORCE)
-endif()
+# Install prefix is `_build/<platform>/`, set in KagrenacDependencies.cmake once
+# KAGRENAC_TARGET_PLATFORM is known. Presets inherit that layout so Keening,
+# Sunder, Wraithguard, godot-cpp, and FFmpeg share one platform tree.
 
 set(CMAKE_CXX_STANDARD 20 CACHE STRING "C++ standard")
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,14 +27,18 @@ option(KAGRENAC_USE_VENDORED "Use bundled third-party headers" ON)
 option(SUNDER_BUILD_VIDEO "Build video conversion support" ON)
 option(SUNDER_EMBED_FFMPEG "Link Kagrenac's locally built FFmpeg libraries" OFF)
 option(SUNDER_USE_SYSTEM_FFMPEG "Use system ffmpeg executable" ON)
-option(GODOT_CPP_FETCH "Fetch godot-cpp when it is not already in _deps" ON)
+option(GODOT_CPP_FETCH "Unused; godot-cpp always comes from _deps/godot-cpp-src" OFF)
 option(KEENING_ENABLE_TES3 "Build The Elder Scrolls III / Morrowind support" ON)
 option(KEENING_ENABLE_TES4 "Build The Elder Scrolls IV / Oblivion support" ON)
+option(KAGRENAC_INSTALL_LIBRARIES
+    "Install Keening/Sunder/Wraithguard into the platform prefix (off for TES3/TES4-only scratch presets)"
+    ON)
 
 set(KAGRENAC_DEPS_DIR "${CMAKE_SOURCE_DIR}/_deps" CACHE PATH "Persistent dependency source/archive directory")
 set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_fetchcontent" CACHE PATH "FetchContent state for this build tree")
 set(GODOT_CPP_TAG "godot-4.3-stable" CACHE STRING "godot-cpp Git tag/branch")
-set(GODOT_CPP_PATH "" CACHE PATH "Override the shared godot-cpp source checkout")
+set(GODOT_CPP_PATH "${CMAKE_SOURCE_DIR}/_deps/godot-cpp-src" CACHE PATH
+    "Shared Godot 4.3 godot-cpp source checkout")
 set(GODOTCPP_API_VERSION "" CACHE STRING "Godot API version used by godot-cpp")
 if(NOT GODOTCPP_API_VERSION)
     string(REGEX MATCH "[0-9]+\\.[0-9]+" _godot_api_from_tag "${GODOT_CPP_TAG}")
@@ -94,7 +91,7 @@ if(ENABLE_GODOT)
         KAGRENAC_GODOWIND_LIBRARY_PATH="${KAGRENAC_GODOWIND_STAGED}"
         KAGRENAC_GODOWIND_ADDON_SOURCE="${KAGRENAC_GODOWIND_ADDON_SOURCE}"
         KAGRENAC_GODOWIND_ADDON_STAGED="${KAGRENAC_GODOWIND_ADDON_STAGED}"
-        KAGRENAC_GODOWIND_EDITOR_SHELL="${CMAKE_SOURCE_DIR}/godowind/editor_shell"
+        KAGRENAC_GODOWIND_EXPORT_SHELL="${CMAKE_SOURCE_DIR}/godowind/export_shell"
         KAGRENAC_GODOT_COMPATIBILITY_MINIMUM="${KAGRENAC_GODOT_COMPATIBILITY_MINIMUM}")
 endif()
 
@@ -121,10 +118,38 @@ endif()
 # ---------------------------------------------------------------------------
 # Install
 # ---------------------------------------------------------------------------
-install(DIRECTORY kagrenac/keening/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY kagrenac/sunder/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-if(ENABLE_GODOT)
-    install(DIRECTORY godowind/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+if(KAGRENAC_INSTALL_LIBRARIES)
+    # Exported header-only dependency targets refer to this install tree.
+    install(DIRECTORY third_party/nlohmann/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nlohmann
+        FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h")
+    install(DIRECTORY third_party/rapidxml/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h")
+    install(DIRECTORY third_party/tinygltf/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h")
+    install(DIRECTORY third_party/stb/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h")
+    install(DIRECTORY kagrenac/keening/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(DIRECTORY kagrenac/sunder/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    if(ENABLE_GODOT)
+        install(DIRECTORY godowind/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    endif()
+    include(CMakePackageConfigHelpers)
+    configure_package_config_file(
+        "${CMAKE_SOURCE_DIR}/cmake/KagrenacConfig.cmake.in"
+        "${CMAKE_BINARY_DIR}/KagrenacConfig.cmake"
+        INSTALL_DESTINATION lib/cmake/Kagrenac)
+    write_basic_package_version_file(
+        "${CMAKE_BINARY_DIR}/KagrenacConfigVersion.cmake"
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY SameMajorVersion)
+    install(EXPORT KagrenacTargets
+        FILE KagrenacTargets.cmake
+        NAMESPACE Kagrenac::
+        DESTINATION lib/cmake/Kagrenac)
+    install(FILES
+        "${CMAKE_BINARY_DIR}/KagrenacConfig.cmake"
+        "${CMAKE_BINARY_DIR}/KagrenacConfigVersion.cmake"
+        DESTINATION lib/cmake/Kagrenac)
 endif()
 
 # ---------------------------------------------------------------------------

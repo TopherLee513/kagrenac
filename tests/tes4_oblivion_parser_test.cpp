@@ -1626,6 +1626,42 @@ int main(int argc, char** argv) {
     assert(references.front()->group_path.size() == 3);
     assert(references.front()->group_path[1].type == 1);
     assert(references.front()->group_path[2].type == 6);
+
+    // CELL-scoped loading must retain a selected CELL's references even when
+    // its GRUP records precede the CELL record, and exclude references from a
+    // different CELL while still loading shared STAT records.
+    {
+        std::vector<uint8_t> scoped_file = file;
+        std::vector<uint8_t> other_cell_payload;
+        sub(other_cell_payload, "EDID", str("OtherCell"));
+        sub(other_cell_payload, "DATA", {1});
+        const auto other_cell = record("CELL", 0x00000043, other_cell_payload);
+        std::vector<uint8_t> other_reference_payload;
+        std::vector<uint8_t> other_base; u32(other_base, 0x00000123);
+        sub(other_reference_payload, "NAME", other_base);
+        auto other_reference = record("REFR", 0x00000044, other_reference_payload);
+        other_reference.insert(other_reference.end(), other_cell.begin(), other_cell.end());
+        const auto other_cell_group = grup(0x00000043, 6, other_reference);
+        scoped_file.insert(scoped_file.end(), other_cell_group.begin(), other_cell_group.end());
+        const fs::path scoped_path = fs::temp_directory_path() / (fixture_name + "_cell_scoped.esp");
+        {
+            std::ofstream scoped_out(scoped_path, std::ios::binary);
+            scoped_out.write(reinterpret_cast<const char*>(scoped_file.data()),
+                              static_cast<std::streamsize>(scoped_file.size()));
+        }
+        keening::ESMReader scoped_reader;
+        const auto game = family_dispatch ? family_game : keening::GameId::Tes4;
+        assert(scoped_reader.load_types_for_cell(scoped_path.string(), {"CELL", "REFR", "STAT"},
+                                                 "TestCell", game));
+        const auto scoped_references = scoped_reader.records_of_type("REFR");
+        assert(scoped_reader.count_of("REFR") == 2);
+        assert(scoped_references.size() == 1);
+        assert(scoped_references.front()->parent_form_id == printable_cell_form_id);
+        assert(scoped_reader.records_of_type("CELL").size() == 1);
+        assert(scoped_reader.records_of_type("STAT").size() == 1);
+        fs::remove(scoped_path);
+    }
+
     const auto statics = reader.records_of_type("STAT");
     assert(statics.front()->form_id == 0x01000001u);
     assert((statics.front()->flags & 0x00040000u) != 0);
@@ -1850,6 +1886,7 @@ int main(int argc, char** argv) {
     assert(parsed_script.variables == (std::vector<std::string>{"myLocal"}));
     assert(parsed_script.variable_data.size() == 1 && parsed_script.variable_data.front() == local_data);
     assert(parsed_script.references == (std::vector<keening::FormID>{0x01000039}));
+    assert(parsed_script.source_subrecords.size() == 7);
     assert(world.quests.size() == 1);
     const auto& parsed_quest = world.quests.front();
     assert(parsed_quest.editor_id == "TestQuest" && parsed_quest.display_name == "A Test Quest");
@@ -1857,6 +1894,7 @@ int main(int argc, char** argv) {
     assert(parsed_quest.priority == (g_extended_tes4_headers ? 8 : 7));
     assert(parsed_quest.icon_path == "Interface\\Quest.dds");
     assert(parsed_quest.script_id == 0x0100003c);
+    assert(parsed_quest.source_subrecords.size() == 14);
     assert(parsed_quest.stages.size() == 2);
     assert(parsed_quest.stages[0].index == 10 && parsed_quest.stages[0].entries.size() == 1);
     assert(parsed_quest.stages[0].entries[0].flags == 1);

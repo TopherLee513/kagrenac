@@ -15,11 +15,14 @@ Godot project contains only the application shell:
 - `scenes/main.tscn` + `scripts/kagrenac_main.gd`
 - `addons/godowind/` (GDExtension descriptor + native library)
 
-At runtime the menu accepts either the Morrowind install directory or its
-`Data Files` directory. `Morrowind.esm` is selected by default; Tribunal,
-Bloodmoon, and add-on plugins are optional selections. Keening adds selected
-plugins' masters automatically, and Sunder mounts only the BSAs in that selected
-load order. Loose files are checked after archives.
+At runtime the launcher can select Morrowind or Oblivion and accepts their
+master plugin directly; it validates the header and derives the `Data Files`
+directory. Morrowind's plugin/load-order path is the more established one.
+Oblivion can load its installed master, construct the `ImperialDungeon01`
+interior and its start marker, and stream a tested sample of exterior terrain.
+These are useful world-generation slices, not complete interactive-game support.
+Selected plugins contribute their masters automatically, and Sunder mounts the
+archives available to that load path. Loose files are checked after archives.
 
 When a CELL is requested, referenced NIF bytes are read directly from a loose
 file or BSA entry and decoded in-memory. No NIF, texture, audio, terrain, or
@@ -38,9 +41,11 @@ vivec build-all --stream
 `kagrenac/vivec/`, component source dirs, or the repo root).
 It does **not** parse ESM files or convert assets at build time.
 
-The runtime menu persists the install path and plugin selection in Godot's
-`user://godowind.cfg`. Its current game selector supports Morrowind; Oblivion is
-reserved for a later TES4 runtime.
+The runtime menu persists install paths and plugin selection in Godot's
+`user://godowind.cfg`. Current TES4 world generation remains partial: door
+transitions, gameplay validation, broad asset coverage, and full worldspace
+streaming remain open. Fallout 3 has an experimental Vault 101 cell path; see
+the [Fallout 3 milestone](milestones/FALLOUT3.md).
 
 ## Baked mode (for comparison)
 

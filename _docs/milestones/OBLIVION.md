@@ -1,6 +1,7 @@
 # OBLIVION
 
-All items are initially unchecked. Mark complete only with implementation and verification evidence.
+Checklist items are completion gates, not a count of work done. Keep partial
+support in the verification summary below until it meets the listed gate.
 
 Future Oblivion support must follow the same ownership rule as Morrowind:
 Keening owns TES4 record semantics, Sunder owns asset decoding, Wraithguard
@@ -9,13 +10,14 @@ GDExtension details are covered by the planned
 [`dev-v0.1.5` architecture](DEV_V0.1.5.md); this game checklist remains an
 independent compatibility gate.
 
-Keening's shared TES4 container groundwork currently preserves the TES4 header,
-decodes `XXXX` extended subrecords, retains record GRUP ancestry, and can use an
-explicit Oblivion game hint. This is not complete Oblivion plugin compatibility:
-FormID remapping, full record semantics, lossless TES4 writing, and a successful
-full-install audit remain open. Focused scans passed for Oblivion.esm (9,245
-selected records), Knights.esp (69), and DLCFrostcrag.esp (45); only selected
-record bodies were parsed, so this does not establish broad compatibility.
+Current verified slice: the launcher can select Oblivion, load the installed
+master, construct `ImperialDungeon01` with its `XMarkerHeading`, and build a
+sampled 5×5 exterior terrain region. Retail audits cover more than one million
+selected records and all 17 installed v103 BSAs. A stratified sample of 300
+retail NIFs converts 297; five KF files were parsed. These checks establish
+useful data and world-generation coverage, not full plugin/asset compatibility
+or an interactive playable game. Global FormID remapping, complete record
+semantics, NIF failures, animations, and in-game validation remain open.
 
 ## Formats
 
@@ -26,10 +28,10 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Accept Bethesda 20.0 NIF's `0xffffffff` absent-string sentinel in semantic reads; synthetic coverage also checks ordinary strings and the focused Sunder NIF schema test passes. This does not resolve the retail particle-block failures listed below.
 
 - [x] Traverse TES4 record headers and nested GRUPs while retaining parent-cell context; validate on the installed Oblivion master and filtered official DLC plugin scans. Unsupported record semantics remain open.
-- [ ] Full FormID/master/override resolution (a basic MAST-slot resolver exists; see verification log)
+- [ ] Full FormID/master/override resolution (MAST-slot lookup and placed-reference/CELL override slices exist; full global remapping remains open)
 - [x] Decode bounded zlib-compressed TES4 records and reject mismatched declared sizes (`keening_tes4_oblivion_parser` synthetic fixtures).
 - [ ] Overrides
-- [ ] Oblivion BSA and NIF variants
+- [ ] Full Oblivion BSA/NIF compatibility (all 17 retail BSAs index; representative extraction passes; 297/300 sampled NIF conversions pass)
 - [ ] DDS and normal maps
 - [ ] Skeletons and animations
 - [ ] FaceGen
@@ -47,12 +49,13 @@ record bodies were parsed, so this does not establish broad compatibility.
 - [x] Decode Oblivion DIAL's one-byte DATA type and INFO's type/next-speaker/flags bytes, quest/topic/previous links, response text, and source script in a synthetic fixture. Dialogue condition evaluation and response-order reconstruction remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
 - [x] Decode TES4-family SCPT SCHR reference/compiled/local counts and script type, preserve its raw header and SLSD local metadata, read SCDA bytecode and SCRO FormIDs, and retain each SCVR name once. Synthetic Oblivion/FO3/FNV fixtures pass; interpreting bytecode and executing scripts remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
 - [x] Decode Oblivion QUST's two-byte flags/priority DATA, indexed stages, QSDT/CNAM journal entries, objective indexes/labels/targets, and SCRI/ICON links in the shared synthetic fixture. Quest execution and embedded result scripts remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
+- [x] Retain unknown QUST and SCPT subrecords and resolve each loaded QUST.SCRI FormID to its SCPT record in engine-neutral Wraithguard data. Synthetic linked/missing-script cases pass; identifying the retail startup quest and executing its behavior remain open.
 
 ## World and actors
 
 - [x] Expose Oblivion in the Godowind game selector, save its install path, validate `Oblivion.esm`, and default the plugin list to the base master.
-- [x] Build `ImperialDungeon01` from the installed Oblivion.esm in the Godot runtime smoke test: 434 placed references, 371 decoded visuals, 305 collision bodies, and an `XMarkerHeading` spawn reference. Nine locked doors were discovered, and the shared debug-unlock helper clears their locked state. The runtime passes the marker transform into the player controller and schedules a ground snap; interactive movement, transitions, full lighting, and visual play remain unverified.
-- [ ] Load the Imperial Prison starting cell with collision, a player controller, and working door locks/transitions.
+- [ ] Load the Prison Sewer Entrance as the generic exploration start and spawn from its placed marker inside the entrance. `ImperialSewer` is configured as the requested cell; confirm that EDID and the selected marker against the retail master and in-game before marking complete.
+- [ ] Load the Imperial Prison starting cell with collision, a player controller, and working door locks/transitions. `ImperialDungeon01` construction, start-marker handoff, and the debug-unlock helper are smoke-tested; interactive movement and transitions are not.
 - [ ] Exterior worldspaces
 - [ ] Interiors
 - [ ] Terrain and distant LOD
@@ -138,4 +141,5 @@ record bodies were parsed, so this does not establish broad compatibility.
 | `dev-v0.1.5-alpha3` working tree | BOOK parsing now bounds-checks and decodes its 10-byte DATA, including signed skill IDs; TES4 fixture verifies text and selected icon/script/enchantment/charge/sound links. | Synthetic selected-field coverage; retail plugin verification and in-engine book presentation remain open. |
 | `dev-v0.1.5-beta` working tree | Corrected pre-4.1 versus 4.1+ NetImmerse boolean widths in legacy scene, geometry, and texturing fields; added bounded generic 10.0.1.0 prefix recovery that rejects binary object names and invalid block references; and gated `NiTriShapeData.Has Triangles` at version 10.1.0.0. Synthetic regressions pass. The installed Oblivion root-marker NIF sample converts 27/27 assets to glTF, including `targetsafezone.nif`, whose block sequence now reaches `NiTriShapeData`. | Selected root-level assets only. This does not establish broad Oblivion NIF/KF coverage, collision reconstruction, texture/material fidelity, or conversion of the full mesh archive. |
 | `dev-v0.1.5-beta` working tree | The Tools Video tab starts BIK conversion on a worker and polls progress without pausing UI processing. The preview transcode is now capped at 480×270, 10 FPS and uses a versioned cache filename. A manual conversion of installed `Oblivion iv logo.bik` produced a valid OGV, then Godot 4.3 headless decoded it and exposed a 480×272 video texture after three seconds. External and embedded FFmpeg codec pools are limited to one codec worker. | Desktop conversion runs around 0.6× clip speed on this two-core host. This checks playback decode but not interactive Tools-tab responsiveness or Android embedded conversion; lower output size/rate is a CPU-load mitigation. |
+| Current working tree | Split `Scene::to_legacy_info` and `Scene::to_scene` into `nif_scene_convert.cpp`, reducing the parser translation unit while preserving its public API. The installed Oblivion retail NIF audit passes `restoration.nif`; `battle.nif` and `obminetrap01.nif` still fail at unsized block boundaries, with neighboring offsets included in diagnostics. | This is a code-organization improvement and a three-file audit, not broad NIF compatibility. Collision fidelity, full archive conversion, and the two boundary failures remain open. |
 | | | |

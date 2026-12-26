@@ -14,6 +14,7 @@ var selected_race := ""
 var selected_class := ""
 var selected_birthsign := ""
 var female := false
+var character_name := "Player"
 var _profile: Dictionary = {}
 
 
@@ -37,6 +38,13 @@ func select(race_id: String, class_id: String, birthsign_id: String, is_female: 
 	return _profile.duplicate(true)
 
 
+func set_character_name(value: String) -> void:
+	character_name = value.strip_edges()
+	if character_name.is_empty():
+		character_name = "Player"
+	_rebuild_profile()
+
+
 func confirm() -> Dictionary:
 	if _profile.is_empty():
 		_rebuild_profile()
@@ -53,6 +61,7 @@ func _rebuild_profile() -> void:
 	var character_class := _find_id(classes, selected_class)
 	var birthsign := _find_id(birthsigns, selected_birthsign)
 	_profile = {
+		"character_name": character_name,
 		"race_id": selected_race,
 		"race_name": str(race.get("name", "")),
 		"class_id": selected_class,

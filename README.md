@@ -45,8 +45,9 @@ complete Morrowind format coverage or TES4/Fallout runtime support.
 
 ## Build and export
 
-Configure/build presets place outputs under `_build/<platform>/<preset>` and
-install libraries under `_prefix/<platform>`. Godot packages go under
+Configure/build presets place CMake scratch under `_build/<platform>/<preset>`
+and install Keening, Sunder, Wraithguard, godot-cpp, and FFmpeg under
+`_build/<platform>/` (`lib/`, `include/`, `bin/`). Godot packages go under
 `_app/godot-desktop`, `_app/godot-android`, or `_app/godot-web`.
 
 ```sh

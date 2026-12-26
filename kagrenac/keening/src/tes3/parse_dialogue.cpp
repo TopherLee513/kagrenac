@@ -165,6 +165,7 @@ bool RecordParser::parse_journals(const ESMReader& reader, std::vector<JournalRe
 
 bool RecordParser::ingest_quest(const ESMRecord& rec, std::vector<QuestRecord>& out) {
     QuestRecord q;
+    q.source_subrecords = rec.subrecords;
     q.editor_id = rec.get_string("NAME");
     q.display_name = rec.get_string("FNAM");
     q.quest_text = rec.get_string("QSTN");

@@ -1,10 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=6 format=3 uid="uid://da8og3pdsp71x"]
 
 [ext_resource type="Script" path="res://scripts/launcher.gd" id="1_launcher"]
-[ext_resource type="Texture2D" path="res://splash.png" id="2_splash"]
-[ext_resource type="Theme" path="res://themes/launcher_theme.tres" id="3_theme"]
-[ext_resource type="StyleBoxFlat" path="res://themes/menu_panel.tres" id="4_panel"]
-[ext_resource type="FontFile" path="res://fonts/DejaVuLGCSansMono.ttf" id="5_mono"]
+[ext_resource type="Texture2D" uid="uid://cxb5ec3s6tge4" path="res://splash.png" id="2_splash"]
+[ext_resource type="Theme" uid="uid://b4ssd6u5w7l4" path="res://themes/launcher_theme.tres" id="3_theme"]
+[ext_resource type="StyleBox" path="res://themes/menu_panel.tres" id="4_panel"]
+[ext_resource type="FontFile" uid="uid://dm3rkcuiyw15c" path="res://fonts/DejaVuLGCSansMono.ttf" id="5_mono"]
 
 [node name="Menu" type="Control"]
 layout_mode = 3
@@ -27,26 +27,68 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 texture = ExtResource("2_splash")
-expand_mode = 1
+expand_mode = 5
 stretch_mode = 6
+
+[node name="AndroidNavigation" type="GridContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 18.0
+offset_top = 12.0
+offset_right = -18.0
+offset_bottom = 132.0
+grow_horizontal = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="GameNav" type="Button" parent="AndroidNavigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Game & Plugins"
+
+[node name="SavesNav" type="Button" parent="AndroidNavigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Save Games"
+
+[node name="ToolsNav" type="Button" parent="AndroidNavigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Tools"
+
+[node name="BuildNav" type="Button" parent="AndroidNavigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Build"
 
 [node name="LauncherTabs" type="TabContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
-anchor_left = 0.0
-anchor_right = 0.0
+anchors_preset = 4
 anchor_top = 0.5
 anchor_bottom = 0.5
 offset_left = 42.0
-offset_top = -316.0
+offset_top = -223.0
 offset_right = 466.0
 offset_bottom = 316.0
-grow_horizontal = 2
 grow_vertical = 2
+current_tab = 0
 
 [node name="GamePanel" type="PanelContainer" parent="LauncherTabs"]
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_panel")
+metadata/_tab_index = 0
 
 [node name="Content" type="VBoxContainer" parent="LauncherTabs/GamePanel"]
 layout_mode = 2
@@ -54,8 +96,8 @@ theme_override_constants/separation = 10
 
 [node name="Heading" type="Label" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
-text = "Game & Load Order"
 theme_type_variation = &"PanelHeading"
+text = "Game & Load Order"
 
 [node name="Divider" type="HSeparator" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
@@ -65,21 +107,23 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="GameLabel" type="Label" parent="LauncherTabs/GamePanel/Content/GameRow"]
+custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 text = "Game"
-custom_minimum_size = Vector2(88, 0)
 
 [node name="GameChoice" type="OptionButton" parent="LauncherTabs/GamePanel/Content/GameRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
-item_count = 3
+item_count = 4
 popup/item_0/text = "Morrowind"
 popup/item_1/text = "Oblivion"
 popup/item_1/id = 1
 popup/item_2/text = "Fallout 3"
 popup/item_2/id = 2
+popup/item_3/text = "Fallout: New Vegas"
+popup/item_3/id = 3
 
 [node name="InstallRow" type="VBoxContainer" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
@@ -89,7 +133,6 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-editable = true
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 20
 placeholder_text = "Paste path to Morrowind.esm, Oblivion.esm, or Fallout3.esm"
@@ -110,7 +153,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Browse for .esm"
+text = "Select .esm"
 
 [node name="GrantFileAccess" type="Button" parent="LauncherTabs/GamePanel/Content/InstallRow"]
 unique_name_in_owner = true
@@ -125,12 +168,15 @@ layout_mode = 2
 
 [node name="PluginLabel" type="Label" parent="LauncherTabs/GamePanel/Content/PluginRow"]
 layout_mode = 2
-text = "Plugin files"
 size_flags_horizontal = 3
+size_flags_vertical = 1
 theme_type_variation = &"SectionLabel"
+text = "Plugin files"
+vertical_alignment = 1
 
 [node name="RefreshPlugins" type="Button" parent="LauncherTabs/GamePanel/Content/PluginRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 disabled = true
 text = "Rescan"
@@ -140,12 +186,12 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
-columns = 3
-hide_root = true
-hide_folding = true
-select_mode = 1
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
+columns = 3
+hide_folding = true
+hide_root = true
+select_mode = 1
 
 [node name="ShowPluginInfo" type="Button" parent="LauncherTabs/GamePanel/Content"]
 unique_name_in_owner = true
@@ -155,49 +201,21 @@ text = "Plugin Details"
 
 [node name="LoadHint" type="Label" parent="LauncherTabs/GamePanel/Content"]
 layout_mode = 2
-text = "Required masters load automatically."
 theme_type_variation = &"SupportingText"
-
-[node name="ActionRow" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Start" type="Button" parent="LauncherTabs/GamePanel/Content/ActionRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
-layout_mode = 2
-size_flags_horizontal = 3
-disabled = true
-text = "Start Game"
-theme_type_variation = &"PrimaryButton"
-
-[node name="AuxActions" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Options" type="Button" parent="LauncherTabs/GamePanel/Content/AuxActions"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Options"
-
-[node name="Exit" type="Button" parent="LauncherTabs/GamePanel/Content/AuxActions"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Quit"
+text = "Required masters load automatically."
 
 [node name="Status" type="Label" parent="LauncherTabs/GamePanel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
 theme_type_variation = &"SupportingText"
+vertical_alignment = 1
+autowrap_mode = 3
 
 [node name="SavePanel" type="PanelContainer" parent="LauncherTabs"]
+visible = false
 layout_mode = 2
 theme_override_styles/panel = ExtResource("4_panel")
+metadata/_tab_index = 1
 
 [node name="SaveContent" type="VBoxContainer" parent="LauncherTabs/SavePanel"]
 layout_mode = 2
@@ -205,8 +223,8 @@ theme_override_constants/separation = 10
 
 [node name="SaveHint" type="Label" parent="LauncherTabs/SavePanel/SaveContent"]
 layout_mode = 2
-text = "Saves beside Data Files are scanned automatically."
 theme_type_variation = &"SupportingText"
+text = "Saves beside Data Files are scanned automatically."
 
 [node name="SavePathRow" type="HBoxContainer" parent="LauncherTabs/SavePanel/SaveContent"]
 layout_mode = 2
@@ -230,8 +248,8 @@ theme_override_constants/separation = 8
 [node name="SaveHeading" type="Label" parent="LauncherTabs/SavePanel/SaveContent/SaveActions"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Save files"
 theme_type_variation = &"SectionLabel"
+text = "Save files"
 
 [node name="RescanSaves" type="Button" parent="LauncherTabs/SavePanel/SaveContent/SaveActions"]
 unique_name_in_owner = true
@@ -243,43 +261,93 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 190)
 layout_mode = 2
 size_flags_vertical = 3
-columns = 1
-hide_root = true
 hide_folding = true
+hide_root = true
 select_mode = 1
 
 [node name="SelectSave" type="Button" parent="LauncherTabs/SavePanel/SaveContent"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Select Save"
 theme_type_variation = &"PrimaryButton"
+text = "Select Save"
 
 [node name="LoadSave" type="Button" parent="LauncherTabs/SavePanel/SaveContent"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Load Selected Save"
 theme_type_variation = &"PrimaryButton"
+text = "Load Selected Save"
 
 [node name="SaveStatus" type="Label" parent="LauncherTabs/SavePanel/SaveContent"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
 theme_type_variation = &"SupportingText"
+autowrap_mode = 3
+
+[node name="ButtonContainer" type="VBoxContainer" parent="."]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -156.0
+offset_top = -143.0
+offset_right = 161.0
+offset_bottom = -43.0
+grow_horizontal = 2
+grow_vertical = 0
+alignment = 2
+
+[node name="ActionRow" type="HBoxContainer" parent="ButtonContainer"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Start" type="Button" parent="ButtonContainer/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PrimaryButton"
+disabled = true
+text = "Start Game"
+
+[node name="AuxActions" type="HBoxContainer" parent="ButtonContainer"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Options" type="Button" parent="ButtonContainer/AuxActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Options"
+
+[node name="Exit" type="Button" parent="ButtonContainer/AuxActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Quit"
 
 [node name="PluginInfo" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
+anchors_preset = 6
 anchor_left = 1.0
-anchor_right = 1.0
 anchor_top = 0.5
+anchor_right = 1.0
 anchor_bottom = 0.5
 offset_left = -466.0
+offset_top = -202.0
 offset_right = -42.0
-offset_top = -316.0
 offset_bottom = 316.0
 grow_horizontal = 0
+grow_vertical = 2
 theme_override_styles/panel = ExtResource("4_panel")
 
 [node name="Content" type="VBoxContainer" parent="PluginInfo"]
@@ -287,14 +355,17 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="InfoHeadingRow" type="HBoxContainer" parent="PluginInfo/Content"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 
 [node name="PluginInfoHeading" type="Label" parent="PluginInfo/Content/InfoHeadingRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "PLUGIN INFORMATION"
+size_flags_vertical = 1
 theme_type_variation = &"PanelHeading"
+text = "PLUGIN INFORMATION"
+vertical_alignment = 1
 
 [node name="ClosePluginInfo" type="Button" parent="PluginInfo/Content/InfoHeadingRow"]
 unique_name_in_owner = true
@@ -320,46 +391,97 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-autowrap_mode = 3
 theme_type_variation = &"SectionLabel"
+text = "Title"
+vertical_alignment = 1
 
 [node name="PluginFilename" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-autowrap_mode = 3
-vertical_alignment = 1
 theme_type_variation = &"SupportingText"
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
+text = "Filename"
+vertical_alignment = 1
+autowrap_mode = 3
 
 [node name="SaveThumbnail" type="TextureRect" parent="PluginInfo/Content/InfoScroll/Details"]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
-visible = false
+
+[node name="AuthorHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "AUTHOR"
+vertical_alignment = 1
+
+[node name="AuthorValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="DescriptionHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "DESCRIPTION"
+vertical_alignment = 1
+
+[node name="DescriptionValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 78)
+layout_mode = 2
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="MastersHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "REQUIRED MASTERS"
+vertical_alignment = 1
+
+[node name="MastersValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_fonts/font = ExtResource("5_mono")
+theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
+autowrap_mode = 3
 
 [node name="FileSection" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
-text = "FILE"
 theme_type_variation = &"SectionLabel"
+text = "FILE"
+vertical_alignment = 1
 
 [node name="FileGrid" type="GridContainer" parent="PluginInfo/Content/InfoScroll/Details"]
 layout_mode = 2
 size_flags_horizontal = 3
-columns = 2
 theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 4
+columns = 2
 
 [node name="FileTypeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-text = "Kind"
 theme_type_variation = &"SupportingText"
+text = "Kind"
+vertical_alignment = 1
 
 [node name="FileTypeValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
 unique_name_in_owner = true
@@ -367,12 +489,14 @@ custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"SectionLabel"
+vertical_alignment = 1
 
 [node name="FileSizeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-text = "File size"
 theme_type_variation = &"SupportingText"
+text = "File size"
+vertical_alignment = 1
 
 [node name="FileSizeValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/FileGrid"]
 unique_name_in_owner = true
@@ -381,26 +505,29 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
 
 [node name="HeaderSection" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
-text = "HEDR HEADER"
 theme_type_variation = &"SectionLabel"
+text = "HEDR HEADER"
+vertical_alignment = 1
 
 [node name="HeaderGrid" type="GridContainer" parent="PluginInfo/Content/InfoScroll/Details"]
 layout_mode = 2
 size_flags_horizontal = 3
-columns = 2
 theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 4
+columns = 2
 
 [node name="VersionLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-text = "Version"
 theme_type_variation = &"SupportingText"
+text = "Version"
+vertical_alignment = 1
 
 [node name="VersionValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
@@ -409,13 +536,15 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
 
 [node name="HedrTypeLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-text = "HEDR type"
 theme_type_variation = &"SupportingText"
+text = "HEDR type"
+vertical_alignment = 1
 
 [node name="HedrTypeValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
@@ -424,13 +553,15 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
 
 [node name="RecordCountLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-text = "Records"
 theme_type_variation = &"SupportingText"
+text = "Records"
+vertical_alignment = 1
 
 [node name="RecordCountValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
@@ -439,13 +570,15 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
 
 [node name="NextObjectIdLabel" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 30)
 layout_mode = 2
-text = "Next object ID"
 theme_type_variation = &"SupportingText"
+text = "Next object ID"
+vertical_alignment = 1
 
 [node name="NextObjectIdValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details/HeaderGrid"]
 unique_name_in_owner = true
@@ -454,50 +587,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 14
-
-[node name="AuthorHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-text = "AUTHOR"
-theme_type_variation = &"SectionLabel"
-
-[node name="AuthorValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 30)
-layout_mode = 2
-autowrap_mode = 3
-
-[node name="DescriptionHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-text = "DESCRIPTION"
-theme_type_variation = &"SectionLabel"
-
-[node name="DescriptionValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 78)
-layout_mode = 2
-autowrap_mode = 3
-
-[node name="MastersHeading" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-text = "REQUIRED MASTERS"
-theme_type_variation = &"SectionLabel"
-
-[node name="MastersValue" type="Label" parent="PluginInfo/Content/InfoScroll/Details"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 54)
-layout_mode = 2
-autowrap_mode = 3
-theme_override_fonts/font = ExtResource("5_mono")
-theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
 
 [node name="DebugVideoStreamPlayer" type="VideoStreamPlayer" parent="."]
 unique_name_in_owner = true
+visible = false
+modulate = Color(1, 1, 1, 0)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -505,7 +600,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-modulate = Color(1, 1, 1, 0)
 expand = true
 
 [node name="DebugVideoTexture" type="TextureRect" parent="."]
@@ -523,8 +617,8 @@ stretch_mode = 6
 
 [node name="InstallDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
+title = "Select game master .esm"
+ok_button_text = "Open"
 file_mode = 0
 access = 2
-use_native_dialog = false
 filters = PackedStringArray("*.esm ; Game master plugin")
-title = "Select game master .esm"

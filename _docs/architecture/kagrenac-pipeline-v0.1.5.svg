@@ -109,7 +109,7 @@
   <text x="822" y="708" class="mono">_prefix/&lt;target_platform&gt;/</text>
   <text x="822" y="746" class="body">libraries · tools · headers</text>
   <text x="822" y="778" class="small">consumed by matching target exports</text>
-  <text x="822" y="848" class="small">Examples: linux-x86_64, android-arm64, wasm</text>
+  <text x="822" y="848" class="small">Examples: linux-x86_64, android-armv8, wasm</text>
   <path d="M752 778H788" class="arrow"/>
 
   <rect x="1170" y="632" width="382" height="300" class="box folder"/>

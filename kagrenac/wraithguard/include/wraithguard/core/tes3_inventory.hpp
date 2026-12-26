@@ -1,0 +1,87 @@
+#pragma once
+
+#include <keening/tes3/world_data.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace wraithguard::tes3 {
+
+struct ItemBodyPartModel {
+    std::uint32_t body_part_index = 0;
+    std::string male_model;
+    std::string female_model;
+};
+
+enum class ItemKind : std::uint8_t {
+    Weapon, Armor, Clothing, Book, Alchemy, Ingredient, Miscellaneous,
+    Key, Apparatus, Repair, Lockpick, Probe
+};
+
+struct ItemDefinition {
+    std::string id;
+    std::string name;
+    ItemKind kind = ItemKind::Miscellaneous;
+    std::string model_path;
+    std::string icon_path;
+    std::vector<ItemBodyPartModel> equipped_body_parts;
+    std::string enchantment_id;
+    std::string script_id;
+    float weight = 0.0f;
+    float value = 0.0f;
+    std::int32_t condition_capacity = 0;
+    float weapon_speed = 0.0f;
+    float weapon_reach = 0.0f;
+    std::int32_t weapon_type = -1;
+    std::int32_t chop_min = 0;
+    std::int32_t chop_max = 0;
+    std::int32_t slash_min = 0;
+    std::int32_t slash_max = 0;
+    std::int32_t thrust_min = 0;
+    std::int32_t thrust_max = 0;
+    std::int32_t armor_rating = 0;
+    std::int32_t armor_type = -1;
+    std::int32_t enchantment_capacity = 0;
+};
+
+struct ItemStack {
+    std::string item_id;
+    std::int32_t count = 1;
+    std::optional<std::int32_t> condition;
+    std::optional<std::int32_t> enchantment_charge;
+    std::string owner_id;
+};
+
+class ItemCatalog {
+public:
+    void rebuild(const keening::tes3::WorldData& world);
+    const ItemDefinition* find(std::string_view id) const;
+    std::size_t size() const noexcept { return m_items.size(); }
+private:
+    std::unordered_map<std::string, ItemDefinition> m_items;
+};
+
+class Inventory {
+public:
+    const std::vector<ItemStack>& stacks() const noexcept { return m_stacks; }
+    bool empty() const noexcept { return m_stacks.empty(); }
+    bool add(ItemStack stack, const ItemCatalog& catalog, std::string& error);
+    bool remove(std::string_view item_id, std::int32_t count, const ItemCatalog& catalog,
+                std::vector<ItemStack>& removed, std::string& error);
+    float total_weight(const ItemCatalog& catalog) const;
+private:
+    friend bool transfer_items(Inventory&, Inventory&, std::string_view, std::int32_t,
+                               const ItemCatalog&, float, std::string&);
+    std::vector<ItemStack> m_stacks;
+};
+
+/** Transfer requested units atomically, rejecting invalid counts or over-capacity results. */
+bool transfer_items(Inventory& source, Inventory& destination, std::string_view item_id,
+                    std::int32_t count, const ItemCatalog& catalog,
+                    float destination_capacity, std::string& error);
+
+} // namespace wraithguard::tes3

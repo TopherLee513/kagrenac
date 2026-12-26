@@ -1,8 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=5 format=3 uid="uid://cfwwqrnka40xg"]
 
 [ext_resource type="Script" path="res://scripts/world_map.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/world_map_canvas.gd" id="2_canvas"]
-[ext_resource type="Theme" path="res://themes/launcher_theme.tres" id="3_theme"]
+[ext_resource type="Theme" uid="uid://b4ssd6u5w7l4" path="res://themes/launcher_theme.tres" id="3_theme"]
 [ext_resource type="Script" path="res://scripts/paper_map_view.gd" id="4_paper"]
 
 [node name="WorldMap" type="CanvasLayer"]
@@ -11,13 +11,12 @@ script = ExtResource("1_script")
 
 [node name="MapRoot" type="Control" parent="."]
 unique_name_in_owner = true
-layout_mode = 1
+layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
 
 [node name="Backdrop" type="ColorRect" parent="MapRoot"]
 layout_mode = 1
@@ -27,7 +26,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.015, 0.02, 0.025, 0.96)
-mouse_filter = 0
 
 [node name="Panel" type="PanelContainer" parent="MapRoot"]
 layout_mode = 1
@@ -52,14 +50,14 @@ layout_mode = 2
 [node name="Title" type="Label" parent="MapRoot/Panel/Content/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "WORLD MAP"
 theme_type_variation = &"PanelHeading"
+text = "WORLD MAP"
 
 [node name="MapSummary" type="Label" parent="MapRoot/Panel/Content/Header"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Exterior cell atlas"
 theme_type_variation = &"SupportingText"
+text = "Exterior cell atlas"
 
 [node name="ViewPaperMap" type="Button" parent="MapRoot/Panel/Content/Header"]
 unique_name_in_owner = true
@@ -71,24 +69,24 @@ text = "Paper Map"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(130, 56)
 layout_mode = 2
-text = "Close Map"
 tooltip_text = "Close the world map (Escape or M)"
+text = "Close Map"
 
 [node name="MapCanvas" type="Control" parent="MapRoot/Panel/Content"]
 unique_name_in_owner = true
+clip_contents = true
 custom_minimum_size = Vector2(280, 240)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-clip_contents = true
 mouse_filter = 2
 script = ExtResource("2_canvas")
 
 [node name="Legend" type="Label" parent="MapRoot/Panel/Content"]
 layout_mode = 2
+theme_type_variation = &"SupportingText"
 text = "North is up. Gold squares are explored. Towns and doors are marked when known."
 autowrap_mode = 3
-theme_type_variation = &"SupportingText"
 
 [node name="PaperMap" type="Control" parent="."]
 unique_name_in_owner = true
@@ -99,13 +97,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
 script = ExtResource("4_paper")
 
 [node name="PaperMapDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
+title = "Open a Vvardenfell paper map"
+ok_button_text = "Open"
 file_mode = 0
 access = 2
-use_native_dialog = true
 filters = PackedStringArray("*.png ; PNG image", "*.jpg,*.jpeg ; JPEG image", "*.webp ; WebP image")
-title = "Open a Vvardenfell paper map"
+use_native_dialog = true

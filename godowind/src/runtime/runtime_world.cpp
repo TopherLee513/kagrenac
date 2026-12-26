@@ -191,6 +191,23 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     cell_root->set_meta("kagrenac_cell", std_to_gd(cell.editor_id));
     cell_root->set_meta("kagrenac_interior", cell.is_interior);
     cell_root->set_meta("tes4_form_id", static_cast<int64_t>(cell.form_id));
+    // Retain TES4 CELL environment data on the realized cell. The shared
+    // launcher still creates its TES3 CellData snapshot for common references,
+    // but that snapshot does not carry Oblivion/FO3 XCLL or climate fields.
+    cell_root->set_meta("tes4_ambient_color", static_cast<int64_t>(cell.ambient_color));
+    cell_root->set_meta("tes4_sunlight_color", static_cast<int64_t>(cell.sunlight_color));
+    cell_root->set_meta("tes4_fog_color", static_cast<int64_t>(cell.fog_color));
+    cell_root->set_meta("tes4_fog_near", cell.fog_near);
+    cell_root->set_meta("tes4_fog_far", cell.fog_far);
+    cell_root->set_meta("tes4_fog_clip_distance", cell.fog_clip_distance);
+    cell_root->set_meta("tes4_directional_rotation_xy", cell.directional_rotation_xy);
+    cell_root->set_meta("tes4_directional_rotation_z", cell.directional_rotation_z);
+    cell_root->set_meta("tes4_directional_fade", cell.directional_fade);
+    cell_root->set_meta("tes4_fog_power", cell.fog_power);
+    cell_root->set_meta("tes4_climate_id", static_cast<int64_t>(cell.climate_id));
+    cell_root->set_meta("tes4_region_id", static_cast<int64_t>(cell.region_id));
+    cell_root->set_meta("tes4_acoustic_space_id", static_cast<int64_t>(cell.acoustic_space_id));
+    cell_root->set_meta("tes4_music_type_id", static_cast<int64_t>(cell.music_type_id));
     if (parent != nullptr) parent->add_child(cell_root);
 
     godot::Ref<wraithguard::AssetBuilder> builder;
@@ -288,6 +305,8 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     godot::Vector3 player_start(0.0f, 1.8f, 0.0f);
     float player_yaw = 0.0f;
     bool has_player_start = false;
+    int player_start_priority = 0;
+    std::string player_start_marker;
     int placed = 0;
     int rendered = 0;
     int colliders = 0;
@@ -319,14 +338,35 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
         godot::Basis basis = godot::Basis::from_euler(euler).scaled(godot::Vector3(object_scale, object_scale, object_scale));
         const godot::Transform3D transform(basis, position);
 
-        if (!has_player_start && (player_heading_ids.count(ref.base_form_id) != 0 ||
-            editor_id == "xmarkerheading" || lower_copy(object_name) == "xmarkerheading" ||
-            lower_copy(ref.object_id) == "xmarkerheading" || model_key.find("xmarkerheading") != std::string::npos)) {
+        const std::string ref_key = lower_copy(ref.object_id);
+        int start_priority = 0;
+        std::string start_marker;
+        if (editor_id == "cocmarker" || ref_key == "cocmarker" || lower_copy(object_name) == "cocmarker") {
+            start_priority = 20;
+            start_marker = "COCMarker";
+        }
+        if (m_game_id == "fo3" && (ref_key.find("vaultexitmarker") != std::string::npos ||
+            ref_key.find("vaultexitdoor") != std::string::npos ||
+            editor_id.find("vaultexitmarker") != std::string::npos ||
+            editor_id.find("vaultexitdoor") != std::string::npos ||
+            lower_copy(object_name).find("vault exit") != std::string::npos)) {
+            start_priority = 30;
+            start_marker = "VaultExitMarker";
+        }
+        if (player_heading_ids.count(ref.base_form_id) != 0 || editor_id == "xmarkerheading" ||
+            ref_key == "xmarkerheading" || lower_copy(object_name) == "xmarkerheading" ||
+            model_key.find("xmarkerheading") != std::string::npos) {
+            start_priority = std::max(start_priority, 10);
+            if (start_marker.empty()) start_marker = "XMarkerHeading";
+        }
+        if (start_priority > player_start_priority) {
             // XMarkerHeading is authored at the player start position. The player
             // controller's collision capsule is already offset above its feet.
             player_start = position;
             player_yaw = euler.y;
             has_player_start = true;
+            player_start_priority = start_priority;
+            player_start_marker = start_marker;
         }
         if (marker && !m_debug_mode) continue;
 
@@ -599,6 +639,7 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     cell_root->set_meta("kagrenac_player_start_position", player_start);
     cell_root->set_meta("kagrenac_player_start_yaw", player_yaw);
     cell_root->set_meta("kagrenac_has_player_start", has_player_start);
+    cell_root->set_meta("kagrenac_player_start_marker", std_to_gd(player_start_marker));
     if (register_for_unload && std::find(m_loaded_roots.begin(), m_loaded_roots.end(), cell_root) == m_loaded_roots.end())
         m_loaded_roots.push_back(cell_root);
     godot::UtilityFunctions::print("GodowindRuntime: built TES4 test cell ", std_to_gd(cell.editor_id),

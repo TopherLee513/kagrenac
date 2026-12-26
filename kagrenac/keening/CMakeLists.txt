@@ -48,124 +48,125 @@ if(KEENING_ENABLE_TES4)
     )
 endif()
 
-
-# Compile the shared reader and each implemented game family independently.
-# They are folded into the same public archive so downstream link names stay
-# stable while incremental builds can target one parser family.
-add_library(keening_core_obj OBJECT ${KEENING_CORE_SOURCES})
-set(KEENING_COMPONENT_TARGETS keening_core_obj)
-set(KEENING_COMPONENT_OBJECTS $<TARGET_OBJECTS:keening_core_obj>)
-if(KEENING_ENABLE_TES3)
-    add_library(keening_tes3_obj OBJECT ${KEENING_TES3_SOURCES})
-    list(APPEND KEENING_COMPONENT_TARGETS keening_tes3_obj)
-    list(APPEND KEENING_COMPONENT_OBJECTS $<TARGET_OBJECTS:keening_tes3_obj>)
-endif()
-if(KEENING_ENABLE_TES4)
-    add_library(keening_tes4_obj OBJECT ${KEENING_TES4_SOURCES})
-    list(APPEND KEENING_COMPONENT_TARGETS keening_tes4_obj)
-    list(APPEND KEENING_COMPONENT_OBJECTS $<TARGET_OBJECTS:keening_tes4_obj>)
-endif()
-
-add_library(keening STATIC ${KEENING_COMPONENT_OBJECTS})
-
-foreach(_component IN LISTS KEENING_COMPONENT_TARGETS)
-    set_target_properties(${_component} PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(${_component} PRIVATE
+function(kagrenac_keening_configure_objects target)
+    set_target_properties(${target} PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        UNITY_BUILD ON
+        UNITY_BUILD_BATCH_SIZE 8
+    )
+    target_include_directories(${target} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/common
     )
-    if(KEENING_ENABLE_TES3)
-        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES3=1)
-    else()
-        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES3=0)
-    endif()
-    if(KEENING_ENABLE_TES4)
-        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES4=1)
-    else()
-        target_compile_definitions(${_component} PRIVATE KEENING_ENABLE_TES4=0)
-    endif()
-    target_link_libraries(${_component} PRIVATE ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    target_link_libraries(${target} PRIVATE ZLIB::ZLIB ${CMAKE_DL_LIBS})
     if(TARGET nlohmann_json)
-        target_link_libraries(${_component} PRIVATE nlohmann_json)
+        target_link_libraries(${target} PRIVATE nlohmann_json)
     elseif(TARGET nlohmann_json::nlohmann_json)
-        target_link_libraries(${_component} PRIVATE nlohmann_json::nlohmann_json)
+        target_link_libraries(${target} PRIVATE nlohmann_json::nlohmann_json)
     endif()
     if(TARGET rapidxml)
-        target_link_libraries(${_component} PRIVATE rapidxml)
+        target_link_libraries(${target} PRIVATE rapidxml)
     endif()
     if(NOT MSVC)
-        target_compile_options(${_component} PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
     endif()
-endforeach()
+endfunction()
 
-target_include_directories(keening
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
+function(kagrenac_keening_configure_archive target)
+    target_include_directories(${target}
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include>
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+            ${CMAKE_SOURCE_DIR}/common
+    )
+    if(TARGET nlohmann_json)
+        target_link_libraries(${target} PUBLIC nlohmann_json)
+    elseif(TARGET nlohmann_json::nlohmann_json)
+        target_link_libraries(${target} PUBLIC nlohmann_json::nlohmann_json)
+    endif()
+    target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS} ZLIB::ZLIB)
+    if(TARGET rapidxml)
+        target_link_libraries(${target} PUBLIC rapidxml)
+    endif()
+    if(NOT MSVC)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+# libkeening.a is core only. Game families are libkeening_tes3.a / libkeening_tes4.a.
+# The INTERFACE target `keening` default-links enabled families so existing
+# `target_link_libraries(... keening)` still pulls TES3 and TES4.
+add_library(keening_core_obj OBJECT ${KEENING_CORE_SOURCES})
+kagrenac_keening_configure_objects(keening_core_obj)
+
+add_library(keening_core STATIC $<TARGET_OBJECTS:keening_core_obj>)
+set_target_properties(keening_core PROPERTIES OUTPUT_NAME keening)
+kagrenac_keening_configure_archive(keening_core)
+
+set(KEENING_INSTALL_TARGETS keening_core)
+add_library(keening INTERFACE)
+add_library(Kagrenac::keening ALIAS keening)
+target_include_directories(keening INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
 )
 
 if(KEENING_ENABLE_TES3)
-    target_compile_definitions(keening PUBLIC KEENING_ENABLE_TES3=1)
-else()
-    target_compile_definitions(keening PUBLIC KEENING_ENABLE_TES3=0)
+    add_library(keening_tes3_obj OBJECT ${KEENING_TES3_SOURCES})
+    kagrenac_keening_configure_objects(keening_tes3_obj)
+    add_library(keening_tes3 STATIC $<TARGET_OBJECTS:keening_tes3_obj>)
+    kagrenac_keening_configure_archive(keening_tes3)
+    target_compile_definitions(keening_tes3 PUBLIC KEENING_ENABLE_TES3=1)
+    target_link_libraries(keening_tes3 PUBLIC keening_core)
+    target_link_libraries(keening INTERFACE keening_tes3)
+    list(APPEND KEENING_INSTALL_TARGETS keening_tes3)
 endif()
+
 if(KEENING_ENABLE_TES4)
-    target_compile_definitions(keening PUBLIC KEENING_ENABLE_TES4=1)
-else()
-    target_compile_definitions(keening PUBLIC KEENING_ENABLE_TES4=0)
+    add_library(keening_tes4_obj OBJECT ${KEENING_TES4_SOURCES})
+    kagrenac_keening_configure_objects(keening_tes4_obj)
+    add_library(keening_tes4 STATIC $<TARGET_OBJECTS:keening_tes4_obj>)
+    kagrenac_keening_configure_archive(keening_tes4)
+    target_compile_definitions(keening_tes4 PUBLIC KEENING_ENABLE_TES4=1)
+    target_link_libraries(keening_tes4 PUBLIC keening_core)
+    target_link_libraries(keening INTERFACE keening_tes4)
+    list(APPEND KEENING_INSTALL_TARGETS keening_tes4)
 endif()
 
-# Prefer the root-created INTERFACE target name "nlohmann_json"
-if(TARGET nlohmann_json)
-    target_link_libraries(keening PUBLIC nlohmann_json)
-elseif(TARGET nlohmann_json::nlohmann_json)
-    target_link_libraries(keening PUBLIC nlohmann_json::nlohmann_json)
+if(NOT KEENING_ENABLE_TES3 AND NOT KEENING_ENABLE_TES4)
+    target_link_libraries(keening INTERFACE keening_core)
 endif()
 
-target_link_libraries(keening
-    PRIVATE
-        ${CMAKE_DL_LIBS}
-)
-# ESMReader contains the shared TES4 compressed-record decoder even when the
-# TES4 semantic module is disabled, so zlib remains a small platform dependency.
-target_include_directories(keening PRIVATE "${CMAKE_SOURCE_DIR}/common")
-target_link_libraries(keening PRIVATE ZLIB::ZLIB)
-if(TARGET rapidxml)
-    target_link_libraries(keening PUBLIC rapidxml)
-endif()
+if(KAGRENAC_INSTALL_LIBRARIES)
+    install(TARGETS ${KEENING_INSTALL_TARGETS} keening
+        EXPORT KagrenacTargets
+        LIBRARY DESTINATION lib
+        ARCHIVE DESTINATION lib
+        INCLUDES DESTINATION include
+    )
 
-if(NOT MSVC)
-    target_compile_options(keening PRIVATE -Wall -Wextra -Wpedantic)
-endif()
-
-install(TARGETS keening
-    EXPORT KagrenacTargets
-    LIBRARY DESTINATION lib
-    ARCHIVE DESTINATION lib
-    INCLUDES DESTINATION include
-)
-
-install(DIRECTORY include/keening/core DESTINATION include/keening)
-install(FILES
-    include/keening/esm_reader.hpp
-    include/keening/format.hpp
-    include/keening/game_context.hpp
-    include/keening/game_reader.hpp
-    include/keening/keening.hpp
-    include/keening/manipulator.hpp
-    include/keening/plugin.hpp
-    include/keening/plugin_binary.hpp
-    include/keening/record_api.hpp
-    include/keening/records_api.hpp
-    include/keening/stream.hpp
-    DESTINATION include/keening
-)
-if(KEENING_ENABLE_TES3)
-    install(DIRECTORY include/keening/tes3 DESTINATION include/keening)
-endif()
-if(KEENING_ENABLE_TES4)
-    install(DIRECTORY include/keening/tes4 DESTINATION include/keening)
+    install(DIRECTORY include/keening/core DESTINATION include/keening)
+    install(FILES
+        include/keening/esm_reader.hpp
+        include/keening/format.hpp
+        include/keening/game_context.hpp
+        include/keening/game_reader.hpp
+        include/keening/keening.hpp
+        include/keening/manipulator.hpp
+        include/keening/plugin.hpp
+        include/keening/plugin_binary.hpp
+        include/keening/record_api.hpp
+        include/keening/records_api.hpp
+        include/keening/stream.hpp
+        DESTINATION include/keening
+    )
+    if(KEENING_ENABLE_TES3)
+        install(DIRECTORY include/keening/tes3 DESTINATION include/keening)
+    endif()
+    if(KEENING_ENABLE_TES4)
+        install(DIRECTORY include/keening/tes4 DESTINATION include/keening)
+    endif()
 endif()

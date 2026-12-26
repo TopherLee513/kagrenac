@@ -134,6 +134,15 @@ int main() {
         || body_parts[1].part != 4
         || body_parts[1].model_path != "meshes\\b_n_dark_elf_f_chest_01.nif")
         return 6;
+    const auto player_body_parts = catalog.player_body_parts("DARK_ELF", true);
+    const auto male_body_parts = catalog.player_body_parts("dark_elf", false);
+    if (player_body_parts.size() != 2 || player_body_parts[0].part != 1
+        || player_body_parts[0].model_path != "meshes\\b_n_dark_elf_f_head_01.nif"
+        || player_body_parts[1].part != 4
+        || male_body_parts.size() != 1
+        || male_body_parts[0].model_path != "meshes\\b_n_dark_elf_m_head_01.nif"
+        || !catalog.player_body_parts("missing_race", false).empty())
+        return 8;
 
     keening::ESMRecord creature_record;
     creature_record.type = "CREA";
@@ -180,6 +189,20 @@ int main() {
         || content.references[1].model_path != R"(meshes\c\cliff_racer.nif)"
         || content.references[1].model_scale != 1.25f)
         return 8;
+
+    // Plugin layers can replace a vanilla BODY record by reusing the same
+    // body-part slot; the last matching record must supply the visible model.
+    auto& better_bodies_head = world.body_parts.emplace_back();
+    better_bodies_head.editor_id = "b_n_dark_elf_f_head_01";
+    better_bodies_head.race_name = "Dark Elf";
+    better_bodies_head.part = 1;
+    better_bodies_head.part_type = 0;
+    better_bodies_head.model_path = R"(meshes\better_bodies\bb_darkelf_head.nif)";
+    catalog.rebuild(world);
+    const auto overridden_parts = catalog.npc_body_parts("FIXTURE_NPC");
+    if (overridden_parts.size() != 2 || overridden_parts[0].model_path
+        != R"(meshes\better_bodies\bb_darkelf_head.nif)")
+        return 11;
 
     const auto player = catalog.player_profile("dark_elf", "WARRIOR", "the_warrior", true);
     if (!player || !player->female || player->race_name != "Dark Elf"

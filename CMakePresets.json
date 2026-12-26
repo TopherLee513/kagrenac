@@ -10,11 +10,10 @@
       "name": "base",
       "hidden": true,
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/_build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_SHARED_LIBS": "OFF",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/linux-x86_64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/linux-x86_64",
         "KAGRENAC_USE_VENDORED": "ON"
       }
     },
@@ -73,17 +72,18 @@
     },
     {
       "name": "cli-desktop-clang",
-      "binaryDir": "${sourceDir}/_build/linux-x86_64/cli-desktop-clang",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64-clang/cli-desktop-clang",
       "displayName": "Vivec CLI + GUI (desktop Clang)",
       "description": "Desktop CLI build using Clang and the pinned FFmpeg/Theora backend.",
       "inherits": "cli-desktop",
       "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "clang++"
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/linux-x86_64-clang"
       }
     },
     {
       "name": "cli-termux",
-      "binaryDir": "${sourceDir}/_build/android-arm64/cli-termux",
+      "binaryDir": "${sourceDir}/_build/android-armv8/cli-termux",
       "displayName": "CLI only (Termux host)",
       "description": "Native Termux CLI build; uses the shared Android arm64 FFmpeg bundle.",
       "inherits": "base",
@@ -92,7 +92,7 @@
         "CMAKE_SYSTEM_NAME": "Linux",
         "CMAKE_C_FLAGS": "",
         "CMAKE_CXX_FLAGS": "",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-armv8",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/android-armv8",
         "ENABLE_CLI": "ON",
         "ENABLE_RAYLIB_GUI": "OFF",
         "ENABLE_GODOT": "OFF",
@@ -109,7 +109,7 @@
       "inherits": "cli-desktop",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/linux-x86_64-debug",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/linux-x86_64-debug",
         "ENABLE_TESTS": "ON"
       }
     },
@@ -120,7 +120,7 @@
       "description": "Godot 4.3 Desktop build with embedded static FFmpeg for BIK conversion.",
       "inherits": "godot-base",
       "cacheVariables": {
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/linux-x86_64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/linux-x86_64",
         "ENABLE_CLI": "ON",
         "ENABLE_GODOT": "ON",
         "ENABLE_RAYLIB_GUI": "ON",
@@ -132,17 +132,18 @@
     },
     {
       "name": "godot-desktop-clang",
-      "binaryDir": "${sourceDir}/_build/linux-x86_64/godot-desktop-clang",
+      "binaryDir": "${sourceDir}/_build/linux-x86_64-clang/godot-desktop-clang",
       "displayName": "Godot editor/runtime (desktop Clang)",
       "description": "Godot 4.3 Desktop build using Clang and embedded static FFmpeg.",
       "inherits": "godot-desktop",
       "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "clang++"
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/linux-x86_64-clang"
       }
     },
     {
       "name": "godot-android",
-      "binaryDir": "${sourceDir}/_build/android-arm64/godot-android",
+      "binaryDir": "${sourceDir}/_build/android-armv8/godot-android",
       "displayName": "Godowind GDExtension (Android NDK arm64)",
       "description": "NDK arm64 GDExtension using the NDK Clang toolchain. Bundles libffmpeg.so for .bik.",
       "inherits": "godot-base",
@@ -159,19 +160,19 @@
         "ANDROID_PLATFORM": "android-28",
         "ANDROID_STL": "c++_static",
         "KAGRENAC_TARGET_PLATFORM": "android-armv8",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-armv8",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/android-armv8",
         "KAGRENAC_BUILD_DOCS": "OFF"
       }
     },
     {
       "name": "godot-termux",
-      "binaryDir": "${sourceDir}/_build/android-arm64/godot-termux",
+      "binaryDir": "${sourceDir}/_build/android-armv8/godot-termux",
       "displayName": "Godowind GDExtension (Termux Android arm64)",
       "description": "Build and stage the Godot 4.3 Android project from Termux using the Android NDK.",
       "inherits": "godot-android",
       "cacheVariables": {
         "GODOT_CPP_TAG": "godot-4.3-stable",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_app/android-armv8"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/android-armv8"
       }
     },
     {
@@ -194,7 +195,8 @@
       "cacheVariables": {
         "KEENING_ENABLE_TES3": "ON",
         "KEENING_ENABLE_TES4": "OFF",
-        "ENABLE_TESTS": "ON"
+        "ENABLE_TESTS": "ON",
+        "KAGRENAC_INSTALL_LIBRARIES": "OFF"
       }
     },
     {
@@ -206,7 +208,8 @@
       "cacheVariables": {
         "KEENING_ENABLE_TES3": "OFF",
         "KEENING_ENABLE_TES4": "ON",
-        "ENABLE_TESTS": "ON"
+        "ENABLE_TESTS": "ON",
+        "KAGRENAC_INSTALL_LIBRARIES": "OFF"
       }
     },
     {
@@ -218,7 +221,7 @@
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "wasm32-emscripten",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wasm"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/wasm"
       }
     },
     {
@@ -230,7 +233,7 @@
       "toolchainFile": "$env{DEVKITPRO}/cmake/GameCube.cmake",
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "gamecube-devkitppc",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/gamecube"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/gamecube"
       }
     },
     {
@@ -242,7 +245,7 @@
       "toolchainFile": "$env{DEVKITPRO}/cmake/Wii.cmake",
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "wii-devkitppc",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wii"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/wii"
       }
     },
     {
@@ -254,7 +257,7 @@
       "toolchainFile": "$env{DEVKITPRO}/cmake/WiiU.cmake",
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "wiiu-devkitppc",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wiiu"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/wiiu"
       }
     },
     {
@@ -266,7 +269,7 @@
       "toolchainFile": "$env{DEVKITPRO}/cmake/Switch.cmake",
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "switch-devkita64",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/switch"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/switch"
       }
     },
     {
@@ -278,7 +281,7 @@
       "toolchainFile": "$env{PS3DEV}/ps3.toolchain.cmake",
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "ps3-pspdev",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/ps3-ppu"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/ps3-ppu"
       }
     },
     {
@@ -293,7 +296,7 @@
       },
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "xbox-original-nxdk",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/xbox-original",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/xbox-original",
         "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY",
         "CMAKE_USER_MAKE_RULES_OVERRIDE": "${sourceDir}/cmake/nxdk_archive_suffix.cmake"
       }
@@ -312,7 +315,7 @@
       "toolchainFile": "$env{XBOX360_TOOLCHAIN_FILE}",
       "cacheVariables": {
         "KAGRENAC_TARGET_PLATFORM": "xbox360-xenon",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/xbox360"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/xbox360"
       }
     },
     {
@@ -329,7 +332,7 @@
         "ENABLE_GODOT": "ON",
         "KAGRENAC_TARGET_PLATFORM": "wasm32-emscripten",
         "KEENING_ENABLE_TES4": "ON",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_prefix/wasm",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/_build/wasm",
         "CMAKE_BUILD_TYPE": "MinSizeRel"
       }
     },
@@ -466,13 +469,11 @@
     {
       "name": "library-tes3",
       "configurePreset": "library-tes3",
-      "targets": ["install"],
       "jobs": 2
     },
     {
       "name": "library-tes4",
       "configurePreset": "library-tes4",
-      "targets": ["install"],
       "jobs": 2
     },
     {

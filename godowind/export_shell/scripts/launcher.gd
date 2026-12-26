@@ -10,7 +10,7 @@ const PLUGIN_ICON := preload("res://icons/plugin.svg")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
 const DebugMenu = preload("res://scripts/debug_menu.gd")
 const BuildMenu = preload("res://scripts/launcher_build_menu.gd")
-const GAME_IDS := ["tes3", "tes4", "fo3"]
+const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
 
 @onready var background: TextureRect = %Background
 @onready var status_label: Label = %Status
@@ -26,6 +26,7 @@ const GAME_IDS := ["tes3", "tes4", "fo3"]
 @onready var install_dialog: FileDialog = %InstallDialog
 
 @onready var _browser_tabs: TabContainer = %LauncherTabs
+@onready var _android_navigation: GridContainer = %AndroidNavigation
 @onready var _plugin_info: PanelContainer = %PluginInfo
 @onready var _plugin_info_button: Button = %ShowPluginInfo
 @onready var _close_plugin_info_button: Button = %ClosePluginInfo
@@ -63,6 +64,7 @@ var _selected_save_path := ""
 var _debug_menu: KagrenacDebugMenu
 var _build_menu: KagrenacLauncherBuildMenu
 var _compact_layout := false
+var _android_tab_buttons: Array[Button] = []
 
 
 func set_background_texture(texture: Texture2D) -> void:
@@ -100,10 +102,11 @@ func _ready() -> void:
 	_plugins.item_selected.connect(_inspect_selection)
 	_plugins.item_edited.connect(_inspect_toggled)
 	_browser_tabs.tab_changed.connect(_on_browser_tab_changed)
-	if OS.get_name() == "Android":
-		var tab_bar := _browser_tabs.get_tab_bar()
-		tab_bar.custom_minimum_size.y = 88.0
-		tab_bar.add_theme_font_size_override("font_size", 25)
+	for index in _android_navigation.get_child_count():
+		var nav_button := _android_navigation.get_child(index) as Button
+		nav_button.add_theme_font_size_override("font_size", 19)
+		nav_button.pressed.connect(_select_browser_tab.bind(index))
+		_android_tab_buttons.append(nav_button)
 	_save_path_edit.text_submitted.connect(_on_save_path_submitted)
 	_save_list.item_selected.connect(_on_save_item_selected)
 	_save_list.item_activated.connect(_confirm_save_selection)
@@ -126,14 +129,19 @@ func _ready() -> void:
 
 
 func _apply_responsive_layout() -> void:
-	var viewport_size := get_viewport_rect().size
+	_apply_responsive_layout_for(get_viewport_rect().size, OS.get_name() == "Android")
+
+
+func _apply_responsive_layout_for(viewport_size: Vector2, android: bool) -> void:
 	_compact_layout = viewport_size.x < 980.0 or viewport_size.y < 680.0
 	_plugin_info_button.visible = _compact_layout
 	_close_plugin_info_button.visible = _compact_layout
+	_android_navigation.visible = android
+	_browser_tabs.tabs_visible = not android
 	if _compact_layout:
 		_browser_tabs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_browser_tabs.offset_left = 18.0
-		_browser_tabs.offset_top = 68.0
+		_browser_tabs.offset_top = 144.0 if android else 68.0
 		_browser_tabs.offset_right = -18.0
 		_browser_tabs.offset_bottom = -18.0
 		_plugin_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -142,10 +150,6 @@ func _apply_responsive_layout() -> void:
 		_plugin_info.offset_right = -18.0
 		_plugin_info.offset_bottom = -18.0
 		_plugin_info.hide()
-		if OS.get_name() == "Android":
-			var tab_bar := _browser_tabs.get_tab_bar()
-			tab_bar.custom_minimum_size.y = 88.0
-			tab_bar.add_theme_font_size_override("font_size", 25)
 		return
 	_browser_tabs.anchor_left = 0.0
 	_browser_tabs.anchor_right = 0.0
@@ -172,6 +176,16 @@ func _show_plugin_info() -> void:
 		return
 	_plugin_info.show()
 	_plugin_info.move_to_front()
+
+
+func _select_browser_tab(index: int) -> void:
+	if index >= 0 and index < _browser_tabs.get_tab_count():
+		_browser_tabs.current_tab = index
+
+
+func _sync_android_tab_buttons(index: int) -> void:
+	for i in _android_tab_buttons.size():
+		_android_tab_buttons[i].disabled = i == index
 
 
 func _hide_plugin_info() -> void:
@@ -405,6 +419,7 @@ func _on_save_directory_selected(path: String) -> void:
 
 
 func _on_browser_tab_changed(tab_index: int) -> void:
+	_sync_android_tab_buttons(tab_index)
 	if tab_index == 0:
 		_show_plugin(_plugins.get_selected())
 	else:
@@ -470,6 +485,10 @@ func select_save_plugins(required_plugins: PackedStringArray) -> PackedStringArr
 				available[filename.to_lower()] = item
 			item = item.get_next()
 	var missing := PackedStringArray()
+	# A save's MAST list is the complete intended plugin order. Reflect its set
+	# in the launcher and let the save loader pass that exact order to Keening.
+	for item in available.values():
+		(item as TreeItem).set_checked(0, false)
 	for requested in required_plugins:
 		var name := str(requested).get_file()
 		var found: TreeItem = available.get(name.to_lower())

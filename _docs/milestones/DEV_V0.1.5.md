@@ -265,12 +265,12 @@ a time; it does not wait for every source directory to move.
   [Beta source layout](#beta-source-layout). Keep Wraithguard core and its
   Godot adapter in distinct directories. Keep Godowind as the Godot export
   project and the GDExtension bridge separate from portable reconstruction.
-  The move must leave `libsunder.a`, `libkeening.a`, and the Godot build
-  products indistinguishable from the alpha builds.
+  The move must leave `libsunder.a`, `libkeening.a` (plus TES3/TES4 family
+  archives), and the Godot build products available under `_build/<platform>/`.
 - [ ] Keep configure/build trees under `_build/<platform>/<preset>`, platform
   dependency builds isolated by ABI, shared dependency source checkouts cached
-  once, installs under `_prefix/<platform>`, and Godot exports under
-  `_app/<platform>`.
+  once, installs under `_build/<platform>`, and Godot exports under
+  `_app/godot-<platform>`.
 - [ ] Make CMake presets/targets the complete build interface; retain
   `build*.sh` only as thin fast-execution/CI wrappers.
 - [ ] Keep desktop, Android, Web, and portable/console library dependencies

@@ -178,14 +178,20 @@ std::optional<ActorDefinition> CharacterCatalog::npc_definition(std::string_view
 std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id) const {
     const auto* npc = find_npc(id);
     if (!npc) return {};
-    const auto* race = find_race(npc->race_id);
-    const std::string race_id = compact(npc->race_id);
+    return player_body_parts(npc->race_id, npc->female);
+}
+
+std::vector<ActorBodyPart> CharacterCatalog::player_body_parts(std::string_view race_id_value,
+                                                               bool female) const {
+    const auto* race = find_race(race_id_value);
+    const std::string race_id = compact(race_id_value);
     const std::string race_name = race ? compact(race->display_name) : std::string{};
+    if (race_id.empty() && race_name.empty()) return {};
 
     std::map<std::uint8_t, ActorBodyPart> selected;
     for (const auto* body : m_body_parts) {
         if (!body || body->part_type != 0 || body->vampire != 0 || body->model_path.empty()) continue;
-        if (!has_gender_token(body->editor_id, npc->female)) continue;
+        if (!has_gender_token(body->editor_id, female)) continue;
 
         const std::string part_race = compact(body->race_name);
         const std::string part_id = compact(body->editor_id);

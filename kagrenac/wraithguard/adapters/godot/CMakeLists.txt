@@ -50,14 +50,16 @@ if(NOT MSVC)
     target_compile_options(wraithguard_godot PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-install(TARGETS wraithguard_godot
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
+if(KAGRENAC_INSTALL_LIBRARIES)
+    install(TARGETS wraithguard_godot
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
 
-install(DIRECTORY include/wraithguard
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-    FILES_MATCHING
-        PATTERN "*.hpp"
-        PATTERN "*.bak" EXCLUDE
-)
+    install(DIRECTORY include/wraithguard
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        FILES_MATCHING
+            PATTERN "*.hpp"
+            PATTERN "*.bak" EXCLUDE
+    )
+endif()

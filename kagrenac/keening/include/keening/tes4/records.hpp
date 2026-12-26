@@ -1483,6 +1483,7 @@ struct QuestRecord {
     std::vector<QuestStage> stages;      // INDX stages and journal log entries
     std::string quest_text;             // QSTN - quest text
     std::vector<QuestObjective> objectives;
+    std::vector<SubRecord> source_subrecords; // Preserve unknown QUST fields for downstream resolvers.
 };
 
 // ─── SCRIPTING ─────────────────────────────────────────────────────────────
@@ -1501,6 +1502,7 @@ struct ScriptRecord {
     std::vector<std::string> variables; // SCVR - local variable names
     std::vector<std::vector<uint8_t>> variable_data; // SLSD - local variable metadata
     std::vector<FormID> references;     // SCRO - referenced FormIDs
+    std::vector<SubRecord> source_subrecords; // Preserve unmodeled SCPT fields and ordering.
 };
 
 // ─── AUDIO ─────────────────────────────────────────────────────────────────

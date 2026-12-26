@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <array>
 #include <algorithm>
 #include <cstdint>
@@ -35,15 +36,26 @@ std::vector<std::uint8_t> bytes_of(const std::string& value) {
     return {value.begin(), value.end()};
 }
 
-void put_tes3_save_header(std::ostream& out) {
-    out.write("TES3", 4);
-    put_u32(out, 308);
-    put_u32(out, 0);
-    put_u32(out, 0);
-    out.write("HEDR", 4);
-    put_u32(out, 300);
+void put_tes3_save_header(std::ostream& out,
+                          const std::vector<std::string>& masters = {}) {
+    std::ostringstream payload(std::ios::binary);
     std::array<char, 300> hedr{};
-    out.write(hedr.data(), hedr.size());
+    const std::vector<std::uint8_t> hedr_data(hedr.begin(), hedr.end());
+    put_subrecord(payload, "HEDR", hedr_data);
+    const std::array<std::uint8_t, 8> master_size{};
+    for (const auto& master : masters) {
+        auto name = bytes_of(master);
+        name.push_back(0);
+        put_subrecord(payload, "MAST", name);
+        const std::vector<std::uint8_t> master_data(master_size.begin(), master_size.end());
+        put_subrecord(payload, "DATA", master_data);
+    }
+    const std::string bytes = payload.str();
+    out.write("TES3", 4);
+    put_u32(out, static_cast<std::uint32_t>(bytes.size()));
+    put_u32(out, 0);
+    put_u32(out, 0);
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
 }
 
 void put_save_record(std::ostream& out, const std::vector<std::uint8_t>& payload) {
@@ -118,7 +130,7 @@ int main() {
     const auto vanilla = std::filesystem::temp_directory_path() / "kagrenac-save-metadata.ess";
     {
         std::ofstream file(vanilla, std::ios::binary);
-        put_tes3_save_header(file);
+        put_tes3_save_header(file, {"Morrowind.esm", "Tribunal.esm", "custom.esp"});
         std::vector<std::uint8_t> game_data(124);
         const std::string cell = "Balmora";
         const std::string player = "Nerevar";
@@ -128,7 +140,13 @@ int main() {
     }
     if (!reader.probe(vanilla.string(), descriptor, error)
         || !descriptor.metadata_parsed || descriptor.character_name != "Nerevar"
-        || descriptor.current_cell != "Balmora") {
+        || descriptor.current_cell != "Balmora"
+        || descriptor.required_plugins != std::vector<std::string>{
+            "Morrowind.esm", "Tribunal.esm", "custom.esp"}) {
+        std::cerr << "vanilla ESS fixture: parsed=" << descriptor.metadata_parsed
+                  << " name=" << descriptor.character_name << " cell=" << descriptor.current_cell
+                  << " plugins=" << descriptor.required_plugins.size() << " error=" << error << '\n';
+        for (const auto& plugin : descriptor.required_plugins) std::cerr << '[' << plugin << "]\n";
         std::filesystem::remove(vanilla);
         return 8;
     }

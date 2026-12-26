@@ -16,6 +16,9 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 ## Foundation
 
+- [x] Add Fallout: New Vegas to the Godowind game selector and route the TES4-family world session to `GoodSpringsDocMitchellHouse`. The fake-runtime session smoke test verifies the requested cell ID; the installed New Vegas master has not been checked to confirm that cell and its start marker resolve.
+- [ ] Load the Doc Mitchell house or its exit door marker with correct collision and player placement, then verify explorable exterior cell transitions against retail `FalloutNV.esm`.
+
 ### Shared asset/container preflight (verified; not full game support)
 
 - [x] Recognize TES4 BSA header version 104 and reject unsupported version 105 (`sunder_format_detection`); this is header detection, not full archive compatibility.

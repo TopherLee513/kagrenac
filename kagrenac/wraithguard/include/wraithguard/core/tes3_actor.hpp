@@ -132,6 +132,7 @@ public:
     const keening::tes3::SkillRecord* find_skill(std::int32_t index) const;
     std::optional<ActorDefinition> npc_definition(std::string_view id) const;
     std::vector<ActorBodyPart> npc_body_parts(std::string_view id) const;
+    std::vector<ActorBodyPart> player_body_parts(std::string_view race_id, bool female) const;
     std::optional<PlayerProfile> player_profile(std::string_view race_id,
                                                 std::string_view class_id,
                                                 std::string_view birthsign_id,

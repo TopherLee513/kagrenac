@@ -7,6 +7,10 @@ if(KEENING_ENABLE_TES3)
     list(APPEND WRAITHGUARD_TES3_SOURCES
         src/tes3_content.cpp
         src/tes3_actor.cpp
+        src/tes3_startup.cpp
+        src/tes3_script.cpp
+        src/tes3_quest.cpp
+        src/tes3_inventory.cpp
         src/tes3_dialogue.cpp
         src/tes3_save.cpp
         src/tes3_navigation.cpp
@@ -18,71 +22,106 @@ if(KEENING_ENABLE_TES4)
         src/tes4_environment.cpp
         src/tes4_terrain.cpp
         src/tes4_navigation.cpp
+        src/tes4_quest.cpp
     )
 endif()
 
-# Compile shared and game-family resolvers independently, then fold their
-# object files into the stable public archive for downstream consumers.
-set(WRAITHGUARD_COMPONENT_TARGETS)
-set(WRAITHGUARD_COMPONENT_OBJECTS)
-foreach(_component IN ITEMS core tes3 tes4)
-    string(TOUPPER "${_component}" _component_upper)
-    if(_component STREQUAL "core" OR WRAITHGUARD_${_component_upper}_SOURCES)
-        add_library(wraithguard_${_component}_obj OBJECT
-            ${WRAITHGUARD_${_component_upper}_SOURCES})
-        list(APPEND WRAITHGUARD_COMPONENT_TARGETS wraithguard_${_component}_obj)
-        list(APPEND WRAITHGUARD_COMPONENT_OBJECTS
-            $<TARGET_OBJECTS:wraithguard_${_component}_obj>)
-    endif()
-endforeach()
-
-foreach(_component IN LISTS WRAITHGUARD_COMPONENT_TARGETS)
-    set_target_properties(${_component} PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_compile_features(${_component} PRIVATE cxx_std_20)
-    target_include_directories(${_component} PRIVATE
+function(kagrenac_wraithguard_configure_objects target)
+    set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    target_include_directories(${target} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_link_libraries(${_component} PRIVATE keening sunder)
+    target_link_libraries(${target} PRIVATE keening sunder)
     if(NOT MSVC)
-        target_compile_options(${_component} PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
     endif()
-endforeach()
+endfunction()
 
-add_library(wraithguard_core STATIC ${WRAITHGUARD_COMPONENT_OBJECTS})
+function(kagrenac_wraithguard_configure_archive target)
+    target_compile_features(${target} PUBLIC cxx_std_20)
+    target_include_directories(${target} PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    )
+    target_link_libraries(${target} PUBLIC keening sunder)
+    if(NOT MSVC)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+add_library(wraithguard_core_obj OBJECT ${WRAITHGUARD_CORE_SOURCES})
+kagrenac_wraithguard_configure_objects(wraithguard_core_obj)
+
+add_library(wraithguard_core_lib STATIC $<TARGET_OBJECTS:wraithguard_core_obj>)
+set_target_properties(wraithguard_core_lib PROPERTIES OUTPUT_NAME wraithguard_core)
+kagrenac_wraithguard_configure_archive(wraithguard_core_lib)
+
+set(WRAITHGUARD_INSTALL_TARGETS wraithguard_core_lib)
+add_library(wraithguard_core INTERFACE)
 add_library(Kagrenac::wraithguard_core ALIAS wraithguard_core)
-
-target_compile_features(wraithguard_core PUBLIC cxx_std_20)
-target_include_directories(wraithguard_core PUBLIC
+target_include_directories(wraithguard_core INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-target_link_libraries(wraithguard_core PUBLIC keening sunder)
 
-install(TARGETS wraithguard_core
-    EXPORT KagrenacTargets
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
-install(FILES include/wraithguard/core/model_assets.hpp
-              include/wraithguard/core/types.hpp
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
-)
 if(KEENING_ENABLE_TES3)
-    install(FILES include/wraithguard/core/tes3_content.hpp
-                  include/wraithguard/core/tes3_actor.hpp
-                  include/wraithguard/core/tes3_dialogue.hpp
-                  include/wraithguard/core/tes3_save.hpp
-                  include/wraithguard/core/tes3_navigation.hpp
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
-    )
+    add_library(wraithguard_tes3_obj OBJECT ${WRAITHGUARD_TES3_SOURCES})
+    kagrenac_wraithguard_configure_objects(wraithguard_tes3_obj)
+    add_library(wraithguard_tes3 STATIC $<TARGET_OBJECTS:wraithguard_tes3_obj>)
+    kagrenac_wraithguard_configure_archive(wraithguard_tes3)
+    target_link_libraries(wraithguard_tes3 PUBLIC wraithguard_core_lib)
+    target_link_libraries(wraithguard_core INTERFACE wraithguard_tes3)
+    list(APPEND WRAITHGUARD_INSTALL_TARGETS wraithguard_tes3)
 endif()
+
 if(KEENING_ENABLE_TES4)
-    install(FILES include/wraithguard/core/tes4_actor.hpp
-                  include/wraithguard/core/tes4_environment.hpp
-                  include/wraithguard/core/tes4_terrain.hpp
-                  include/wraithguard/core/tes4_navigation.hpp
+    add_library(wraithguard_tes4_obj OBJECT ${WRAITHGUARD_TES4_SOURCES})
+    kagrenac_wraithguard_configure_objects(wraithguard_tes4_obj)
+    add_library(wraithguard_tes4 STATIC $<TARGET_OBJECTS:wraithguard_tes4_obj>)
+    kagrenac_wraithguard_configure_archive(wraithguard_tes4)
+    target_link_libraries(wraithguard_tes4 PUBLIC wraithguard_core_lib)
+    target_link_libraries(wraithguard_core INTERFACE wraithguard_tes4)
+    list(APPEND WRAITHGUARD_INSTALL_TARGETS wraithguard_tes4)
+endif()
+
+if(NOT KEENING_ENABLE_TES3 AND NOT KEENING_ENABLE_TES4)
+    target_link_libraries(wraithguard_core INTERFACE wraithguard_core_lib)
+endif()
+
+if(KAGRENAC_INSTALL_LIBRARIES)
+    install(TARGETS ${WRAITHGUARD_INSTALL_TARGETS} wraithguard_core
+        EXPORT KagrenacTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+    install(FILES include/wraithguard/core/model_assets.hpp
+                  include/wraithguard/core/types.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
     )
+    if(KEENING_ENABLE_TES3)
+        install(FILES include/wraithguard/core/tes3_content.hpp
+                      include/wraithguard/core/tes3_actor.hpp
+                      include/wraithguard/core/tes3_startup.hpp
+                      include/wraithguard/core/tes3_script.hpp
+                      include/wraithguard/core/tes3_quest.hpp
+                      include/wraithguard/core/tes3_inventory.hpp
+                      include/wraithguard/core/tes3_dialogue.hpp
+                      include/wraithguard/core/tes3_save.hpp
+                      include/wraithguard/core/tes3_navigation.hpp
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
+        )
+    endif()
+    if(KEENING_ENABLE_TES4)
+        install(FILES include/wraithguard/core/tes4_actor.hpp
+                      include/wraithguard/core/tes4_environment.hpp
+                      include/wraithguard/core/tes4_terrain.hpp
+                      include/wraithguard/core/tes4_navigation.hpp
+                      include/wraithguard/core/tes4_quest.hpp
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
+        )
+    endif()
 endif()
 
 if(ENABLE_GODOT)

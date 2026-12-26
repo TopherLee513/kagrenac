@@ -48,7 +48,8 @@ GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
 cmake --build --preset godot-desktop-clang --parallel 2
 ```
 
-`KAGRENAC_FFMPEG_ROOT` defaults to `${sourceDir}/_deps/linux-x86_64/ffmpeg` and can
+`KAGRENAC_FFMPEG_ROOT` defaults to `_build/<platform>/ffmpeg` (reusing an
+existing `_deps/<platform>/ffmpeg` bundle until that prefix copy exists) and can
 point at another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
 control the configure-time build parallelism (default: 2), or set
 `-DKAGRENAC_FFMPEG_FORCE_REBUILD=ON` to reconfigure the bundled FFmpeg build.
@@ -78,21 +79,45 @@ consume the completed bundle without an NDK. The installed CLI finds
 `libffmpeg.so` in its sibling `lib/` directory. Cross-target portable library
 and Web presets omit video conversion.
 
-CMake shares pinned sources in `_deps/godot-cpp-src/` and `_deps/ffmpeg-src/`.
-Linux x86_64 and Android armv8 keep their compiled bundles in
-`_deps/<platform>/ffmpeg/` and `_deps/<platform>/godot-cpp/`. A clean, standard
-Godot checkout is cached with its generated headers and static archive.
-Subsequent configure runs reuse the archive when the source revision, compiler,
-toolchain, ABI, flags, and build configuration match. Debug and Release entries
-can coexist. Use `-DKAGRENAC_CACHE_GODOT_CPP=OFF` for an uncached build. Custom API
-and Web builds retain their own build trees. Compatible prebuilt archives can
-also be supplied with `GODOT_CPP_PREBUILT` and `GODOT_CPP_PREBUILT_ROOT`.
+CMake shares pinned Godot 4.3 sources in `_deps/godot-cpp-src/` and FFmpeg in
+`_deps/ffmpeg-src/`. Do not clone another `godot-cpp` tree. `_deps/` is
+third-party source only. Each platform **installs** Keening, Sunder, Wraithguard,
+godot-cpp, and FFmpeg into `_build/<platform>/`:
 
-Keep the preset's `_build/` directory for incremental application builds and
-preserve `_deps/` across cleans. Use `cmake --build --preset godot-install-desktop`
-or `cmake --build --preset godot-install-android` after the matching configure.
-They install linkable outputs to `_app/linux-x86_64/` and `_app/android-armv8/`.
-The export presets continue to produce runnable packages.
+```
+_build/<platform>/
+  include/
+  lib/libkeening.a
+  lib/libkeening_tes3.a
+  lib/libkeening_tes4.a
+  lib/libsunder.a
+  lib/libwraithguard_core.a
+  lib/libwraithguard_tes3.a
+  lib/libwraithguard_tes4.a
+  lib/libgodot-cpp.a
+  bin/
+  godot-cpp/     # shared bindings build
+  ffmpeg/        # shared FFmpeg bundle
+  <preset>/      # CMake/Ninja scratch (safe to delete)
+```
+
+Reserved names under the platform root: `lib`, `include`, `bin`, `godot-cpp`,
+`ffmpeg`. Bindings compile from `_deps/godot-cpp-src` into
+`_build/<platform>/godot-cpp/` only when the installed archive is missing.
+Copy a matching `libgodot-cpp*.a` to `_build/<platform>/lib/libgodot-cpp.a` and
+keep generated headers at `_build/<platform>/godot-cpp/gen/include`; CMake then
+imports that archive and skips compiling godot-cpp. Existing
+`_deps/<platform>/ffmpeg` bundles are reused until the prefix copy exists.
+Debug uses `_build/<platform>-debug/`. Clang uses `_build/linux-x86_64-clang/`.
+Android 64-bit trees use the Kagrenac id `android-armv8` (`_build/android-armv8/`, `_deps/android-armv8/`). The NDK ABI is still `arm64-v8a`; Godot’s binary name remains `libgodowind.android.arm64.so`. A 32-bit tree would be `android-armv7`.
+Compatible prebuilt archives can also be supplied with `GODOT_CPP_PREBUILT`
+and `GODOT_CPP_PREBUILT_ROOT`.
+
+Keep preset configure trees under `_build/<platform>/<preset>/` for
+incremental application builds. `cmake --install` writes libraries and
+headers into `_build/<platform>/`. Export presets still produce runnable
+packages under `_app/godot-<platform>/`. Do not install libraries into
+`_app/` or `_prefix/`.
 
 ### Incremental component builds
 
@@ -101,30 +126,28 @@ component while iterating, then build the public archive or application target
 to relink its consumers. For example, after configuring the TES4 preset:
 
 ```sh
-cmake --build _build/linux-x86_64/library-tes4 --target keening_tes4_obj --parallel 4
+cmake --build _build/linux-x86_64/library-tes4 --target keening_tes4 --parallel 4
 cmake --build _build/linux-x86_64/library-tes4 --target sunder_tes4plus_mesh_obj --parallel 4
-cmake --build _build/linux-x86_64/library-tes4 --target wraithguard_core --parallel 4
+cmake --build _build/linux-x86_64/library-tes4 --target wraithguard_tes4 --parallel 4
 ```
 
-Keening also exposes `keening_core_obj`, `keening_tes3_obj`, and
-`keening_tes4_obj`. Sunder exposes
+Keening installs `libkeening.a` (core), `libkeening_tes3.a`, and
+`libkeening_tes4.a`. The INTERFACE target `keening` links the enabled family
+archives, so `target_link_libraries(... keening)` still pulls TES3 and TES4.
+Sunder still installs one `libsunder.a` and exposes
 `sunder_core_obj`, `sunder_archive_obj`, `sunder_mesh_obj`, `sunder_tes3_mesh_obj`,
-`sunder_tes4plus_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`. These
-are internal CMake targets; installed consumers continue to link `libkeening.a`
-and `libsunder.a`. Building the final `keening`, `sunder`, `wraithguard_core`,
-or executable target relinks only the changed dependency chain. Keep the same
-configured build directory so Ninja can reuse unchanged component objects.
-
-Wraithguard exposes `wraithguard_core_obj`, `wraithguard_tes3_obj`, and
-`wraithguard_tes4_obj` under the matching game-family build options. Its object
-files are combined into the unchanged public `libwraithguard_core.a` archive.
+`sunder_tes4plus_mesh_obj`, `sunder_image_obj`, and `sunder_video_obj`.
+Wraithguard installs `libwraithguard_core.a`, `libwraithguard_tes3.a`, and
+`libwraithguard_tes4.a`; the INTERFACE target `wraithguard_core` default-links
+the enabled families. Keep the same configured build directory so Ninja can
+reuse unchanged component objects.
 
 Godowind also has internal `godowind_runtime_world`,
 `godowind_runtime_terrain`, and `godowind_runtime_video` static targets. The
 final `godowind` extension target links those components with the adapter and
 Godot libraries; build that final target after changing a runtime component.
 
-See [DEPENDENCIES.md](DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`; generated/prebuilt target libraries belong under `_deps/<platform>/` or an explicitly supplied platform-matched root. Do not place game assets in these trees or commit them.
+See [DEPENDENCIES.md](DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`. Installed libraries belong under `_build/<platform>/`. Do not place game assets in these trees or commit them.
 
 ### Target-specific dependency selection
 
@@ -138,7 +161,7 @@ Each preset resolves and links dependencies for its target toolchain. Cross buil
 | Emscripten/WebAssembly | Emscripten zlib port and Emscripten-built dependencies; no host FFmpeg executable or Raylib. Godot Web bindings are acquired only by the Godot Web preset. |
 | Wii U, PS3, original Xbox, Xbox 360 | SDK/toolchain headers and libraries, including target zlib where required; no desktop GUI, host FFmpeg executable, Android FFmpeg, or Godot dependency in the portable library presets. |
 
-Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings, object files, and linked libraries are built in the selected platform's binary tree. Set `GODOT_CPP_PREBUILT` only to a library built for the same compiler, target platform, architecture, and Godot API as the current preset.
+Godot-cpp source is shared at `_deps/godot-cpp-src` (headers and rebuilds). The file CMake links is `_build/<platform>/lib/libgodot-cpp.a`; generated wrappers stay in `_build/<platform>/godot-cpp/gen/include`. Do not leave compiled archives in the root of `_build/`. Set `GODOT_CPP_PREBUILT` only to a library built for the same compiler, target platform, architecture, and Godot API as the current preset. TES3-only and TES4-only library presets compile against the same prefix but do not install into it (`KAGRENAC_INSTALL_LIBRARIES=OFF`).
 
 ## Build matrix
 
@@ -152,7 +175,7 @@ Godot-cpp source may be shared by API tag under `_deps/`, but generated bindings
 | `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.1.1.apk` (Godowind component version). |
 | `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_app/godot-web/index.html` and companion files. |
 | `godowind-export-linux` | Configure and build the full Linux export, reusing `_build/linux-x86_64/godot-desktop`. |
-| `godowind-export-android` | Configure and build the full debug APK export, reusing `_build/android-arm64/godot-android`. |
+| `godowind-export-android` | Configure and build the full debug APK export, reusing `_build/android-armv8/godot-android`. |
 | `godowind-export-web` | Configure and build the full Web export, reusing `_build/wasm/godot-web`. |
 | `library-desktop` | Standalone TES3 and TES4 Keening plus Sunder and Wraithguard core. |
 | `library-tes3`, `library-tes4` | Portable TES3-only or TES4-only libraries with matching test suites. |
@@ -193,9 +216,10 @@ current workflow files before relying on CI.
 
 `scripts/build.sh --preset <name>` is an optional shortcut for configuring and
 building a preset. CMake configure/build presets are the primary interface.
-Build trees live under `_build/<platform>/<preset>`, install prefixes under
-`_prefix/<platform>/`, and Godot exports under `_app/godot-<platform>/`. Set
-`INSTALL_PREFIX=/custom/path` to override an install directory. For a smaller
+Build trees live under `_build/<platform>/<preset>`, and the install prefix
+is `_build/<platform>/` (libraries, godot-cpp, FFmpeg). Godot exports stay
+under `_app/godot-<platform>/`. Set `INSTALL_PREFIX=/custom/path` to override
+an install directory. For a smaller
 configure, set `-DENABLE_RAYLIB_GUI=OFF`, `-DENABLE_GODOT=OFF`, or
 `-DSUNDER_BUILD_VIDEO=OFF` as needed.
 
@@ -259,7 +283,7 @@ cmake --build _build/linux-x86_64/godot-44 --target godowind -j2
 
 Do not lower only `compatibility_minimum`: it does not change the GDExtension interface used by the binary. Use a fresh build directory when changing API versions. For an offline build, set `-DGODOT_CPP_PATH=/path/to/matching/godot-cpp -DGODOT_CPP_FETCH=OFF`.
 
-A desktop `godowind` build also copies the editor shell and `libgodowind.so` into `./_godot`. Open that folder in Godot 4.3+, or copy `addons/godowind`, `scenes/`, and `scripts/` into another Godowind project. The main scene streams Morrowind LAND and LTEX; Oblivion only stores its install path so far.
+A desktop `godowind` build stages the editor project into `./_godot`. This directory is generated output, never the canonical source tree: edit `godowind/export_shell/` for project scenes/scripts and `godowind/addons/godowind/` for addon code. You can delete `_godot/` completely; rebuild the matching `godowind_project` target to recreate it from those sources and the selected platform extension. Open the staged folder in Godot 4.3+, or copy its `addons/godowind`, `scenes/`, and `scripts/` into another project. The runtime supports Morrowind exterior streaming and has an Oblivion path for loading the retail master, constructing `ImperialDungeon01`, resolving its start marker, and streaming sampled exterior terrain. The Oblivion build has not yet passed interactive gameplay validation; see the [Oblivion milestone](milestones/OBLIVION.md) for measured coverage and remaining work.
 
 ### Exporting Godot packages with CMake
 
@@ -325,7 +349,7 @@ The portable build and Godot side module were built with Emscripten 3.1.62. From
 source ./emsdk_env.sh
 ```
 
-Return to the Kagrenac checkout and run `./scripts/build_wasm.sh` for the portable archives under `_prefix/wasm/`. Run `./scripts/build_wasm.sh --godot` to build and install the Godowind Emscripten side module under `_prefix/wasm/`, then stage it as `_godot/addons/godowind/bin/libgodowind.web.threads.wasm`.
+Return to the Kagrenac checkout and run `./scripts/build_wasm.sh` for the portable archives under `_build/wasm/`. Run `./scripts/build_wasm.sh --godot` to build and install the Godowind Emscripten side module under `_build/wasm/`, then stage it as `_godot/addons/godowind/bin/libgodowind.web.threads.wasm`.
 
 Build both native presets once to supply both architectures. Subsequent desktop or Android builds and installs collect available sibling preset outputs into the same editor project. A clean checkout requires both toolchains for a dual-platform project.
 

@@ -42,6 +42,9 @@ public:
     bool load_types(const std::string& file_path, const std::set<std::string>& types);
     bool load_types(const std::string& file_path, const std::set<std::string>& types,
                     GameId game_hint);
+    /** Load shared record types and placed references for one TES4-family CELL EDID. */
+    bool load_types_for_cell(const std::string& file_path, const std::set<std::string>& types,
+                             const std::string& cell_editor_id, GameId game_hint);
     bool load_type(const std::string& file_path, const std::string& type) {
         return load_types(file_path, std::set<std::string>{type});
     }
@@ -80,6 +83,8 @@ private:
     EsmFormat m_format = EsmFormat::Unknown;
     GameId m_game_id = GameId::Unknown;
     std::string m_error;
+    std::string m_cell_editor_id_filter;
+    uint32_t m_cell_filter_form_id = 0;
 
     bool read_exact(std::ifstream& f, void* buf, size_t n);
 

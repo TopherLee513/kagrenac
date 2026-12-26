@@ -22,6 +22,7 @@ This milestone covers NPC presentation and basic locomotion animation. It does n
 - Keening parses TES3 `NPC_` and `CREA` records and CELL object references.
 - Wraithguard has portable actor definitions/state and resolves race, class, birthsign, faction, and skill data.
 - Godowind can render supported placed creature models and assemble some NPC race/gender BODY parts when assets resolve.
+- Placed TES3 NPCs now prefer resolved race/gender BODY assets over generic NPC MODL placeholders; BODY records use latest-wins selection per part slot so a later plugin can override vanilla meshes. The fallback capsule follows the assembled mesh bounds when those bounds are sane. No installed Better Bodies.esp was found for a retail comparison, and static meshes are not yet skinned or animated in Godot.
 - Sunder's portable scene now retains TES3 skin transforms, skeleton/bone links, bind transforms, and per-vertex influences, verified by a synthetic Morrowind NIF fixture and JSON round-trip. This work was committed as `ac6b458`.
 - Wraithguard can decode KF clips through the mounted asset resolver and match animation channels to NIF nodes case-insensitively, reporting missing targets. The adapter does not yet realize rigged meshes or play those clips.
 - `CharacterCatalog` resolves NPC definitions, race/gender body-part choices, and player chargen profiles from parsed records. End-to-end actor composition and runtime presentation remain open.
@@ -33,7 +34,7 @@ This milestone covers NPC presentation and basic locomotion animation. It does n
 ### 1. Resolve placed NPC content portably
 
 - [ ] Resolve effective NPC references from the selected plugin/load order and loaded CELL, honoring overrides, deletions, enable state, transforms, and stable reference identity.
-- [ ] Resolve `NPC_`, `RACE`, body-part, head, hair, and relevant inventory/equipment records through Keening and Wraithguard without re-parsing plugin bytes in Godowind.
+- [ ] Resolve `NPC_`, `RACE`, body-part, head, hair, and relevant inventory/equipment records through Keening and Wraithguard without re-parsing plugin bytes in Godowind; verify Better Bodies.esp record overrides against a local copy.
 - [ ] Build a Wraithguard actor composition containing source record identity, transform, body-part asset dependencies, skeleton/skin references, material/texture dependencies, and diagnostics.
 - [ ] Preserve plugin/record/asset provenance and report missing or unsupported body parts rather than silently dropping the actor.
 - [ ] Keep engine-neutral actor composition and queries independent of Godot types.

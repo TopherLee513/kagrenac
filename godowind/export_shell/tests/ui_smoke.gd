@@ -7,6 +7,7 @@ const GameplayScreens = preload("res://scripts/gameplay_screens.gd")
 const MiniMap = preload("res://scripts/minimap.gd")
 const LoadingScreen = preload("res://scripts/loading_screen.gd")
 const TouchHudScene = preload("res://scenes/touch_hud.tscn")
+const LauncherScene = preload("res://scenes/launcher.tscn")
 
 
 func _initialize() -> void:
@@ -14,6 +15,29 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var launcher = LauncherScene.instantiate()
+	root.add_child(launcher)
+	await process_frame
+	launcher._apply_responsive_layout_for(Vector2(390, 844), true)
+	assert(launcher._android_navigation.visible, "Android should show its dedicated launcher navigation")
+	assert(not launcher._browser_tabs.tabs_visible, "Android should hide the cramped TabContainer strip")
+	assert(launcher._android_navigation.get_child_count() == 4, "Android navigation should expose all launcher sections")
+	for nav in launcher._android_navigation.get_children():
+		assert(not (nav as Button).text.is_empty(), "Android launcher navigation labels should remain visible")
+		assert((nav as Button).size.y >= 48.0, "Android launcher navigation targets should be touch-sized")
+	assert(launcher._browser_tabs.offset_top >= 144.0,
+		"Android launcher content should begin below the navigation buttons")
+	var tools_button := launcher._android_navigation.get_child(2) as Button
+	tools_button.pressed.emit()
+	await process_frame
+	var tools_navigation: GridContainer = launcher._debug_menu._mobile_tabs
+	assert(tools_navigation.get_child_count() == 4, "Android Tools should expose its four sections without a tab strip")
+	for nav in tools_navigation.get_children():
+		assert(not (nav as Button).text.is_empty(), "Android Tools navigation labels should remain visible")
+		assert((nav as Button).size.y >= 48.0, "Android Tools navigation targets should be touch-sized")
+	launcher.queue_free()
+	await process_frame
+
 	var hud: GodowindHUD = HudScene.instantiate()
 	root.add_child(hud)
 	await process_frame

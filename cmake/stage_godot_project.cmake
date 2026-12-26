@@ -1,4 +1,7 @@
-# Copy the Godowind editor shell and GDExtension into ./_godot.
+# Generate ./_godot as disposable staging output from the canonical
+# godowind/export_shell and godowind/addons/godowind sources. Never read
+# application source files from DEST; deleting DEST and rerunning this stage
+# must recreate the editor project and its addon payload.
 if(NOT DEFINED DEST OR NOT DEFINED SHELL OR NOT DEFINED ADDON OR NOT DEFINED LIBRARY)
     message(FATAL_ERROR "stage_godot_project requires DEST, SHELL, ADDON, and LIBRARY")
 endif()
@@ -50,8 +53,6 @@ foreach(_companion IN ITEMS
         linux-x86_64/share/godowind/addons/godowind/bin/godowind.dll
         android-armv8/share/godowind/addons/godowind/bin/libgodowind.android.arm64.so
         android-armv8/share/godowind/addons/godowind/bin/libffmpeg.so
-        android-arm64/share/godowind/addons/godowind/bin/libgodowind.android.arm64.so
-        android-arm64/share/godowind/addons/godowind/bin/libffmpeg.so
         wasm/share/godowind/addons/godowind/bin/libgodowind.web.threads.wasm)
     foreach(root IN ITEMS "${APP_ROOT}" "${PREFIX_ROOT}")
         if(root AND EXISTS "${root}/${_companion}")

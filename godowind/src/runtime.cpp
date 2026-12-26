@@ -1,4 +1,6 @@
 #include <wraithguard/core/tes3_world_map.hpp>
+#include <wraithguard/core/tes3_quest.hpp>
+#include <wraithguard/core/tes3_script.hpp>
 #include <wraithguard/tes3_transform.hpp>
 /**
  * @file runtime.cpp
@@ -76,7 +78,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -203,16 +204,6 @@ void bind_land_textures(keening::tes3::WorldData& world, size_t first_land, size
             tex = slot == slots.end() ? missing : slot->second;
         }
     }
-}
-
-// godot-cpp builds with -fno-exceptions; never use std::stoi/try here.
-std::optional<int> parse_int_nothrow(std::string_view text) {
-    int value = 0;
-    const char* first = text.data();
-    const char* last = first + text.size();
-    auto [ptr, ec] = std::from_chars(first, last, value);
-    if (ec != std::errc{} || ptr != last) return std::nullopt;
-    return value;
 }
 
 godot::Ref<godot::AudioStream> decode_audio_stream(
@@ -443,9 +434,17 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("inspect_plugin_headers"), &GodowindRuntime::inspect_plugin_headers);
     ClassDB::bind_method(D_METHOD("inspect_save", "path"), &GodowindRuntime::inspect_save);
     ClassDB::bind_method(D_METHOD("get_character_creation_catalog"), &GodowindRuntime::get_character_creation_catalog);
+    ClassDB::bind_method(D_METHOD("get_tes3_new_game_start"), &GodowindRuntime::get_tes3_new_game_start);
+    ClassDB::bind_method(D_METHOD("execute_tes3_script", "script_id", "event", "local_state",
+        "journal_state", "menu_mode", "xbox"), &GodowindRuntime::execute_tes3_script,
+        DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()), DEFVAL(false), DEFVAL(false));
+    ClassDB::bind_method(D_METHOD("get_tes3_player_inventory"),
+        &GodowindRuntime::get_tes3_player_inventory);
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
+    ClassDB::bind_method(D_METHOD("load_game_for_cell", "selected_plugins", "cell_editor_id"),
+                         &GodowindRuntime::load_game_for_cell);
     ClassDB::bind_method(D_METHOD("append_save_overlay", "save_path"), &GodowindRuntime::append_save_overlay);
     ClassDB::bind_method(D_METHOD("bake_keening_world_cache", "output_path"),
                          &GodowindRuntime::bake_keening_world_cache, DEFVAL(String()));
@@ -882,35 +881,10 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
     // First establish the user's configured order, then recursively move each
     // plugin's masters in front of it. This mirrors TES3's dependency rule and
     // prevents an INI entry from accidentally loading a child before its master.
-    std::vector<std::string> configured;
-    const fs::path ini = fs::path(m_data_files).parent_path() / "Morrowind.ini";
-    keening::tes3::MorrowindIni ini_reader;
-    if (m_game_id == "tes3" && ini_reader.load(ini.string())) {
-        std::vector<std::pair<int, std::string>> entries;
-        if (const auto it = ini_reader.sections().find("Game Files"); it != ini_reader.sections().end()) {
-            for (const auto& [key, value] : it->second) {
-                if (lower_copy(key).rfind("gamefile", 0) != 0) continue;
-                if (const auto idx = parse_int_nothrow(key.substr(8))) {
-                    entries.emplace_back(*idx, value);
-                }
-            }
-        }
-        std::sort(entries.begin(), entries.end());
-        for (const auto& [idx, value] : entries) {
-            (void)idx;
-            if (!requested_keys.count(lower_copy(value))) continue;
-            for (int i = 0; i < plugins.size(); ++i) {
-                if (lower_copy(gd_to_std(plugins[i])) == lower_copy(value)) {
-                    configured.push_back(gd_to_std(plugins[i]));
-                    break;
-                }
-            }
-        }
-    }
-    for (const auto& name : requested) {
-        if (std::none_of(configured.begin(), configured.end(), [&](const auto& x) { return lower_copy(x) == lower_copy(name); }))
-            configured.push_back(name);
-    }
+    // An explicit list is authoritative. The launcher already presents
+    // Morrowind.ini order for normal launches, while ESS loading supplies its
+    // saved master list here so current INI state cannot silently reorder it.
+    const std::vector<std::string> configured = requested;
 
     std::vector<std::string> ordered;
     std::set<std::string> emitted;
@@ -965,6 +939,258 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
     return !m_plugin_load_order.empty();
 }
 
+bool GodowindRuntime::load_tes4_plugins(const godot::PackedStringArray& selected_plugins,
+                                        const std::string& cell_editor_id) {
+    if (m_game_id != "tes4" && m_game_id != "fo3" && m_game_id != "fnv") {
+        m_last_error = "TES4-family plugin loading requires tes4, fo3, or fnv game id.";
+        return false;
+    }
+    if (!prepare_load_order(selected_plugins)) return false;
+    // Keep dialogue, quest, script, navigation, and unrelated game-system
+    // records out of this world pass; Keening still exposes them to audits and
+    // later gameplay loaders.
+    static const std::set<std::string> runtime_record_types = {
+        "WRLD", "CELL", "LAND", "TXST", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE",
+        "STAT", "SCOL", "MSTT", "FURN", "CONT", "DOOR", "ACTI", "LIGH", "KEYM", "FLST",
+        "WEAP", "AMMO", "ARMO", "ARMA", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
+        "NPC_", "CREA", "RACE", "HDPT", "HAIR", "EYES", "BPTD", "CLAS", "FACT", "PACK",
+        "LTEX", "REFR", "ACHR", "ACRE"
+    };
+    keening::tes4::RecordParser tes4_parser;
+    int loaded = 0;
+    bool semantic_ok = true;
+    const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
+        : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
+    for (const auto& name : m_plugin_load_order) {
+        const fs::path path = fs::path(m_data_files) / name;
+        keening::ESMReader reader;
+        const bool parsed = cell_editor_id.empty()
+            ? reader.load_types(path.string(), runtime_record_types, game)
+            : reader.load_types_for_cell(path.string(), runtime_record_types, cell_editor_id, game);
+        if (!parsed) {
+            m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
+            return false;
+        }
+        semantic_ok = tes4_parser.parse_layer(reader, m_tes4_world) && semantic_ok;
+        ++loaded;
+    }
+    keening::tes4::RecordParser::build_indexes(m_tes4_world);
+    mount_all_bsas();
+    m_world_loaded = loaded > 0 && !m_tes4_world.cells.empty();
+    if (!m_world_loaded) {
+        m_last_error = "Selected TES4-family plugins did not provide parsed CELL records.";
+        return false;
+    }
+    if (!cell_editor_id.empty() && !std::any_of(
+            m_tes4_world.cells.begin(), m_tes4_world.cells.end(), [&](const auto& cell) {
+                std::string id = cell.editor_id;
+                std::transform(id.begin(), id.end(), id.begin(), [](unsigned char ch) {
+                    return static_cast<char>(std::tolower(ch));
+                });
+                std::string wanted = cell_editor_id;
+                std::transform(wanted.begin(), wanted.end(), wanted.begin(), [](unsigned char ch) {
+                    return static_cast<char>(std::tolower(ch));
+                });
+                return id == wanted;
+            })) {
+        m_world_loaded = false;
+        m_last_error = "CELL not found in selected TES4-family plugins: " + cell_editor_id;
+        return false;
+    }
+    if (!semantic_ok)
+        godot::UtilityFunctions::push_warning("Godowind: some non-startup TES4-family records had unsupported or malformed semantic fields; parsed cells remain available for test loading.");
+    godot::UtilityFunctions::print("GodowindRuntime: loaded TES4-family plugins=", loaded,
+        " cells=", static_cast<int64_t>(m_tes4_world.cells.size()),
+        " statics=", static_cast<int64_t>(m_tes4_world.statics.size() + m_tes4_world.movable_statics.size()),
+        " doors=", static_cast<int64_t>(m_tes4_world.doors.size()),
+        " archives=", static_cast<int64_t>(m_bsas.size()));
+    m_last_error.clear();
+    return true;
+}
+
+godot::Dictionary GodowindRuntime::get_tes3_new_game_start() const {
+    godot::Dictionary result;
+    if (m_game_id != "tes3") {
+        result["ok"] = false;
+        result["error"] = "TES3 CharGen start resolution only applies to Morrowind.";
+        return result;
+    }
+    const auto start = wraithguard::tes3::resolve_new_game_start(m_world.scripts);
+    if (!start) {
+        result["ok"] = false;
+        result["error"] = "The loaded TES3 scripts contain no valid CharGen PositionCell command.";
+        return result;
+    }
+    result["ok"] = true;
+    result["script_id"] = std_to_gd(start->script_id);
+    result["cell"] = std_to_gd(start->cell_id);
+    result["position_game_units"] = godot::Vector3(
+        static_cast<real_t>(start->transform[0]), static_cast<real_t>(start->transform[1]),
+        static_cast<real_t>(start->transform[2]));
+    result["heading_degrees"] = start->transform[3];
+    return result;
+}
+
+godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& script_id,
+        const godot::String& event, const godot::Dictionary& local_state,
+        const godot::Dictionary& journal_state, bool menu_mode, bool xbox) {
+    godot::Dictionary result;
+    result["ok"] = false;
+    if (m_game_id != "tes3" || !m_world_loaded) {
+        result["error"] = "Load a TES3 world before executing TES3 object scripts.";
+        return result;
+    }
+    const auto wanted = lower_copy(gd_to_std(script_id));
+    const auto found = std::find_if(m_world.scripts.begin(), m_world.scripts.end(),
+        [&](const auto& script) { return lower_copy(script.editor_id) == wanted; });
+    if (found == m_world.scripts.end()) {
+        result["error"] = "TES3 script not found: " + script_id;
+        return result;
+    }
+
+    wraithguard::tes3::ScriptContext context;
+    context.event = gd_to_std(event);
+    context.menu_mode = menu_mode;
+    context.xbox = xbox;
+    for (const auto& global : m_world.globals) {
+        double value = global.value;
+        if (global.type == 's') value = global.short_value;
+        else if (global.type == 'l') value = global.integer_value;
+        context.globals[lower_copy(global.editor_id)] = value;
+    }
+    std::unordered_map<std::string, double> locals;
+    const godot::Array state_keys = local_state.keys();
+    for (int64_t index = 0; index < state_keys.size(); ++index) {
+        const godot::String key = state_keys[index];
+        locals[lower_copy(gd_to_std(key))] = static_cast<double>(local_state[key]);
+    }
+    std::unordered_map<std::string, int32_t> journals;
+    const godot::Array journal_keys = journal_state.keys();
+    for (int64_t index = 0; index < journal_keys.size(); ++index) {
+        const godot::String key = journal_keys[index];
+        journals[lower_copy(gd_to_std(key))] = static_cast<int32_t>(journal_state[key]);
+    }
+    const auto actions = wraithguard::tes3::execute_basic_script(*found, context, locals, &journals);
+    godot::Array action_array;
+    for (const auto& action : actions) {
+        godot::Dictionary item;
+        switch (action.kind) {
+            case wraithguard::tes3::ScriptAction::Kind::MessageBox:
+                item["kind"] = "message_box";
+                item["text"] = std_to_gd(action.text);
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::EnableMagicMenu:
+                item["kind"] = "enable_magic_menu";
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::DisableMagicMenu:
+                item["kind"] = "disable_magic_menu";
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
+                item["kind"] = "journal_update";
+                item["quest_id"] = std_to_gd(action.quest_id);
+                item["journal_index"] = action.journal_index;
+                item["adds_journal_entry"] = action.adds_journal_entry;
+                if (const auto entry = wraithguard::tes3::resolve_journal_entry(
+                        m_world, action.quest_id, action.journal_index); entry.quest) {
+                    item["quest_title"] = std_to_gd(entry.quest->display_name);
+                    if (entry.entry) item["journal_text"] = std_to_gd(entry.entry->text);
+                }
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::AddItem: {
+                item["kind"] = "add_item";
+                item["item_id"] = std_to_gd(action.item_id);
+                item["count"] = action.item_count;
+                std::string error;
+                const bool player_receiver = lower_copy(action.receiver) == "player";
+                const bool added = player_receiver && m_tes3_player_inventory.add(
+                    {action.item_id, action.item_count, {}, {}, {}}, m_tes3_item_catalog, error);
+                item["ok"] = added;
+                if (!player_receiver) error = "MWScript AddItem currently requires the Player receiver.";
+                if (!added) item["error"] = std_to_gd(error);
+                if (added) {
+                    if (const auto* definition = m_tes3_item_catalog.find(action.item_id)) {
+                        item["item_name"] = std_to_gd(definition->name);
+                        if (!definition->script_id.empty())
+                            item["item_script_id"] = std_to_gd(definition->script_id);
+                    }
+                }
+                break;
+            }
+            case wraithguard::tes3::ScriptAction::Kind::RemoveItem: {
+                item["kind"] = "remove_item";
+                item["item_id"] = std_to_gd(action.item_id);
+                item["count"] = action.item_count;
+                std::string error;
+                const bool player_receiver = lower_copy(action.receiver) == "player";
+                std::vector<wraithguard::tes3::ItemStack> removed;
+                const bool did_remove = player_receiver && m_tes3_player_inventory.remove(
+                    action.item_id, action.item_count, m_tes3_item_catalog, removed, error);
+                item["ok"] = did_remove;
+                if (!player_receiver) error = "MWScript RemoveItem currently requires the Player receiver.";
+                if (!did_remove) item["error"] = std_to_gd(error);
+                break;
+            }
+        }
+        godot::PackedStringArray buttons;
+        for (const auto& button : action.buttons) buttons.push_back(std_to_gd(button));
+        item["buttons"] = buttons;
+        action_array.push_back(item);
+    }
+    godot::Dictionary updated_state;
+    for (const auto& [name, value] : locals) updated_state[std_to_gd(name)] = value;
+    godot::Dictionary updated_journal_state;
+    for (const auto& [quest_id, journal_index] : journals)
+        updated_journal_state[std_to_gd(quest_id)] = journal_index;
+    result["ok"] = true;
+    result["actions"] = action_array;
+    result["local_state"] = updated_state;
+    result["journal_state"] = updated_journal_state;
+    return result;
+}
+
+godot::Array GodowindRuntime::get_tes3_player_inventory() const {
+    godot::Array result;
+    for (const auto& stack : m_tes3_player_inventory.stacks()) {
+        godot::Dictionary item;
+        item["id"] = std_to_gd(stack.item_id);
+        item["count"] = stack.count;
+        if (const auto* definition = m_tes3_item_catalog.find(stack.item_id)) {
+            item["name"] = std_to_gd(definition->name);
+            item["weight"] = definition->weight;
+            item["value"] = definition->value;
+            item["model_path"] = std_to_gd(definition->model_path);
+            item["icon_path"] = std_to_gd(definition->icon_path);
+            godot::Array equipped_body_parts;
+            for (const auto& part : definition->equipped_body_parts) {
+                godot::Dictionary part_data;
+                part_data["body_part_index"] = static_cast<int>(part.body_part_index);
+                part_data["male_model"] = std_to_gd(part.male_model);
+                part_data["female_model"] = std_to_gd(part.female_model);
+                equipped_body_parts.push_back(part_data);
+            }
+            item["equipped_body_parts"] = equipped_body_parts;
+            item["kind"] = static_cast<int>(definition->kind);
+            item["condition_capacity"] = definition->condition_capacity;
+            item["weapon_speed"] = definition->weapon_speed;
+            item["weapon_reach"] = definition->weapon_reach;
+            item["weapon_type"] = definition->weapon_type;
+            item["chop_min"] = definition->chop_min;
+            item["chop_max"] = definition->chop_max;
+            item["slash_min"] = definition->slash_min;
+            item["slash_max"] = definition->slash_max;
+            item["thrust_min"] = definition->thrust_min;
+            item["thrust_max"] = definition->thrust_max;
+            item["armor_rating"] = definition->armor_rating;
+            item["armor_type"] = definition->armor_type;
+            item["enchantment_capacity"] = definition->enchantment_capacity;
+            item["enchantment_id"] = std_to_gd(definition->enchantment_id);
+            item["script_id"] = std_to_gd(definition->script_id);
+        }
+        result.push_back(item);
+    }
+    return result;
+}
+
 bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins) {
     m_last_error.clear();
     m_world_loaded = false;
@@ -981,56 +1207,9 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_world = keening::tes3::WorldData{};
     m_tes4_world = keening::tes4::WorldData{};
     m_model_index = {};
-    if (m_game_id != "tes3") {
-        if (m_game_id != "tes4" && m_game_id != "fo3" && m_game_id != "fnv") {
-            m_last_error = "Unknown game id '" + m_game_id + "'.";
-            return false;
-        }
-        if (!prepare_load_order(selected_plugins)) return false;
-        // Runtime cell construction consumes world metadata, placed references,
-        // and the base records needed to resolve those references to assets.
-        // Keep dialogue, quest, script, navigation, and unrelated game-system
-        // records out of this first world pass; Keening's general reader still
-        // exposes them to audits and later gameplay loaders.
-        static const std::set<std::string> runtime_record_types = {
-            "WRLD", "CELL", "LAND", "TXST", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE",
-            "STAT", "SCOL", "MSTT", "FURN", "CONT", "DOOR", "ACTI", "LIGH", "KEYM", "FLST",
-            "WEAP", "AMMO", "ARMO", "ARMA", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
-            "NPC_", "CREA", "RACE", "HDPT", "HAIR", "EYES", "BPTD", "CLAS", "FACT", "PACK",
-            "LTEX", "REFR", "ACHR", "ACRE"
-        };
-        keening::tes4::RecordParser tes4_parser;
-        int loaded = 0;
-        bool semantic_ok = true;
-        for (const auto& name : m_plugin_load_order) {
-            const fs::path path = fs::path(m_data_files) / name;
-            keening::ESMReader reader;
-            const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
-                : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
-            if (!reader.load_types(path.string(), runtime_record_types, game)) {
-                m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
-                return false;
-            }
-            semantic_ok = tes4_parser.parse_layer(reader, m_tes4_world) && semantic_ok;
-            ++loaded;
-        }
-        keening::tes4::RecordParser::build_indexes(m_tes4_world);
-        mount_all_bsas();
-        m_world_loaded = loaded > 0 && !m_tes4_world.cells.empty();
-        if (!m_world_loaded) {
-            m_last_error = "Selected TES4-family plugins did not provide parsed CELL records.";
-            return false;
-        }
-        if (!semantic_ok)
-            godot::UtilityFunctions::push_warning("Godowind: some non-startup TES4-family records had unsupported or malformed semantic fields; parsed cells remain available for test loading.");
-        godot::UtilityFunctions::print("GodowindRuntime: loaded TES4-family plugins=", loaded,
-            " cells=", static_cast<int64_t>(m_tes4_world.cells.size()),
-            " statics=", static_cast<int64_t>(m_tes4_world.statics.size() + m_tes4_world.movable_statics.size()),
-            " doors=", static_cast<int64_t>(m_tes4_world.doors.size()),
-            " archives=", static_cast<int64_t>(m_bsas.size()));
-        m_last_error.clear();
-        return true;
-    }
+    m_tes3_item_catalog = {};
+    m_tes3_player_inventory = {};
+    if (m_game_id != "tes3") return load_tes4_plugins(selected_plugins);
     BakedWorldCache baked_cache;
     if (load_baked_world_cache(m_game_id, selected_plugins, baked_cache)) {
         m_world = std::move(baked_cache.world);
@@ -1047,6 +1226,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         }
         keening::tes3::RecordParser::build_indexes(m_world);
         m_model_index.rebuild(m_world);
+        m_tes3_item_catalog.rebuild(m_world);
         if (m_bsas.empty()) mount_all_bsas();
         m_world_loaded = true;
         m_last_error.clear();
@@ -1080,12 +1260,36 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     keening::tes3::RecordParser::build_indexes(m_world);
     mount_all_bsas();
     m_model_index.rebuild(m_world);
+    m_tes3_item_catalog.rebuild(m_world);
     m_world_loaded = loaded > 0;
     godot::UtilityFunctions::print("GodowindRuntime: load order loaded plugins=", loaded,
         " cells=", static_cast<int64_t>(m_world.cells.size()),
         " statics=", static_cast<int64_t>(m_world.statics.size()),
         " bsas=", static_cast<int64_t>(m_bsas.size()));
     return m_world_loaded;
+}
+
+bool GodowindRuntime::load_game_for_cell(const godot::PackedStringArray& selected_plugins,
+                                         const godot::String& cell_editor_id) {
+    m_last_error.clear();
+    m_world_loaded = false;
+    finish_cell_asset_prefetch();
+    if (m_game_id == "tes3") {
+        m_last_error = "CELL-scoped load is for TES4-family test starts.";
+        return false;
+    }
+    m_bsas.clear();
+    m_bsa_path.clear();
+    m_land_texture_cache.clear();
+    m_item_icon_cache.clear();
+    m_nif_mesh_cache.clear();
+    m_sound_stream_cache.clear();
+    m_footstep_sound_cursor = 0;
+    m_prefetched_asset_bytes.clear();
+    m_world = keening::tes3::WorldData{};
+    m_tes4_world = keening::tes4::WorldData{};
+    m_model_index = {};
+    return load_tes4_plugins(selected_plugins, gd_to_std(cell_editor_id));
 }
 
 bool GodowindRuntime::append_save_overlay(const godot::String& save_path) {
@@ -1106,6 +1310,7 @@ bool GodowindRuntime::append_save_overlay(const godot::String& save_path) {
     }
     keening::tes3::RecordParser::build_indexes(m_world);
     m_model_index.rebuild(m_world);
+    m_tes3_item_catalog.rebuild(m_world);
     m_last_error.clear();
     return true;
 }
@@ -1133,12 +1338,54 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
     unload_terrain();
 
     if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv") {
-        if (!load_game(selected_plugins)) return false;
+        if (!prepare_load_order(selected_plugins)) return false;
+        m_bsas.clear();
+        m_bsa_path.clear();
+        m_land_texture_cache.clear();
+        m_item_icon_cache.clear();
+        m_nif_mesh_cache.clear();
+        m_sound_stream_cache.clear();
+        m_footstep_sound_cursor = 0;
+        m_prefetched_asset_bytes.clear();
+        m_world = keening::tes3::WorldData{};
+        m_tes4_world = keening::tes4::WorldData{};
+        m_model_index = {};
+
+        // Terrain reconstruction needs world/cell coordinates, LAND geometry,
+        // and the landscape texture lookup records. Avoid reading every placed
+        // object, actor, and inventory record just to build a terrain tile.
+        static const std::set<std::string> terrain_record_types = {
+            "WRLD", "CELL", "LAND", "LTEX", "TXST", "REGN", "WTHR", "CLMT", "WATR"
+        };
+        keening::tes4::RecordParser parser;
+        const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
+            : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
+        int loaded = 0;
+        for (const auto& name : m_plugin_load_order) {
+            const fs::path path = fs::path(m_data_files) / name;
+            keening::ESMReader reader;
+            if (!reader.load_types(path.string(), terrain_record_types, game)) {
+                m_last_error = "Failed to load terrain records from " + name + ": " + reader.last_error();
+                return false;
+            }
+            if (!parser.parse_layer(reader, m_tes4_world)) {
+                m_last_error = "Failed to interpret TES4-family terrain records in " + name;
+                return false;
+            }
+            ++loaded;
+        }
+        keening::tes4::RecordParser::build_indexes(m_tes4_world);
+        mount_all_bsas();
         if (m_tes4_world.lands.empty()) {
             m_last_error = "No TES4-family LAND records were found in the selected load order.";
             return false;
         }
+        godot::UtilityFunctions::print("GodowindRuntime: loaded terrain plugins=", loaded,
+            " lands=", static_cast<int64_t>(m_tes4_world.lands.size()),
+            " worlds=", static_cast<int64_t>(list_terrain_worldspaces().size()),
+            " archives=", static_cast<int64_t>(m_bsas.size()));
         m_last_error.clear();
+        m_world_loaded = true;
         return true;
     }
     if (m_game_id != "tes3") {
@@ -1297,7 +1544,10 @@ godot::Ref<godot::Image> GodowindRuntime::load_item_icon(const godot::String& it
     const auto find_icon = [&](const auto& records) {
         for (auto it = records.rbegin(); it != records.rend(); ++it) {
             if (lower_copy(it->editor_id) != wanted) continue;
-            if constexpr (requires { it->icon_path; }) icon_path = it->icon_path;
+            if constexpr (requires { it->icon_path; it->texture_path; })
+                icon_path = it->icon_path.empty() ? it->texture_path : it->icon_path;
+            else if constexpr (requires { it->icon_path; }) icon_path = it->icon_path;
+            else if constexpr (requires { it->texture_path; }) icon_path = it->texture_path;
             if (!icon_path.empty()) return true;
         }
         return false;
@@ -2277,9 +2527,15 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 
         godot::Ref<godot::ArrayMesh> mesh;
         bool actor_body_loaded = false;
+        godot::AABB actor_body_bounds;
+        bool has_actor_body_bounds = false;
+        const bool actor_uses_body_parts = actor && info->kind == "actor"
+            && !resolved_reference.actor_body_parts.empty();
         if (!modl.empty()) {
             mi->set_meta("modl", std_to_gd(modl));
             ++with_modl;
+        }
+        if (!modl.empty() && !actor_uses_body_parts) {
             if (actor || (info && info->kind == "activator")) {
                 auto alternate = wraithguard::normalize_asset_path(modl);
                 const auto separator = alternate.find_last_of('/');
@@ -2294,7 +2550,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             }
             if (!mesh.is_valid()) mesh = load_mesh(modl, ref.object_id);
         }
-        if (actor && info->kind == "actor" && modl.empty()) {
+        if (actor_uses_body_parts) {
             godot::PackedStringArray loaded_parts;
             for (const auto& body_part : resolved_reference.actor_body_parts) {
                 auto part_mesh = load_mesh(body_part.model_path, ref.object_id + ":" + body_part.record_id);
@@ -2310,6 +2566,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 part_instance->set_meta("nif_decoded", true);
                 part_instance->set_meta("asset_streamed_in_memory", true);
                 mi->add_child(part_instance);
+                const auto part_bounds = part_mesh->get_aabb();
+                if (!has_actor_body_bounds) {
+                    actor_body_bounds = part_bounds;
+                    has_actor_body_bounds = true;
+                } else {
+                    actor_body_bounds = actor_body_bounds.merge(part_bounds);
+                }
                 loaded_parts.push_back(std_to_gd(body_part.record_id));
                 actor_body_loaded = true;
                 ++streamed;
@@ -2336,7 +2599,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     mi->set_surface_override_material(surface, sound_marker_material);
                 mi->set_scale(mi->get_scale() * 0.08f);
             }
-        } else if (!modl.empty()) {
+        } else if (!modl.empty() && !actor_uses_body_parts) {
             const auto failure = failed_meshes.find(wraithguard::normalize_asset_path(modl));
             const std::string diagnostic = modl + ": " + (failure == failed_meshes.end()
                 ? "Model loader unavailable" : failure->second);
@@ -2395,9 +2658,23 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 if (actor && actor_body_loaded && faces.is_empty()) {
                     godot::Ref<godot::CapsuleShape3D> shape;
                     shape.instantiate();
-                    shape->set_radius(0.32f);
-                    shape->set_height(1.7f);
-                    shape_node->set_position(godot::Vector3(0, 0.85f, 0));
+                    const auto body_size = has_actor_body_bounds
+                        ? actor_body_bounds.size : godot::Vector3(0.64f, 1.7f, 0.64f);
+                    const bool valid_bounds = has_actor_body_bounds
+                        && std::isfinite(body_size.x) && std::isfinite(body_size.y)
+                        && std::isfinite(body_size.z) && body_size.x > 0.05f
+                        && body_size.y > 0.1f && body_size.z > 0.05f
+                        && body_size.y < 5.0f;
+                    const float radius = valid_bounds
+                        ? std::clamp(std::max(body_size.x, body_size.z) * 0.35f, 0.18f, 0.48f)
+                        : 0.32f;
+                    const float height = valid_bounds
+                        ? std::max(body_size.y, radius * 2.0f) : 1.7f;
+                    shape->set_radius(radius);
+                    shape->set_height(height);
+                    shape_node->set_position(valid_bounds
+                        ? actor_body_bounds.position + body_size * 0.5f
+                        : godot::Vector3(0, 0.85f, 0));
                     shape_node->set_shape(shape);
                 } else if (faces.is_empty() && collision_marker && mesh.is_valid()
                     && mesh->get_aabb().size.length_squared() > 0.0001f) {

@@ -26,6 +26,7 @@ signal health_changed(current: float, previous: float)
 	"Mercantile": 5, "Speechcraft": 5, "Hand-to-hand": 5,
 }
 @export var level: int = 1
+@export var character_name: String = "Player"
 @export var max_health: float = 30.0
 @export var health: float = 30.0:
 	set(value):
@@ -60,9 +61,14 @@ func apply_save_state(save: Dictionary) -> void:
 		attributes[names[index]] = values[index]
 	set_meta("character_name", str(save.get("character_name", "Player")))
 	set_meta("character_class", str(save.get("class_name", "")))
+	character_name = str(save.get("character_name", "Player"))
+	set_meta("character_race_name", str(save.get("race_name", "")))
+	set_meta("character_birthsign_name", str(save.get("birthsign_name", "")))
 
 
 func apply_character_profile(profile: Dictionary) -> void:
+	character_name = str(profile.get("character_name", "Player"))
+	set_meta("character_name", character_name)
 	var profile_attributes: Dictionary = profile.get("attributes", {})
 	for name in profile_attributes:
 		attributes[str(name)] = 40 + int(profile_attributes[name])
@@ -70,8 +76,11 @@ func apply_character_profile(profile: Dictionary) -> void:
 	for name in profile_skills:
 		skills[str(name)] = 5 + int(profile_skills[name])
 	set_meta("character_race", str(profile.get("race_id", "")))
+	set_meta("character_race_name", str(profile.get("race_name", "")))
 	set_meta("character_class", str(profile.get("class_id", "")))
+	set_meta("character_class_name", str(profile.get("class_name", "")))
 	set_meta("character_birthsign", str(profile.get("birthsign_id", "")))
+	set_meta("character_birthsign_name", str(profile.get("birthsign_name", "")))
 	set_meta("character_female", bool(profile.get("female", false)))
 
 

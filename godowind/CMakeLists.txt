@@ -72,10 +72,6 @@ target_include_directories(godowind
 # Godot only loads libgodowind.*.so (no separate libkeening/libsunder).
 set(_GODOWIND_CORE_LIBS wraithguard_godot)
 
-if(TARGET kagrenac_cache_godot_cpp)
-    add_dependencies(godowind kagrenac_cache_godot_cpp)
-endif()
-
 # Keep TES4-family CELL realization and exterior LAND streaming in separate
 # component archives. This reduces rebuild scope as world generation grows
 # while preserving one Godot-facing GDExtension binary. Import Godot's compile
@@ -273,7 +269,7 @@ add_custom_command(TARGET godowind POST_BUILD
 
 set(_stage_project_args
     "-DDEST=${CMAKE_SOURCE_DIR}/_godot"
-    "-DSHELL=${CMAKE_CURRENT_SOURCE_DIR}/editor_shell"
+    "-DSHELL=${CMAKE_CURRENT_SOURCE_DIR}/export_shell"
     "-DADDON=${CMAKE_CURRENT_SOURCE_DIR}/addons/godowind"
     "-DGDEXTENSION=${CMAKE_CURRENT_BINARY_DIR}/godowind.gdextension"
     "-DLIBRARY=$<TARGET_FILE:godowind>"

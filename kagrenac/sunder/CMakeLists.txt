@@ -30,6 +30,7 @@ set(SUNDER_MESH_SOURCES
     src/nif_reader.cpp
     src/nif_document.cpp
     src/nif_scene.cpp
+    src/nif_scene_convert.cpp
     src/nif_schema.cpp
     src/nif_converter.cpp
     src/scene_json.cpp
@@ -182,15 +183,17 @@ if(TARGET ZLIB::ZLIB)
     target_include_directories(sunder PUBLIC $<TARGET_PROPERTY:ZLIB::ZLIB,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
 
-install(TARGETS sunder
-    EXPORT KagrenacTargets
-    LIBRARY DESTINATION lib
-    ARCHIVE DESTINATION lib
-    INCLUDES DESTINATION include
-)
+if(KAGRENAC_INSTALL_LIBRARIES)
+    install(TARGETS sunder
+        EXPORT KagrenacTargets
+        LIBRARY DESTINATION lib
+        ARCHIVE DESTINATION lib
+        INCLUDES DESTINATION include
+    )
 
-install(DIRECTORY include/sunder
-    DESTINATION include
-    FILES_MATCHING
-        PATTERN "*.hpp"
-)
+    install(DIRECTORY include/sunder
+        DESTINATION include
+        FILES_MATCHING
+            PATTERN "*.hpp"
+    )
+endif()

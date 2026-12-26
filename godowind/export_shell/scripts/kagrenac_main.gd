@@ -1,6 +1,6 @@
 extends Node3D
 
-const GAME_IDS := ["tes3", "tes4", "fo3"]
+const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
 
 signal activator_used(object_id: String, script_id: String)
 signal actor_interacted(object_id: String, actor_kind: String)
@@ -34,8 +34,7 @@ const NifSchemaLoader = preload("res://scripts/nif_schema_loader.gd")
 const FIRE_SHADER: Shader = preload("res://shaders/fire.gdshader")
 const WATER_SHADER: Shader = preload("res://shaders/water_low_cost.gdshader")
 const TES3_CELL_SIZE_METERS: float = 8192.0 / 69.99
-const TES3_PRISON_START_POSITION := Vector3(0.87155, 0.34291, 1.92885)
-const TES3_PRISON_START_YAW := 0.34906585
+const TES3_WORLD_UNITS_PER_METER := 69.99
 
 @export_dir var install_path: String = "${DATA_FILES_PATH}"
 @export var game_id: String = "tes3"
@@ -59,6 +58,9 @@ var launcher_menu: Node
 @onready var game_choice: OptionButton = menu.game_choice
 @onready var file_dialog: FileDialog = menu.install_dialog
 @onready var weather_effects: Node3D = $World/WeatherEffects
+@onready var _tes4_world_session: Node = $TES4WorldSession
+@onready var _tes3_script_runtime: Node = $TES3ScriptRuntime
+@onready var _mwscript_dialog: AcceptDialog = $MWScriptDialog
 
 var runtime: Node3D
 var morrowind_ini
@@ -175,6 +177,12 @@ func _ready() -> void:
 	# remain usable for selecting a game and folders even when the runtime fails
 	# to load, so users can still correct their setup from the UI.
 	game_choice.item_selected.connect(_on_game_selected)
+	_tes4_world_session.cell_loaded.connect(_on_tes4_cell_loaded)
+	_tes4_world_session.loading_failed.connect(_on_tes4_cell_load_failed)
+	_tes3_script_runtime.message_box_requested.connect(_on_mwscript_message_box_requested)
+	_tes3_script_runtime.quest_journal_update_requested.connect(_on_quest_journal_update_requested)
+	_tes3_script_runtime.magic_menu_enabled_changed.connect(_on_mwscript_magic_menu_changed)
+	_tes3_script_runtime.script_error.connect(_on_mwscript_error)
 	menu.browse_button.pressed.connect(_browse_install)
 	menu.apply_path_button.pressed.connect(_apply_current_install_path)
 	menu.grant_file_access_button.pressed.connect(_request_android_storage_access)
@@ -203,7 +211,8 @@ func _ready() -> void:
 		_android_storage_granted = Loader.has_shared_storage_access()
 		menu.grant_file_access_button.visible = not _android_storage_granted
 		if not _android_storage_granted:
-			status_label.text = "Android file access is off. Tap Allow File Access to grant access before browsing game files."
+			status_label.text = "Requesting Android access to shared storage and SD-card game folders..."
+			OS.request_permissions()
 		get_window().focus_entered.connect(_refresh_android_storage_access)
 	var configured_path := install_path
 	_settings = Loader.load_settings()
@@ -308,7 +317,21 @@ func _load_save_file(path: String) -> void:
 	if not bool(save.get("readable", false)) or not bool(save.get("has_player_transform", false)):
 		menu.status_label.text = str(save.get("error", "Save file has no readable player location."))
 		return
-	var missing_save_plugins: PackedStringArray = menu.select_save_plugins(save.get("required_plugins", PackedStringArray()))
+	var save_plugins: PackedStringArray = save.get("required_plugins", PackedStringArray())
+	var missing_save_plugins: PackedStringArray = menu.select_save_plugins(save_plugins)
+	var save_load_order := PackedStringArray()
+	for requested_plugin in save_plugins:
+		var plugin_name := str(requested_plugin).get_file()
+		var missing := false
+		for missing_name in missing_save_plugins:
+			if plugin_name.nocasecmp_to(str(missing_name)) == 0:
+				missing = true
+				break
+		if not missing and not _contains_plugin_case_insensitive(save_load_order, plugin_name):
+			save_load_order.append(plugin_name)
+	if save_load_order.is_empty():
+		menu.status_label.text = "The save does not list any installed plugins to load."
+		return
 	_capture()
 	if not _nif_schema_loader.is_ready():
 		menu.status_label.text = "Preparing the NIF asset schema..."
@@ -320,10 +343,11 @@ func _load_save_file(path: String) -> void:
 	await loading.present(runtime, "Loading %s" % str(save.get("current_cell", "saved location")))
 	runtime.set_game_id("tes3")
 	runtime.set_data_files(install_path_edit.text.strip_edges())
-	if not runtime.load_game(_selected_plugins()):
+	if not runtime.load_game(save_load_order):
 		loading.hide()
 		menu.status_label.text = runtime.get_last_error()
 		return
+	_tes3_script_runtime.reset_world()
 	var save_overlay_loaded := false
 	if str(save.get("format", "")) == "Morrowind ESS":
 		save_overlay_loaded = runtime.append_save_overlay(path)
@@ -370,7 +394,7 @@ func _load_save_file(path: String) -> void:
 	loading.hide()
 	if _sky_controller != null:
 		_sky_controller.load_game_sky_assets()
-	_begin_walk(godot_position, godot_yaw)
+	_begin_walk(godot_position, godot_yaw, 0.0, 0.0)
 	var load_note := "Loaded %s at %s." % [str(save.get("character_name", "Player")), str(save.get("current_cell", "saved location"))]
 	if not missing_save_plugins.is_empty():
 		load_note += " Missing plugins ignored: %s." % ", ".join(missing_save_plugins)
@@ -451,37 +475,14 @@ func _browse_install() -> void:
 func _request_android_storage_access() -> void:
 	if OS.get_name() != "Android":
 		return
-	# Android 11+ handles this special permission in Settings, not the normal
-	# runtime-permission dialog. Prompt for older runtime permissions as well.
-	if Loader.android_sdk_level() < 30:
-		OS.request_permissions()
-		status_label.text = "Grant storage permission, then return and tap Browse for .esm."
-		return
-	# Android's special All files access grant is not a dangerous runtime
-	# permission. Ask for the ordinary permission where supported, then hand off
-	# to the app's system settings page for the special grant.
 	OS.request_permissions()
-	var result := OS.shell_open("package:com.topher.godowind")
-	if result != OK:
-		status_label.text = "Enable All files access in Android Settings → Apps → Godowind → Special app access."
-	else:
-		status_label.text = "In Android Settings, enable Special app access → All files access for Godowind, then return here."
+	status_label.text = "Allow Godowind shared-storage access when Android prompts, then return to browse the SD card."
 
 
 func _android_storage_start_directory() -> String:
-	# Start inside a mounted removable volume so the Godot 4.3 filesystem picker
-	# doesn't need to navigate through Android's /storage mount-point directory.
-	# Removable shared-storage volumes are exposed as /storage/<volume-id>.
-	if DirAccess.dir_exists_absolute("/storage"):
-		var volumes := DirAccess.get_directories_at("/storage")
-		volumes.sort()
-		for volume in volumes:
-			if volume in ["emulated", "self"]:
-				continue
-			var removable_root := "/storage".path_join(volume)
-			if DirAccess.dir_exists_absolute(removable_root):
-				return removable_root
-	for path in ["/storage/emulated/0", "/storage/self/primary", "/storage"]:
+	# Start at the mount table so the built-in picker lists every removable
+	# volume. Starting in primary storage hides sibling SD-card mount points.
+	for path in ["/storage", "/storage/emulated/0", "/storage/self/primary"]:
 		if DirAccess.dir_exists_absolute(path):
 			return path
 	return "/"
@@ -674,6 +675,13 @@ func _selected_plugins() -> PackedStringArray:
 	return menu.selected_plugins()
 
 
+func _contains_plugin_case_insensitive(plugins: PackedStringArray, wanted: String) -> bool:
+	for plugin in plugins:
+		if str(plugin).nocasecmp_to(wanted) == 0:
+			return true
+	return false
+
+
 func _start_game() -> void:
 	if not is_instance_valid(runtime):
 		status_label.text = "The Godowind runtime extension is unavailable. Reload the project after installing it."
@@ -718,37 +726,33 @@ func _start_game() -> void:
 
 
 func _start_tes4_test_cell() -> void:
-	var cell_id := "ImperialDungeon01" if game_id == "tes4" else "Vault101Demo"
-	status_label.text = "Loading %s test start cell…" % _game_master_name()
+	status_label.text = "Loading %s exploration cell…" % _game_master_name()
 	loading.reset_images()
+	var cell_id: String = _tes4_world_session.exploration_cell_id(game_id)
 	await loading.present(runtime, "Loading %s" % cell_id)
-	if not runtime.load_game(_selected_plugins()):
-		loading.hide()
-		status_label.text = runtime.get_last_error()
-		return
-	runtime.unload_cells()
-	runtime.unload_terrain()
-	var cell: Node3D = runtime.load_cell_into(cell_id, $World/Cells)
-	if cell == null:
-		loading.hide()
-		status_label.text = runtime.get_last_error()
-		return
-	if game_id == "tes4" and not bool(cell.get_meta("kagrenac_has_player_start", false)):
-		runtime.unload_cells()
-		loading.hide()
-		status_label.text = "Oblivion's Imperial Dungeon has no XMarkerHeading start reference; refusing to spawn at the cell origin."
-		return
-	_interior_cell = cell_id
+	_tes4_world_session.load_exploration_start(runtime, game_id, _selected_plugins(), $World/Cells)
+
+
+func _on_tes4_cell_loaded(cell: Node3D, spawn: Vector3, yaw: float, marker: String) -> void:
+	_interior_cell = str(cell.get_meta("kagrenac_cell", ""))
+	if _interior_cell.is_empty():
+		_interior_cell = _tes4_world_session.exploration_cell_id(game_id)
 	_in_interior = true
-	_attach_cell_data(cell)
+	if game_id == "tes3":
+		_attach_cell_data(cell)
+	else:
+		_apply_fire_effects(cell)
 	_set_interior_mood(cell)
 	loading.hide()
 	if _sky_controller != null:
 		_sky_controller.load_game_sky_assets()
-	var spawn: Vector3 = cell.get_meta("kagrenac_player_start_position", Vector3(0.0, 1.8, 0.0))
-	var yaw := float(cell.get_meta("kagrenac_player_start_yaw", 0.0))
 	_begin_walk(spawn, yaw)
-	status_label.text = "%s test cell loaded. Use the normal movement controls; debug U unlocks a targeted locked door." % _game_master_name()
+	status_label.text = "%s exploration cell loaded at %s. Debug U unlocks the targeted locked door." % [_game_master_name(), marker]
+
+
+func _on_tes4_cell_load_failed(message: String) -> void:
+	loading.hide()
+	status_label.text = message
 
 
 func _open_title_menu_after_logo() -> void:
@@ -1082,7 +1086,16 @@ func _new_game() -> void:
 func _load_prison() -> void:
 	title_layer.visible = false
 	_hide_hud_message()
-	await loading.present(runtime, "Loading Seyda Neen — Prison Ship")
+	_tes3_script_runtime.reset_world()
+	var start: Dictionary = runtime.get_tes3_new_game_start()
+	if not bool(start.get("ok", false)):
+		_show_start_error(str(start.get("error", "The game has no resolvable new-game start.")))
+		return
+	var cell_id := str(start.get("cell", ""))
+	if cell_id.is_empty():
+		_show_start_error("The CharGen start script has no destination cell.")
+		return
+	await loading.present(runtime, "Loading %s from %s" % [cell_id, str(start.get("script_id", "CharGen"))])
 	while runtime.has_method("is_cell_asset_prefetch_running") and runtime.is_cell_asset_prefetch_running():
 		var prefetch_status: Dictionary = runtime.get_cell_asset_prefetch_status()
 		loading.set_status("Preparing prison ship assets",
@@ -1096,7 +1109,7 @@ func _load_prison() -> void:
 			push_warning("Cell asset prefetch encountered an error: " + prefetch_error)
 	runtime.unload_cells()
 	runtime.unload_terrain()
-	var cell: Node3D = runtime.load_cell_into("Imperial Prison Ship", $World/Cells)
+	var cell: Node3D = runtime.load_cell_into(cell_id, $World/Cells)
 	if cell == null:
 		loading.hide()
 		_hide_hud_message()
@@ -1108,7 +1121,19 @@ func _load_prison() -> void:
 	runtime.play_background_music("Music/Explore/mx_explore_1.mp3")
 	_attach_cell_data(cell)
 	_set_interior_mood(cell)
-	_begin_walk(TES3_PRISON_START_POSITION, TES3_PRISON_START_YAW)
+	var script_position: Vector3 = start.get("position_game_units", Vector3.ZERO)
+	var spawn := _tes3_position_to_godot(script_position)
+	var heading := float(start.get("heading_degrees", 0.0))
+	var yaw := deg_to_rad(fposmod(360.0 - heading, 360.0))
+	print("Godowind: new-game start resolved from ", start.get("script_id", ""),
+		" PositionCell ", cell_id, " at ", spawn, " yaw=", yaw)
+	_begin_walk(spawn, yaw, 2.0)
+
+
+func _show_start_error(message: String) -> void:
+	title_layer.visible = true
+	menu.visible = true
+	status_label.text = message
 
 
 func _enter_door(body: Object) -> void:
@@ -1251,6 +1276,15 @@ func _try_use() -> void:
 	if target == null or not target.has_meta("kagrenac_inspection"):
 		return
 	var detail: Dictionary = target.get_meta("kagrenac_inspection")
+	if game_id == "tes3":
+		var script_id := str(detail.get("script", ""))
+		if not script_id.is_empty():
+			var actions: Array[Dictionary] = _tes3_script_runtime.dispatch(
+				runtime, script_id, "OnActivate", str(detail.get("id", "")),
+				_gameplay_screens != null and _gameplay_screens.visible)
+			for action in actions:
+				if str(action.get("kind", "")) == "message_box":
+					return
 	if _is_locked(detail):
 		return
 	if detail.get("kind") == "door":
@@ -1265,6 +1299,28 @@ func _try_use() -> void:
 		activator_used.emit(str(detail["id"]), str(detail["script"]))
 	elif detail.get("kind") in ["actor", "creature"]:
 		actor_interacted.emit(str(detail["id"]), str(detail["kind"]))
+
+
+func _on_mwscript_message_box_requested(text: String, buttons: PackedStringArray) -> void:
+	_mwscript_dialog.dialog_text = text
+	_mwscript_dialog.ok_button_text = str(buttons[0]) if not buttons.is_empty() else "Ok"
+	_mwscript_dialog.popup_centered()
+
+
+func _on_quest_journal_update_requested(quest_id: String, journal_index: int,
+		quest_title: String, journal_text: String, added_entry: bool) -> void:
+	if added_entry and is_instance_valid(_hud_root):
+		var message := journal_text if not journal_text.is_empty() else "%s (%d)" % [quest_id, journal_index]
+		_hud_root.show_notification("%s: %s" % [quest_title, message])
+
+
+func _on_mwscript_magic_menu_changed(enabled: bool) -> void:
+	if enabled and is_instance_valid(_hud_root):
+		_hud_root.show_notification("The Morrowind magic menu is now available.")
+
+
+func _on_mwscript_error(script_id: String, message: String) -> void:
+	push_warning("MWScript %s: %s" % [script_id, message])
 
 
 func _is_locked(detail: Dictionary) -> bool:
@@ -1286,6 +1342,8 @@ func _activate_door(body: Node3D) -> void:
 
 func _attach_cell_data(cell: Node3D):
 	_apply_fire_effects(cell)
+	if game_id != "tes3":
+		return cell
 	for door in cell.find_children("*", "StaticBody3D", true, false):
 		var detail: Dictionary = door.get_meta("kagrenac_inspection", {})
 		if detail.get("kind") == "door":
@@ -1324,6 +1382,7 @@ func _set_interior_mood(cell: Node3D) -> void:
 	var env: Environment = $World/Environment.environment
 	_in_interior = cell == null or bool(cell.get_meta("kagrenac_interior", true))
 	var cell_data = cell.get_meta("tes3_cell_data") if cell != null and cell.has_meta("tes3_cell_data") else null
+	var has_tes4_lighting := cell != null and cell.has_meta("tes4_form_id")
 	var sun: DirectionalLight3D = $World/Sun
 	_exterior_lighting = not _in_interior or (cell_data != null and cell_data.behave_like_exterior)
 	if _exterior_lighting:
@@ -1339,8 +1398,10 @@ func _set_interior_mood(cell: Node3D) -> void:
 		return
 	weather_effects.call("set_weather", -1, false, player if _on_foot else camera)
 
-	var has_ambient: bool = cell_data != null and cell_data.has_ambient
-	var ambient_color: Color = cell_data.ambient_color if has_ambient else Color(0.25, 0.25, 0.25)
+	var has_ambient: bool = (cell_data != null and cell_data.has_ambient) or has_tes4_lighting
+	var ambient_color: Color = cell_data.ambient_color if cell_data != null and cell_data.has_ambient \
+		else _tes4_color(cell.get_meta("tes4_ambient_color", 0x404040)) if has_tes4_lighting \
+		else Color(0.25, 0.25, 0.25)
 	var android_fill := OS.get_name() == "Android"
 	if android_fill:
 		# Some Android GLES drivers produce nearly black interiors when a CELL
@@ -1354,20 +1415,38 @@ func _set_interior_mood(cell: Node3D) -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.ambient_light_color = ambient_color
 	env.ambient_light_energy = 1.15 if android_fill else 1.0
-	env.fog_enabled = has_ambient and cell_data.fog_density > 0.0
+	var tes4_fog_range := 0.0
+	if has_tes4_lighting:
+		tes4_fog_range = maxf(0.0, float(cell.get_meta("tes4_fog_far", 0.0)) \
+			- float(cell.get_meta("tes4_fog_near", 0.0))) / 70.0
+	env.fog_enabled = (cell_data != null and cell_data.has_ambient and cell_data.fog_density > 0.0) \
+		or tes4_fog_range > 0.0
 	if env.fog_enabled:
-		env.fog_light_color = cell_data.fog_color
-		env.fog_density = clampf(cell_data.fog_density, 0.0, 1.0) * 0.02
-	sun.visible = android_fill or (has_ambient and cell_data.sunlight_color != Color.BLACK)
+		if cell_data != null and cell_data.has_ambient:
+			env.fog_light_color = cell_data.fog_color
+			env.fog_density = clampf(cell_data.fog_density, 0.0, 1.0) * 0.02
+		else:
+			env.fog_light_color = _tes4_color(cell.get_meta("tes4_fog_color", 0x808080))
+			env.fog_density = clampf(8.0 / maxf(tes4_fog_range, 1.0), 0.0002, 0.02)
+	sun.visible = android_fill or (has_ambient and (cell_data == null \
+		or cell_data.sunlight_color != Color.BLACK))
+	if has_tes4_lighting:
+		sun.visible = android_fill or int(cell.get_meta("tes4_sunlight_color", 0xFFFFFF)) != 0
+		sun.light_color = _tes4_color(cell.get_meta("tes4_sunlight_color", 0xFFFFFF))
 	if android_fill:
 		sun.light_color = Color(0.88, 0.79, 0.65)
-	elif has_ambient:
+	elif cell_data != null and cell_data.has_ambient:
 		sun.light_color = cell_data.sunlight_color
-	else:
+	elif not has_tes4_lighting:
 		sun.light_color = Color.BLACK
 	sun.light_energy = 0.14 if android_fill else 1.0
 	sun.rotation_degrees = Vector3(-32.0, -52.0, 0.0)
 	sun.shadow_enabled = false
+
+
+func _tes4_color(raw_value: Variant) -> Color:
+	var raw := int(raw_value)
+	return Color8(raw & 255, (raw >> 8) & 255, (raw >> 16) & 255)
 
 
 func _update_day_night(_delta: float) -> void:
@@ -1491,7 +1570,12 @@ func _update_clock_hud() -> void:
 		_phase_label.text = phase_name
 
 
-func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
+func _tes3_position_to_godot(position: Vector3) -> Vector3:
+	return Vector3(position.x, position.z, -position.y) / TES3_WORLD_UNITS_PER_METER
+
+
+func _begin_walk(pos: Vector3, yaw: float = _yaw, ground_snap_depth: float = 2.0,
+		vertical_spawn_offset: float = 0.25) -> void:
 	_on_foot = true
 	_flying = false
 	_free_camera_enabled = false
@@ -1508,9 +1592,10 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	player.collision_layer = 1
 	player.collision_mask = 1
 	player.velocity = Vector3.ZERO
-	player.global_position = pos + Vector3(0, 0.25, 0)
+	player.global_position = pos + Vector3.UP * vertical_spawn_offset
 	player.rotation = Vector3(0, yaw, 0)
-	call_deferred("_snap_player_to_ground")
+	if ground_snap_depth > 0.0:
+		call_deferred("_snap_player_to_ground", ground_snap_depth)
 	_yaw = player.rotation.y
 	if not _hud_enabled:
 		_hide_hud_message()
@@ -1518,14 +1603,14 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw) -> void:
 	_update_cell_hud()
 
 
-func _snap_player_to_ground() -> void:
-	if not is_instance_valid(player):
+func _snap_player_to_ground(max_drop: float = 2.0) -> void:
+	if max_drop <= 0.0 or not is_instance_valid(player):
 		return
 	await get_tree().physics_frame
 	if not is_instance_valid(player):
 		return
-	var from: Vector3 = player.global_position + Vector3.UP * 3.0
-	var to: Vector3 = player.global_position - Vector3.UP * 20.0
+	var from: Vector3 = player.global_position + Vector3.UP * 1.5
+	var to: Vector3 = player.global_position - Vector3.UP * maxf(0.1, max_drop)
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -2004,7 +2089,15 @@ func _open_gameplay_screen(page: String) -> void:
 	if player != null:
 		player.active = false
 	_hud_root.hide()
+	var inventory_items: Array = _opened_inventory
+	if _opened_inventory_owner.is_empty() and is_instance_valid(runtime) \
+			and runtime.has_method("get_tes3_player_inventory"):
+		inventory_items = runtime.call("get_tes3_player_inventory")
 	var profile := {
+		"character_name": str(player.get_meta("character_name", "Player")) if player != null else "Player",
+		"race_name": str(player.get_meta("character_race_name", "")) if player != null else "",
+		"class_name": str(player.get_meta("character_class_name", "")) if player != null else "",
+		"birthsign_name": str(player.get_meta("character_birthsign_name", "")) if player != null else "",
 		"location": hud.text,
 		"time": _world_clock.time_text(),
 		"date": _world_clock.date_text(),
@@ -2015,7 +2108,7 @@ func _open_gameplay_screen(page: String) -> void:
 		"fatigue": player.fatigue if player != null else 0.0,
 		"attributes": player.attributes if player != null else {},
 		"skills": player.skills if player != null else {},
-		"inventory": _opened_inventory,
+		"inventory": inventory_items,
 		"inventory_owner": _opened_inventory_owner,
 		"debug_view": debug_mode,
 	}

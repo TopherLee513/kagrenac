@@ -4,7 +4,7 @@
 
 Kagrenac is a C++20 toolchain organized into focused modules. `kagrenac/keening/` handles plugin parsing and world data; `kagrenac/sunder/` handles archives and asset conversion; `kagrenac/vivec/` provides the CLI/TUI; `kagrenac/wraithguard/` bridges data to Godot resources; and `godowind/` contains the optional Godot extension/runtime. Public headers live in each module's `include/`, with implementations in `src/`. Tests are in `tests/`; shared CMake dependency setup is in `cmake/`; project documentation is in `_docs/`. Godot demo/add-on content is under `_godot/` and `godowind/`.
 
-`dev-v0.1.5-beta` is moving Keening and Sunder into focused subprojects while preserving their public targets. The first beta step moved the C++ modules under `kagrenac/`; keep new source there. The linked libraries stay `libkeening.a` and `libsunder.a`. The current namespace tree is `_docs/NAMESPACE_MAP.md`.
+`dev-v0.1.5-beta` is moving Keening and Sunder into focused subprojects while preserving their public targets. The first beta step moved the C++ modules under `kagrenac/`; keep new source there. The linked libraries stay `libkeening.a` (core), `libkeening_tes3.a`, `libkeening_tes4.a`, `libsunder.a`, `libwraithguard_core.a`, `libwraithguard_tes3.a`, and `libwraithguard_tes4.a`. Linking `keening` or `wraithguard_core` pulls the enabled family archives by default. The current namespace tree is `_docs/NAMESPACE_MAP.md`.
 
 ## Build, Test, and Development Commands
 
@@ -34,4 +34,4 @@ milestone or release section only when that milestone or release is established.
 
 ## Configuration & Generated Files
 
-Keep compile output in `_build/`, installed artifacts in platform-specific `_prefix/` directories, and fetched dependencies in `_deps/`; do not commit generated binaries or local game data. Do not link Android FFmpeg libraries into desktop builds. Godot support may fetch `godot-cpp` when it is not present under `_deps/`.
+`_deps/` holds third-party **source** only (`godot-cpp-src`, `ffmpeg-src`). Preset CMake/Ninja trees live in `_build/<platform>/<preset>/`. `cmake --install` writes `lib/`, `include/`, `bin/`, `godot-cpp/`, and `ffmpeg/` into `_build/<platform>/`. Place a prebuilt Godot 4.3 archive at `_build/<platform>/lib/libgodot-cpp.a` with headers in `_build/<platform>/godot-cpp/gen/include` to skip compiling bindings. Source rebuilds still use `_deps/godot-cpp-src`; do not clone another tree. Do not commit generated binaries or local game data. Do not link Android FFmpeg libraries into desktop builds. `_app/godot-*` is for runnable Godot exports only; do not install libraries into `_app/` or `_prefix/`.
