@@ -1127,7 +1127,11 @@ func _load_prison() -> void:
 	var yaw := deg_to_rad(fposmod(360.0 - heading, 360.0))
 	print("Godowind: new-game start resolved from ", start.get("script_id", ""),
 		" PositionCell ", cell_id, " at ", spawn, " yaw=", yaw)
-	_begin_walk(spawn, yaw, 2.0)
+	# CharGen's PositionCell is already the authored start transform.  A broad
+	# downward snap can pick an unrelated stair/upper-floor collider and move
+	# the player out of the arrival room.  Preserve the ESM position here; door
+	# transitions and save loads still use their own grounding behavior.
+	_begin_walk(spawn, yaw, 0.0, 0.0)
 
 
 func _show_start_error(message: String) -> void:
