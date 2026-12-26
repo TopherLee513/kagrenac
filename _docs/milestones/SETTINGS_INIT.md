@@ -22,6 +22,9 @@ conversion belongs at the adapter/extension boundary described by the planned
 
 ## Implementation checklist
 
+- [x] Add a Godowind TES3 typed view over Keening's generic INI snapshot for global weather timing, per-weather profiles, cloud texture/speed/coverage, and Masser/Secunda settings. Preserve the raw parsed INI (excluding `[Game Files]`) in versioned JSON metadata when runtime or editor baking is requested. Godot 4.3 synthetic smoke test passes; the settings are not yet a Wraithguard-owned portable snapshot or source-fingerprint cache.
+- [x] Feed supported INI weather values into the TES3 sky controller: sunrise/sunset color transitions, weather profile colors, cloud paths and controls, and approximate moon size/visibility/orbit inputs. The moon directions are explicitly approximate; this does not establish visual parity with Morrowind.
+- [ ] Audit and consume all remaining sky/weather keys, including star fades, transition behavior, rain parameters, sound settings, and exact moon positioning. Verify against a running game and actual Morrowind assets.
 - [ ] Inventory every `Morrowind.ini` section and key encountered in real installations. Classify each as immutable installation input, user-adjustable preference, plugin/load-order data, obsolete/unknown, or a value that must be combined with a TES3 `GMST`/`GLOB`. Do not assume a field is invariant until this audit supports it.
 - [ ] Keep Keening's parser lossless and engine-neutral. Add a typed, versioned extraction API for the settings snapshot without changing or saving the source INI.
 - [ ] Define a portable Wraithguard installation-settings snapshot and serialization format. Do not put Godot types, `user://` strings, or UI controls in Wraithguard core.
@@ -43,10 +46,11 @@ conversion belongs at the adapter/extension boundary described by the planned
 
 ## Known starting point
 
-Keening already parses and exposes `Morrowind.ini` sections as strings, and
-Godowind currently wraps the result in a mutable Godot `Resource`. The launcher
-uses `[Game Files]` to order its displayed plugin list, and the native runtime
-also reads those entries when preparing a load order. Godowind already stores
-user options separately in `user://godowind.cfg`, but settings are not yet
-classified against INI/GMST/GLOB sources and no Wraithguard-owned portable
-installation snapshot exists.
+Keening parses and exposes `Morrowind.ini` sections as strings. Godowind now
+builds a typed TES3 weather view and can preserve parsed settings in versioned
+JSON during runtime (`user://`) or editor (`res://`) baking. The sky controller
+uses a subset of weather, time, cloud, and moon fields. This is still a
+Godowind-side adapter/runtime implementation: no Wraithguard-owned portable
+installation snapshot or source-fingerprint cache exists. The full INI audit,
+INI/GMST/GLOB precedence, and exact visual validation remain open. Keep
+`[Game Files]` separate from plugin load-order policy.

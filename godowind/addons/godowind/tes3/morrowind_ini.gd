@@ -42,3 +42,13 @@ func get_game_file_order() -> PackedStringArray:
 	for entry in entries:
 		order.append(str(entry.plugin))
 	return order
+
+
+func to_snapshot() -> Dictionary:
+	return {
+		"path": source_path,
+		"available": available,
+		"sections": sections.duplicate(true),
+		"comments": comments.duplicate(),
+		"error": error_message,
+	}

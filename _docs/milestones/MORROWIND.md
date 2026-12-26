@@ -49,7 +49,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Add distant terrain LOD meshes with density selected by distance and consistent height/texture seams
 - [x] Parse region weather tables and expose them in cell snapshots and baked metadata
 - [x] Select outdoor weather from TES3 REGN weather chances; provide basic fog, sunlight, rain, ash/blight, and snow effects (weather transitions, weather audio, and full visual parity remain open)
-- [ ] Sky, moons and stars
+- [ ] Sky, moons and stars (partial: Morrowind.ini weather colors/timings, cloud texture/speed/coverage, and moon settings now feed the Godot sky controller; exact moon motion, stars, remaining INI controls, and in-game visual parity remain open)
 - [x] Preserve CELL ambient, sun, and fog values; runtime clock drives a basic outdoor day/night cycle
 - [x] Display in-game time, day, month, year, and current weather in the HUD; advance time while exploring on foot
 - [ ] Verify complete directional lighting, time-of-day color, and sky parity

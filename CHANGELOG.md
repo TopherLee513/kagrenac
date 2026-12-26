@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add a typed TES3 `Morrowind.ini` weather view and preserve its supported values in versioned JSON when runtime or editor baking is requested. Feed weather palette/timing, cloud texture and controls, and approximate Masser/Secunda settings into the sky controller. A Godot 4.3 synthetic parse/round-trip smoke test and script parse checks pass; exact moon motion and full in-game sky/weather parity remain open.
 - Use `android-armv8` as the only Kagrenac Android 64-bit platform id (`_build/android-armv8/`, `_deps/android-armv8/`). NDK ABI remains `arm64-v8a`; Godot still names the extension `libgodowind.android.arm64.so`. A future 32-bit tree would be `android-armv7`.
 - Treat `_build/<platform>/` as the install prefix (`lib/`, `include/`, `bin/`, plus `godot-cpp/` and `ffmpeg/`). `_deps/` is third-party source only. Clang installs under `_build/linux-x86_64-clang/`; Android libraries and NDK scratch under `_build/android-armv8/`. Godot 4.3 bindings compile from `_deps/godot-cpp-src` only when `_build/<platform>/lib/libgodot-cpp.a` and `godot-cpp/gen/include` are missing; hashed `_deps/<platform>/godot-cpp/` caches are not used. TES3/TES4-only library presets do not install into the shared prefix.
 - Install `libkeening.a` as core only, with `libkeening_tes3.a` and `libkeening_tes4.a` as separate archives (same split for Wraithguard). Linking `keening` or `wraithguard_core` still pulls both enabled families.

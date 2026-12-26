@@ -41,6 +41,44 @@ static func save_scene(root: Node, game_id: String, plugin_name: String, scene_n
 	return {"ok": true, "path": path}
 
 
+static func settings_path(game_id: String, output_root: String = "user://data_files") -> String:
+	var game := game_id.strip_edges().to_lower()
+	if game not in ["tes3", "tes4", "fo3", "fnv"]:
+		return ""
+	return output_root.path_join(game).path_join("settings/morrowind_world_settings.json")
+
+
+static func save_weather_settings(settings: Dictionary, game_id: String,
+		output_root: String = "user://data_files") -> Dictionary:
+	if game_id.strip_edges().to_lower() != "tes3":
+		return {"ok": false, "error": "Morrowind.ini world settings can only be baked for TES3."}
+	var path := settings_path(game_id, output_root)
+	var error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+	if error != OK:
+		return {"ok": false, "error": "Could not create INI settings output directory (%d)." % error}
+	var temporary_path := path + ".tmp"
+	var file := FileAccess.open(temporary_path, FileAccess.WRITE)
+	if file == null:
+		return {"ok": false, "error": "Could not open baked settings file (%d)." % FileAccess.get_open_error()}
+	file.store_string(JSON.stringify(settings, "\t"))
+	file.flush()
+	if file.get_error() != OK:
+		var write_error := file.get_error()
+		file.close()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+		return {"ok": false, "error": "Could not write baked settings file (%d)." % write_error}
+	file.close()
+	var absolute_path := ProjectSettings.globalize_path(path)
+	var absolute_temp := ProjectSettings.globalize_path(temporary_path)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(absolute_path)
+	error = DirAccess.rename_absolute(absolute_temp, absolute_path)
+	if error != OK:
+		DirAccess.remove_absolute(absolute_temp)
+		return {"ok": false, "error": "Could not finalize baked settings file (%d)." % error}
+	return {"ok": true, "path": path}
+
+
 static func _set_scene_owners(node: Node, scene_root: Node, previous_owners: Array[Dictionary]) -> void:
 	for child in node.get_children():
 		previous_owners.append({"node": child, "owner": child.owner})

@@ -2,6 +2,7 @@ extends VBoxContainer
 class_name KagrenacLauncherBuildMenu
 
 const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
+const WeatherINI = preload("res://addons/godowind/tes3/weather_ini.gd")
 
 var _runtime: Node
 var _game_id := "tes3"
@@ -113,10 +114,15 @@ func _export_load_order() -> void:
 	_status.text = "Writing merged Kagrenac.km…"
 	await get_tree().process_frame
 	var result := str(_runtime.bake_keening_world_cache())
+	var settings_result := _bake_weather_settings()
 	if result.is_empty():
 		_status.text = str(_runtime.get_last_error())
 	else:
 		_status.text = "Merged load order exported: %s" % result
+		if bool(settings_result.get("ok", false)):
+			_status.text += "\nMorrowind.ini world settings: %s" % settings_result.path
+		else:
+			_status.text += "\nWorld settings were not cached: %s" % settings_result.get("error", "unknown error")
 	_finish_operation()
 
 
@@ -126,6 +132,7 @@ func _bake_cells() -> void:
 	if not await _load_selected_order():
 		_finish_operation()
 		return
+	var settings_result := _bake_weather_settings()
 	var cells: PackedStringArray = _runtime.list_interior_cells()
 	for exterior in _runtime.list_exterior_cells():
 		cells.append(exterior)
@@ -158,6 +165,10 @@ func _bake_cells() -> void:
 		if int(_progress.value) % 4 == 0:
 			await get_tree().process_frame
 	_status.text = "Cell bake finished: %d saved, %d skipped. Output: user://data_files/%s/cells/" % [saved, skipped, _game_id]
+	if bool(settings_result.get("ok", false)):
+		_status.text += "\nMorrowind.ini world settings: %s" % settings_result.path
+	else:
+		_status.text += "\nWorld settings were not cached: %s" % settings_result.get("error", "unknown error")
 	_finish_operation()
 
 
@@ -167,6 +178,7 @@ func _bake_terrain() -> void:
 	if not await _load_selected_order():
 		_finish_operation()
 		return
+	var settings_result := _bake_weather_settings()
 	var cells: PackedStringArray = _runtime.list_exterior_cells()
 	if cells.is_empty():
 		_status.text = "The selected load order contains no exterior LAND cells."
@@ -200,7 +212,18 @@ func _bake_terrain() -> void:
 		if int(_progress.value) % 4 == 0:
 			await get_tree().process_frame
 	_status.text = "Terrain bake finished: %d tiles saved, %d skipped. Outputs are loadable Godot scenes with LAND meshes under user://data_files/%s/terrain/scenes/." % [saved, skipped, _game_id]
+	if bool(settings_result.get("ok", false)):
+		_status.text += "\nMorrowind.ini world settings: %s" % settings_result.path
+	else:
+		_status.text += "\nWorld settings were not cached: %s" % settings_result.get("error", "unknown error")
 	_finish_operation()
+
+
+func _bake_weather_settings() -> Dictionary:
+	var settings = WeatherINI.from_snapshot(_runtime.read_morrowind_ini())
+	if not settings.available:
+		return {"ok": false, "error": settings.error_message}
+	return RuntimeBaker.save_weather_settings(settings.portable_dictionary(), _game_id)
 
 
 func _clear_runtime_data() -> void:

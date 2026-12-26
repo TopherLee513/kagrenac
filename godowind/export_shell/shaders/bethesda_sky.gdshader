@@ -9,6 +9,15 @@ uniform sampler2D weather_sky : source_color, filter_linear, repeat_enable;
 uniform bool use_weather_sky = false;
 uniform sampler2D moon_texture : source_color, filter_linear, repeat_disable;
 uniform bool use_moon_texture = false;
+uniform bool use_ini_sky_color = false;
+uniform vec3 ini_sky_color = vec3(0.35, 0.45, 0.55);
+uniform float ini_cloud_coverage = 1.0;
+uniform vec3 masser_direction = vec3(0.0, 0.25, 1.0);
+uniform vec3 secunda_direction = vec3(0.0, 0.25, 1.0);
+uniform float masser_size = 94.0;
+uniform float secunda_size = 40.0;
+uniform float masser_visible = 0.0;
+uniform float secunda_visible = 0.0;
 uniform bool enhanced_clouds = true;
 uniform bool god_rays_enabled = false;
 uniform float cloud_motion = 0.0018;
@@ -55,6 +64,9 @@ void sky() {
 	if (use_weather_sky && daylight > 0.01) {
 		vec3 authored_sky = texture(weather_sky, sky_uv).rgb;
 		color = mix(color, authored_sky, daylight * 0.86);
+	}
+	if (use_ini_sky_color) {
+		color = mix(color, ini_sky_color, 0.28);
 	}
 	if (use_starfield) {
 		vec3 stars = texture(starfield, sky_uv).rgb;
@@ -108,17 +120,30 @@ void sky() {
 		float rays = ray_bands * ray_falloff * horizon_fade * daylight;
 		color += mix(vec3(1.0, 0.57, 0.30), vec3(1.0, 0.86, 0.62), daylight) * rays * 0.17;
 	}
-	float moon_dot = max(dot(direction, -sun_dir), 0.0);
-	float moon_disc = smoothstep(cos(0.010), cos(0.004), moon_dot) * night;
-	if (use_moon_texture && moon_dot > 0.0) {
-		vec3 moon_right = normalize(cross(-sun_dir, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
-		vec3 moon_up = normalize(cross(moon_right, -sun_dir));
-		vec2 moon_uv = vec2(dot(direction, moon_right), dot(direction, moon_up)) * 8.0 + 0.5;
-		float moon_mask = 1.0 - smoothstep(0.06, 0.085, length(moon_uv - 0.5));
-		vec4 moon = texture(moon_texture, moon_uv);
-		color += moon.rgb * moon_mask * night * max(moon.a, 0.55) * 0.9;
+	float masser_radius = 0.011 * clamp(masser_size / 94.0, 0.35, 1.4);
+	float secunda_radius = 0.011 * clamp(secunda_size / 94.0, 0.25, 1.0);
+	float masser_dot = dot(direction, normalize(masser_direction));
+	float secunda_dot = dot(direction, normalize(secunda_direction));
+	float masser_disc = (1.0 - smoothstep(cos(masser_radius * 0.78),
+		cos(masser_radius), masser_dot)) * night * masser_visible;
+	float secunda_disc = (1.0 - smoothstep(cos(secunda_radius * 0.78),
+		cos(secunda_radius), secunda_dot)) * night * secunda_visible;
+	if (use_moon_texture) {
+		vec3 masser_right = normalize(cross(masser_direction, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+		vec3 masser_up = normalize(cross(masser_right, masser_direction));
+		vec2 masser_uv = vec2(dot(direction, masser_right), dot(direction, masser_up))
+			/ max(sin(masser_radius), 0.0001) * 0.5 + 0.5;
+		vec4 masser = texture(moon_texture, masser_uv);
+		color += masser.rgb * masser_disc * max(masser.a, 0.55) * 0.9;
+		vec3 secunda_right = normalize(cross(secunda_direction, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+		vec3 secunda_up = normalize(cross(secunda_right, secunda_direction));
+		vec2 secunda_uv = vec2(dot(direction, secunda_right), dot(direction, secunda_up))
+			/ max(sin(secunda_radius), 0.0001) * 0.5 + 0.5;
+		vec4 secunda = texture(moon_texture, secunda_uv);
+		color += secunda.rgb * secunda_disc * max(secunda.a, 0.55) * 0.85;
 	} else {
-		color += vec3(0.62, 0.72, 0.94) * moon_disc * 0.82;
+		color += vec3(0.62, 0.72, 0.94) * masser_disc * 0.82;
+		color += vec3(0.70, 0.77, 0.91) * secunda_disc * 0.72;
 	}
 	COLOR = color;
 }

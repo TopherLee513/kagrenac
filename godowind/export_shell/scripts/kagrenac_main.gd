@@ -25,6 +25,7 @@ const CharacterCreation = preload("res://addons/godowind/tes3/character_creation
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
 const TouchHudScene = preload("res://scenes/touch_hud.tscn")
 const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
+const WeatherIniResource = preload("res://addons/godowind/tes3/weather_ini.gd")
 const DoorActivator = preload("res://addons/godowind/tes3/door_activator.gd")
 const WorldClock = preload("res://scripts/world_clock.gd")
 const WeatherRules = preload("res://scripts/weather_rules.gd")
@@ -64,6 +65,7 @@ var launcher_menu: Node
 
 var runtime: Node3D
 var morrowind_ini
+var morrowind_weather_ini
 var _settings := {}
 var _launcher_music_key := ""
 var _launcher_art_key := ""
@@ -600,8 +602,23 @@ func _refresh_plugins() -> void:
 		menu.set_build_context(game_id, resolved_path, PackedStringArray())
 		status_label.text = "Cannot access folder: %s. Check the path and Android file permission." % resolved_path
 		return
-	morrowind_ini = MorrowindIniResource.from_snapshot(runtime.read_morrowind_ini())
+	var ini_snapshot: Dictionary = runtime.read_morrowind_ini() if game_id == "tes3" else {
+		"path": "", "available": false, "sections": {}, "comments": PackedStringArray(), "error": ""
+	}
+	morrowind_ini = MorrowindIniResource.from_snapshot(ini_snapshot)
+	morrowind_weather_ini = WeatherIniResource.from_snapshot(morrowind_ini.to_snapshot())
+	if game_id == "tes3" and not morrowind_weather_ini.available:
+		for baked_path in ["user://data_files/tes3/settings/morrowind_world_settings.json",
+			"res://data_files/tes3/settings/morrowind_world_settings.json"]:
+			var baked_settings = WeatherIniResource.load_portable_file(baked_path)
+			if baked_settings.available:
+				morrowind_weather_ini = baked_settings
+				morrowind_ini = MorrowindIniResource.from_snapshot(baked_settings.source_ini)
+				break
 	runtime.set_meta("tes3_morrowind_ini", morrowind_ini)
+	runtime.set_meta("tes3_weather_ini", morrowind_weather_ini.portable_dictionary())
+	if _sky_controller != null:
+		_sky_controller.set_morrowind_weather_ini(morrowind_weather_ini)
 	var plugins: PackedStringArray = runtime.scan_plugins()
 	var plugin_headers: Dictionary = {}
 	for header in runtime.inspect_plugin_headers():
@@ -1452,21 +1469,41 @@ func _tes4_color(raw_value: Variant) -> Color:
 func _update_day_night(_delta: float) -> void:
 	if not _exterior_lighting:
 		return
-	var daylight := clampf(sin((game_hour - 6.0) * TAU / 24.0), 0.0, 1.0)
+	var uses_tes3_ini := game_id == "tes3" and morrowind_weather_ini != null \
+		and bool(morrowind_weather_ini.available)
+	var daylight: float = morrowind_weather_ini.daylight(game_hour) if uses_tes3_ini \
+		else clampf(sin((game_hour - 6.0) * TAU / 24.0), 0.0, 1.0)
 	var sun: DirectionalLight3D = $World/Sun
-	sun.rotation_degrees.x = -90.0 * sin((game_hour - 6.0) * TAU / 24.0)
+	if uses_tes3_ini:
+		var daylight_span: float = fposmod(morrowind_weather_ini.sunset_time \
+			- morrowind_weather_ini.sunrise_time, 24.0)
+		var sun_phase := fposmod(game_hour - morrowind_weather_ini.sunrise_time, 24.0)
+		sun.rotation_degrees.x = -90.0 * sin(sun_phase * PI / maxf(daylight_span, 0.001))
+	else:
+		sun.rotation_degrees.x = -90.0 * sin((game_hour - 6.0) * TAU / 24.0)
 	var weather_sunlight := float(weather_effects.call("sunlight_multiplier"))
 	sun.light_energy = 0.035 + daylight * 1.25 * weather_sunlight
-	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_color = morrowind_weather_ini.color_at(_active_weather, "Sun", game_hour) \
+		if uses_tes3_ini else Color(1.0, 0.94, 0.82)
 	var env: Environment = $World/Environment.environment
 	env.ambient_light_energy = 0.12 + daylight * 0.82 * lerpf(weather_sunlight, 1.0, 0.32)
+	if uses_tes3_ini:
+		env.ambient_light_color = morrowind_weather_ini.color_at(_active_weather, "Ambient", game_hour)
 	var weather_fog := float(weather_effects.call("fog_density"))
 	env.fog_enabled = weather_fog > 0.0
 	if env.fog_enabled:
-		env.fog_light_color = Color(0.42, 0.24, 0.18) if _active_weather == 7 else Color(0.48, 0.49, 0.52)
-		env.fog_density = weather_fog
+		env.fog_light_color = morrowind_weather_ini.color_at(_active_weather, "Fog", game_hour) \
+			if uses_tes3_ini else (Color(0.42, 0.24, 0.18) if _active_weather == 7 else Color(0.48, 0.49, 0.52))
+		var fog_scale := 1.0
+		if uses_tes3_ini:
+			var profile: Dictionary = morrowind_weather_ini.weather_profile(_active_weather)
+			var day_depth := float(profile.get("Land Fog Day Depth", 1.0))
+			var night_depth := float(profile.get("Land Fog Night Depth", day_depth))
+			fog_scale = 1.0 / maxf(lerpf(night_depth, day_depth, daylight), 0.1)
+		env.fog_density = weather_fog * fog_scale
 	if _sky_controller != null:
-		_sky_controller.set_world_state(game_id, _active_weather, sun.global_transform.basis.z)
+		_sky_controller.set_world_state(game_id, _active_weather, sun.global_transform.basis.z,
+			game_hour, game_day, game_month, game_year)
 
 
 func _apply_weather_for_cell(cell_data) -> void:
@@ -2537,6 +2574,12 @@ func _bake_current_cell_scene() -> void:
 	if not _in_interior:
 		cell_name += "_%d_%d" % [int(cell.get_meta("kagrenac_grid_x", 0)), int(cell.get_meta("kagrenac_grid_y", 0))]
 	var result: Dictionary = RuntimeBaker.save_scene(cell, game_id, "Kagrenac.km", cell_name)
+	if morrowind_weather_ini != null and morrowind_weather_ini.available:
+		var settings_result: Dictionary = RuntimeBaker.save_weather_settings(
+			morrowind_weather_ini.portable_dictionary(), game_id)
+		if not bool(settings_result.get("ok", false)):
+			_pause_menu.show_message("Cell saved, but Morrowind.ini settings could not be baked: %s" % settings_result.get("error", "unknown error"))
+			return
 	_pause_menu.show_message(str(result.get("path", "")) if bool(result.get("ok", false)) else str(result.get("error", "Cell bake failed.")))
 
 

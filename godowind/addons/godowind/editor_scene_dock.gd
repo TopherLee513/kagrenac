@@ -2,6 +2,8 @@
 extends VBoxContainer
 
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
+const WeatherINI = preload("res://addons/godowind/tes3/weather_ini.gd")
+const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
 
 var game_id := "tes3"
 var data_files := ""
@@ -83,7 +85,12 @@ func _on_build_cell_pressed() -> void:
 	if err != OK:
 		status.text = "Could not save %s (%s)." % [output, error_string(err)]
 		return
+	var settings_result := _save_weather_settings(_runtime, "res://data_files")
 	status.text = "Saved CELL scene: %s" % output
+	if bool(settings_result.get("ok", false)):
+		status.text += "\nMorrowind.ini world settings: %s" % settings_result.path
+	else:
+		status.text += "\nWorld settings were not baked: %s" % settings_result.get("error", "unknown error")
 
 func _on_bake_game_pressed() -> void:
 	if game_id != "tes3":
@@ -101,6 +108,7 @@ func _on_bake_game_pressed() -> void:
 		status.text = str(runtime.call("get_last_error"))
 		runtime.free()
 		return
+	var settings_result := _save_weather_settings(runtime, "res://data_files")
 	var output := ProjectSettings.globalize_path("res://data_files/%s/Kagrenac.km" % game_id)
 	var result := str(runtime.call("bake_keening_world_cache", output))
 	if result.is_empty():
@@ -133,3 +141,16 @@ func _on_bake_game_pressed() -> void:
 			saved += 1
 	runtime.free()
 	status.text = "Rebuilt %d/%d CELL scenes plus Kagrenac.km under res://data_files/%s/." % [saved, names.size(), game_id]
+	if bool(settings_result.get("ok", false)):
+		status.text += "\nMorrowind.ini world settings: %s" % settings_result.path
+	else:
+		status.text += "\nWorld settings were not baked: %s" % settings_result.get("error", "unknown error")
+
+
+func _save_weather_settings(runtime: Node, output_root: String) -> Dictionary:
+	if game_id != "tes3":
+		return {"ok": false, "error": "Morrowind.ini applies only to TES3."}
+	var settings = WeatherINI.from_snapshot(runtime.call("read_morrowind_ini"))
+	if not settings.available:
+		return {"ok": false, "error": settings.error_message}
+	return RuntimeBaker.save_weather_settings(settings.portable_dictionary(), game_id, output_root)

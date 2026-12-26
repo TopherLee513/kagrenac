@@ -8,6 +8,8 @@ var _enhanced_sky: Sky
 var _fallback_sky: Sky
 var _runtime: Node
 var _sky_textures: Dictionary = {}
+var _morrowind_weather_ini: Resource
+var _current_weather_id: int = 0
 
 
 func attach(world_environment: WorldEnvironment, game_id: String, runtime: Node = null) -> void:
@@ -39,13 +41,37 @@ func set_game(game_id: String) -> void:
 	_material.set_shader_parameter("world_style", 1 if game_id.to_lower() in ["tes4", "oblivion"] else 0)
 
 
-func set_world_state(game_id: String, weather_id: int, sun_direction: Vector3) -> void:
+func set_morrowind_weather_ini(settings: Resource) -> void:
+	_morrowind_weather_ini = settings
+	if _material != null:
+		_select_weather_texture(_current_weather_id)
+
+
+func set_world_state(game_id: String, weather_id: int, sun_direction: Vector3,
+		game_hour: float = 12.0, game_day: int = 1, _game_month: int = 1,
+		_game_year: int = 427) -> void:
 	if _material == null:
 		return
 	set_game(game_id)
+	_current_weather_id = weather_id
 	_material.set_shader_parameter("weather_id", weather_id)
 	_material.set_shader_parameter("sun_direction", sun_direction.normalized())
 	_select_weather_texture(weather_id)
+	var ini_enabled: bool = game_id.to_lower() == "tes3" and _morrowind_weather_ini != null \
+		and _morrowind_weather_ini.available
+	_material.set_shader_parameter("use_ini_sky_color", ini_enabled)
+	if ini_enabled:
+		_material.set_shader_parameter("ini_sky_color",
+			_morrowind_weather_ini.color_at(weather_id, "Sky", game_hour))
+		var profile: Dictionary = _morrowind_weather_ini.weather_profile(weather_id)
+		var cloud_speed := float(profile.get("Cloud Speed", 1.25))
+		_material.set_shader_parameter("cloud_motion", 0.0018 * cloud_speed)
+		_material.set_shader_parameter("ini_cloud_coverage",
+			clampf(float(profile.get("Clouds Maximum Percent", 1.0)), 0.0, 1.0))
+		_apply_moon_settings(game_hour, game_day)
+	else:
+		_material.set_shader_parameter("masser_visible", 0.0)
+		_material.set_shader_parameter("secunda_visible", 0.0)
 
 
 func set_clouds_enabled(enabled: bool) -> void:
@@ -87,13 +113,55 @@ func _load_texture(path: String) -> Image:
 func _select_weather_texture(weather_id: int) -> void:
 	if _runtime == null or _material == null:
 		return
+	var ini_path: String = _morrowind_weather_ini.cloud_texture(weather_id) \
+		if _morrowind_weather_ini != null and _morrowind_weather_ini.available else ""
 	var paths := PackedStringArray(["Textures/Tx_Sky_Clear.dds", "Textures/Tx_Sky_Cloudy.dds",
 		"Textures/Tx_Sky_Foggy.dds", "Textures/Tx_Sky_Overcast.dds",
 		"Textures/Tx_Sky_Rainy.dds", "Textures/Tx_Sky_Thunder.dds",
 		"Textures/Tx_Sky_Ashstorm.dds", "Textures/Tx_Sky_Blight.dds",
 		"Textures/Tx_BM_Sky_Snow.dds", "Textures/Tx_BM_Sky_Blizzard.dds"])
-	var path: String = paths[clampi(weather_id, 0, paths.size() - 1)]
+	var path: String = ini_path if not ini_path.is_empty() \
+		else paths[clampi(weather_id, 0, paths.size() - 1)]
 	var image: Image = _load_texture(path)
 	_material.set_shader_parameter("use_weather_sky", image != null)
 	if image != null:
 		_material.set_shader_parameter("weather_sky", ImageTexture.create_from_image(image))
+
+
+func _apply_moon_settings(game_hour: float, game_day: int) -> void:
+	if _morrowind_weather_ini == null or not _morrowind_weather_ini.available:
+		return
+	for moon_name in ["masser", "secunda"]:
+		var moon: Dictionary = _morrowind_weather_ini.moons.get(moon_name, {})
+		var visible: float = _moon_visibility(moon, game_hour)
+		var size := float(moon.get("size", 94.0 if moon_name == "masser" else 40.0))
+		var offset := float(moon.get("axis_offset", 0.0))
+		var speed := float(moon.get("speed", 0.5))
+		var daily_increment := float(moon.get("daily_increment", 1.0))
+		# The INI gives the orbit rate and offset in game units. This compact
+		# orbit is an approximation until the engine's full lunar ephemeris is
+		# reconstructed; it does ensure the two authored speeds/sizes/fades are
+		# represented rather than drawing a single fixed moon.
+		var azimuth := deg_to_rad(fposmod(offset + (game_day - 1) * daily_increment
+			+ game_hour * speed * 24.0, 360.0))
+		var elevation := 0.28 + 0.24 * sin(azimuth)
+		var direction := Vector3(cos(azimuth) * cos(elevation), sin(elevation),
+			sin(azimuth) * cos(elevation)).normalized()
+		var prefix: String = str(moon_name) + "_"
+		_material.set_shader_parameter(prefix + "size", size)
+		_material.set_shader_parameter(prefix + "direction", direction)
+		_material.set_shader_parameter(prefix + "visible", visible)
+
+
+func _moon_visibility(moon: Dictionary, game_hour: float) -> float:
+	if moon.is_empty():
+		return 0.0
+	var fade_in_start := float(moon.get("fade_in_start", 14.0))
+	var fade_in_finish := float(moon.get("fade_in_finish", 15.0))
+	var fade_out_start := float(moon.get("fade_out_start", 7.0))
+	var fade_out_finish := float(moon.get("fade_out_finish", 10.0))
+	if game_hour >= fade_in_start and game_hour < fade_in_finish:
+		return smoothstep(fade_in_start, fade_in_finish, game_hour)
+	if game_hour >= fade_out_start and game_hour < fade_out_finish:
+		return 1.0 - smoothstep(fade_out_start, fade_out_finish, game_hour)
+	return 0.0 if game_hour >= fade_out_finish and game_hour < fade_in_start else 1.0
