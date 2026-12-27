@@ -45,6 +45,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <unordered_map>
 #include <string>
@@ -296,6 +297,7 @@ private:
     std::map<std::string, godot::Ref<godot::Image>> m_item_icon_cache;
     std::map<std::string, godot::Ref<godot::ArrayMesh>> m_nif_mesh_cache;
     std::map<std::string, godot::Ref<godot::AudioStream>> m_sound_stream_cache;
+    std::set<keening::tes4::FormID> m_loaded_tes4_reference_cells;
     std::size_t m_footstep_sound_cursor = 0;
     godot::Ref<godot::Shader> m_land_shader;
     godot::AudioStreamPlayer* m_music_player = nullptr;
@@ -328,6 +330,8 @@ private:
     godot::Node3D* load_tes4_cell_into(const godot::String& cell_id, godot::Node3D* parent);
     godot::Node3D* load_tes4_cell_record_into(
         const keening::tes4::CellRecord& cell, godot::Node3D* parent, bool register_for_unload = true);
+    bool load_tes4_region_cell_content(keening::tes4::FormID worldspace_id,
+                                       int grid_x, int grid_y, int radius);
 
     const keening::tes3::CellRecord* find_cell(const std::string& id) const;
     const keening::tes3::LightRecord* find_light(const std::string& id) const;

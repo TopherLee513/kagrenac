@@ -1504,7 +1504,8 @@ bool RecordParser::parse_all(const ESMReader& reader, WorldData& world) {
     return parse_layer(reader, world);
 }
 
-bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
+bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world,
+                               bool index_all_reference_parents) {
     ParseContext ctx{world, *this, reader.game_id()};
     const auto& registry = tes4_record_registry();
     const auto is_placed_reference = [](const ESMRecord& record) {
@@ -1519,11 +1520,13 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
     // container reader indexes reference parents from lightweight record
     // headers even when their bodies are filtered out, avoiding a full
     // reference materialization pass just to enable cell transitions.
-    for (const auto& [reference_id, parent] : reader.reference_parent_index()) {
-        if ((parent.record_flags & 0x00000020u) != 0)
-            world.reference_parent_by_id.erase(reference_id);
-        else
-            world.reference_parent_by_id[reference_id] = parent.parent_form_id;
+    if (index_all_reference_parents) {
+        for (const auto& [reference_id, parent] : reader.reference_parent_index()) {
+            if ((parent.record_flags & 0x00000020u) != 0)
+                world.reference_parent_by_id.erase(reference_id);
+            else
+                world.reference_parent_by_id[reference_id] = parent.parent_form_id;
+        }
     }
 
     // CELL records are full FormID overrides. Keep one effective cell per ID,

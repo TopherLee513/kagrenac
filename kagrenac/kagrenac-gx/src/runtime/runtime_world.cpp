@@ -28,10 +28,14 @@
 #include <wraithguard/core/model_assets.hpp>
 #include <wraithguard/core/tes4_actor.hpp>
 
+#include <keening/esm_reader.hpp>
+#include <keening/tes4/record_parser.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <set>
 #include <string>
@@ -101,7 +105,54 @@ godot::Node3D* GodowindRuntime::load_terrain_world(
         m_last_error = "Invalid TES4 worldspace FormID.";
         return nullptr;
     }
+    if (!load_tes4_region_cell_content(static_cast<keening::tes4::FormID>(worldspace_id),
+                                       grid_x, grid_y, 0))
+        return nullptr;
     return load_tes4_terrain(static_cast<keening::tes4::FormID>(worldspace_id), grid_x, grid_y, parent);
+}
+
+bool GodowindRuntime::load_tes4_region_cell_content(
+    keening::tes4::FormID worldspace_id, int grid_x, int grid_y, int radius) {
+    std::set<keening::tes4::FormID> target_cells;
+    for (int y = grid_y - radius; y <= grid_y + radius; ++y) {
+        for (int x = grid_x - radius; x <= grid_x + radius; ++x) {
+            const auto land = m_tes4_world.lands_by_world_grid.find(
+                std::to_string(worldspace_id) + ":" + std::to_string(x) + "_" + std::to_string(y));
+            if (land != m_tes4_world.lands_by_world_grid.end() && land->second && land->second->cell_id != 0)
+                target_cells.insert(land->second->cell_id);
+        }
+    }
+    for (const auto loaded : m_loaded_tes4_reference_cells) target_cells.erase(loaded);
+    if (target_cells.empty()) return true;
+
+    static const std::set<std::string> cell_content_types = {"CELL", "REFR", "ACHR", "ACRE"};
+    keening::tes4::WorldData scoped_world;
+    keening::tes4::RecordParser parser;
+    bool semantic_ok = true;
+    const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
+        : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
+    for (const auto& name : m_plugin_load_order) {
+        const std::filesystem::path path = std::filesystem::path(m_data_files) / name;
+        keening::ESMReader reader;
+        if (!reader.load_types_for_cell_ids(path.string(), cell_content_types, target_cells, game)) {
+            m_last_error = "Failed to read placed references for exterior region from " + name + ": " + reader.last_error();
+            return false;
+        }
+        semantic_ok = parser.parse_layer(reader, scoped_world, false) && semantic_ok;
+    }
+
+    for (auto& scoped_cell : scoped_world.cells) {
+        const auto cell = m_tes4_world.cells_by_id.find(scoped_cell.form_id);
+        if (cell == m_tes4_world.cells_by_id.end() || !cell->second) continue;
+        cell->second->references = std::move(scoped_cell.references);
+        cell->second->creature_ids = std::move(scoped_cell.creature_ids);
+        m_loaded_tes4_reference_cells.insert(scoped_cell.form_id);
+    }
+    keening::tes4::RecordParser::build_indexes(m_tes4_world);
+    if (!semantic_ok)
+        godot::UtilityFunctions::push_warning("GodowindRuntime: some exterior CELL reference fields were malformed; supported references remain available.");
+    m_last_error.clear();
+    return true;
 }
 
 int GodowindRuntime::load_terrain_region_world(
@@ -121,6 +172,7 @@ int GodowindRuntime::load_terrain_region_world(
     const auto world = static_cast<keening::tes4::FormID>(worldspace_id);
     if (radius < 0) radius = 0;
     if (radius > 8) radius = 8;
+    if (!load_tes4_region_cell_content(world, grid_x, grid_y, radius)) return 0;
     const auto lod_for = [&](int x, int y) {
         const int distance = std::max(std::abs(x - grid_x), std::abs(y - grid_y));
         return distance >= 5 ? 4 : distance >= 2 ? 2 : 1;

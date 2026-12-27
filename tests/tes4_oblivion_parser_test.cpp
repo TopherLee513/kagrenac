@@ -1682,6 +1682,18 @@ int main(int argc, char** argv) {
         assert(scoped_reader.reference_parent_index().at(0x44).parent_form_id == 0x43);
         assert(scoped_reader.records_of_type("CELL").size() == 1);
         assert(scoped_reader.records_of_type("STAT").size() == 1);
+
+        keening::ESMReader batched_reader;
+        assert(batched_reader.load_types_for_cells(scoped_path.string(), {"CELL", "REFR"},
+            {"TestCell", "OtherCell"}, game));
+        assert(batched_reader.records_of_type("CELL").size() == 2);
+        assert(batched_reader.records_of_type("REFR").size() == 2);
+
+        keening::ESMReader id_reader;
+        assert(id_reader.load_types_for_cell_ids(scoped_path.string(), {"CELL", "REFR"},
+            {printable_cell_form_id, 0x43}, game));
+        assert(id_reader.records_of_type("CELL").size() == 2);
+        assert(id_reader.records_of_type("REFR").size() == 2);
         fs::remove(scoped_path);
     }
 

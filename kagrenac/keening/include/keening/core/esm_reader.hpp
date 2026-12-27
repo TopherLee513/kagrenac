@@ -50,6 +50,12 @@ public:
     /** Load shared record types and placed references for one TES4-family CELL EDID. */
     bool load_types_for_cell(const std::string& file_path, const std::set<std::string>& types,
                              const std::string& cell_editor_id, GameId game_hint);
+    /** Load shared types and placed references for a batch of TES4-family CELL EDIDs in one GRUP scan. */
+    bool load_types_for_cells(const std::string& file_path, const std::set<std::string>& types,
+                              const std::set<std::string>& cell_editor_ids, GameId game_hint);
+    /** Load shared types and placed references for known TES4-family CELL FormIDs in one scan. */
+    bool load_types_for_cell_ids(const std::string& file_path, const std::set<std::string>& types,
+                                 const std::set<uint32_t>& cell_form_ids, GameId game_hint);
     bool load_type(const std::string& file_path, const std::string& type) {
         return load_types(file_path, std::set<std::string>{type});
     }
@@ -93,8 +99,10 @@ private:
     EsmFormat m_format = EsmFormat::Unknown;
     GameId m_game_id = GameId::Unknown;
     std::string m_error;
-    std::string m_cell_editor_id_filter;
-    uint32_t m_cell_filter_form_id = 0;
+    std::set<std::string> m_cell_editor_id_filters;
+    std::set<std::string> m_cell_filter_matched_editor_ids;
+    std::set<uint32_t> m_cell_filter_form_ids;
+    bool m_collecting_cell_filter_ids = false;
 
     bool read_exact(std::ifstream& f, void* buf, size_t n);
 

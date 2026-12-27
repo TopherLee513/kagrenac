@@ -1089,6 +1089,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_prefetched_asset_bytes.clear();
     m_world = keening::tes3::WorldData{};
     m_tes4_world = keening::tes4::WorldData{};
+    m_loaded_tes4_reference_cells.clear();
     m_model_index = {};
     m_tes3_item_catalog = {};
     m_tes3_player_inventory = {};
@@ -1171,6 +1172,7 @@ bool GodowindRuntime::load_game_for_cell(const godot::PackedStringArray& selecte
     m_prefetched_asset_bytes.clear();
     m_world = keening::tes3::WorldData{};
     m_tes4_world = keening::tes4::WorldData{};
+    m_loaded_tes4_reference_cells.clear();
     m_model_index = {};
     return load_tes4_plugins(selected_plugins, gd_to_std(cell_editor_id));
 }
@@ -1232,18 +1234,23 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
         m_prefetched_asset_bytes.clear();
         m_world = keening::tes3::WorldData{};
         m_tes4_world = keening::tes4::WorldData{};
+        m_loaded_tes4_reference_cells.clear();
         m_model_index = {};
 
-        // Terrain reconstruction needs world/cell coordinates, LAND geometry,
-        // and the landscape texture lookup records. Avoid reading every placed
-        // object, actor, and inventory record just to build a terrain tile.
+        // Cache world/cell coordinates, LAND geometry, landscape materials,
+        // and base object definitions once. Placed references remain scoped to
+        // the requested region and are loaded in one batch before tile builds.
         static const std::set<std::string> terrain_record_types = {
-            "WRLD", "CELL", "LAND", "LTEX", "TXST", "REGN", "WTHR", "CLMT", "WATR"
+            "WRLD", "CELL", "LAND", "LTEX", "TXST", "REGN", "WTHR", "CLMT", "WATR", "GRAS", "TREE",
+            "STAT", "SCOL", "MSTT", "FURN", "CONT", "DOOR", "ACTI", "LIGH", "KEYM", "FLST",
+            "WEAP", "AMMO", "ARMO", "ARMA", "CLOT", "BOOK", "ALCH", "INGR", "MISC",
+            "NPC_", "CREA", "RACE", "HDPT", "HAIR", "EYES", "BPTD", "CLAS", "FACT", "PACK"
         };
         keening::tes4::RecordParser parser;
         const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
             : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
         int loaded = 0;
+        bool semantic_ok = true;
         for (const auto& name : m_plugin_load_order) {
             const fs::path path = fs::path(m_data_files) / name;
             keening::ESMReader reader;
@@ -1251,10 +1258,7 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
                 m_last_error = "Failed to load terrain records from " + name + ": " + reader.last_error();
                 return false;
             }
-            if (!parser.parse_layer(reader, m_tes4_world)) {
-                m_last_error = "Failed to interpret TES4-family terrain records in " + name;
-                return false;
-            }
+            semantic_ok = parser.parse_layer(reader, m_tes4_world) && semantic_ok;
             ++loaded;
         }
         keening::tes4::RecordParser::build_indexes(m_tes4_world);
@@ -1267,6 +1271,8 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
             " lands=", static_cast<int64_t>(m_tes4_world.lands.size()),
             " worlds=", static_cast<int64_t>(list_terrain_worldspaces().size()),
             " archives=", static_cast<int64_t>(m_bsas.size()));
+        if (!semantic_ok)
+            godot::UtilityFunctions::push_warning("GodowindRuntime: some non-terrain semantic records were malformed; valid terrain and definitions remain available.");
         m_last_error.clear();
         m_world_loaded = true;
         return true;

@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Batch-load placed TES4-family references for the requested exterior terrain region, then realize those references with the streamed LAND tiles. Installed Godot 4.3 smoke probes built Oblivion worldspace-60 grid `0_0` (170 placed references, 122 rendered objects, 122 placed-reference colliders), Fallout 3 worldspace-60 grid `0_0` (77/67/6), and New Vegas worldspace 880700 grid `0_0` (56/44/0). The complete tile roots had 124/123, 69/7, and 46/1 mesh/collision nodes respectively, including terrain. These are single-tile smokes; continuous traversal, visual/material validation, and collision inspection remain open.
 - Decode TES4-family door `XTEL` destinations into a door-reference FormID and transform; index reference-parent CELL IDs directly from lightweight record headers, so scoped loads can resolve the target cell without retaining every placed-reference body.
 - Retail Godot 4.3 starting-cell smoke resolves XTEL destination metadata on 4/11 Imperial Dungeon, 3/9 Vault 101, and 1/2 Doc Mitchell's House doors. This verifies destination metadata only; actual traversal and exterior streaming remain open.
 - Verify an installed Morrowind exterior tile at grid `0_-9`: 13 terrain texture layers resolve with no missing texture assets, and the assembled root contains 203 mesh instances and 127 collision shapes. Three attached leveled-list references still lack a resolved mesh.
