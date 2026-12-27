@@ -165,6 +165,10 @@ struct CellReference {
     FormID linked_reference_id = 0;      // XLKR
     FormID target_id = 0;                // XTRG
     FormID emittance_id = 0;             // XEMI
+    FormID destination_reference_id = 0; // XTEL - destination door REFR FormID
+    Vector3 destination_position;        // XTEL - destination position
+    Vector3 destination_rotation;        // XTEL - destination rotation
+    bool has_destination = false;        // valid XTEL destination tuple
 };
 
 // ─── WORLD BUILDING ─────────────────────────────────────────────────────────
@@ -1653,6 +1657,7 @@ struct WorldData {
     std::map<FormID, TreeRecord*> trees_by_id;
     std::map<FormID, CellRecord*> cells_by_id;
     std::map<std::string, CellRecord*> cells_by_editor_id;
+    std::map<FormID, FormID> reference_parent_by_id; // REFR FormID -> containing CELL FormID
     std::map<std::string, LandRecord*> lands_by_grid;
     std::map<std::string, LandRecord*> lands_by_world_grid;
     std::map<FormID, LandRecord*> lands_by_id;

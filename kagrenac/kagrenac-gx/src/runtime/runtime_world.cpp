@@ -624,6 +624,32 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
                 body->set_meta("kagrenac_closed_yaw", euler.y);
                 body->set_meta("kagrenac_open", false);
                 body->set_meta("kagrenac_door_busy", false);
+                if (ref.has_destination) {
+                    const auto destination_parent = m_tes4_world.reference_parent_by_id.find(
+                        ref.destination_reference_id);
+                    const auto destination = destination_parent == m_tes4_world.reference_parent_by_id.end()
+                        ? m_tes4_world.cells_by_id.end()
+                        : m_tes4_world.cells_by_id.find(destination_parent->second);
+                    if (destination != m_tes4_world.cells_by_id.end() && destination->second) {
+                        const auto& target_cell = *destination->second;
+                        const godot::Vector3 target_position(
+                            ref.destination_position.x / 70.0f,
+                            ref.destination_position.z / 70.0f,
+                            -ref.destination_position.y / 70.0f);
+                        const godot::Vector3 target_rotation(
+                            ref.destination_rotation.x,
+                            ref.destination_rotation.z,
+                            -ref.destination_rotation.y);
+                        body->set_meta("kagrenac_dest_cell", std_to_gd(target_cell.editor_id));
+                        body->set_meta("kagrenac_dest_pos", target_position);
+                        body->set_meta("kagrenac_dest_yaw", target_rotation.y);
+                        body->set_meta("kagrenac_dest_interior", target_cell.is_interior);
+                        body->set_meta("kagrenac_dest_grid_x", target_cell.grid_x);
+                        body->set_meta("kagrenac_dest_grid_y", target_cell.grid_y);
+                        body->set_meta("kagrenac_source_cell", std_to_gd(cell.editor_id));
+                        body->set_meta("kagrenac_door_object_id", std_to_gd(ref.object_id));
+                    }
+                }
             }
             object_root->add_child(body);
             object_root->set_meta("kagrenac_collision", true);

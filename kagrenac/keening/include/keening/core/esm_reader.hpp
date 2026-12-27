@@ -28,6 +28,11 @@ namespace keening {
  */
 class ESMReader {
 public:
+    struct ReferenceParent {
+        uint32_t parent_form_id = 0;
+        uint32_t record_flags = 0;
+    };
+
     ESMReader() = default;
 
     /** Header only — TES3 HEDR/MAST or TES4 HEDR/CNAM/SNAM/MAST/DATA. */
@@ -59,6 +64,10 @@ public:
     /** Complete TES3 or TES4 header record, including unknown subrecords. */
     const ESMRecord& get_header_record() const { return m_header_record; }
     const std::vector<ESMRecord>& get_records() const { return m_records; }
+    /** Lightweight TES4 index collected from record headers, including filtered-out REFR/ACHR/ACRE bodies. */
+    const std::unordered_map<uint32_t, ReferenceParent>& reference_parent_index() const {
+        return m_reference_parent_index;
+    }
     const std::string& last_error() const { return m_error; }
 
     std::vector<const ESMRecord*> records_of_type(const std::string& type) const;
@@ -78,6 +87,7 @@ private:
     mutable std::unordered_map<std::string, std::vector<const ESMRecord*>> m_records_by_type;
     mutable bool m_records_by_type_dirty = true;
     std::unordered_map<std::string, size_t> m_type_counts;
+    std::unordered_map<uint32_t, ReferenceParent> m_reference_parent_index;
     bool m_loaded = false;
     bool m_is_master = false;
     EsmFormat m_format = EsmFormat::Unknown;

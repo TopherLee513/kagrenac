@@ -1561,6 +1561,12 @@ CellReference make_ref_from_record(const ESMRecord& rec) {
     if (const auto* xlkr = rec.find("XLKR")) ref.linked_reference_id = RecordParser::read_formid(xlkr);
     if (const auto* xtrg = rec.find("XTRG")) ref.target_id = RecordParser::read_formid(xtrg);
     if (const auto* xemi = rec.find("XEMI")) ref.emittance_id = RecordParser::read_formid(xemi);
+    if (const auto* xtel = rec.find("XTEL"); xtel && xtel->data.size() >= 28) {
+        ref.destination_reference_id = RecordParser::read_formid(xtel, 0);
+        ref.destination_position = RecordParser::read_vector3(xtel, 4);
+        ref.destination_rotation = RecordParser::read_vector3(xtel, 16);
+        ref.has_destination = ref.destination_reference_id != 0;
+    }
     ref.object_id = rec.get_string("EDID");
     if (ref.object_id.empty() && ref.base_form_id)
         ref.object_id = std::to_string(ref.base_form_id);

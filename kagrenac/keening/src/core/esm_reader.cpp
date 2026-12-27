@@ -614,6 +614,8 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
             if (!parse_tes4_record_body(f, rec, rsize)) return false;
             // Inherit cell context for placed refs / actors.
             rec.parent_form_id = parent_form_id;
+            if (placed_reference)
+                m_reference_parent_index[rec.form_id] = {parent_form_id, rec.flags};
             if (cell_scoped && cell_record) {
                 if (m_cell_filter_form_id != 0 && rec.form_id == m_cell_filter_form_id) {
                     m_records.push_back(std::move(rec));
@@ -640,7 +642,18 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
             }
         } else {
             const auto record_header_tail = uses_tes4_extended_record_header(m_game_id) ? 16 : 12;
-            f.seekg(static_cast<std::streamoff>(record_header_tail) + rsize, std::ios::cur);
+            if (placed_reference) {
+                uint32_t flags = 0;
+                uint32_t form_id = 0;
+                if (!read_u32_le(f, flags) || !read_u32_le(f, form_id)) {
+                    m_error = "TES4 failed to index placed reference " + t;
+                    return false;
+                }
+                m_reference_parent_index[form_id] = {parent_form_id, flags};
+                f.seekg(static_cast<std::streamoff>(record_header_tail - 8) + rsize, std::ios::cur);
+            } else {
+                f.seekg(static_cast<std::streamoff>(record_header_tail) + rsize, std::ios::cur);
+            }
             if (!f) {
                 m_error = "TES4 failed to skip record " + t;
                 return false;
@@ -664,6 +677,7 @@ bool ESMReader::load_header_only(const std::string& file_path, GameId game_hint)
     m_records.clear();
     invalidate_record_index();
     m_type_counts.clear();
+    m_reference_parent_index.clear();
     m_file_path = file_path;
     m_plugin_name = fs::path(file_path).stem().string();
     m_format = EsmFormat::Unknown;

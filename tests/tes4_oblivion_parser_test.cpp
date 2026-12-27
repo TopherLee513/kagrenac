@@ -120,8 +120,27 @@ int main(int argc, char** argv) {
         assert(world.cells[0].references.empty());
         assert(world.cells[1].references.size() == 1);
         assert(world.cells[1].references.front().position.x == 30.0f);
+
+        auto teleport_door = placed(0x1235, 0x200, 31.0f);
+        std::vector<uint8_t> teleport;
+        u32(teleport, 0x100);
+        f32(teleport, 140.0f); f32(teleport, -280.0f); f32(teleport, 70.0f);
+        f32(teleport, 0.1f); f32(teleport, 0.2f); f32(teleport, 0.3f);
+        teleport_door.subrecords.push_back({"XTEL", std::move(teleport)});
+        assert(parser.ingest_refr(teleport_door, world));
+        const auto& parsed_teleport = world.cells[1].references.back();
+        assert(parsed_teleport.destination_reference_id == 0x100);
+        assert(parsed_teleport.has_destination);
+        assert(parsed_teleport.destination_position.x == 140.0f);
+        assert(parsed_teleport.destination_position.y == -280.0f);
+        assert(parsed_teleport.destination_position.z == 70.0f);
+        assert(parsed_teleport.destination_rotation.x == 0.1f);
+        assert(parsed_teleport.destination_rotation.y == 0.2f);
+        assert(parsed_teleport.destination_rotation.z == 0.3f);
+
         assert(parser.ingest_refr(placed(0x1234, 0x200, 0.0f, 0x20), world));
-        assert(world.cells[1].references.empty());
+        assert(world.cells[1].references.size() == 1);
+        assert(world.cells[1].references.front().ref_form_id == 0x1235);
     }
 
     // Fallout LTEX's TNAM links to a TXST record; ICON is an editor icon, not
@@ -1626,6 +1645,8 @@ int main(int argc, char** argv) {
     assert(references.front()->group_path.size() == 3);
     assert(references.front()->group_path[1].type == 1);
     assert(references.front()->group_path[2].type == 6);
+    assert(reader.reference_parent_index().count(0x01000003) == 1);
+    assert(reader.reference_parent_index().at(0x01000003).parent_form_id == printable_cell_form_id);
 
     // CELL-scoped loading must retain a selected CELL's references even when
     // its GRUP records precede the CELL record, and exclude references from a
@@ -1657,6 +1678,8 @@ int main(int argc, char** argv) {
         assert(scoped_reader.count_of("REFR") == 2);
         assert(scoped_references.size() == 1);
         assert(scoped_references.front()->parent_form_id == printable_cell_form_id);
+        assert(scoped_reader.reference_parent_index().count(0x44) == 1);
+        assert(scoped_reader.reference_parent_index().at(0x44).parent_form_id == 0x43);
         assert(scoped_reader.records_of_type("CELL").size() == 1);
         assert(scoped_reader.records_of_type("STAT").size() == 1);
         fs::remove(scoped_path);
@@ -2151,6 +2174,8 @@ int main(int argc, char** argv) {
     assert(world.cells[0].fog_clip_distance == 4096.0f);
     assert(world.cells[0].water_height == 128.5f);
     assert(world.cells[0].references.size() == 1);
+    assert(world.reference_parent_by_id.count(0x01000003) == 1);
+    assert(world.reference_parent_by_id.at(0x01000003) == printable_cell_form_id);
     const auto& placed = world.cells[0].references.front();
     assert(placed.ref_form_id == 0x01000003 && placed.base_form_id == 0x123);
     assert(placed.record_flags == 0x00000400);

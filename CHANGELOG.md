@@ -8,6 +8,9 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Decode TES4-family door `XTEL` destinations into a door-reference FormID and transform; index reference-parent CELL IDs directly from lightweight record headers, so scoped loads can resolve the target cell without retaining every placed-reference body.
+- Retail Godot 4.3 starting-cell smoke resolves XTEL destination metadata on 4/11 Imperial Dungeon, 3/9 Vault 101, and 1/2 Doc Mitchell's House doors. This verifies destination metadata only; actual traversal and exterior streaming remain open.
+- Verify an installed Morrowind exterior tile at grid `0_-9`: 13 terrain texture layers resolve with no missing texture assets, and the assembled root contains 203 mesh instances and 127 collision shapes. Three attached leveled-list references still lack a resolved mesh.
 - Correct New Vegas's exploration start to the installed `GSDocMitchellHouse` CELL ID; the retail headless smoke now builds that cell and finds its `XMarkerHeading`.
 - Split Kagrenac-GX CELL realization, terrain streaming, worldspace resolution, and video/archive conversion into focused static components while keeping the exported `godowind` extension binary and GDScript API unchanged.
 - Parse installed Fallout 3 CELL/LAND and New Vegas CELL/LAND records with the TES4-family path; tolerate the verified single New Vegas LAND Adler-32 trailer defect only when a complete raw DEFLATE stream produces the declared size.

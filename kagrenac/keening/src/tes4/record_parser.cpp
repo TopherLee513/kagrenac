@@ -1515,6 +1515,17 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
         if (!is_placed_reference(record)) ok = registry.dispatch(record, ctx) && ok;
     }
 
+    // XTEL points to a destination door REFR, not directly to its CELL. The
+    // container reader indexes reference parents from lightweight record
+    // headers even when their bodies are filtered out, avoiding a full
+    // reference materialization pass just to enable cell transitions.
+    for (const auto& [reference_id, parent] : reader.reference_parent_index()) {
+        if ((parent.record_flags & 0x00000020u) != 0)
+            world.reference_parent_by_id.erase(reference_id);
+        else
+            world.reference_parent_by_id[reference_id] = parent.parent_form_id;
+    }
+
     // CELL records are full FormID overrides. Keep one effective cell per ID,
     // retaining prior fields omitted by a later partial override and preserving
     // its placed references. Deleted CELL records remove the cell from the
