@@ -13,8 +13,9 @@ independent compatibility gate.
 Current verified slice: the launcher can select Oblivion, load the installed
 master, construct `ImperialDungeon01` with its `XMarkerHeading`, and build a
 sampled 5×5 exterior terrain region. Retail audits cover more than one million
-selected records and all 17 installed v103 BSAs. A stratified sample of 300
-retail NIFs converts 300; five KF files were parsed. These checks establish
+selected records and all 17 installed v103 BSAs. A deterministic stratified
+sample of 1,000 retail NIFs converts 998; two particle/fire-related files
+remain failing. Five KF files were parsed. These checks establish
 useful data and world-generation coverage, not full plugin/asset compatibility
 or an interactive playable game. Global FormID remapping, complete record
 semantics, NIF failures, animations, and in-game validation remain open.
@@ -31,7 +32,7 @@ semantics, NIF failures, animations, and in-game validation remain open.
 - [ ] Full FormID/master/override resolution (MAST-slot lookup and placed-reference/CELL override slices exist; full global remapping remains open)
 - [x] Decode bounded zlib-compressed TES4 records and reject mismatched declared sizes (`keening_tes4_oblivion_parser` synthetic fixtures).
 - [ ] Overrides
-- [ ] Full Oblivion BSA/NIF compatibility (all 17 retail BSAs index; representative extraction passes; a deterministic 300/300 stratified NIF sample converts)
+- [ ] Full Oblivion BSA/NIF compatibility (all 17 retail BSAs index; representative extraction passes; the latest deterministic 1,000-file NIF sample converts 998/1,000, with two failures listed in the verification log)
 - [ ] DDS and normal maps
 - [ ] Skeletons and animations
 - [ ] FaceGen
@@ -110,6 +111,7 @@ semantics, NIF failures, animations, and in-game validation remain open.
 | Working tree | All 17 installed Oblivion v103 BSAs index successfully; representative compressed/uncompressed extraction samples pass 444/444. The audit includes the formerly rejected `Oblivion - Voices2.bsa`, where zero-length records share offsets with payload entries. | Representative samples only; remaining archive flags, all-entry extraction, and full-format support remain open. |
 | Working tree (2026-12-26) | The installed-retail regression `sunder_oblivion_nif_retail_test` converts `restoration.nif` and `obminetrap01.nif` from `Oblivion - Meshes.bsa`. The trap mesh exposed a recovery gate that required three trailing blocks although boundary validation only needs the next one; correcting the gate lets the parser recover the nearby valid `NiPSysPositionModifier` boundary. The master references `creatures/endgame/battle.nif` from the `EndgameBattle` activator placed in the Temple of the One cell, so that mesh is used by an endgame scene. | `battle.nif` still fails at a `NiNode` after Havok collision blocks, with an invalid string length. Two of three targeted assets now convert; this is narrow retail evidence, not broad Oblivion NIF compatibility. |
 | Working tree | Added deterministic stratified archive sampling to `sunder_oblivion_nif_retail_test`. A 300/300 sample from the 8,032 NIF entries in the installed `Oblivion - Meshes.bsa` now converts to glTF. The formerly failing `meshes/creatures/minotaur/hornleftd.nif` is a generic 10.0.1.0 stream whose geometry payload starts 18 bytes after the initial candidate; semantic validation now searches through that prefix. A synthetic regression covers the 18-byte candidate shift. | This sample improves broad evidence but does not prove full archive compatibility. `battle.nif` remains a separate unsized-block failure after Havok data; textures, collision fidelity, KF coverage, and visual/gameplay integration remain open. |
+| Current working tree (2026-12-27) | A deterministic stratified 1,000-file sample from the installed `Oblivion - Meshes.bsa` converts 998/1,000 to glTF. `oblivionwargateani02.nif` now converts after boundary recovery was tightened. The remaining failures are `firearcanemedium01.nif` (particle/collision block alignment; root footer mismatch) and `firetorchlarge.nif` (particle-to-texture-property alignment). | This sample is partial archive evidence only. `battle.nif` remains a separate failure after Havok data; exact collision, particle systems, KF playback, textures, and visual/runtime integration remain open. Proprietary NIFs and generated glTF stayed outside the repository. |
 | `dev-v0.1.5-beta` working tree | Sunder's new TES4+ KF path parses five samples from the installed `Oblivion - Meshes.bsa`, all version 20.0.0.4. Each produces 67–76 standard transform tracks and four or five text keys; eight additional channels per file are explicitly unsupported. The synthetic sequence/palette/transform/text-key fixture passes. | The archive has 1,843 KF entries, but only five were sampled. Unsupported controller/interpolation variants, skeleton binding, playback, and archive-wide decode remain open. Proprietary assets were not copied into the repository. |
 | `dev-v0.1.5-alpha2` working tree | Filtered semantic parse of installed `Oblivion.esm` plus 10 official DLC ESPs completed; the master scan parsed 1,105,842 selected records, attached over one million selected references across 35,494 cells, and retained unhandled types in the coverage report. | Filtered record bodies only; no FormID/master resolution or complete record semantics. `DLCShiveringIsles.esp` is a valid header-only 85-byte plugin in this install. |
 | `dev-v0.1.5-alpha2` working tree | Retail Oblivion Data directory: all 17 base-game/official-DLC BSAs indexed (147,629 entries); five sample NIFs extracted from `Oblivion - Meshes.bsa`. | This does not validate every entry or convert its NIFs; loose textures, plugin semantics, and gameplay remain open. |

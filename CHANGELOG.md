@@ -11,6 +11,7 @@ and the linked game and library checklists.
 - Pin the Android package workflow to NDK r30 LTS (`30.0.16248370`) so the Godot extension and FFmpeg bundle use the selected toolchain; local CMake continues to resolve `ANDROID_NDK_ROOT`.
 - Allow TES4+ NIF boundary recovery when only one trailing block remains; the installed Oblivion trap mesh now parses past its `NiPSysPositionModifier` boundary.
 - Extend generic 10.0.1.0 NIF boundary recovery for an 18-byte string/count prefix found in an installed Oblivion mesh; the deterministic 300-file retail sample now converts 300/300 to glTF.
+- Decode Fallout 3 `20.2.0.7` `BSGeometryDataFlags` UV presence from bit 0; the office rubble mesh now converts and a 1,000-file FO3 sample passes 1,000/1,000. TES4 un-sized NIF recovery validates up to three following block schemas when available, with fewer checks near the stream end; the Oblivion 1,000-file sample now passes 998/1,000.
 - Keep the Oblivion retail NIF regression focused on `restoration.nif` and `obminetrap01.nif`; `battle.nif` remains separately documented as an intentionally deferred parser failure.
 
 - Preserve TES4+ KF float/vector key tangents and TBC parameters, export supported quadratic translation/scale curves as glTF cubic splines, and cover the path with a synthetic Oblivion KF regression. Rotation spline conversion and actual skeleton-bound playback remain open.

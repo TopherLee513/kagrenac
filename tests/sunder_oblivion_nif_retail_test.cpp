@@ -134,8 +134,10 @@ int main(int argc, char** argv) {
                 if (document.parse(bytes, document_error)) {
                     scene.parse(document, document_error);
                     const auto& blocks = document.blocks();
-                    const size_t last = std::min(blocks.size(), size_t{16});
-                    for (size_t index = 0; index < last; ++index) {
+                    const size_t shown = std::min(blocks.size(), size_t{32});
+                    for (size_t position = 0; position < shown; ++position) {
+                        const size_t index = blocks.size() > shown && position >= shown / 2
+                            ? blocks.size() - (shown - position) : position;
                         const auto& block = blocks[index];
                         std::cout << "\n  " << block.index << ' ' << block.type << " 0x"
                                   << std::hex << block.data_offset << "..0x" << block.data_end

@@ -397,6 +397,18 @@ bool Scene::parse(Document& document, std::string& error) {
                 const size_t lower = absolute_start > document.body_offset() + kMaxBoundaryCorrection
                     ? absolute_start - kMaxBoundaryCorrection : document.body_offset();
                 const size_t upper = std::min(document.data().size(), absolute_start + kMaxBoundaryCorrection);
+                bool previous_boundary_verified = false;
+                if (i > 0) {
+                    const auto& previous_block = document.blocks()[i - 1];
+                    Reader previous_schema = document.reader(previous_block.data_offset);
+                    std::string previous_schema_error;
+                    if (schema.skip_block(previous_schema, previous_block.type, document.version(),
+                                          previous_schema_error, document.user_version(),
+                                          document.user_version_2())) {
+                        previous_boundary_verified =
+                            previous_block.data_offset + previous_schema.tell() == absolute_start;
+                    }
+                }
                 // A schema-only match can accept a float/count sequence inside
                 // Havok payload as a fake NiNode. For scene objects require the
                 // semantic decoder and all object references to validate too.
@@ -432,13 +444,19 @@ bool Scene::parse(Document& document, std::string& error) {
                     return schema.skip_block(candidate, block.type, document.version(), candidate_error,
                                              document.user_version(), document.user_version_2());
                 };
-                const size_t required_lookahead = 1;
+                const size_t remaining_blocks = n - (i + 1);
+                const size_t required_lookahead = std::min<size_t>(3, remaining_blocks);
                 for (size_t distance = 1; distance <= kMaxBoundaryCorrection && recovered_offset == 0; ++distance) {
                     const std::array<size_t, 2> candidates{
                         absolute_start >= distance ? absolute_start - distance : 0,
                         absolute_start + distance};
                     for (const size_t candidate_offset : candidates) {
                         if (candidate_offset < lower || candidate_offset > upper) continue;
+                        // Do not rewind into a previous block whose schema
+                        // independently confirms the boundary. Those matches
+                        // can look valid when their bytes happen to contain a
+                        // string/count pattern for this block type.
+                        if (previous_boundary_verified && candidate_offset < absolute_start) continue;
                         Reader candidate = document.reader(candidate_offset);
                         if (!parse_boundary_candidate(candidate_offset, candidate)) {
                             continue;
@@ -516,7 +534,7 @@ bool Scene::parse(Document& document, std::string& error) {
         if (document.has_block_sizes()) {
             diagnostics_[n] = "root footer not present: " + root_error;
         } else {
-            error = root_error;
+            error = root_error + " at 0x" + hex(static_cast<uint32_t>(document.body_offset() + r.tell()));
             return false;
         }
     }
@@ -624,7 +642,10 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
         for(uint16_t i=0;i<nv;++i){Vector3 v;if(!r.vec3(v)){error=r.error();return false;}g.positions[i*3]=v.x;g.positions[i*3+1]=v.y;g.positions[i*3+2]=v.z;}
     }
     auto read_uv_sets = [&](uint32_t count) {
-        if(count>16){error="unreasonable UV set count";return false;}
+        // The field is six bits wide. Files with no vertices may retain the
+        // all-ones compatibility value (63 sets); those sets contain no data,
+        // so accept the format maximum without allocating vertex payloads.
+        if(count>63 || (count>16 && nv != 0)){error="unreasonable UV set count";return false;}
         g.uv_sets.resize(count);
         for(uint32_t set=0;set<count;++set){
             auto& uv=g.uv_sets[set];uv.resize(static_cast<size_t>(nv)*2);
@@ -666,7 +687,12 @@ bool Scene::parse_geometry_data(uint32_t index, const std::string& type, Reader&
         bool has_colors=false;
         if(!r.boolean(has_colors,false)){error=r.error();return false;}
         if(has_colors&&!read_color4_array(r,g.colors,nv)){error=r.error();return false;}
-        if(!read_uv_sets(data_flags16&63u))return false;
+        const bool bs_202_stream = document_->version() == 0x14020007u &&
+                                   document_->user_version_2() != 0;
+        const uint32_t uv_set_count = bs_202_stream
+            ? ((data_flags16 & 0x0001u) != 0 ? 1u : 0u)
+            : (data_flags16 & 63u);
+        if(!read_uv_sets(uv_set_count))return false;
         uint16_t consistency=0;int32_t additional_data=-1;
         if(document_->version()>=0x0A000100u && !r.u16(consistency)){error=r.error();return false;}
         if(document_->version()>=0x14000004u && !r.i32(additional_data)){error=r.error();return false;}

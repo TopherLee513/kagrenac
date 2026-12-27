@@ -619,6 +619,100 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // Some TES4 files retain the six-bit all-ones UV-count value on a geometry
+    // block with zero vertices. It has no UV payload and must not be rejected
+    // as an allocation-sized UV set array.
+    std::vector<uint8_t> oblivion_empty_header;
+    const std::string empty_header = "Gamebryo File Format, Version 20.0.0.4\n";
+    oblivion_empty_header.insert(oblivion_empty_header.end(), empty_header.begin(), empty_header.end());
+    append_u32(oblivion_empty_header, 0x14000004u);
+    oblivion_empty_header.push_back(1); append_u32(oblivion_empty_header, 11); append_u32(oblivion_empty_header, 1);
+    append_u32(oblivion_empty_header, 11);
+    const auto append_oblivion_export_string = [&oblivion_empty_header](const std::string& value) {
+        oblivion_empty_header.push_back(static_cast<uint8_t>(value.size() + 1));
+        oblivion_empty_header.insert(oblivion_empty_header.end(), value.begin(), value.end());
+        oblivion_empty_header.push_back(0);
+    };
+    append_oblivion_export_string("author");
+    append_oblivion_export_string("process");
+    append_oblivion_export_string("export");
+    oblivion_empty_header.push_back(1); oblivion_empty_header.push_back(0); // One block type.
+    const std::string empty_type = "NiTriShapeData";
+    append_u32(oblivion_empty_header, static_cast<uint32_t>(empty_type.size()));
+    oblivion_empty_header.insert(oblivion_empty_header.end(), empty_type.begin(), empty_type.end());
+    oblivion_empty_header.push_back(0); oblivion_empty_header.push_back(0); // Block type index.
+    append_u32(oblivion_empty_header, 0); // No block group IDs.
+    append_u32(oblivion_empty_header, 0); // Geometry group ID.
+    append_u16(oblivion_empty_header, 0); // No vertices.
+    oblivion_empty_header.push_back(0); oblivion_empty_header.push_back(0); // Keep/compress flags.
+    oblivion_empty_header.push_back(0); // No vertex array.
+    append_u16(oblivion_empty_header, 0xffffu); // Six-bit UV count is 63; no vertices means no UV payload.
+    oblivion_empty_header.push_back(0); // No normals.
+    for (float value : {0.0f, 0.0f, 0.0f, 0.0f}) {
+        uint32_t raw = 0; std::memcpy(&raw, &value, sizeof(raw)); append_u32(oblivion_empty_header, raw);
+    }
+    oblivion_empty_header.push_back(0); // No vertex colors.
+    append_u16(oblivion_empty_header, 0); // Consistency flags.
+    append_u32(oblivion_empty_header, 0xffffffffu); // No additional geometry data.
+    append_u16(oblivion_empty_header, 0); // No triangles.
+    append_u32(oblivion_empty_header, 0); // No triangle points.
+    oblivion_empty_header.push_back(0); // No triangle array.
+    append_u16(oblivion_empty_header, 0); // No match groups.
+    append_u32(oblivion_empty_header, 0); // No roots.
+    sunder::nif::Document oblivion_empty_document;
+    sunder::nif::Scene oblivion_empty_scene;
+    if (!oblivion_empty_document.parse(oblivion_empty_header, error) ||
+        !oblivion_empty_scene.parse(oblivion_empty_document, error) ||
+        oblivion_empty_scene.geometries().size() != 1 ||
+        !oblivion_empty_scene.geometries().front().uvs.empty()) {
+        std::cerr << "Oblivion empty geometry UV flag parsing failed: " << error << '\n';
+        return 1;
+    }
+
+    // Fallout 3's 20.2.0.7 BSGeometryDataFlags encode UV presence in bit 0;
+    // low bits 1..5 are not a UV-set count. This fixture reproduces the flags
+    // value 0x0003 used by an installed FO3 rubble mesh, which has one UV set.
+    std::vector<uint8_t> fallout3_strips_data;
+    append_u32(fallout3_strips_data, 0); // Geometry group ID.
+    append_u16(fallout3_strips_data, 3); // Three vertices.
+    fallout3_strips_data.push_back(0); fallout3_strips_data.push_back(0); // Keep/compress flags.
+    fallout3_strips_data.push_back(1); // Has vertices.
+    const auto append_fallout3_float = [&fallout3_strips_data, &append_u32](float value) {
+        uint32_t raw = 0;
+        std::memcpy(&raw, &value, sizeof(raw));
+        append_u32(fallout3_strips_data, raw);
+    };
+    for (const auto point : {std::array<float, 3>{0,0,0}, {1,0,0}, {0,1,0}})
+        for (float coordinate : point) append_fallout3_float(coordinate);
+    append_u16(fallout3_strips_data, 0x0003u); // BS Data Flags: Has UV + reserved bit.
+    fallout3_strips_data.push_back(0); // No normals.
+    for (float value : {0.0f, 0.0f, 0.0f, 1.0f}) append_fallout3_float(value); // Bounding sphere.
+    fallout3_strips_data.push_back(0); // No vertex colors.
+    for (const auto uv : {std::array<float, 2>{0,0}, {1,0}, {0,1}})
+        for (float coordinate : uv) append_fallout3_float(coordinate);
+    append_u16(fallout3_strips_data, 0); // Consistency flags.
+    append_u32(fallout3_strips_data, 0xffffffffu); // No additional geometry data.
+    append_u16(fallout3_strips_data, 1); // One triangle.
+    append_u16(fallout3_strips_data, 1); // One strip.
+    append_u16(fallout3_strips_data, 3); // Three indices in the strip.
+    fallout3_strips_data.push_back(1); // Has points.
+    for (uint16_t index : {uint16_t{0}, uint16_t{1}, uint16_t{2}})
+        append_u16(fallout3_strips_data, index);
+    auto fallout3_strips = make_modern_header(0x14020007u, 11u, 34u,
+        "NiTriStripsData", static_cast<uint32_t>(fallout3_strips_data.size()));
+    fallout3_strips.insert(fallout3_strips.end(), fallout3_strips_data.begin(), fallout3_strips_data.end());
+    append_u32(fallout3_strips, 0); // No roots.
+    sunder::nif::Document fallout3_strips_document;
+    sunder::nif::Scene fallout3_strips_scene;
+    if (!fallout3_strips_document.parse(fallout3_strips, error) ||
+        !fallout3_strips_scene.parse(fallout3_strips_document, error) ||
+        fallout3_strips_scene.geometries().size() != 1 ||
+        fallout3_strips_scene.geometries().front().uvs.size() != 6 ||
+        fallout3_strips_scene.geometries().front().indices.size() != 3) {
+        std::cerr << "FO3 BSGeometryDataFlags UV-presence decoding failed: " << error << '\n';
+        return 1;
+    }
+
     // Generic NetImmerse 10.0.1.0 streams may align a block to 16 bytes with
     // a non-zero preamble. The schema must validate the aligned candidate
     // before the semantic decoder consumes the block.
