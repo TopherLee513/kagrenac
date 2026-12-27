@@ -76,6 +76,12 @@ duplicated game-specific namespaces.
 | Godowind project | `kagrenac/godowind/` | GDScript-facing class names and addon identifiers stay `godowind` |
 | Workshop | `kagrenac/workshop/` | `vivec` compatibility namespace and command outputs |
 
+Kagrenac-GX now keeps the Godot runtime facade in `src/runtime.cpp` and
+separates CELL realization, terrain streaming, worldspace resolution, and
+video/archive conversion into `src/runtime/runtime_cell.cpp`,
+`runtime_terrain.cpp`, `runtime_world.cpp`, and `runtime_video.cpp`. These are
+internal static components, not new exported extension binaries.
+
 Keening and Sunder compile through internal component object targets. Sunder
 still folds those objects into `libsunder.a`. Keening installs `libkeening.a`
 (core) plus `libkeening_tes3.a` and `libkeening_tes4.a`; the INTERFACE target

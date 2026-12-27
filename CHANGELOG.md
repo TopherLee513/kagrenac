@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Split Kagrenac-GX CELL realization, terrain streaming, worldspace resolution, and video/archive conversion into focused static components while keeping the exported `godowind` extension binary and GDScript API unchanged.
 - Parse installed Fallout 3 CELL/LAND and New Vegas CELL/LAND records with the TES4-family path; tolerate the verified single New Vegas LAND Adler-32 trailer defect only when a complete raw DEFLATE stream produces the declared size.
 - Pin the Android package workflow to NDK r30 LTS (`30.0.16248370`) so the Godot extension and FFmpeg bundle use the selected toolchain; local CMake continues to resolve `ANDROID_NDK_ROOT`.
 - Begin the v0.1.5 naming migration with CMake entry points for Kagrenac-GX and Workshop while preserving current Godowind/Vivec binary names for compatibility.

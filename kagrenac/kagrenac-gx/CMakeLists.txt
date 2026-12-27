@@ -83,6 +83,7 @@ set(_GODOWIND_CORE_LIBS wraithguard_godot)
 add_library(godowind_runtime_world STATIC src/runtime/runtime_world.cpp)
 add_library(godowind_runtime_terrain STATIC src/runtime/runtime_terrain.cpp)
 add_library(godowind_runtime_video STATIC src/runtime/runtime_video.cpp)
+add_library(godowind_runtime_cell STATIC src/runtime/runtime_cell.cpp)
 if(TARGET ${KAGRENAC_GODOT_CPP_TARGET})
     get_target_property(_GODOWIND_GODOT_CPP_INCLUDES
         ${KAGRENAC_GODOT_CPP_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
@@ -96,7 +97,7 @@ elseif(TARGET godot::cpp)
 else()
     message(FATAL_ERROR "Godowind requires the godot-cpp target")
 endif()
-foreach(_component godowind_runtime_world godowind_runtime_terrain godowind_runtime_video)
+foreach(_component godowind_runtime_world godowind_runtime_terrain godowind_runtime_video godowind_runtime_cell)
     set_target_properties(${_component} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_include_directories(${_component} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -113,11 +114,11 @@ foreach(_component godowind_runtime_world godowind_runtime_terrain godowind_runt
     endif()
 endforeach()
 
-# Static archive order is deliberate: Godowind objects, video, terrain (which
-# calls CELL realization), world/CELL realization, adapter/core, then
+# Static archive order is deliberate: Godowind objects, video, terrain,
+# CELL realization, world resolution, adapter/core, then
 # godot-cpp and lower-level data libraries. Each archive is scanned once.
 target_link_libraries(godowind PRIVATE
-    godowind_runtime_video godowind_runtime_terrain godowind_runtime_world)
+    godowind_runtime_video godowind_runtime_terrain godowind_runtime_cell godowind_runtime_world)
 if(_GODOWIND_ANDROID)
     # Force inclusion of adapter archive members GDScript may call later.
     target_link_libraries(godowind PRIVATE

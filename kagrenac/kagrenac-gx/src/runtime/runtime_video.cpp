@@ -5,6 +5,8 @@
 #include <sunder/bik_converter.hpp>
 
 #include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -26,7 +28,127 @@ godot::String std_to_gd(const std::string& value) {
     return godot::String::utf8(value.c_str());
 }
 
+std::string lower_copy(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return value;
+}
+
 } // namespace
+
+bool GodowindRuntime::open_media_archive(const godot::String& archive_path) {
+    m_last_error.clear();
+    const std::string path = gd_to_std(archive_path);
+    if (path.empty() || !fs::is_regular_file(path)) {
+        m_media_archive.reset();
+        m_last_error = "BSA archive path is empty or does not exist";
+        return false;
+    }
+    m_media_archive = sunder::stream_bsa(path);
+    if (!m_media_archive || !m_media_archive->is_open()) {
+        m_media_archive.reset();
+        m_last_error = "Sunder could not open the BSA archive: " + path;
+        return false;
+    }
+    return true;
+}
+
+godot::PackedStringArray GodowindRuntime::list_media_archive_entries() const {
+    godot::PackedStringArray entries;
+    if (!m_media_archive || !m_media_archive->is_open()) return entries;
+    for (const auto& name : m_media_archive->list_files())
+        entries.push_back(std_to_gd(name));
+    return entries;
+}
+
+godot::PackedByteArray GodowindRuntime::read_media_archive_entry(const godot::String& entry_path) {
+    godot::PackedByteArray output;
+    m_last_error.clear();
+    if (!m_media_archive || !m_media_archive->is_open()) {
+        m_last_error = "No media BSA archive is open";
+        return output;
+    }
+    const std::string entry_name = gd_to_std(entry_path);
+    auto stream = m_media_archive->open_entry(entry_name);
+    if (!stream || !stream->good()) {
+        m_last_error = "Could not read BSA entry: " + entry_name;
+        return output;
+    }
+    const auto bytes = stream->read_all();
+    if (bytes.empty()) {
+        m_last_error = "BSA entry is empty or unreadable: " + entry_name;
+        return output;
+    }
+    output.resize(static_cast<int64_t>(bytes.size()));
+    std::memcpy(output.ptrw(), bytes.data(), bytes.size());
+    return output;
+}
+
+bool GodowindRuntime::convert_video_to_ogv(
+    const godot::String& input_path, const godot::String& output_path) {
+    m_last_error.clear();
+    const fs::path input(gd_to_std(input_path));
+    const fs::path output(gd_to_std(output_path));
+    std::error_code ec;
+    if (!fs::is_regular_file(input, ec)) {
+        m_last_error = "Video source does not exist: " + input.string();
+        return false;
+    }
+    if (fs::exists(output, ec)) {
+        m_last_error = "Refusing to overwrite video output: " + output.string();
+        return false;
+    }
+    fs::create_directories(output.parent_path(), ec);
+    if (ec) {
+        m_last_error = "Could not create video output folder: " + output.parent_path().string();
+        return false;
+    }
+    sunder::BikConverter converter;
+    if (!converter.is_available()) {
+        m_last_error = "Sunder could not find FFmpeg or an embedded video backend";
+        return false;
+    }
+    if (!converter.convert_to_ogv(input.string(), output.string()) || !fs::is_regular_file(output, ec)) {
+        fs::remove(output, ec);
+        m_last_error = "Sunder failed to convert video to OGV: " + input.filename().string();
+        return false;
+    }
+    return true;
+}
+
+godot::PackedStringArray GodowindRuntime::list_intro_videos() const {
+    godot::PackedStringArray out;
+    const godot::String intro = find_video_path("mw_intro.bik");
+    if (!intro.is_empty()) out.push_back(intro);
+    return out;
+}
+
+godot::String GodowindRuntime::find_video_path(const godot::String& filename) const {
+    if (m_data_files.empty()) return {};
+    const fs::path data(m_data_files);
+    const fs::path dirs[] = {
+        data / "Video",
+        data / "video",
+        data.parent_path() / "Video",
+        data.parent_path() / "video",
+    };
+    const std::string wanted = lower_copy(gd_to_std(filename));
+    for (const fs::path& dir : dirs) {
+        std::error_code ec;
+        if (!fs::is_directory(dir, ec)) continue;
+        for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            if (lower_copy(it->path().filename().string()) == wanted)
+                return std_to_gd(it->path().string());
+        }
+    }
+    return {};
+}
+
+godot::String GodowindRuntime::menu_video_path() const {
+    return find_video_path("mw_menu.bik");
+}
 
 godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path) {
     m_last_error.clear();

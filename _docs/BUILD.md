@@ -149,7 +149,9 @@ the enabled families. Keep the same configured build directory so Ninja can
 reuse unchanged component objects.
 
 Godowind also has internal `godowind_runtime_world`,
-`godowind_runtime_terrain`, and `godowind_runtime_video` static targets. The
+`godowind_runtime_cell`, `godowind_runtime_terrain`, and
+`godowind_runtime_video` static targets. They isolate world resolution, CELL
+realization, terrain streaming, and video/archive conversion respectively. The
 final `godowind` extension target (exposed to CMake builds as `Kagrenac-GX`)
 links those components with the adapter and Godot libraries; build that final
 target after changing a runtime component. `Workshop` builds the CLI/TUI while
