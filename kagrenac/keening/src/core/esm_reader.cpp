@@ -12,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <map>
 #include "inflate_buffer.hpp"
 
@@ -59,6 +60,50 @@ bool read_u32_le(std::ifstream& stream, uint32_t& value) {
     if (stream.gcount() != static_cast<std::streamsize>(sizeof(bytes))) return false;
     value = read_u32_le(bytes);
     return true;
+}
+
+int inflate_tes4_record(GameId game, Bytef* output, uLongf* output_size,
+                        const Bytef* input, uLong input_size) {
+    int result = kagrenac::inflate_buffer(output, output_size, input, input_size);
+    if (result != Z_DATA_ERROR || game != GameId::Fnv || input_size < 10)
+        return result;
+
+    // One retail Fallout: New Vegas LAND record has a valid zlib header and
+    // complete DEFLATE stream, but an incorrect Adler-32 trailer. Retry only
+    // after the normal zlib path reports a data error, and accept only when
+    // the raw stream consumes every DEFLATE byte and produces the declared
+    // output length. This does not relax malformed-size or truncated-stream
+    // checks for other records.
+    const uint8_t cmf = input[0];
+    const uint8_t flg = input[1];
+    const uint16_t zlib_header = static_cast<uint16_t>(cmf << 8) | flg;
+    if ((cmf & 0x0fu) != Z_DEFLATED || (cmf >> 4) > 7 ||
+        zlib_header % 31 != 0 || (flg & 0x20u) != 0)
+        return result;
+
+    const uLong raw_size = input_size - 6;
+    if (raw_size > std::numeric_limits<uInt>::max() ||
+        *output_size > std::numeric_limits<uInt>::max())
+        return result;
+
+    z_stream stream{};
+    const int init_result = inflateInit2(&stream, -MAX_WBITS);
+    if (init_result != Z_OK)
+        return init_result;
+    stream.next_in = const_cast<Bytef*>(input + 2);
+    stream.avail_in = static_cast<uInt>(raw_size);
+    stream.next_out = output;
+    stream.avail_out = static_cast<uInt>(*output_size);
+    result = inflate(&stream, Z_FINISH);
+    const uLong decoded_size = stream.total_out;
+    const bool complete = result == Z_STREAM_END && stream.avail_in == 0 &&
+        decoded_size == *output_size;
+    inflateEnd(&stream);
+
+    if (!complete)
+        return result == Z_STREAM_END ? Z_DATA_ERROR : result;
+    *output_size = decoded_size;
+    return Z_OK;
 }
 } // namespace
 
@@ -409,10 +454,12 @@ bool ESMReader::parse_tes4_record_body(std::ifstream& f, ESMRecord& rec, uint32_
         }
         std::vector<uint8_t> decoded(uncomp_size);
         uLongf dest_len = uncomp_size;
-        int z = kagrenac::inflate_buffer(decoded.data(), &dest_len, buf + 4, static_cast<uLong>(len - 4));
+        int z = inflate_tes4_record(m_game_id, decoded.data(), &dest_len, buf + 4,
+                                    static_cast<uLong>(len - 4));
         if (z != Z_OK || dest_len != uncomp_size) {
             m_error = z != Z_OK
-                ? "TES4 zlib decompress failed in " + rec.type + " code=" + std::to_string(z)
+                ? "TES4 zlib decompress failed in " + rec.type + " formId=" +
+                    std::to_string(rec.form_id) + " code=" + std::to_string(z)
                 : "TES4 compressed record size mismatch in " + rec.type;
             return false;
         }

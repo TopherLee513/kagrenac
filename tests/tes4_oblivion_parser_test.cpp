@@ -2570,6 +2570,30 @@ int main(int argc, char** argv) {
                                   family_dispatch ? family_game : keening::GameId::Tes4));
     assert(malformed_reader.last_error().find("compressed record size mismatch") != std::string::npos);
 
+    if (family_dispatch && family_game == keening::GameId::Fnv) {
+        const fs::path bad_adler_path =
+            fs::temp_directory_path() / "kagrenac_tes4_fnv_bad_land_adler.esp";
+        std::vector<uint8_t> bad_land_payload;
+        sub(bad_land_payload, "EDID", str("BadAdlerRetailLand"));
+        auto bad_adler_land = compressed_record("LAND", 0x01000020, bad_land_payload);
+        bad_adler_land.back() ^= 0x01; // Preserve DEFLATE bytes; corrupt only Adler-32.
+        auto bad_adler_group = grup(fourcc("LAND"), 0, bad_adler_land);
+        std::vector<uint8_t> bad_adler_file = header;
+        bad_adler_file.insert(bad_adler_file.end(), bad_adler_group.begin(), bad_adler_group.end());
+        {
+            std::ofstream bad_adler_out(bad_adler_path, std::ios::binary);
+            bad_adler_out.write(reinterpret_cast<const char*>(bad_adler_file.data()),
+                                static_cast<std::streamsize>(bad_adler_file.size()));
+        }
+        keening::ESMReader bad_adler_reader;
+        assert(bad_adler_reader.load_types(bad_adler_path.string(), {"LAND"},
+                                           keening::GameId::Fnv));
+        assert(bad_adler_reader.records_of_type("LAND").size() == 1);
+        const auto* bad_adler_edid = bad_adler_reader.records_of_type("LAND").front()->find("EDID");
+        assert(bad_adler_edid && bad_adler_edid->as_string() == "BadAdlerRetailLand");
+        fs::remove(bad_adler_path);
+    }
+
     fs::remove(path);
     fs::remove(malformed_path);
     return 0;

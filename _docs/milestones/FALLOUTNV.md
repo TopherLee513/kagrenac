@@ -13,11 +13,17 @@ family path in [FALLOUT3.md](FALLOUT3.md) and records only the differences
 below. Wraithguard asks for New Vegas when those differences must apply.
 
 - [x] Reuse the shared FO3/FNV Wraithguard NAVM resolver for triangle vertices, edge topology, door links, and external NAVM links. Synthetic shared-layout fixtures pass; New Vegas retail NAVM data has not yet been audited. Schema: [FNV NAVM](https://tes5edit.github.io/fopdoc/FalloutNV/Records/NAVM.html).
+- [x] Parse installed `FalloutNV.esm` CELL and LAND bodies through Keening's TES4-family parser: 30,497/30,497 CELL and 29,363/29,363 LAND records typed successfully. One retail LAND has a valid zlib/DEFLATE stream but an invalid Adler-32 trailer; Keening now retries raw DEFLATE only for FNV and verifies complete input consumption and exact declared output size.
+- [x] Audit the installed master world/terrain indexes: 14/14 WRLD and 89/89 LTEX records typed successfully. This checks typed record counts, not terrain-world joins or rendered texture coverage.
 
 ## Foundation
 
 - [x] Add Fallout: New Vegas to the Godowind game selector and route the TES4-family world session to `GoodSpringsDocMitchellHouse`. The fake-runtime session smoke test verifies the requested cell ID; the installed New Vegas master has not been checked to confirm that cell and its start marker resolve.
 - [ ] Load the Doc Mitchell house or its exit door marker with correct collision and player placement, then verify explorable exterior cell transitions against retail `FalloutNV.esm`.
+
+## World generation
+
+- [ ] Join the verified CELL/LAND records to worldspace coordinates and build the Goodsprings exterior and alternate worldspaces with terrain textures, water, collision, and transitions. Typed record counts alone do not verify scene output.
 
 ### Shared asset/container preflight (verified; not full game support)
 
@@ -74,6 +80,8 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.6-alpha` working tree | Focused installed-master audits: `vivec audit FalloutNV.esm --game fnv --type CELL` reports 30,497 raw/typed records; `--type LAND` reports 29,363 raw/typed records. A retail LAND with a bad Adler-32 checksum but complete DEFLATE payload is covered by `keening_fnv_dispatch`'s synthetic regression and now parses in the retail count audit. | CELL/LAND structure and parser recovery verified; field-by-field correctness, worldspace joins, terrain/material output, and interactive New Vegas exploration remain open. |
+| `dev-v0.1.6-alpha` working tree | Focused `FalloutNV.esm` audits report 14/14 WRLD and 89/89 LTEX raw/typed records. | No full landscape texture linking, full exterior scene construction, or player exploration verified. |
 | `dev-v0.1.5-alpha3` working tree | Shared TES4 parser decodes selected FNV AMMO fields, including FNV-only DAT2 projectile count/reference, weight, consumed-ammo reference/percentage, plus script and ammo-effect links. Synthetic FNV dispatch fixture passes. Schema: [xEdit FNV AMMO](https://tes5edit.github.io/fopdoc/FalloutNV/Records/AMMO.html). | Synthetic fixture only; retail FNV validation and complete weapon/ammunition behavior remain open. |
 | `dev-v0.1.5-alpha3` working tree | FNV `CREA` uses the FO3-family creature ACBS/DATA layouts and parses selected creature links, factions, counted inventory, and spells. Synthetic family test passes. Schema reference: [xEdit FNV ACBS](https://tes5edit.github.io/fopdoc/FalloutNV/Records/Subrecords/ACBS.html). | Synthetic-only coverage; New Vegas-specific deviations, retail records, creature animation, and runtime actor behavior remain open. |
 | `dev-v0.1.5-alpha3` working tree | FNV WEAP synthetic dispatch verifies selected DATA/DNAM/CRDT fields and multiple repeated WMI1 FormIDs. Schema: [xEdit FNV WEAP](https://tes5edit.github.io/fopdoc/FalloutNV/Records/WEAP.html). | Synthetic-only field coverage; retail validation and mod effects/runtime behavior remain open. |
