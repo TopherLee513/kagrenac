@@ -129,6 +129,27 @@ the Wraithguard handoff must retain game identity and avoid requiring Godot.
     canonical milestone per concern, document public contracts, and validate
     generated API output before publishing it.
 
+## Planned milestone: `dev-v0.2`
+
+After v0.1.5 has been built and tested, v0.2 targets full **streamable world
+generation** for Morrowind, Oblivion, Fallout 3, and Fallout: New Vegas. It
+includes all supported interior/exterior CELL data, terrain and LOD, static
+meshes/materials/collision, skies/weather/time, water, lights, ambient audio,
+and reliable cell transitions. Worlds must stream and unload safely; “full
+world” does not mean loading every cell into memory at once. Parser completeness,
+portable Wraithguard resolution, and Godot realization each require their own
+evidence. See [`DEV_V0.2.md`](DEV_V0.2.md) for acceptance gates.
+
+The v0.2 plan also opens the design work for **Kagrenac's Workshop**, the
+future authoring and conversion successor to Vivec. Keep Vivec automation
+working while building shared UI/workflow services. The full Workshop scope,
+including safe ESM/ESP/ESS editing, conflict/merge/clean tooling, CELL editing,
+BSA packing, NIF/glTF conversion, and video conversion, is in
+[`CONSTRUCTION_SET.md`](CONSTRUCTION_SET.md). It targets TES3/TES4-family
+games first, then Skyrim, Fallout 4/76, and Starfield. GUI coverage and
+conversion claims must remain bounded by each format/version's round-trip and
+loss-report evidence.
+
 12. **Promote the beta through explicit release gates.** First verify full
    Morrowind world exploration streamed from a user-selected installation;
    verify Debug artifacts after candidate acceptance on `dev`; then build and

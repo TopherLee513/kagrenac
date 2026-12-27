@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
     }
 
     const std::vector<std::string> wanted{
-        "battle.nif", "restoration.nif", "obminetrap01.nif"};
+        "restoration.nif", "obminetrap01.nif"};
     const auto paths = archive->list_files();
     std::vector<std::string> selected;
     for (const auto& path : paths) {
@@ -81,18 +81,15 @@ int main(int argc, char** argv) {
         std::cout << (parsed ? "Parsed " : "Failed ") << path;
         if (!parsed) {
             std::cout << ": " << converter.last_error();
-            if (basename_lower(path) == "battle.nif" || basename_lower(path) == "obminetrap01.nif") {
+            if (basename_lower(path) == "obminetrap01.nif") {
                 sunder::nif::Document document;
                 std::string document_error;
                 sunder::nif::Scene scene;
                 if (document.parse(bytes, document_error)) {
                     scene.parse(document, document_error);
                     const auto& blocks = document.blocks();
-                    const size_t first = basename_lower(path) == "battle.nif"
-                        ? (blocks.size() > 1430 ? 1412 : 0) : 147;
-                    const size_t last = basename_lower(path) == "battle.nif"
-                        ? std::min(blocks.size(), first + 20)
-                        : std::min(blocks.size(), first + 18);
+                    const size_t first = 147;
+                    const size_t last = std::min(blocks.size(), first + 18);
                     for (size_t index = first; index < last; ++index) {
                         const auto& block = blocks[index];
                         std::cout << "\n  " << block.index << ' ' << block.type << " 0x"

@@ -425,17 +425,83 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     tinygltf::Animation anim; anim.name=info.name.empty()?"Animation":info.name;
     for (const auto& ch:info.channels) {
         tinygltf::Node node; node.name=ch.target_name; int ni=m.nodes.size(); m.nodes.push_back(node); m.scenes[0].nodes.push_back(ni);
-        auto add_channel=[&](const std::vector<float>& times,const std::vector<float>& vals,int accessor_type,const char* path){
+        auto add_channel=[&](const std::vector<float>& times,const std::vector<float>& vals,int accessor_type,const char* path,bool cubic=false){
             if(times.empty()) return;
             int ti=add_scalar_accessor(m,times);
             int vi= accessor_type==3 ? add_vec3_accessor(m,vals) : add_vec4_accessor(m,vals);
-            tinygltf::AnimationSampler s; s.input=ti; s.output=vi; s.interpolation="LINEAR"; int si=anim.samplers.size(); anim.samplers.push_back(s);
+            tinygltf::AnimationSampler s; s.input=ti; s.output=vi; s.interpolation=cubic?"CUBICSPLINE":"LINEAR"; int si=anim.samplers.size(); anim.samplers.push_back(s);
             tinygltf::AnimationChannel c; c.sampler=si; c.target_node=ni; c.target_path=path; anim.channels.push_back(c);
         };
+        auto append_vec3_keys=[&](const auto& keys,uint32_t mode,std::vector<float>& times,
+                                  std::vector<float>& values) {
+            times.clear(); values.clear();
+            const bool cubic=mode==2 || mode==3;
+            for(size_t i=0;i<keys.size();++i) {
+                const auto& key=keys[i];
+                times.push_back(key.time);
+                const float value[3]={key.x,key.y,key.z};
+                float incoming[3]={0,0,0}, outgoing[3]={0,0,0};
+                if(mode==2) {
+                    for(int c=0;c<3;++c) { incoming[c]=key.backward[c]; outgoing[c]=key.forward[c]; }
+                } else if(mode==3 && keys.size()>1) {
+                    const size_t previous=i==0?i:i-1;
+                    const size_t next=i+1==keys.size()?i:i+1;
+                    const float dt_previous=i==0?0.0f:key.time-keys[previous].time;
+                    const float dt_next=i+1==keys.size()?0.0f:keys[next].time-key.time;
+                    const float tension=key.tension, bias=key.bias, continuity=key.continuity;
+                    for(int c=0;c<3;++c) {
+                        const float prior_value=c==0?keys[previous].x:(c==1?keys[previous].y:keys[previous].z);
+                        const float next_value=c==0?keys[next].x:(c==1?keys[next].y:keys[next].z);
+                        float before=dt_previous>1.0e-8f?(value[c]-prior_value)/dt_previous:0.0f;
+                        float after=dt_next>1.0e-8f?(next_value-value[c])/dt_next:before;
+                        if (i == 0) before = after;
+                        if (i + 1 == keys.size()) after = before;
+                        incoming[c]=0.5f*(1.0f-tension)*((1.0f-continuity)*(1.0f+bias)*before+
+                                                           (1.0f+continuity)*(1.0f-bias)*after);
+                        outgoing[c]=0.5f*(1.0f-tension)*((1.0f+continuity)*(1.0f+bias)*before+
+                                                           (1.0f-continuity)*(1.0f-bias)*after);
+                    }
+                }
+                if(cubic) values.insert(values.end(),{incoming[0],incoming[1],incoming[2],
+                    value[0],value[1],value[2],outgoing[0],outgoing[1],outgoing[2]});
+                else values.insert(values.end(),{value[0],value[1],value[2]});
+            }
+        };
+        auto append_scale_keys=[&](const auto& keys,uint32_t mode,std::vector<float>& times,
+                                   std::vector<float>& values) {
+            times.clear(); values.clear();
+            const bool cubic=mode==2 || mode==3;
+            for(size_t i=0;i<keys.size();++i) {
+                const auto& key=keys[i];
+                times.push_back(key.time);
+                float incoming=0.0f, outgoing=0.0f;
+                if(mode==2) { incoming=key.backward; outgoing=key.forward; }
+                else if(mode==3 && keys.size()>1) {
+                    const size_t previous=i==0?i:i-1;
+                    const size_t next=i+1==keys.size()?i:i+1;
+                    const float dt_previous=i==0?0.0f:key.time-keys[previous].time;
+                    const float dt_next=i+1==keys.size()?0.0f:keys[next].time-key.time;
+                    float before=dt_previous>1.0e-8f?(key.value-keys[previous].value)/dt_previous:0.0f;
+                    float after=dt_next>1.0e-8f?(keys[next].value-key.value)/dt_next:before;
+                    if (i == 0) before = after;
+                    if (i + 1 == keys.size()) after = before;
+                    incoming=0.5f*(1.0f-key.tension)*((1.0f-key.continuity)*(1.0f+key.bias)*before+
+                                                       (1.0f+key.continuity)*(1.0f-key.bias)*after);
+                    outgoing=0.5f*(1.0f-key.tension)*((1.0f+key.continuity)*(1.0f+key.bias)*before+
+                                                       (1.0f-key.continuity)*(1.0f-key.bias)*after);
+                }
+                if(cubic) values.insert(values.end(),{incoming,incoming,incoming,
+                    key.value,key.value,key.value,outgoing,outgoing,outgoing});
+                else values.insert(values.end(),{key.value,key.value,key.value});
+            }
+        };
         std::vector<float> t,v;
-        for(const auto& k:ch.translations){t.push_back(k.time);v.insert(v.end(),{k.x,k.y,k.z});} add_channel(t,v,3,"translation"); t.clear();v.clear();
-        for(const auto& k:ch.rotations){t.push_back(k.time);v.insert(v.end(),{k.x,k.y,k.z,k.w});} add_channel(t,v,4,"rotation"); t.clear();v.clear();
-        for(const auto& k:ch.scales){t.push_back(k.time);v.insert(v.end(),{k.value,k.value,k.value});} add_channel(t,v,3,"scale");
+        append_vec3_keys(ch.translations,ch.translation_interpolation,t,v);
+        add_channel(t,v,3,"translation",ch.translation_interpolation==2||ch.translation_interpolation==3); t.clear();v.clear();
+        for(const auto& k:ch.rotations){t.push_back(k.time);v.insert(v.end(),{k.x,k.y,k.z,k.w});}
+        add_channel(t,v,4,"rotation"); t.clear();v.clear();
+        append_scale_keys(ch.scales,ch.scale_interpolation,t,v);
+        add_channel(t,v,3,"scale",ch.scale_interpolation==2||ch.scale_interpolation==3);
     }
     tinygltf::Value::Object extras;
     extras["source_type"] = tinygltf::Value("KF");

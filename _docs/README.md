@@ -18,6 +18,8 @@ and verification evidence.
   without changing `libkeening.a` or `libsunder.a`. The same plan covers
   Wraithguard reconstruction, the adapter, the minimal GDExtension, and the
   three-part Godowind split.
+- [`dev-v0.2` world-generation plan](milestones/DEV_V0.2.md) — full
+  streamable world-generation scope for Morrowind through New Vegas.
 - [Namespace map](NAMESPACE_MAP.md) — current `keening`, `sunder`, and
   `wraithguard` namespaces.
 - [Capability matrix](CAPABILITY_MATRIX.md) — implemented behavior, evidence,
@@ -75,8 +77,8 @@ sync with the `dev-v0.1.5` plan.
   and [Fallout: New Vegas](milestones/FALLOUTNV.md) — shared TES4-family
   parsing. Fallout 3 and New Vegas use one pipeline; New Vegas lists only its
   differences. Each game still has its own support gate.
-- [Construction Set successor](milestones/CONSTRUCTION_SET.md) — separate
-  future editor scope.
+- [Kagrenac's Workshop](milestones/CONSTRUCTION_SET.md) — Vivec successor and
+  cross-game authoring/conversion tool goals.
 - [Settings initialization](milestones/SETTINGS_INIT.md) — installation data,
   game defaults/state, and user settings.
 - [TES3 field semantics](milestones/TES3_FIELD_SEMANTICS.md) and

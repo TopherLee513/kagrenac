@@ -1,10 +1,22 @@
 extends SceneTree
 
 const WeatherINI = preload("res://addons/godowind/tes3/weather_ini.gd")
+const MorrowindINI = preload("res://addons/godowind/tes3/morrowind_ini.gd")
 const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
 
 
 func _initialize() -> void:
+	var ini = MorrowindINI.from_snapshot({
+		"available": true,
+		"sections": {"PreLoad": {
+			"Cell 1": "Seyda Neen",
+			"Cell 0": "Imperial Prison Ship",
+			"Ignored": "not a numbered preload",
+		}},
+	})
+	if ini.get_preload_cell_order() != PackedStringArray(["Imperial Prison Ship", "Seyda Neen"]):
+		_fail("Morrowind.ini PreLoad cells were not returned in numeric order")
+		return
 	var snapshot := {
 		"path": "/game/Morrowind.ini",
 		"available": true,

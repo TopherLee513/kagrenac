@@ -22,6 +22,7 @@ const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
 const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const CharacterCreation = preload("res://addons/godowind/tes3/character_creation.gd")
+const ActorGrounding = preload("res://addons/godowind/tes3/actor_grounding.gd")
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
 const TouchHudScene = preload("res://scenes/touch_hud.tscn")
 const MorrowindIniResource = preload("res://addons/godowind/tes3/morrowind_ini.gd")
@@ -29,6 +30,7 @@ const WeatherIniResource = preload("res://addons/godowind/tes3/weather_ini.gd")
 const DoorActivator = preload("res://addons/godowind/tes3/door_activator.gd")
 const WorldClock = preload("res://scripts/world_clock.gd")
 const WeatherRules = preload("res://scripts/weather_rules.gd")
+const RegionalAudio = preload("res://scripts/regional_audio.gd")
 const VisualEffects = preload("res://scripts/visual_effects.gd")
 const SkyController = preload("res://scripts/sky_controller.gd")
 const NifSchemaLoader = preload("res://scripts/nif_schema_loader.gd")
@@ -139,6 +141,7 @@ var _options_menu: OptionsMenu
 var _options_layer: CanvasLayer
 var _visual_effects: CanvasLayer
 var _sky_controller: Node
+var _regional_audio: Node
 var _water_material: ShaderMaterial
 var _enhanced_shaders_enabled := false
 var _terrain_effects_enabled := false
@@ -162,6 +165,9 @@ func _ready() -> void:
 	_nif_schema_loader = NifSchemaLoader.new()
 	_nif_schema_loader.name = "NifSchemaLoader"
 	add_child(_nif_schema_loader)
+	_regional_audio = RegionalAudio.new()
+	_regional_audio.name = "TES3RegionalAudio"
+	add_child(_regional_audio)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	$World.process_mode = Node.PROCESS_MODE_PAUSABLE
 	# Launcher Tools keep video conversion progress and preview playback live
@@ -728,13 +734,7 @@ func _start_game() -> void:
 		return
 	var logo_path := str(runtime.find_video_path("bethesda logo.bik"))
 	if not logo_path.is_empty():
-		if OS.has_feature("android"):
-			push_warning("Skipping BIK conversion on Android to avoid a native FFmpeg crash; continuing to the title screen.")
-			await _open_title_menu_after_logo()
-			return
-		status_label.text = "Preparing Bethesda logo..."
-		await get_tree().process_frame
-		var logo_ogv := str(runtime.convert_bik_to_ogv(logo_path))
+		var logo_ogv := await _prepare_bik_for_playback(logo_path, "Preparing Bethesda logo")
 		if not logo_ogv.is_empty():
 			_play_videos(PackedStringArray([logo_ogv]), _open_title_menu_after_logo)
 			return
@@ -801,11 +801,7 @@ func _load_title_menu() -> void:
 	for source in menu_sources:
 		if source.is_empty():
 			continue
-		if OS.has_feature("android"):
-			continue
-		status_label.text = "Preparing %s" % source.get_file()
-		await get_tree().process_frame
-		var ogv := str(runtime.convert_bik_to_ogv(source))
+		var ogv := await _prepare_bik_for_playback(source, "Preparing %s" % source.get_file())
 		if not ogv.is_empty():
 			if source == loop_video_path:
 				_menu_loop_video_at = prepared_menu_videos.size()
@@ -857,6 +853,41 @@ func _play_videos(paths: PackedStringArray, done: Callable) -> void:
 	menu_player.stop()
 	video_layer.visible = true
 	_play_video_at(0)
+
+
+func _prepare_bik_for_playback(bik_path: String, status_text: String) -> String:
+	if not ClassDB.can_instantiate("VideoStreamTheora"):
+		push_warning("This Godot build has no Theora playback support for converted BIK video.")
+		return ""
+	if not runtime.has_method("start_bik_conversion") \
+			or not runtime.has_method("get_bik_conversion_status"):
+		push_warning("This Godowind runtime has no background BIK conversion support.")
+		return ""
+	if not bool(runtime.call("start_bik_conversion", bik_path)):
+		push_warning("BIK conversion could not start for %s." % bik_path.get_file())
+		return ""
+	_show_hud_message(status_text, 4.0)
+	var last_progress := -1
+	var status_refresh_msec := Time.get_ticks_msec()
+	while true:
+		var conversion: Dictionary = runtime.call("get_bik_conversion_status")
+		if bool(conversion.get("done", false)):
+			var output_path := str(conversion.get("path", ""))
+			if output_path.is_empty():
+				var error_message := str(conversion.get("error", "BIK conversion failed."))
+				push_warning(error_message)
+				title_status.text = error_message
+			return output_path
+		var progress := int(round(float(conversion.get("progress", 0.0)) * 100.0))
+		if progress > 0 and progress != last_progress:
+			last_progress = progress
+			_show_hud_message("%s (%d%%)" % [status_text, progress], 4.0)
+			status_refresh_msec = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - status_refresh_msec >= 3000:
+			_show_hud_message(status_text, 4.0)
+			status_refresh_msec = Time.get_ticks_msec()
+		await get_tree().process_frame
+	return ""
 
 
 func _play_video_at(index: int) -> void:
@@ -1045,12 +1076,8 @@ func _play_credits() -> void:
 	if credits_path.is_empty():
 		title_status.text = "Credits video was not found in the installation."
 		return
-	if OS.has_feature("android"):
-		title_status.text = "Credits video playback is unavailable in this Android build."
-		return
 	title_status.text = "Preparing credits..."
-	await get_tree().process_frame
-	var credits_ogv := str(runtime.convert_bik_to_ogv(credits_path))
+	var credits_ogv := await _prepare_bik_for_playback(credits_path, "Preparing credits")
 	if credits_ogv.is_empty():
 		title_status.text = runtime.get_last_error()
 		return
@@ -1080,17 +1107,19 @@ func _new_game() -> void:
 	runtime.stop_background_music()
 	title_layer.visible = false
 	_show_hud_message("Preparing the intro...", 4.0)
-	if runtime.has_method("start_cell_asset_prefetch"):
-		if not runtime.start_cell_asset_prefetch("Imperial Prison Ship", false):
-			push_warning("Prison ship background prefetch could not start: " + runtime.get_last_error())
+	if runtime.has_method("start_cells_asset_prefetch"):
+		var preload_cells: PackedStringArray = morrowind_ini.get_preload_cell_order() \
+			if is_instance_valid(morrowind_ini) else PackedStringArray()
+		var start_info: Dictionary = runtime.get_tes3_new_game_start()
+		var start_cell := str(start_info.get("cell", "")) if bool(start_info.get("ok", false)) else ""
+		if not start_cell.is_empty() and not _contains_cell_case_insensitive(preload_cells, start_cell):
+			preload_cells.append(start_cell)
+		if not preload_cells.is_empty() and not runtime.start_cells_asset_prefetch(preload_cells, false):
+			push_warning("Morrowind startup-cell prefetch could not start: " + runtime.get_last_error())
 	var sources: PackedStringArray = runtime.list_intro_videos()
 	var prepared_videos := PackedStringArray()
 	for source in sources:
-		if OS.has_feature("android"):
-			break
-		_show_hud_message("Preparing %s" % source.get_file(), 4.0)
-		await get_tree().process_frame
-		var ogv := str(runtime.convert_bik_to_ogv(source))
+		var ogv := await _prepare_bik_for_playback(source, "Preparing %s" % source.get_file())
 		if ogv.is_empty():
 			continue
 		prepared_videos.append(ogv)
@@ -1399,6 +1428,10 @@ func _set_interior_mood(cell: Node3D) -> void:
 	var env: Environment = $World/Environment.environment
 	_in_interior = cell == null or bool(cell.get_meta("kagrenac_interior", true))
 	var cell_data = cell.get_meta("tes3_cell_data") if cell != null and cell.has_meta("tes3_cell_data") else null
+	if _regional_audio != null:
+		var region_sounds: PackedStringArray = cell_data.region_sounds if cell_data != null and game_id == "tes3" else PackedStringArray()
+		var region_sound_chances: PackedByteArray = cell_data.region_sound_chances if cell_data != null and game_id == "tes3" else PackedByteArray()
+		_regional_audio.configure(runtime, region_sounds, region_sound_chances, player)
 	var has_tes4_lighting := cell != null and cell.has_meta("tes4_form_id")
 	var sun: DirectionalLight3D = $World/Sun
 	_exterior_lighting = not _in_interior or (cell_data != null and cell_data.behave_like_exterior)
@@ -1534,11 +1567,22 @@ func _apply_terrain_shaders() -> void:
 		var water_mesh := water as MeshInstance3D
 		if not water_mesh.has_meta("kagrenac_original_water_material"):
 			water_mesh.set_meta("kagrenac_original_water_material", {
-				"material": water_mesh.material_override
+				"material": water_mesh.get_active_material(0)
 			})
 		var original_material: Dictionary = water_mesh.get_meta("kagrenac_original_water_material")
-		water_mesh.material_override = _water_material if _enhanced_shaders_enabled \
-			else original_material.get("material")
+		if _enhanced_shaders_enabled:
+			var enhanced_material := water_mesh.get_meta("kagrenac_enhanced_water_material") as ShaderMaterial
+			if enhanced_material == null:
+				enhanced_material = _water_material.duplicate() as ShaderMaterial
+				var source_material := original_material.get("material") as StandardMaterial3D
+				if source_material != null:
+					var source_color := source_material.albedo_color
+					enhanced_material.set_shader_parameter("water_color", source_color)
+					enhanced_material.set_shader_parameter("shoreline_color", source_color.lightened(0.30))
+				water_mesh.set_meta("kagrenac_enhanced_water_material", enhanced_material)
+			water_mesh.material_override = enhanced_material
+		else:
+			water_mesh.material_override = original_material.get("material")
 	_apply_terrain_ground_cover()
 
 
@@ -1548,6 +1592,8 @@ func _apply_terrain_ground_cover() -> void:
 		if not terrain_root is Node3D:
 			continue
 		var land := terrain_root.find_child("LAND", true, false) as MeshInstance3D
+		if land == null:
+			land = terrain_root.find_child("Landscape", true, false) as MeshInstance3D
 		if land == null:
 			continue
 		var material := land.get_active_material(0) as ShaderMaterial
@@ -1633,6 +1679,8 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw, ground_snap_depth: float = 2.0
 	player.rotation = Vector3(0, yaw, 0)
 	if ground_snap_depth > 0.0:
 		call_deferred("_snap_player_to_ground", ground_snap_depth)
+	else:
+		call_deferred("_snap_loaded_actors_to_ground")
 	_yaw = player.rotation.y
 	if not _hud_enabled:
 		_hide_hud_message()
@@ -1641,18 +1689,42 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw, ground_snap_depth: float = 2.0
 
 
 func _snap_player_to_ground(max_drop: float = 2.0) -> void:
-	if max_drop <= 0.0 or not is_instance_valid(player):
+	if not is_instance_valid(player):
 		return
 	await get_tree().physics_frame
 	if not is_instance_valid(player):
 		return
-	var from: Vector3 = player.global_position + Vector3.UP * 1.5
-	var to: Vector3 = player.global_position - Vector3.UP * maxf(0.1, max_drop)
-	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-	query.exclude = [player.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit.is_empty():
-		player.global_position.y = float(hit.position.y) + 0.02
+	var actor_excludes: Array[RID] = []
+	for node in get_tree().get_nodes_in_group("kagrenac_actor_collision"):
+		if node is CollisionObject3D:
+			actor_excludes.append(node.get_rid())
+	ActorGrounding.snap_nodes_to_ground(
+		[player], get_world_3d().direct_space_state, actor_excludes, maxf(0.1, max_drop), 1.5)
+	if max_drop > 0.0:
+		call_deferred("_snap_loaded_actors_to_ground")
+
+
+func _snap_loaded_actors_to_ground() -> void:
+	await get_tree().physics_frame
+	var actors: Array[Node3D] = []
+	var excluded: Array[RID] = []
+	if is_instance_valid(player):
+		excluded.append(player.get_rid())
+	for node in get_tree().get_nodes_in_group("kagrenac_actor_collision"):
+		if node is CollisionObject3D:
+			excluded.append(node.get_rid())
+	for node in get_tree().get_nodes_in_group("kagrenac_actor"):
+		if node is Node3D and not node.has_meta("kagrenac_grounded"):
+			actors.append(node)
+	ActorGrounding.snap_nodes_to_ground(
+		actors, get_world_3d().direct_space_state, excluded, 16.0, 2.5)
+
+
+func _contains_cell_case_insensitive(cells: PackedStringArray, wanted: String) -> bool:
+	for cell_name in cells:
+		if cell_name.nocasecmp_to(wanted) == 0:
+			return true
+	return false
 
 
 func _on_touch_look(delta: Vector2) -> void:

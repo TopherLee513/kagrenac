@@ -42,6 +42,7 @@ Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_rou
 
 ## TES3 completion
 
+- See [TES3 Record and Subrecord Support Catalog](TES3_RECORD_CATALOG.md) for the record/subrecord inventory and the distinction between raw-byte preservation and typed semantics.
 - [ ] Audit every TES3 record and subrecord, including unknown-field preservation and malformed/truncated input handling.
 - [ ] Complete semantic serializer coverage; every exported record family must round-trip JSON with explicit schema/version behavior.
 - [ ] Define a stable, versioned public binary format for plugin/world interchange; distinguish it from the existing internal cache serializer.

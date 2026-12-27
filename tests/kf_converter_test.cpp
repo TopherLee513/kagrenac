@@ -53,8 +53,11 @@ std::vector<uint8_t> make_oblivion_kf() {
     // One quaternion, translation, and scale key.
     u32(d, 1); u32(d, 1); f32(d, 0.0f);
     f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
-    u32(d, 1); u32(d, 1); f32(d, 0.0f); f32(d, 1.0f); f32(d, 2.0f); f32(d, 3.0f);
-    u32(d, 1); u32(d, 1); f32(d, 0.0f); f32(d, 1.0f);
+    u32(d, 1); u32(d, 2); f32(d, 0.0f); f32(d, 1.0f); f32(d, 2.0f); f32(d, 3.0f);
+    f32(d, 4.0f); f32(d, 5.0f); f32(d, 6.0f);
+    f32(d, -4.0f); f32(d, -5.0f); f32(d, -6.0f);
+    u32(d, 1); u32(d, 3); f32(d, 0.0f); f32(d, 1.0f);
+    f32(d, 0.25f); f32(d, -0.5f); f32(d, 0.75f);
 
     sized(d, std::string("Bip01\0", 6)); u32(d, 6);
     sized(d, "Text Keys"); u32(d, 1); f32(d, 0.5f); sized(d, "FootDown");
@@ -110,8 +113,15 @@ int main() {
         oblivion_info.name != "Walk" || oblivion_info.num_blocks != 5 ||
         oblivion_info.channels.size() != 1 || oblivion_info.channels.front().target_name != "Bip01" ||
         oblivion_info.channels.front().translations.size() != 1 ||
+        oblivion_info.channels.front().translation_interpolation != 2 ||
+        oblivion_info.channels.front().translations.front().forward[0] != 4.0f ||
+        oblivion_info.channels.front().translations.front().backward[2] != -6.0f ||
         oblivion_info.channels.front().rotations.size() != 1 ||
         oblivion_info.channels.front().scales.size() != 1 ||
+        oblivion_info.channels.front().scale_interpolation != 3 ||
+        oblivion_info.channels.front().scales.front().tension != 0.25f ||
+        oblivion_info.channels.front().scales.front().bias != -0.5f ||
+        oblivion_info.channels.front().scales.front().continuity != 0.75f ||
         oblivion_info.text_keys.size() != 1 || oblivion_info.text_keys.front().text != "FootDown" ||
         oblivion_info.unsupported_channel_count != 0) {
         std::cerr << "Oblivion 20.0 KF decode failed: " << converter.last_error() << "\n";
@@ -126,6 +136,7 @@ int main() {
     std::string oblivion_text((std::istreambuf_iterator<char>(oblivion_gltf)), {});
     std::filesystem::remove(oblivion_out);
     if (oblivion_text.find("TES4+ Gamebryo") == std::string::npos ||
+        oblivion_text.find("CUBICSPLINE") == std::string::npos ||
         oblivion_text.find("unsupported_channel_count") == std::string::npos ||
         oblivion_text.find("FootDown") == std::string::npos) return 7;
     std::cout << "KF parser/export PASS\

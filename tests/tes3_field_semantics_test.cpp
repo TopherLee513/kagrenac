@@ -80,6 +80,15 @@ int main() {
     sound.subrecords.push_back({"DATA", {128, 4, 20}});
     records.push_back(std::move(sound));
 
+    ESMRecord region{"REGN"};
+    region.subrecords.push_back({"NAME", {'a','s','h','l','a','n','d',0}});
+    region.subrecords.push_back({"FNAM", {'A','s','h','l','a','n','d',0}});
+    auto region_sound = sub("SNAM", 33);
+    std::memcpy(region_sound.data.data(), "ashstorm", 8);
+    region_sound.data[32] = 37;
+    region.subrecords.push_back(std::move(region_sound));
+    records.push_back(std::move(region));
+
     ESMRecord enchantment{"ENCH"};
     enchantment.subrecords.push_back({"NAME", {'e','_','f','i','x',0}});
     auto endt = sub("ENDT", 16);
@@ -194,6 +203,11 @@ int main() {
     const auto& s = world.sounds.at(0);
     if (s.volume_byte != 128 || s.min_range != 4 || s.max_range != 20
         || s.min_distance != 4 || s.max_distance != 20) return 6;
+    const auto& region_data = world.regions.at(0);
+    if (region_data.sounds != std::vector<std::string>{"ashstorm"} ||
+        region_data.sound_chances != std::vector<uint8_t>{37}) return 18;
+    const auto region_json = RecordSerializer::to_json<tes3::RegionRecord>(region_data);
+    if (!region_json.contains("sound_chances") || region_json["sound_chances"] != std::vector<uint8_t>{37}) return 18;
     const auto& e = world.enchantments.at(0);
     if (e.type != 2 || e.cost != 30 || e.charge != 80 || e.auto_calc != 1) return 7;
     const auto& g = world.globals.at(0);

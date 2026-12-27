@@ -18,16 +18,17 @@ symbol, and addon path retain their Godowind names for compatibility.
 - Godot: Godot 4.3 and the matching `godot-cpp` `godot-4.3-stable` source. A 4.3-built extension can target later Godot 4.x minor releases; the reverse is not compatible with the 4.3 editor. Build the bindings, Wraithguard, and Godowind against the same API.
 - Termux: `pkg install cmake clang ninja zlib`. `cli-termux` does not require Godot or Raylib and explicitly clears Termux's default Android target flags for a native Linux host build. For a Godowind extension, use the Android NDK preset instead of treating a Termux host build as an NDK cross-build.
 - Android Godot from Termux: set `ANDROID_NDK_ROOT` to the installed NDK and use the `godot-termux` preset to build and stage the arm64 extension and editor project under `_godot`; open that project with the Android Godot Editor.
-- Android NDK: set `ANDROID_NDK_ROOT` to an installed NDK. The `godot-android` preset builds the arm64-v8a extension with bundled FFmpeg.
+- Android NDK: set `ANDROID_NDK_ROOT` to the NDK you intend to use. The `godot-android` preset resolves its CMake toolchain from `$ANDROID_NDK_ROOT`; GitHub package builds currently install NDK r30 LTS (`30.0.16248370`) and use that same path for the extension and FFmpeg build.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
 ### Embedded FFmpeg
 
 The `cli-desktop`, `godot-desktop`, and `library-desktop` presets use a local
 static FFmpeg/Theora bundle for BIK conversion. On first CMake configuration,
-the dependency setup downloads checksum-verified FFmpeg/Xiph source archives,
-builds them, and installs the results under `_deps/linux-x86_64/ffmpeg` before
-configuring Sunder. Subsequent configurations reuse the completed bundle.
+the dependency setup downloads checksum-verified FFmpeg/Xiph source archives
+into `_deps/ffmpeg-src/`, builds them, and installs the results under
+`_build/linux-x86_64/ffmpeg/` before configuring Sunder. Subsequent
+configurations reuse the completed bundle.
 The `cli-desktop-clang` and `godot-desktop-clang` presets select `clang++`
 and use separate build trees; Clang and its C++ standard-library development
 files must be installed (for example, `libstdc++-dev` on Debian/Ubuntu).
@@ -48,9 +49,8 @@ GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
 cmake --build --preset godot-desktop-clang --parallel 2
 ```
 
-`KAGRENAC_FFMPEG_ROOT` defaults to `_build/<platform>/ffmpeg` (reusing an
-existing `_deps/<platform>/ffmpeg` bundle until that prefix copy exists) and can
-point at another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
+`KAGRENAC_FFMPEG_ROOT` defaults to `_build/<platform>/ffmpeg` and can point at
+another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
 control the configure-time build parallelism (default: 2), or set
 `-DKAGRENAC_FFMPEG_FORCE_REBUILD=ON` to reconfigure the bundled FFmpeg build.
 A cold bundle build uses the upstream POSIX configure scripts, Make, and
@@ -73,7 +73,7 @@ cmake --build --preset godot-export-android
 ```
 
 `cli-termux`, `godot-android`, and `godot-termux` use the same Android arm64
-bundle at `_deps/android-armv8/ffmpeg`. Build it with the NDK once or copy the
+bundle at `_build/android-armv8/ffmpeg`. Build it with the NDK once or copy the
 completed directory to the Termux checkout. A native Termux CLI build can
 consume the completed bundle without an NDK. The installed CLI finds
 `libffmpeg.so` in its sibling `lib/` directory. Cross-target portable library
@@ -106,10 +106,9 @@ Reserved names under the platform root: `lib`, `include`, `bin`, `godot-cpp`,
 `_build/<platform>/godot-cpp/` only when the installed archive is missing.
 Copy a matching `libgodot-cpp*.a` to `_build/<platform>/lib/libgodot-cpp.a` and
 keep generated headers at `_build/<platform>/godot-cpp/gen/include`; CMake then
-imports that archive and skips compiling godot-cpp. Existing
-`_deps/<platform>/ffmpeg` bundles are reused until the prefix copy exists.
+imports that archive and skips compiling godot-cpp.
 Debug uses `_build/<platform>-debug/`. Clang uses `_build/linux-x86_64-clang/`.
-Android 64-bit trees use the Kagrenac id `android-armv8` (`_build/android-armv8/`, `_deps/android-armv8/`). The NDK ABI is still `arm64-v8a`; Godot’s binary name remains `libgodowind.android.arm64.so`. A 32-bit tree would be `android-armv7`.
+Android 64-bit trees use the Kagrenac id `android-armv8` (`_build/android-armv8/`). The NDK ABI is still `arm64-v8a`; Godot’s binary name remains `libgodowind.android.arm64.so`. A 32-bit tree would be `android-armv7`.
 Compatible prebuilt archives can also be supplied with `GODOT_CPP_PREBUILT`
 and `GODOT_CPP_PREBUILT_ROOT`.
 

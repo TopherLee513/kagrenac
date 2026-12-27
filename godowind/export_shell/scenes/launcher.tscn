@@ -1,10 +1,12 @@
-[gd_scene load_steps=6 format=3 uid="uid://da8og3pdsp71x"]
+[gd_scene load_steps=8 format=3 uid="uid://da8og3pdsp71x"]
 
 [ext_resource type="Script" path="res://scripts/launcher.gd" id="1_launcher"]
 [ext_resource type="Texture2D" uid="uid://cxb5ec3s6tge4" path="res://splash.png" id="2_splash"]
 [ext_resource type="Theme" uid="uid://b4ssd6u5w7l4" path="res://themes/launcher_theme.tres" id="3_theme"]
 [ext_resource type="StyleBox" path="res://themes/menu_panel.tres" id="4_panel"]
 [ext_resource type="FontFile" uid="uid://dm3rkcuiyw15c" path="res://fonts/DejaVuLGCSansMono.ttf" id="5_mono"]
+[ext_resource type="PackedScene" path="res://scenes/debug_menu.tscn" id="6_tools"]
+[ext_resource type="PackedScene" path="res://scenes/launcher_builder_screen.tscn" id="7_builder"]
 
 [node name="Menu" type="Control"]
 layout_mode = 3
@@ -70,7 +72,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Build"
+text = "Builder"
 
 [node name="LauncherTabs" type="TabContainer" parent="."]
 unique_name_in_owner = true
@@ -285,6 +287,11 @@ layout_mode = 2
 theme_type_variation = &"SupportingText"
 autowrap_mode = 3
 
+[node name="ToolsPanel" parent="LauncherTabs" instance=ExtResource("6_tools")]
+unique_name_in_owner = true
+layout_mode = 2
+metadata/_tab_index = 2
+
 [node name="ButtonContainer" type="VBoxContainer" parent="."]
 custom_minimum_size = Vector2(0, 96)
 layout_mode = 1
@@ -314,6 +321,13 @@ size_flags_horizontal = 3
 theme_type_variation = &"PrimaryButton"
 disabled = true
 text = "Start Game"
+
+[node name="BuilderButton" type="Button" parent="ButtonContainer/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Builder"
 
 [node name="AuxActions" type="HBoxContainer" parent="ButtonContainer"]
 custom_minimum_size = Vector2(0, 48)
@@ -622,3 +636,7 @@ ok_button_text = "Open"
 file_mode = 0
 access = 2
 filters = PackedStringArray("*.esm ; Game master plugin")
+
+[node name="BuilderScreen" parent="." instance=ExtResource("7_builder")]
+unique_name_in_owner = true
+visible = false

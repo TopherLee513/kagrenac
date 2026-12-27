@@ -20,6 +20,7 @@ var _location_layout_revision := 0
 var _notifications: Array[Dictionary] = []
 func _ready() -> void:
 	location_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	location_card.hide()
 	notification_card.hide()
 
 

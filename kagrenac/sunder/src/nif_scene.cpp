@@ -388,7 +388,7 @@ bool Scene::parse(Document& document, std::string& error) {
             // avoids accepting a float/count inside a payload as a new block
             // start while still recovering when the next block also needs a
             // separate correction.
-            if (!ok && oblivion_nif_stream && n > i + 3) {
+            if (!ok && oblivion_nif_stream && n > i + 1) {
                 constexpr size_t kMaxBoundaryCorrection = 256;
                 size_t recovered_offset = 0;
                 size_t recovered_end = 0;
@@ -438,8 +438,9 @@ bool Scene::parse(Document& document, std::string& error) {
                     for (const size_t candidate_offset : candidates) {
                         if (candidate_offset < lower || candidate_offset > upper) continue;
                         Reader candidate = document.reader(candidate_offset);
-                        if (!parse_boundary_candidate(candidate_offset, candidate))
+                        if (!parse_boundary_candidate(candidate_offset, candidate)) {
                             continue;
+                        }
                         const size_t candidate_end = candidate_offset + candidate.tell();
                         size_t lookahead = 0;
                         std::string candidate_error;

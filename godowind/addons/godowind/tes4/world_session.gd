@@ -8,7 +8,7 @@ signal loading_failed(message: String)
 func exploration_cell_id(game_id: String) -> String:
 	match game_id:
 		"tes4":
-			return "ImperialSewer"
+			return "ImperialDungeon01"
 		"fo3":
 			return "Vault101a"
 		"fnv":
@@ -35,7 +35,7 @@ func load_exploration_start(runtime: Node, game_id: String, plugins: PackedStrin
 	if not bool(cell.get_meta("kagrenac_has_player_start", false)):
 		var message := "No supported exploration start marker was found in %s." % cell_id
 		if game_id == "tes4":
-			message = "Oblivion's Prison Sewer Entrance has no XMarkerHeading start reference."
+			message = "Oblivion's Imperial Prison cell has no XMarkerHeading start reference."
 		elif game_id == "fnv":
 			message = "Goodsprings Doc Mitchell's house has no COC or XMarkerHeading start."
 		else:

@@ -25,6 +25,7 @@ class_name TES3CellData
 @export_range(0.0, 1.0) var fog_density: float = 0.0
 @export var weather_chances: PackedByteArray = PackedByteArray()
 @export var region_sounds: PackedStringArray = PackedStringArray()
+@export var region_sound_chances: PackedByteArray = PackedByteArray()
 @export var weather_ids: PackedStringArray = PackedStringArray()
 @export var region_name: String = ""
 @export var climate: Vector3 = Vector3.ZERO

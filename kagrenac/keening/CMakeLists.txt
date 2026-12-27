@@ -121,7 +121,6 @@ if(KEENING_ENABLE_TES3)
     kagrenac_keening_configure_archive(keening_tes3)
     target_compile_definitions(keening_tes3 PUBLIC KEENING_ENABLE_TES3=1)
     target_link_libraries(keening_tes3 PUBLIC keening_core)
-    target_link_libraries(keening INTERFACE keening_tes3)
     list(APPEND KEENING_INSTALL_TARGETS keening_tes3)
 endif()
 
@@ -132,11 +131,25 @@ if(KEENING_ENABLE_TES4)
     kagrenac_keening_configure_archive(keening_tes4)
     target_compile_definitions(keening_tes4 PUBLIC KEENING_ENABLE_TES4=1)
     target_link_libraries(keening_tes4 PUBLIC keening_core)
-    target_link_libraries(keening INTERFACE keening_tes4)
     list(APPEND KEENING_INSTALL_TARGETS keening_tes4)
 endif()
 
-if(NOT KEENING_ENABLE_TES3 AND NOT KEENING_ENABLE_TES4)
+# Keep the archive order explicit for consumers of the compatibility target.
+# The core API still dispatches into family parsers, so a static linker needs
+# the family archives both before and after core. This avoids platform-specific
+# linker groups while keeping direct family targets independently linkable.
+if(KEENING_ENABLE_TES3 AND KEENING_ENABLE_TES4)
+    target_link_libraries(keening INTERFACE
+        keening_tes3 keening_tes4 keening_core
+        "$<TARGET_LINKER_FILE:keening_tes3>"
+        "$<TARGET_LINKER_FILE:keening_tes4>")
+elseif(KEENING_ENABLE_TES3)
+    target_link_libraries(keening INTERFACE
+        keening_tes3 keening_core "$<TARGET_LINKER_FILE:keening_tes3>")
+elseif(KEENING_ENABLE_TES4)
+    target_link_libraries(keening INTERFACE
+        keening_tes4 keening_core "$<TARGET_LINKER_FILE:keening_tes4>")
+else()
     target_link_libraries(keening INTERFACE keening_core)
 endif()
 

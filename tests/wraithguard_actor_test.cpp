@@ -1,5 +1,6 @@
 #include <wraithguard/core/tes3_actor.hpp>
 #include <wraithguard/core/tes3_content.hpp>
+#include <wraithguard/core/tes3_inventory.hpp>
 #include <keening/tes3/record_parser.hpp>
 
 #include <array>
@@ -161,14 +162,95 @@ int main() {
     keening::SubRecord npc_name;
     npc_name.type = "NAME";
     npc_name.data = {'f', 'i', 'x', 't', 'u', 'r', 'e', 0};
+    keening::SubRecord npc_race;
+    npc_race.type = "RNAM";
+    npc_race.data = {'I', 'm', 'p', 'e', 'r', 'i', 'a', 'l', 0};
+    keening::SubRecord npc_head_id;
+    npc_head_id.type = "BNAM";
+    npc_head_id.data = {'i', 'm', 'p', 'e', 'r', 'i', 'a', 'l', '_', 'f', '_', 'h', 'e', 'a', 'd', 0};
+    keening::SubRecord npc_hair_id;
+    npc_hair_id.type = "KNAM";
+    npc_hair_id.data = {'i', 'm', 'p', 'e', 'r', 'i', 'a', 'l', '_', 'f', '_', 'h', 'a', 'i', 'r', 0};
     keening::SubRecord npc_flags;
     npc_flags.type = "FLAG";
     npc_flags.data = {1, 0, 0, 0};
-    npc_record.subrecords = {npc_name, npc_flags};
+    npc_record.subrecords = {npc_name, npc_race, npc_head_id, npc_hair_id, npc_flags};
     std::vector<keening::tes3::NPCRecord> parsed_npcs;
     if (!parser.ingest_npc(npc_record, parsed_npcs) || parsed_npcs.size() != 1
+        || parsed_npcs.front().race_id != "Imperial"
+        || parsed_npcs.front().head_id != "imperial_f_head"
+        || parsed_npcs.front().hair_id != "imperial_f_hair"
         || !parsed_npcs.front().female || parsed_npcs.front().flags != 1)
         return 9;
+
+    // The parsed TES3 RNAM value must be sufficient for Wraithguard to choose
+    // the NPC's gender/race-specific skin meshes.
+    keening::tes3::WorldData parsed_actor_world;
+    parsed_actor_world.npcs = parsed_npcs;
+    auto& imperial_race = parsed_actor_world.races.emplace_back();
+    imperial_race.editor_id = "Imperial";
+    imperial_race.display_name = "Imperial";
+    auto& imperial_head = parsed_actor_world.body_parts.emplace_back();
+    imperial_head.editor_id = "b_n_imperial_f_head_01";
+    imperial_head.race_name = "Imperial";
+    imperial_head.part_type = 0;
+    imperial_head.model_path = R"(meshes\b_n_imperial_f_head_01.nif)";
+    auto& imperial_specific_head = parsed_actor_world.body_parts.emplace_back();
+    imperial_specific_head.editor_id = "imperial_f_head";
+    imperial_specific_head.race_name = "Imperial";
+    imperial_specific_head.part = 0;
+    imperial_specific_head.part_type = 0;
+    imperial_specific_head.model_path = R"(meshes\b_n_imperial_f_specific_head.nif)";
+    auto& imperial_specific_hair = parsed_actor_world.body_parts.emplace_back();
+    imperial_specific_hair.editor_id = "imperial_f_hair";
+    imperial_specific_hair.race_name = "Imperial";
+    imperial_specific_hair.part = 1;
+    imperial_specific_hair.part_type = 0;
+    imperial_specific_hair.model_path = R"(meshes\b_n_imperial_f_specific_hair.nif)";
+    auto& imperial_chest = parsed_actor_world.body_parts.emplace_back();
+    imperial_chest.editor_id = "b_n_imperial_f_chest";
+    imperial_chest.race_name = "Imperial";
+    imperial_chest.part = 3;
+    imperial_chest.part_type = 0;
+    imperial_chest.model_path = R"(meshes\b_n_imperial_f_skins.nif)";
+    CharacterCatalog parsed_catalog;
+    parsed_catalog.rebuild(parsed_actor_world);
+    const auto parsed_body = parsed_catalog.npc_body_parts("fixture");
+    if (parsed_body.size() != 3
+        || parsed_body[0].model_path != R"(meshes\b_n_imperial_f_specific_head.nif)"
+        || parsed_body[1].model_path != R"(meshes\b_n_imperial_f_specific_hair.nif)"
+        || parsed_body[2].model_path != R"(meshes\b_n_imperial_f_skins.nif)")
+        return 10;
+
+    // NPC_ NPCO does not encode an explicit equipped bit, but armor/clothing
+    // records supply gendered slot meshes. The NPC appearance resolves those
+    // inventory outfit entries into slot overrides for the runtime adapter.
+    parsed_actor_world.npcs.front().inventory.emplace_back("fixture_armor", 1);
+    auto& fixture_armor = parsed_actor_world.armors.emplace_back();
+    fixture_armor.editor_id = "fixture_armor";
+    fixture_armor.body_parts.push_back({3, "meshes\\armor_male.nif", "meshes\\armor_female.nif"});
+    parsed_actor_world.npcs.front().inventory.emplace_back("fixture_robe", 1);
+    auto& fixture_clothing = parsed_actor_world.clothings.emplace_back();
+    fixture_clothing.editor_id = "fixture_robe";
+    fixture_clothing.body_parts.push_back({5, "meshes\\robe_male.nif", "meshes\\robe_female.nif"});
+    ItemCatalog parsed_items;
+    parsed_items.rebuild(parsed_actor_world);
+    const auto equipped_body = parsed_catalog.npc_body_parts("fixture", &parsed_items);
+    if (equipped_body.size() != 4
+        || equipped_body[0].model_path != R"(meshes\b_n_imperial_f_specific_head.nif)"
+        || equipped_body[1].model_path != R"(meshes\b_n_imperial_f_specific_hair.nif)"
+        || equipped_body[2].model_path != "meshes\\armor_female.nif"
+        || equipped_body[3].model_path != "meshes\\robe_female.nif")
+        return 12;
+    const std::vector<std::string> explicitly_equipped{"fixture_robe"};
+    const auto explicit_equipment_body = parsed_catalog.npc_body_parts(
+        "fixture", &parsed_items, &explicitly_equipped);
+    if (explicit_equipment_body.size() != 4
+        || explicit_equipment_body[0].model_path != R"(meshes\b_n_imperial_f_specific_head.nif)"
+        || explicit_equipment_body[1].model_path != R"(meshes\b_n_imperial_f_specific_hair.nif)"
+        || explicit_equipment_body[2].model_path != R"(meshes\b_n_imperial_f_skins.nif)"
+        || explicit_equipment_body[3].model_path != "meshes\\robe_female.nif")
+        return 13;
 
     auto& creature = world.creatures.emplace_back();
     creature.editor_id = "cliff_racer";

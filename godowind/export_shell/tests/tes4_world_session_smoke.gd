@@ -49,8 +49,8 @@ func _run() -> void:
 	runtime.loaded_cell.free()
 	runtime.loaded_cell = null
 	session.load_exploration_start(runtime, "tes4", PackedStringArray(["Oblivion.esm"]), cells)
-	if runtime.requested_cell != "ImperialSewer":
-		_fail("Oblivion exploration start did not select the Prison Sewer Entrance")
+	if runtime.requested_cell != "ImperialDungeon01":
+		_fail("Oblivion exploration start did not select the Imperial Prison cell")
 	runtime.loaded_cell.free()
 	runtime.loaded_cell = null
 	session.load_exploration_start(runtime, "fnv", PackedStringArray(["FalloutNV.esm"]), cells)

@@ -18,6 +18,16 @@ func _run() -> void:
 	var launcher = LauncherScene.instantiate()
 	root.add_child(launcher)
 	await process_frame
+	assert(launcher._browser_tabs.get_tab_count() == 3,
+		"Game, Saves, and Tools tabs should be authored in launcher.tscn")
+	assert(launcher._browser_tabs.get_tab_title(0) == "Game"
+		and launcher._browser_tabs.get_tab_title(1) == "Saves"
+		and launcher._browser_tabs.get_tab_title(2) == "Tools",
+		"The prebuilt launcher tabs should retain their user-facing labels")
+	assert(launcher._debug_menu.get_parent() == launcher._browser_tabs,
+		"Tools should be an authored tab scene, not attached by launcher.gd")
+	assert(launcher._builder_screen.get_parent() == launcher and not launcher._builder_screen.visible,
+		"Builder should be a separate screen owned by the launcher")
 	launcher._apply_responsive_layout_for(Vector2(390, 844), true)
 	assert(launcher._android_navigation.visible, "Android should show its dedicated launcher navigation")
 	assert(not launcher._browser_tabs.tabs_visible, "Android should hide the cramped TabContainer strip")
@@ -27,6 +37,22 @@ func _run() -> void:
 		assert((nav as Button).size.y >= 48.0, "Android launcher navigation targets should be touch-sized")
 	assert(launcher._browser_tabs.offset_top >= 144.0,
 		"Android launcher content should begin below the navigation buttons")
+	var builder_button := launcher._android_navigation.get_child(3) as Button
+	builder_button.pressed.emit()
+	await process_frame
+	assert(launcher._builder_screen.visible,
+		"The Android Builder navigation action should open its independent screen")
+	assert(launcher._builder_screen._build_menu.get_node_or_null("ExportLoadOrder") != null,
+		"The Builder action controls should come from an editable scene")
+	launcher._builder_screen.close_requested.emit()
+	await process_frame
+	assert(not launcher._builder_screen.visible, "Builder should return to the launcher from its close action")
+	launcher._apply_responsive_layout_for(Vector2(1280, 720), false)
+	assert(not launcher._android_navigation.visible and launcher._browser_tabs.tabs_visible,
+		"Desktop should use the shared scene tabs without the Android navigation grid")
+	assert(launcher._desktop_builder_button.visible,
+		"Desktop should expose Builder as a separate launcher screen")
+	launcher._apply_responsive_layout_for(Vector2(390, 844), true)
 	var tools_button := launcher._android_navigation.get_child(2) as Button
 	tools_button.pressed.emit()
 	await process_frame

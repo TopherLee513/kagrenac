@@ -60,6 +60,12 @@ std::string category_for(const std::string& path, const std::string& sub_type) {
 bool looks_asset_path(const std::string& raw) {
     if (raw.empty() || raw.size() > 1024) return false;
     const std::string p = lower(trim_nul(raw));
+    // Several TES4 record fields are binary payloads. A coincidental `.nif`
+    // byte sequence in one of them must not become a filesystem partition
+    // name when the manifest is written.
+    for (const unsigned char byte : p) {
+        if (byte < 0x20 || byte == 0x7f) return false;
+    }
     return !category_for(p, {}).empty();
 }
 

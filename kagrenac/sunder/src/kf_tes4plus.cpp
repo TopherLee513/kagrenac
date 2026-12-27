@@ -34,7 +34,8 @@ struct SequenceTrack {
     uint32_t target_name_offset = UINT32_MAX;
 };
 
-bool read_float_keys(nif::Reader& reader, std::vector<KFKeyFloat>& keys, std::string& error) {
+bool read_float_keys(nif::Reader& reader, std::vector<KFKeyFloat>& keys,
+                     uint32_t& interpolation, std::string& error) {
     uint32_t count = 0;
     if (!reader.u32(count) || count > MAX_KF_KEYS) {
         error = reader.error().empty() ? "invalid KF float-key count" : reader.error();
@@ -43,7 +44,6 @@ bool read_float_keys(nif::Reader& reader, std::vector<KFKeyFloat>& keys, std::st
     keys.clear();
     keys.reserve(count);
     if (count == 0) return true;
-    uint32_t interpolation = 0;
     if (!reader.u32(interpolation) || interpolation < 1 || interpolation > 3) {
         error = reader.error().empty() ? "invalid KF float-key interpolation" : reader.error();
         return false;
@@ -55,14 +55,26 @@ bool read_float_keys(nif::Reader& reader, std::vector<KFKeyFloat>& keys, std::st
             error = "non-finite KF float key";
             return false;
         }
-        if (interpolation == 2 && !reader.skip(2u * sizeof(float))) { error = reader.error(); return false; }
-        if (interpolation == 3 && !reader.skip(3u * sizeof(float))) { error = reader.error(); return false; }
+        if (interpolation == 2 && (!reader.f32(key.forward) || !reader.f32(key.backward))) {
+            error = reader.error(); return false;
+        }
+        if (interpolation == 3 && (!reader.f32(key.tension) || !reader.f32(key.bias) ||
+                                   !reader.f32(key.continuity))) {
+            error = reader.error(); return false;
+        }
+        if (!std::isfinite(key.forward) || !std::isfinite(key.backward) ||
+            !std::isfinite(key.tension) || !std::isfinite(key.bias) ||
+            !std::isfinite(key.continuity)) {
+            error = "non-finite KF float interpolation data";
+            return false;
+        }
         keys.push_back(key);
     }
     return true;
 }
 
-bool read_vec3_keys(nif::Reader& reader, std::vector<KFKeyVec3>& keys, std::string& error) {
+bool read_vec3_keys(nif::Reader& reader, std::vector<KFKeyVec3>& keys,
+                    uint32_t& interpolation, std::string& error) {
     uint32_t count = 0;
     if (!reader.u32(count) || count > MAX_KF_KEYS) {
         error = reader.error().empty() ? "invalid KF vector-key count" : reader.error();
@@ -71,7 +83,6 @@ bool read_vec3_keys(nif::Reader& reader, std::vector<KFKeyVec3>& keys, std::stri
     keys.clear();
     keys.reserve(count);
     if (count == 0) return true;
-    uint32_t interpolation = 0;
     if (!reader.u32(interpolation) || interpolation < 1 || interpolation > 3) {
         error = reader.error().empty() ? "invalid KF vector-key interpolation" : reader.error();
         return false;
@@ -85,8 +96,24 @@ bool read_vec3_keys(nif::Reader& reader, std::vector<KFKeyVec3>& keys, std::stri
             error = "non-finite KF vector key";
             return false;
         }
-        if (interpolation == 2 && !reader.skip(6u * sizeof(float))) { error = reader.error(); return false; }
-        if (interpolation == 3 && !reader.skip(3u * sizeof(float))) { error = reader.error(); return false; }
+        if (interpolation == 2) {
+            for (float& value : key.forward) if (!reader.f32(value)) { error = reader.error(); return false; }
+            for (float& value : key.backward) if (!reader.f32(value)) { error = reader.error(); return false; }
+        }
+        if (interpolation == 3 && (!reader.f32(key.tension) || !reader.f32(key.bias) ||
+                                   !reader.f32(key.continuity))) {
+            error = reader.error(); return false;
+        }
+        for (const float value : key.forward) if (!std::isfinite(value)) {
+            error = "non-finite KF vector forward tangent"; return false;
+        }
+        for (const float value : key.backward) if (!std::isfinite(value)) {
+            error = "non-finite KF vector backward tangent"; return false;
+        }
+        if (!std::isfinite(key.tension) || !std::isfinite(key.bias) ||
+            !std::isfinite(key.continuity)) {
+            error = "non-finite KF vector interpolation data"; return false;
+        }
         keys.push_back(key);
     }
     return true;
@@ -144,7 +171,10 @@ bool read_transform_data(nif::Document& document, uint32_t block_index,
         }
         if (rotation_type == 4) {
             std::array<std::vector<KFKeyFloat>, 3> axes;
-            for (auto& axis : axes) if (!read_float_keys(reader, axis, error)) return false;
+            for (auto& axis : axes) {
+                uint32_t axis_interpolation = 1;
+                if (!read_float_keys(reader, axis, axis_interpolation, error)) return false;
+            }
             for (const float time : union_times(axes)) {
                 channel.rotations.push_back(euler_to_quat(
                     sample_linear(axes[0], time), sample_linear(axes[1], time),
@@ -165,8 +195,8 @@ bool read_transform_data(nif::Document& document, uint32_t block_index,
             }
         }
     }
-    return read_vec3_keys(reader, channel.translations, error) &&
-           read_float_keys(reader, channel.scales, error);
+    return read_vec3_keys(reader, channel.translations, channel.translation_interpolation, error) &&
+           read_float_keys(reader, channel.scales, channel.scale_interpolation, error);
 }
 
 bool resolve_palette_name(const std::string& palette, uint32_t offset, std::string& value) {

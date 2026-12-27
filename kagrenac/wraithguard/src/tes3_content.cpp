@@ -1,4 +1,5 @@
 #include <wraithguard/core/tes3_content.hpp>
+#include <wraithguard/core/tes3_inventory.hpp>
 
 #include <sunder/tes3_units.hpp>
 
@@ -119,8 +120,10 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
 
     CharacterCatalog characters;
     characters.rebuild(world);
+    ItemCatalog items;
+    items.rebuild(world);
     for (const auto& npc : world.npcs) {
-        auto parts = characters.npc_body_parts(npc.editor_id);
+        auto parts = characters.npc_body_parts(npc.editor_id, &items);
         if (!parts.empty()) m_actor_body_parts[fold_id(npc.editor_id)] = std::move(parts);
     }
 

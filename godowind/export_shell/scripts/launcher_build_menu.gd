@@ -8,39 +8,23 @@ var _runtime: Node
 var _game_id := "tes3"
 var _data_files := ""
 var _plugins := PackedStringArray()
-var _status: Label
-var _progress: ProgressBar
-var _export_button: Button
-var _cells_button: Button
-var _terrain_button: Button
-var _clear_button: Button
-var _clear_confirmation: ConfirmationDialog
+@onready var _status: Label = %BuildStatus
+@onready var _progress: ProgressBar = %BuildProgress
+@onready var _export_button: Button = %ExportLoadOrder
+@onready var _cells_button: Button = %BakeCells
+@onready var _terrain_button: Button = %BakeTerrain
+@onready var _clear_button: Button = %ClearRuntimeBakes
+@onready var _clear_confirmation: ConfirmationDialog = %ClearConfirmation
 var _busy := false
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 10)
-	var intro := Label.new()
-	intro.text = "Build reusable data from the selected game and plugin load order. Files are stored in user://data_files."
-	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(intro)
-	_export_button = _add_button("Export Load Order", _export_load_order)
-	_cells_button = _add_button("Bake Cells", _bake_cells)
-	_terrain_button = _add_button("Bake Terrain", _bake_terrain)
-	_clear_button = _add_button("Clear Runtime Bakes…", func() -> void: _clear_confirmation.popup_centered())
-	_progress = ProgressBar.new()
-	_progress.show_percentage = true
-	_progress.visible = false
-	add_child(_progress)
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.text = "Select a game master and plugins to enable build actions."
-	add_child(_status)
-	_clear_confirmation = ConfirmationDialog.new()
-	_clear_confirmation.title = "Clear Runtime Bakes"
-	_clear_confirmation.dialog_text = "Delete all cached and baked files under user://data_files/? This cannot be undone."
+	_export_button.pressed.connect(_export_load_order)
+	_cells_button.pressed.connect(_bake_cells)
+	_terrain_button.pressed.connect(_bake_terrain)
+	_clear_button.pressed.connect(func() -> void: _clear_confirmation.popup_centered())
 	_clear_confirmation.confirmed.connect(_clear_runtime_data)
-	add_child(_clear_confirmation)
 	_refresh_enabled()
 
 
@@ -59,15 +43,6 @@ func set_build_context(game_id: String, data_files: String, plugins: PackedStrin
 func set_selected_plugins(plugins: PackedStringArray) -> void:
 	_plugins = plugins.duplicate()
 	_refresh_enabled()
-
-
-func _add_button(label: String, callback: Callable) -> Button:
-	var button := Button.new()
-	button.text = label
-	button.custom_minimum_size.y = 42
-	button.pressed.connect(callback)
-	add_child(button)
-	return button
 
 
 func _refresh_enabled() -> void:

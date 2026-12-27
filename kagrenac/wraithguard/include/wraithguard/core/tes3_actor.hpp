@@ -15,6 +15,8 @@
 
 namespace wraithguard::tes3 {
 
+class ItemCatalog;
+
 /** TES3's eight attributes in the order used by NPC records and gameplay. */
 enum class Attribute : std::size_t {
     Strength, Intelligence, Willpower, Agility, Speed, Endurance, Personality, Luck, Count
@@ -131,7 +133,9 @@ public:
     const keening::tes3::BirthsignRecord* find_birthsign(std::string_view id) const;
     const keening::tes3::SkillRecord* find_skill(std::int32_t index) const;
     std::optional<ActorDefinition> npc_definition(std::string_view id) const;
-    std::vector<ActorBodyPart> npc_body_parts(std::string_view id) const;
+    std::vector<ActorBodyPart> npc_body_parts(std::string_view id,
+                                             const ItemCatalog* items = nullptr,
+                                             const std::vector<std::string>* equipped_item_ids = nullptr) const;
     std::vector<ActorBodyPart> player_body_parts(std::string_view race_id, bool female) const;
     std::optional<PlayerProfile> player_profile(std::string_view race_id,
                                                 std::string_view class_id,
@@ -148,6 +152,7 @@ private:
     IdIndex<keening::tes3::FactionRecord> m_factions;
     IdIndex<keening::tes3::BirthsignRecord> m_birthsigns;
     std::vector<const keening::tes3::BodyPartRecord*> m_body_parts;
+    std::unordered_map<std::string, const keening::tes3::BodyPartRecord*> m_body_parts_by_id;
     std::unordered_map<std::int32_t, const keening::tes3::SkillRecord*> m_skills;
 };
 

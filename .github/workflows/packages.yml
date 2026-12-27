@@ -106,7 +106,7 @@ jobs:
       BUILD_TYPE: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.5-beta') && 'Debug' || 'Release' }}
       PACKAGE_SUFFIX: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/dev-v0.1.5-beta') && '_debug' || '' }}
       GODOT_VERSION: '4.3'
-      ANDROID_NDK_VERSION: '23.2.8568313'
+      ANDROID_NDK_VERSION: '30.0.16248370'
       ANDROID_API_LEVEL: '34'
       ANDROID_BUILD_TOOLS_VERSION: '34.0.0'
     steps:

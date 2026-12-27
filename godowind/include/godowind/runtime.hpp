@@ -187,6 +187,8 @@ public:
      */
     bool start_cell_asset_prefetch(const godot::String& cell_id,
                                    bool include_transition_destinations = true);
+    bool start_cells_asset_prefetch(const godot::PackedStringArray& cell_ids,
+                                    bool include_transition_destinations = false);
     bool is_cell_asset_prefetch_running() const;
     godot::Dictionary get_cell_asset_prefetch_status() const;
     void finish_cell_asset_prefetch();

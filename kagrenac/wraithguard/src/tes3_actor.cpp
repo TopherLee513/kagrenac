@@ -1,5 +1,7 @@
 #include <wraithguard/core/tes3_actor.hpp>
+#include <wraithguard/core/tes3_inventory.hpp>
 
+#include <limits>
 #include <map>
 
 namespace wraithguard::tes3 {
@@ -132,8 +134,14 @@ void CharacterCatalog::rebuild(const keening::tes3::WorldData& world) {
     index_records(world.factions, m_factions);
     index_records(world.birthsigns, m_birthsigns);
     m_body_parts.clear();
+    m_body_parts_by_id.clear();
     m_body_parts.reserve(world.body_parts.size());
-    for (const auto& body_part : world.body_parts) m_body_parts.push_back(&body_part);
+    m_body_parts_by_id.reserve(world.body_parts.size());
+    for (const auto& body_part : world.body_parts) {
+        m_body_parts.push_back(&body_part);
+        if (!body_part.editor_id.empty())
+            m_body_parts_by_id[folded(body_part.editor_id)] = &body_part;
+    }
     m_skills.clear();
     for (const auto& skill : world.skills) m_skills[skill.index] = &skill;
 }
@@ -175,10 +183,63 @@ std::optional<ActorDefinition> CharacterCatalog::npc_definition(std::string_view
     return result;
 }
 
-std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id) const {
+std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id,
+                                                            const ItemCatalog* items,
+                                                            const std::vector<std::string>* equipped_item_ids) const {
     const auto* npc = find_npc(id);
     if (!npc) return {};
-    return player_body_parts(npc->race_id, npc->female);
+
+    std::map<std::uint8_t, ActorBodyPart> selected;
+    for (auto& part : player_body_parts(npc->race_id, npc->female))
+        selected[part.part] = std::move(part);
+
+    const auto apply_body_record = [&](std::string_view body_id) {
+        const auto found = m_body_parts_by_id.find(folded(body_id));
+        if (found == m_body_parts_by_id.end()) return;
+        const auto* body = found->second;
+        if (body->part_type != 0 || body->vampire != 0 || body->model_path.empty()) return;
+        selected[body->part] = {body->part, body->editor_id, body->model_path};
+    };
+
+    // NPC_ BNAM and KNAM point at the specific head and hair BODY records.
+    // These must win over the race's generic head/hair meshes.
+    apply_body_record(npc->head_id);
+    apply_body_record(npc->hair_id);
+
+    // Vanilla NPC_ records store inventory but no explicit equipped bitset.
+    // Prefer an explicit runtime equipment list when supplied. During initial
+    // world construction, use inventory armor/clothing as outfit candidates;
+    // later entries replace an earlier mesh for the same body slot.
+    if (items) {
+        const auto apply_item = [&](std::string_view item_id) {
+            const auto* item = items->find(item_id);
+            if (!item || (item->kind != ItemKind::Armor && item->kind != ItemKind::Clothing))
+                return;
+            for (const auto& body_part : item->equipped_body_parts) {
+                if (body_part.body_part_index > std::numeric_limits<std::uint8_t>::max()) continue;
+                const std::string& model = npc->female
+                    ? body_part.female_model : body_part.male_model;
+                if (model.empty()) continue;
+                const auto slot = static_cast<std::uint8_t>(body_part.body_part_index);
+                selected[slot] = {slot, item->id + "_slot_" + std::to_string(slot), model};
+            }
+        };
+        if (equipped_item_ids) {
+            for (const auto& item_id : *equipped_item_ids) apply_item(item_id);
+        } else {
+            for (const auto& [item_id, count] : npc->inventory) {
+                if (count > 0) apply_item(item_id);
+            }
+        }
+    }
+
+    std::vector<ActorBodyPart> result;
+    result.reserve(selected.size());
+    for (auto& [slot, part] : selected) {
+        (void)slot;
+        result.push_back(std::move(part));
+    }
+    return result;
 }
 
 std::vector<ActorBodyPart> CharacterCatalog::player_body_parts(std::string_view race_id_value,

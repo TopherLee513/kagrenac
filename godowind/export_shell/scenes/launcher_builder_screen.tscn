@@ -1,0 +1,74 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/launcher_builder_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://splash.png" id="2_background"]
+[ext_resource type="StyleBox" path="res://themes/menu_panel.tres" id="3_panel"]
+[ext_resource type="PackedScene" path="res://scenes/launcher_build_menu.tscn" id="4_builder"]
+
+[node name="BuilderScreen" type="Control"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+texture = ExtResource("2_background")
+expand_mode = 5
+stretch_mode = 6
+
+[node name="BuilderPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_left = 0.04
+anchor_top = 0.04
+anchor_right = 0.96
+anchor_bottom = 0.96
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = ExtResource("3_panel")
+
+[node name="Content" type="VBoxContainer" parent="BuilderPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="BuilderPanel/Content"]
+layout_mode = 2
+
+[node name="Heading" type="Label" parent="BuilderPanel/Content/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PanelHeading"
+text = "KAGRENAC BUILDER"
+vertical_alignment = 1
+
+[node name="BackToLauncher" type="Button" parent="BuilderPanel/Content/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(144, 48)
+layout_mode = 2
+text = "Back to Launcher"
+
+[node name="Divider" type="HSeparator" parent="BuilderPanel/Content"]
+layout_mode = 2
+
+[node name="BuildScroll" type="ScrollContainer" parent="BuilderPanel/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BuildActions" parent="BuilderPanel/Content/BuildScroll" instance=ExtResource("4_builder")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3

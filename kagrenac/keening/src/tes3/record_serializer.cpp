@@ -185,6 +185,8 @@ json RecordSerializer::npc_to_json(const tes3::NPCRecord& npc) {
     j["model_path"] = npc.model_path;
     j["script_id"] = npc.script_id;
     j["race_id"] = npc.race_id;
+    j["head_id"] = npc.head_id;
+    j["hair_id"] = npc.hair_id;
     j["class_id"] = npc.class_id;
     j["faction_id"] = npc.faction_id;
     j["flags"] = npc.flags;
@@ -248,6 +250,8 @@ bool RecordSerializer::npc_from_json(const json& j, tes3::NPCRecord& npc) {
         npc.model_path = j.value("model_path", "");
         npc.script_id = j.value("script_id", "");
         npc.race_id = j.value("race_id", "");
+        npc.head_id = j.value("head_id", "");
+        npc.hair_id = j.value("hair_id", "");
         npc.class_id = j.value("class_id", "");
         npc.faction_id = j.value("faction_id", "");
         npc.flags = j.value("flags", 0u);
@@ -726,6 +730,7 @@ json RecordSerializer::region_to_json(const tes3::RegionRecord& r) {
     j["climate_cloudiness"] = r.climate_cloudiness;
     j["map_name"] = r.map_name;
     j["sounds"] = r.sounds;
+    j["sound_chances"] = r.sound_chances;
     return j;
 }
 

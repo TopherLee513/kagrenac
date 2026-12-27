@@ -310,6 +310,9 @@ void attach_cell_metadata(godot::Node3D* node, const keening::tes3::CellRecord& 
         godot::PackedStringArray region_sounds;
         for (const auto& sound_id : region.sounds) region_sounds.push_back(std_to_gd(sound_id));
         node->set_meta("tes3_region_sounds", region_sounds);
+        godot::PackedByteArray region_sound_chances;
+        for (const auto chance : region.sound_chances) region_sound_chances.push_back(chance);
+        node->set_meta("tes3_region_sound_chances", region_sound_chances);
         godot::PackedStringArray weather_ids;
         for (const auto& weather_id : region.weather_list) weather_ids.push_back(std_to_gd(weather_id));
         node->set_meta("tes3_weather_ids", weather_ids);
@@ -475,6 +478,9 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("start_cell_asset_prefetch", "cell_id", "include_transition_destinations"),
                          &GodowindRuntime::start_cell_asset_prefetch,
                          DEFVAL(true));
+    ClassDB::bind_method(D_METHOD("start_cells_asset_prefetch", "cell_ids", "include_transition_destinations"),
+                         &GodowindRuntime::start_cells_asset_prefetch,
+                         DEFVAL(false));
     ClassDB::bind_method(D_METHOD("is_cell_asset_prefetch_running"), &GodowindRuntime::is_cell_asset_prefetch_running);
     ClassDB::bind_method(D_METHOD("get_cell_asset_prefetch_status"), &GodowindRuntime::get_cell_asset_prefetch_status);
     ClassDB::bind_method(D_METHOD("finish_cell_asset_prefetch"), &GodowindRuntime::finish_cell_asset_prefetch);
@@ -1986,6 +1992,13 @@ sunder::ByteStreamPtr GodowindRuntime::open_asset_stream(const std::string& asse
 
 bool GodowindRuntime::start_cell_asset_prefetch(
     const godot::String& cell_id, bool include_transition_destinations) {
+    godot::PackedStringArray cell_ids;
+    cell_ids.push_back(cell_id);
+    return start_cells_asset_prefetch(cell_ids, include_transition_destinations);
+}
+
+bool GodowindRuntime::start_cells_asset_prefetch(
+    const godot::PackedStringArray& cell_ids, bool include_transition_destinations) {
     m_last_error.clear();
     if (!m_world_loaded) {
         m_last_error = "No plugin loaded";
@@ -1997,31 +2010,42 @@ bool GodowindRuntime::start_cell_asset_prefetch(
     }
     finish_cell_asset_prefetch();
 
-    const std::string id = gd_to_std(cell_id);
-    const auto* cell = find_cell(id);
-    if (!cell) {
-        m_last_error = "Cell not found: " + id;
+    std::vector<const keening::tes3::CellRecord*> cells_to_prefetch;
+    std::set<std::pair<int, int>> exterior_grids;
+    std::set<std::string> seen_cells;
+    std::vector<std::string> missing_cells;
+    for (int64_t index = 0; index < cell_ids.size(); ++index) {
+        const std::string id = gd_to_std(cell_ids[index]);
+        if (id.empty() || !seen_cells.insert(lower_copy(id)).second) continue;
+        const auto* cell = find_cell(id);
+        if (!cell) {
+            missing_cells.push_back(id);
+            continue;
+        }
+        cells_to_prefetch.push_back(cell);
+        if (cell->is_interior && include_transition_destinations) {
+            for (const auto& reference : cell->references) {
+                if (!wraithguard::tes3::has_transition(reference)) continue;
+                if (reference.has_destination_grid) {
+                    exterior_grids.emplace(reference.destination_grid_x, reference.destination_grid_y);
+                } else if (!reference.destination_cell.empty()) {
+                    if (const auto* destination = find_cell(reference.destination_cell);
+                        destination && destination->is_exterior())
+                        exterior_grids.emplace(destination->grid_x, destination->grid_y);
+                } else if (reference.has_destination) {
+                    exterior_grids.insert(wraithguard::tes3::exterior_grid(reference.destination_position));
+                }
+            }
+        } else if (!cell->is_interior) {
+            exterior_grids.emplace(cell->grid_x, cell->grid_y);
+        }
+    }
+    if (cells_to_prefetch.empty()) {
+        m_last_error = missing_cells.empty() ? "No cells were supplied for prefetch"
+            : "No preloaded cells were found; first missing cell: " + missing_cells.front();
         return false;
     }
 
-    std::vector<const keening::tes3::CellRecord*> cells_to_prefetch{cell};
-    std::set<std::pair<int, int>> exterior_grids;
-    if (cell->is_interior && include_transition_destinations) {
-        for (const auto& reference : cell->references) {
-            if (!wraithguard::tes3::has_transition(reference)) continue;
-            if (reference.has_destination_grid) {
-                exterior_grids.emplace(reference.destination_grid_x, reference.destination_grid_y);
-            } else if (!reference.destination_cell.empty()) {
-                if (const auto* destination = find_cell(reference.destination_cell);
-                    destination && destination->is_exterior())
-                    exterior_grids.emplace(destination->grid_x, destination->grid_y);
-            } else if (reference.has_destination) {
-                exterior_grids.insert(wraithguard::tes3::exterior_grid(reference.destination_position));
-            }
-        }
-    } else if (!cell->is_interior) {
-        exterior_grids.emplace(cell->grid_x, cell->grid_y);
-    }
     // A door's destination neighborhood is the world shown immediately after
     // leaving an interior. Warm those static meshes during the intro as well.
     for (const auto& [center_x, center_y] : exterior_grids) {
@@ -2031,6 +2055,14 @@ bool GodowindRuntime::start_cell_asset_prefetch(
                 if (const auto* exterior = find_cell(grid_key); exterior && exterior->is_exterior())
                     cells_to_prefetch.push_back(exterior);
             }
+        }
+    }
+    std::string missing_cells_message;
+    if (!missing_cells.empty()) {
+        missing_cells_message = "Preload cells not found in the selected load order: ";
+        for (std::size_t index = 0; index < missing_cells.size(); ++index) {
+            if (index) missing_cells_message += ", ";
+            missing_cells_message += missing_cells[index];
         }
     }
     std::set<std::string> unique_paths;
@@ -2069,7 +2101,7 @@ bool GodowindRuntime::start_cell_asset_prefetch(
         const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
         m_prefetched_asset_bytes.clear();
         m_cell_prefetch_item.clear();
-        m_cell_prefetch_error.clear();
+        m_cell_prefetch_error = missing_cells_message;
     }
     m_cell_prefetch_current.store(0);
     m_cell_prefetch_total.store(static_cast<int>(paths.size()));
@@ -2505,6 +2537,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             mi->set_meta("kagrenac_actor_kind", std_to_gd(info->kind));
             mi->set_meta("kagrenac_actor_name", std_to_gd(info->name));
             mi->set_meta("kagrenac_model_scale", actor_scale);
+            mi->add_to_group("kagrenac_actor");
         }
         if (marker) {
             mi->set_meta("kagrenac_marker", true);
@@ -2629,6 +2662,12 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         } else if (mesh.is_valid() && mesh->get_surface_count() == 0 && actor) {
             add_missing_asset("Mesh " + ref.object_id + " (actor NIF contains collision only: " + modl + ")");
         }
+        if (actor) {
+            const float local_ground_offset = actor_body_loaded && has_actor_body_bounds
+                ? actor_body_bounds.position.y
+                : mesh.is_valid() ? mesh->get_aabb().position.y : 0.0f;
+            mi->set_meta("kagrenac_ground_snap_offset", local_ground_offset * world_scale);
+        }
         mi->set_meta("tes3_inventory_count", static_cast<int64_t>(ref.inventory.size()));
 
         const bool teleports = resolved_reference.has_transition;
@@ -2651,7 +2690,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 body->set_collision_layer(3);
                 body->set_collision_mask(0);
                 body->set_name(std_to_gd(n + "_Collision"));
-                body->set_transform(xf);
+                body->set_transform(actor ? godot::Transform3D() : xf);
+                if (actor) body->add_to_group("kagrenac_actor_collision");
                 auto* shape_node = memnew(godot::CollisionShape3D);
                 shape_node->set_meta("kagrenac_debug_collision", true);
                 shape_node->set_visible(m_debug_mode);
@@ -2734,14 +2774,15 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     body->set_meta("kagrenac_door_mesh", godot::Variant(static_cast<godot::Object*>(mi)));
                     body->set_meta("kagrenac_closed_yaw", body->get_rotation().y);
                 }
-                root->add_child(body);
+                if (actor) mi->add_child(body);
+                else root->add_child(body);
             }
         }
 
         if (selectable && !hit_target) {
             auto* area = memnew(godot::Area3D);
             area->set_name(std_to_gd(n + "_Target"));
-            area->set_transform(xf);
+            area->set_transform(actor ? godot::Transform3D() : xf);
             area->set_collision_layer(2);
             area->set_collision_mask(0);
             area->set_monitoring(false);
@@ -2763,7 +2804,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             }
             shape_node->set_shape(shape);
             area->add_child(shape_node);
-            root->add_child(area);
+            if (actor) mi->add_child(area);
+            else root->add_child(area);
             hit_target = area;
         }
         if (selectable && hit_target) {

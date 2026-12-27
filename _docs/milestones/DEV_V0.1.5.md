@@ -124,6 +124,58 @@ a file into `kagrenac/` does not complete a handler.
 
 ## Planned work
 
+### Load-time and cell-streaming optimization
+
+Correctness gates still come first: cold-cache loads, plugin switches, cell
+transitions, collision, and resource lifetime must remain reliable. Once those
+paths have phase timing, use the following measured optimization work during
+v0.1.5 rather than guessing from total load time:
+
+- [ ] Measure cold and warm startup and one interior/exterior cell on desktop
+  and Android. Separate archive indexing/read/decompression, record indexing
+  and resolution, NIF/KF parsing, image decode, collision generation, and
+  Godot resource/node creation; capture bytes, allocations/resident memory,
+  cache hits, and frame stalls where available.
+- [ ] Build effective load-order indexes once after applying plugin layers;
+  avoid rebuilding indexes over accumulated records after each plugin.
+- [ ] Parse each unique NIF once into Sunder's portable scene result, then reuse
+  that result for visible mesh generation, collision, and later actor/resource
+  work. Key cache entries by game, normalized asset path, source provenance or
+  content identity, and decoder/schema version.
+- [ ] Keep the BSA directory index cached, add safe seek/range-based entry
+  reads where the archive API permits, and avoid rescanning/reopening/re-copying
+  whole archive contents for each requested asset.
+- [ ] Use bounded, byte-accounted LRU caches for portable decoded geometry,
+  images, and resolved asset lookups. Define invalidation on load-order,
+  archive, loose-file, schema, and converter changes; avoid retaining unlimited
+  compressed and decoded copies at once.
+- [ ] Coalesce duplicate asset requests and use cancellable worker jobs for
+  source reads, decompression, and CPU-only decoding. Tag jobs with cell/load
+  generation identities and discard stale results after cell or plugin
+  changes; never use Godot APIs from those workers.
+- [ ] Realize prepared resources on the Godot thread in bounded work slices.
+  Prioritize terrain, visible/collidable nearby statics, and transition
+  destinations; defer distant textures, clutter, audio, and actors without
+  making walking wait on a worker join.
+- [ ] Reuse immutable mesh/material/texture resources across references; use
+  instancing or MultiMesh for repeated noninteractive cover/clutter where it
+  preserves culling and material behavior. Keep interactive references
+  individually addressable.
+- [ ] Profile terrain and object LOD/culling against cell seams and collision;
+  defer off-screen/high-distance work only when visible/collision parity gates
+  still pass.
+- [ ] Set platform-specific memory and frame-time budgets from real desktop and
+  Android measurements. Do not infer console budgets from desktop results.
+- [ ] Keep local incremental builds practical by disabling or narrowing CMake
+  unity batches for frequently edited component code; enable larger unity
+  batches for CI/release only when clean-build measurements support it.
+- [ ] Add repeatable cold/warm load benchmarks and regression gates after the
+  relevant APIs expose stable phase metrics.
+
+These items extend the existing [architecture audit's cell-streaming plan](../ARCHITECTURE_AUDIT.md#cell-streaming-and-cache-plan).
+The sequence and evidence must be refined against the actual TES3/TES4 runtime
+paths; existing caches or worker reads do not count as completion by themselves.
+
 ### 1. Baseline and ownership map
 
 - [x] Record the current CMake target graph and which builds require Godot in
@@ -343,6 +395,11 @@ split are in the roadmap's [Beta refactor notes](ROADMAP.md#beta-refactor-notes)
   diagnostics. Do not introduce private ESM/ESP, BSA, NIF, or DDS parsers.
 - [ ] Keep plugin editing, merge/split, Construction Set workflows, and
   platform-specific Workshop ports as later independently gated features.
+
+The full authoring-product scope is recorded in
+[`CONSTRUCTION_SET.md`](CONSTRUCTION_SET.md). The v0.1.5 deliverable here is a
+shared-library-backed inspector/provenance/preview slice, not the completed
+editor.
 
 ### Documentation and API reference
 

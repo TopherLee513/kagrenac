@@ -49,10 +49,14 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT OR
     set(CMAKE_INSTALL_PREFIX "${KAGRENAC_PLATFORM_ROOT}" CACHE PATH
         "Kagrenac local install prefix" FORCE)
 endif()
-# Dependency artifacts are shared per target, independently of the project install.
-# Never reuse a different architecture's libraries.
-set(KAGRENAC_PLATFORM_DEPS_DIR "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}" CACHE PATH
-    "Installed dependency prefix for the selected target")
+# Generated dependency artifacts share the platform install prefix. `_deps/`
+# remains source/archive storage; it must not become a second build-output tree.
+# Migrate the former default while preserving an explicit caller override.
+if(NOT DEFINED KAGRENAC_PLATFORM_DEPS_DIR OR
+   "${KAGRENAC_PLATFORM_DEPS_DIR}" STREQUAL "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}")
+    set(KAGRENAC_PLATFORM_DEPS_DIR "${KAGRENAC_PLATFORM_ROOT}" CACHE PATH
+        "Installed dependency prefix for the selected target" FORCE)
+endif()
 file(MAKE_DIRECTORY "${KAGRENAC_PLATFORM_DEPS_DIR}/lib"
     "${KAGRENAC_PLATFORM_DEPS_DIR}/include")
 message(STATUS "Kagrenac target platform: ${KAGRENAC_TARGET_PLATFORM}")
@@ -378,8 +382,7 @@ endif()
 # Embedded FFmpeg is built from pinned source archives in `_deps/ffmpeg-src`
 # and installed into `_build/<platform>/ffmpeg`. Keep Android and desktop
 # outputs separate because Android packages a shared arm64 library while
-# desktop links static archives. Existing `_deps/<platform>/ffmpeg` bundles
-# are reused until the prefix copy exists.
+# desktop links static archives.
 set(KAGRENAC_FFMPEG_RUNTIME_LIBRARY "")
 
 set(KAGRENAC_FFMPEG_ROOT "" CACHE PATH "Override the platform FFmpeg bundle directory")
@@ -392,9 +395,10 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/KagrenacFFmpeg.cmake")
 
-if(NOT KAGRENAC_FFMPEG_ROOT)
-    # FFmpeg installs its libraries and headers directly into the target prefix.
-    set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}")
+if(NOT KAGRENAC_FFMPEG_ROOT OR
+   "${KAGRENAC_FFMPEG_ROOT}" STREQUAL "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}/ffmpeg")
+    set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg" CACHE PATH
+        "Override the platform FFmpeg bundle directory" FORCE)
 endif()
 
 if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)

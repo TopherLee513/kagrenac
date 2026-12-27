@@ -8,8 +8,8 @@ const SPLASH_TEXTURE := preload("res://splash.png")
 const MASTER_ICON := preload("res://icons/master.svg")
 const PLUGIN_ICON := preload("res://icons/plugin.svg")
 const Loader = preload("res://addons/godowind/terrain_loader.gd")
-const DebugMenu = preload("res://scripts/debug_menu.gd")
-const BuildMenu = preload("res://scripts/launcher_build_menu.gd")
+const DebugMenuScript = preload("res://scripts/debug_menu.gd")
+const BuilderScreenScript = preload("res://scripts/launcher_builder_screen.gd")
 const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
 
 @onready var background: TextureRect = %Background
@@ -27,6 +27,9 @@ const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
 
 @onready var _browser_tabs: TabContainer = %LauncherTabs
 @onready var _android_navigation: GridContainer = %AndroidNavigation
+@onready var _desktop_builder_button: Button = %BuilderButton
+@onready var _builder_screen: BuilderScreenScript = %BuilderScreen
+@onready var _debug_menu: DebugMenuScript = $LauncherTabs/ToolsPanel
 @onready var _plugin_info: PanelContainer = %PluginInfo
 @onready var _plugin_info_button: Button = %ShowPluginInfo
 @onready var _close_plugin_info_button: Button = %ClosePluginInfo
@@ -61,8 +64,6 @@ const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
 var _runtime: Node
 var _save_dialog: FileDialog
 var _selected_save_path := ""
-var _debug_menu: KagrenacDebugMenu
-var _build_menu: KagrenacLauncherBuildMenu
 var _compact_layout := false
 var _android_tab_buttons: Array[Button] = []
 
@@ -83,8 +84,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_debug_video_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	game_choice.select(0)
-	_setup_debug_menu()
-	_setup_build_menu()
+	_debug_menu.play_video_requested.connect(_play_debug_video)
+	_debug_menu.stop_video_requested.connect(_stop_debug_video)
+	_builder_screen.close_requested.connect(_close_builder)
+	_builder_screen.set_build_context("tes3", install_path_edit.text, selected_plugins())
+	_desktop_builder_button.pressed.connect(_open_builder)
 	if OS.get_name() == "Android":
 		for control in find_children("*", "Button", true, false):
 			var button := control as Button
@@ -101,11 +105,17 @@ func _ready() -> void:
 	_plugins.set_column_expand(2, true)
 	_plugins.item_selected.connect(_inspect_selection)
 	_plugins.item_edited.connect(_inspect_toggled)
+	_browser_tabs.set_tab_title(0, "Game")
+	_browser_tabs.set_tab_title(1, "Saves")
+	_browser_tabs.set_tab_title(2, "Tools")
 	_browser_tabs.tab_changed.connect(_on_browser_tab_changed)
 	for index in _android_navigation.get_child_count():
 		var nav_button := _android_navigation.get_child(index) as Button
 		nav_button.add_theme_font_size_override("font_size", 19)
-		nav_button.pressed.connect(_select_browser_tab.bind(index))
+		if nav_button == %BuildNav:
+			nav_button.pressed.connect(_open_builder)
+		else:
+			nav_button.pressed.connect(_select_browser_tab.bind(index))
 		_android_tab_buttons.append(nav_button)
 	_save_path_edit.text_submitted.connect(_on_save_path_submitted)
 	_save_list.item_selected.connect(_on_save_item_selected)
@@ -137,6 +147,7 @@ func _apply_responsive_layout_for(viewport_size: Vector2, android: bool) -> void
 	_plugin_info_button.visible = _compact_layout
 	_close_plugin_info_button.visible = _compact_layout
 	_android_navigation.visible = android
+	_desktop_builder_button.visible = not android
 	_browser_tabs.tabs_visible = not android
 	if _compact_layout:
 		_browser_tabs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -183,6 +194,20 @@ func _select_browser_tab(index: int) -> void:
 		_browser_tabs.current_tab = index
 
 
+func _open_builder() -> void:
+	_builder_screen.set_build_context(_selected_game_id(), install_path_edit.text, selected_plugins())
+	_builder_screen.show_screen()
+
+
+func _close_builder() -> void:
+	_builder_screen.hide_screen()
+
+
+func _selected_game_id() -> String:
+	var index := clampi(game_choice.selected, 0, GAME_IDS.size() - 1)
+	return GAME_IDS[index]
+
+
 func _sync_android_tab_buttons(index: int) -> void:
 	for i in _android_tab_buttons.size():
 		_android_tab_buttons[i].disabled = i == index
@@ -204,29 +229,8 @@ func _configure_picker(dialog: FileDialog) -> void:
 		dialog.get_cancel_button().custom_minimum_size.y = 72.0
 
 
-func _setup_debug_menu() -> void:
-	_debug_menu = DebugMenu.new()
-	_debug_menu.name = "Debug"
-	_debug_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_debug_menu.play_video_requested.connect(_play_debug_video)
-	_debug_menu.stop_video_requested.connect(_stop_debug_video)
-	_browser_tabs.add_child(_debug_menu)
-	_browser_tabs.set_tab_title(0, "Game")
-	_browser_tabs.set_tab_title(1, "Saves")
-	_browser_tabs.set_tab_title(2, "Tools")
-
-
-func _setup_build_menu() -> void:
-	_build_menu = BuildMenu.new()
-	_build_menu.name = "Build"
-	_build_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_browser_tabs.add_child(_build_menu)
-	_browser_tabs.set_tab_title(3, "Build")
-
-
 func set_build_context(game_id: String, data_files: String, plugins: PackedStringArray) -> void:
-	if _build_menu != null:
-		_build_menu.set_build_context(game_id, data_files, plugins)
+	_builder_screen.set_build_context(game_id, data_files, plugins)
 
 
 func _create_world() -> void:
@@ -260,10 +264,8 @@ func _create_world() -> void:
 func set_runtime(value: Node) -> void:
 	_runtime = value
 	_scan_saves()
-	if _build_menu != null:
-		_build_menu.set_runtime(value)
-	if _debug_menu != null:
-		_debug_menu.set_runtime(value)
+	_builder_screen.set_runtime(value)
+	_debug_menu.set_runtime(value)
 
 
 func refresh_debug_menu() -> void:
@@ -422,7 +424,7 @@ func _on_browser_tab_changed(tab_index: int) -> void:
 	_sync_android_tab_buttons(tab_index)
 	if tab_index == 0:
 		_show_plugin(_plugins.get_selected())
-	else:
+	elif tab_index == 1:
 		var item := _save_list.get_selected()
 		if item != null:
 			_inspect_save_path(str(item.get_metadata(0)))
@@ -496,8 +498,7 @@ func select_save_plugins(required_plugins: PackedStringArray) -> PackedStringArr
 			missing.append(name)
 			continue
 		found.set_checked(0, true)
-	if _build_menu != null:
-		_build_menu.set_selected_plugins(selected_plugins())
+	_builder_screen.set_selected_plugins(selected_plugins())
 	return missing
 
 
@@ -517,8 +518,7 @@ func _inspect_toggled() -> void:
 	if item != null:
 		item.select(1)
 		_show_plugin(item)
-		if _build_menu != null:
-			_build_menu.set_selected_plugins(selected_plugins())
+		_builder_screen.set_selected_plugins(selected_plugins())
 
 
 func _show_plugin(item: TreeItem) -> void:

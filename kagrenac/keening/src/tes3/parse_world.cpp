@@ -5,6 +5,7 @@
 
 // TES3 domain parser (split from record_parser.cpp)
 #include "keening/tes3/record_parser.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -227,7 +228,21 @@ bool RecordParser::ingest_region(const ESMRecord& rec, std::vector<RegionRecord>
     RegionRecord r;
     r.editor_id=rec.get_string("NAME"); r.display_name=rec.get_string("FNAM"); r.map_name=rec.get_string("BNAM");
     if(const auto* w=rec.find("WEAT")){ if(w->data.size()>=8){ for(size_t i=0;i<8;++i) r.weather_chances[i]=w->data[i]; r.has_weather_chances=true; } }
-    for(const auto& sub:rec.subrecords) if(sub.type=="SNAM") r.sounds.push_back(sub.as_string());
+    for(const auto& sub:rec.subrecords) if(sub.type=="SNAM") {
+        std::string sound_id;
+        uint8_t chance = 100;
+        if (sub.data.size() >= 33) {
+            const auto end = std::find(sub.data.begin(), sub.data.begin() + 32, uint8_t{0});
+            sound_id.assign(sub.data.begin(), end);
+            while (!sound_id.empty() && (sound_id.back() == ' ' || sound_id.back() == '\0'))
+                sound_id.pop_back();
+            chance = sub.data[32];
+        } else {
+            sound_id = sub.as_string();
+        }
+        r.sounds.push_back(std::move(sound_id));
+        r.sound_chances.push_back(chance);
+    }
     out.push_back(std::move(r)); return true;
 }
 

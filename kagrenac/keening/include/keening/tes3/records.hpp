@@ -190,6 +190,7 @@ struct RegionRecord {
     std::array<uint8_t, 8> weather_chances{}; // WEAT
     bool has_weather_chances = false;
     std::vector<std::string> sounds;    // SNAM - region sounds
+    std::vector<uint8_t> sound_chances; // SNAM byte 32, percent chance per sound
 };
 
 struct PathGridRecord {
@@ -474,8 +475,10 @@ struct NPCRecord {
     EditorID combat_style;              // CNAM - combat style
     std::vector<std::pair<EditorID, int32_t>> inventory; // NPCO
     std::vector<EditorID> spells;       // NPCS - spells
+    EditorID head_id;                    // BNAM - NPC-specific head BODY record
+    EditorID hair_id;                    // KNAM - NPC-specific hair BODY record
     EditorID class_id;                  // CLAS - class
-    EditorID race_id;                   // RACE - race
+    EditorID race_id;                   // RNAM - race
     EditorID faction_id;                // FACT - faction
     int32_t faction_rank = -1;          // RNAM - faction rank
     uint32_t flags = 0;                 // FLAG - actor flags (bit 0: female)

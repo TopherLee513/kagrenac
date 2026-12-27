@@ -1,0 +1,57 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/launcher_build_menu.gd" id="1_script"]
+
+[node name="BuildActions" type="VBoxContainer"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+script = ExtResource("1_script")
+
+[node name="Introduction" type="Label" parent="."]
+layout_mode = 2
+text = "Build reusable data from the selected game and plugin load order. Runtime files are stored under user://data_files."
+autowrap_mode = 3
+
+[node name="ExportLoadOrder" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Export Load Order"
+
+[node name="BakeCells" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Bake Cells"
+
+[node name="BakeTerrain" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Bake Terrain"
+
+[node name="ClearRuntimeBakes" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Clear Runtime Bakes…"
+
+[node name="BuildProgress" type="ProgressBar" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+show_percentage = true
+
+[node name="BuildStatus" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Select a game master and plugins to enable build actions."
+autowrap_mode = 3
+
+[node name="ClearConfirmation" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "Clear Runtime Bakes"
+dialog_text = "Delete all cached and baked files under user://data_files/? This cannot be undone."

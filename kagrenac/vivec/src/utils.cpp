@@ -262,7 +262,9 @@ std::vector<std::string> resolve_plugin_load_order(const fs::path& plugin_path) 
     std::function<void(const fs::path&)> visit = [&](const fs::path& current) {
         keening::ESMReader reader;
         if (!reader.load_header_only(current.string())) return;
-        const std::string current_name = reader.get_plugin_name();
+        // Preserve the real plugin filename. ESMReader's display name is a
+        // stem, which cannot reopen .esm/.esp dependencies from Data Files.
+        const std::string current_name = current.filename().string();
         const std::string key = canonical_name(current_name);
         if (emitted.count(key)) return;
         if (!visiting.insert(key).second) return; // malformed cyclic master graph

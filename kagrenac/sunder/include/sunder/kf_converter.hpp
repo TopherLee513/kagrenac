@@ -13,6 +13,11 @@ namespace sunder {
 struct KFKeyFloat {
     float time = 0.0f;
     float value = 0.0f;
+    float forward = 0.0f;
+    float backward = 0.0f;
+    float tension = 0.0f;
+    float bias = 0.0f;
+    float continuity = 0.0f;
 };
 
 struct KFKeyVec3 {
@@ -20,6 +25,11 @@ struct KFKeyVec3 {
     float x = 0.0f;
     float y = 0.0f;
     float z = 0.0f;
+    float forward[3] = {0.0f, 0.0f, 0.0f};
+    float backward[3] = {0.0f, 0.0f, 0.0f};
+    float tension = 0.0f;
+    float bias = 0.0f;
+    float continuity = 0.0f;
 };
 
 struct KFKeyQuat {
@@ -35,6 +45,10 @@ struct KFChannel {
     std::vector<KFKeyVec3> translations;
     std::vector<KFKeyQuat> rotations;
     std::vector<KFKeyFloat> scales;
+    // NIF KeyType values: 1 linear, 2 quadratic (forward/backward tangents),
+    // 3 TBC (tension/bias/continuity). Rotation keys have separate semantics.
+    uint32_t translation_interpolation = 1;
+    uint32_t scale_interpolation = 1;
 };
 
 struct KFTextKey {

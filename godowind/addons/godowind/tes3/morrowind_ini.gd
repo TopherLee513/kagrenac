@@ -44,6 +44,26 @@ func get_game_file_order() -> PackedStringArray:
 	return order
 
 
+func get_preload_cell_order() -> PackedStringArray:
+	var cells: Array[Dictionary] = []
+	var preload_section: Dictionary = sections.get("PreLoad", {})
+	for key in preload_section:
+		var normalized_key := str(key).strip_edges().to_lower()
+		if not normalized_key.begins_with("cell "):
+			continue
+		var suffix := normalized_key.trim_prefix("cell ").strip_edges()
+		if not suffix.is_valid_int():
+			continue
+		var cell_name := str(preload_section[key]).strip_edges()
+		if not cell_name.is_empty():
+			cells.append({"index": int(suffix), "cell": cell_name})
+	cells.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.index) < int(b.index))
+	var ordered_cells := PackedStringArray()
+	for entry in cells:
+		ordered_cells.append(str(entry.cell))
+	return ordered_cells
+
+
 func to_snapshot() -> Dictionary:
 	return {
 		"path": source_path,

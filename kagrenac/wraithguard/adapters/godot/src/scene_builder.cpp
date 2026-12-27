@@ -203,6 +203,11 @@ static void write_cell_metadata(std::ostream& scene, const keening::tes3::CellRe
             if (i) scene << ", ";
             scene << tscn_string(region.sounds[i]);
         }
+        scene << ")\nmetadata/tes3_region_sound_chances = PackedByteArray(";
+        for (std::size_t i = 0; i < region.sound_chances.size(); ++i) {
+            if (i) scene << ", ";
+            scene << static_cast<unsigned>(region.sound_chances[i]);
+        }
         scene << ")\nmetadata/tes3_weather_ids = PackedStringArray(";
         for (std::size_t i = 0; i < region.weather_list.size(); ++i) {
             if (i) scene << ", ";

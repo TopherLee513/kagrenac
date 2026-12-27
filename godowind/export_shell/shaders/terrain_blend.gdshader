@@ -19,6 +19,7 @@ varying flat vec4 v_layers;
 varying vec3 v_baked;
 varying float v_world_height;
 varying vec2 v_world_xz;
+varying vec3 v_world_position;
 varying vec3 v_world_normal;
 
 float terrain_hash(vec2 p) {
@@ -47,6 +48,7 @@ void vertex() {
 	vec4 world_position = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	v_world_height = world_position.y;
 	v_world_xz = world_position.xz;
+	v_world_position = world_position.xyz;
 	v_world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 
@@ -67,7 +69,11 @@ void fragment() {
 		float green = smoothstep(0.015, 0.09, color.g - max(color.r, color.b));
 		float suitable_soil = smoothstep(0.12, 0.30, color.g) * (1.0 - smoothstep(0.38, 0.62, max(color.r, color.b)));
 		float ground_mask = max(green, suitable_soil * 0.58) * flat_mask;
-		float distance_fade = 1.0 - smoothstep(7.0, 26.0, length(VERTEX));
+		// Terrain meshes can be authored in world-space or cell-local space.
+		// Fade relative to the camera in either case; distance(VERTEX) fades
+		// everything away on cells whose origin is far from world (0, 0, 0).
+		float camera_distance = distance(v_world_position, CAMERA_POSITION_WORLD);
+		float distance_fade = 1.0 - smoothstep(18.0, 58.0, camera_distance);
 		// Small repeated tufts give this independent option a useful coverage
 		// preview without spawning geometry or changing collision.
 		vec2 tuft_grid = v_world_xz * 2.8;

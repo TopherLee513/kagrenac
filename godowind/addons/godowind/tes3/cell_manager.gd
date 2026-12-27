@@ -37,6 +37,7 @@ static func attach_cell_data(cell: Node3D):
 	data.fog_density = clampf(float(cell.get_meta("tes3_fog_density", 0.0)), 0.0, 1.0)
 	data.weather_chances = cell.get_meta("tes3_weather_chances", PackedByteArray())
 	data.region_sounds = cell.get_meta("tes3_region_sounds", PackedStringArray())
+	data.region_sound_chances = cell.get_meta("tes3_region_sound_chances", PackedByteArray())
 	data.weather_ids = cell.get_meta("tes3_weather_ids", PackedStringArray())
 	data.region_name = str(cell.get_meta("tes3_region_name", ""))
 	data.climate = Vector3(float(cell.get_meta("tes3_region_temperature", 0.0)),
