@@ -652,8 +652,9 @@ int main(int argc, char** argv) {
     }
 
     // Reject a false NiNode candidate whose unaligned payload begins with a
-    // 256-byte string length, then recover the real object after a short
-    // non-zero prefix. Padding after the root keeps the false candidate in
+    // plausible object name and zero extra-data count, then recover the real
+    // object after the same 18-byte string/count prefix seen in a retail
+    // Oblivion NIF. Padding after the root keeps the false candidate in
     // bounds, so this also guards against schema-only probes accepting it.
     std::vector<uint8_t> prefixed_generic_nif;
     prefixed_generic_nif.insert(prefixed_generic_nif.end(), generic_header.begin(), generic_header.end());
@@ -673,8 +674,10 @@ int main(int argc, char** argv) {
     prefixed_generic_nif.push_back(0); prefixed_generic_nif.push_back(0);
     append_prefixed_u32(0);
     const size_t prefixed_body_offset = prefixed_generic_nif.size();
-    append_prefixed_u32(256);
-    prefixed_generic_nif.insert(prefixed_generic_nif.end(), 5, 0);
+    append_prefixed_u32(10);
+    prefixed_generic_nif.insert(prefixed_generic_nif.end(),
+                                {'B', 'i', 'p', '0', '1', ' ', 'H', 'e', 'a', 'd'});
+    append_prefixed_u32(0);
     append_prefixed_u32(4);
     prefixed_generic_nif.insert(prefixed_generic_nif.end(), {'R', 'o', 'o', 't'});
     append_prefixed_u32(0);
@@ -694,7 +697,7 @@ int main(int argc, char** argv) {
     const bool prefixed_document_ok = prefixed_generic_document.parse(prefixed_generic_nif, error);
     const bool prefixed_scene_ok = prefixed_document_ok && prefixed_generic_scene.parse(prefixed_generic_document, error);
     if (!prefixed_document_ok || !prefixed_scene_ok ||
-        prefixed_generic_document.blocks().front().data_offset != prefixed_body_offset + 9 ||
+        prefixed_generic_document.blocks().front().data_offset != prefixed_body_offset + 18 ||
         prefixed_generic_scene.nodes().empty() || prefixed_generic_scene.nodes().front().name != "Root") {
         std::cerr << "Generic NetImmerse 10.0.1.0 non-zero prefix recovery failed: " << error
                   << " body=" << prefixed_body_offset;

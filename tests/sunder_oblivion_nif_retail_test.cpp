@@ -21,6 +21,14 @@ std::string basename_lower(std::string path) {
     });
     return path;
 }
+
+std::string path_lower(std::string path) {
+    std::replace(path.begin(), path.end(), '\\', '/');
+    std::transform(path.begin(), path.end(), path.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return path;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -35,27 +43,65 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const std::vector<std::string> wanted{
-        "restoration.nif", "obminetrap01.nif"};
     const auto paths = archive->list_files();
     std::vector<std::string> selected;
-    for (const auto& path : paths) {
-        if (std::find(wanted.begin(), wanted.end(), basename_lower(path)) != wanted.end())
-            selected.push_back(path);
-    }
-    if (selected.size() != wanted.size()) {
-        std::cerr << "Found " << selected.size() << '/' << wanted.size()
-                  << " target retail NIFs in the archive.\n";
-        for (const auto& target : wanted) {
-            const bool found = std::any_of(selected.begin(), selected.end(), [&](const auto& path) {
-                return basename_lower(path) == target;
-            });
-            if (!found) std::cerr << "Missing archive entry: " << target << '\n';
+    const bool stratified = argc >= 4 && std::string(argv[2]) == "--stratified";
+    std::filesystem::path output_directory;
+    if (stratified) {
+        const size_t sample_count = static_cast<size_t>(std::stoul(argv[3]));
+        if (argc >= 5) output_directory = argv[4];
+
+        std::vector<std::string> nif_paths;
+        for (const auto& path : paths) {
+            if (path_lower(path).ends_with(".nif")) nif_paths.push_back(path);
         }
-        return 2;
+        std::sort(nif_paths.begin(), nif_paths.end(), [](const auto& a, const auto& b) {
+            return path_lower(a) < path_lower(b);
+        });
+        if (sample_count == 0 || sample_count > nif_paths.size()) {
+            std::cerr << "Invalid sample size " << sample_count << " for "
+                      << nif_paths.size() << " retail NIF paths.\n";
+            return 2;
+        }
+        selected.reserve(sample_count);
+        for (size_t i = 0; i < sample_count; ++i) {
+            selected.push_back(nif_paths[(i * nif_paths.size()) / sample_count]);
+        }
+        std::cout << "Stratified NIF sample: " << selected.size() << '/' << nif_paths.size()
+                  << " from " << argv[1] << '\n';
+    } else if (argc >= 4 && std::string(argv[2]) == "--entry") {
+        const std::string requested = path_lower(argv[3]);
+        const auto found = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
+            return path_lower(path) == requested;
+        });
+        if (found == paths.end()) {
+            std::cerr << "Missing retail NIF entry: " << argv[3] << '\n';
+            return 2;
+        }
+        selected.push_back(*found);
+        if (argc >= 5) output_directory = argv[4];
+    } else {
+        if (argc >= 3) output_directory = argv[2];
+        const std::vector<std::string> wanted{"restoration.nif", "obminetrap01.nif"};
+        for (const auto& path : paths) {
+            if (std::find(wanted.begin(), wanted.end(), basename_lower(path)) != wanted.end())
+                selected.push_back(path);
+        }
+        if (selected.size() != wanted.size()) {
+            std::cerr << "Found " << selected.size() << '/' << wanted.size()
+                      << " target retail NIFs in the archive.\n";
+            for (const auto& target : wanted) {
+                const bool found = std::any_of(selected.begin(), selected.end(), [&](const auto& path) {
+                    return basename_lower(path) == target;
+                });
+                if (!found) std::cerr << "Missing archive entry: " << target << '\n';
+            }
+            return 2;
+        }
     }
 
     size_t failures = 0;
+    size_t index = 0;
     for (const auto& path : selected) {
         auto stream = archive->open_entry(path);
         if (!stream || !stream->good()) {
@@ -64,9 +110,9 @@ int main(int argc, char** argv) {
             continue;
         }
         const auto bytes = stream->read_all();
-        if (argc >= 3) {
-            std::filesystem::create_directories(argv[2]);
-            const auto output_path = std::filesystem::path(argv[2]) / basename_lower(path);
+        if (!stratified && !output_directory.empty()) {
+            std::filesystem::create_directories(output_directory);
+            const auto output_path = output_directory / basename_lower(path);
             std::ofstream output(output_path, std::ios::binary);
             output.write(reinterpret_cast<const char*>(bytes.data()),
                          static_cast<std::streamsize>(bytes.size()));
@@ -81,16 +127,15 @@ int main(int argc, char** argv) {
         std::cout << (parsed ? "Parsed " : "Failed ") << path;
         if (!parsed) {
             std::cout << ": " << converter.last_error();
-            if (basename_lower(path) == "obminetrap01.nif") {
+            {
                 sunder::nif::Document document;
                 std::string document_error;
                 sunder::nif::Scene scene;
                 if (document.parse(bytes, document_error)) {
                     scene.parse(document, document_error);
                     const auto& blocks = document.blocks();
-                    const size_t first = 147;
-                    const size_t last = std::min(blocks.size(), first + 18);
-                    for (size_t index = first; index < last; ++index) {
+                    const size_t last = std::min(blocks.size(), size_t{16});
+                    for (size_t index = 0; index < last; ++index) {
                         const auto& block = blocks[index];
                         std::cout << "\n  " << block.index << ' ' << block.type << " 0x"
                                   << std::hex << block.data_offset << "..0x" << block.data_end
@@ -102,8 +147,19 @@ int main(int argc, char** argv) {
                 }
             }
             ++failures;
+        } else if (!output_directory.empty()) {
+            std::filesystem::create_directories(output_directory);
+            const auto output_path = output_directory / ("sample-" + std::to_string(index) + ".gltf");
+            if (!converter.to_gltf(info, output_path.string())) {
+                std::cout << ": glTF export failed: " << converter.last_error();
+                ++failures;
+            }
         }
         std::cout << '\n';
+        ++index;
     }
+    if (stratified)
+        std::cout << "Converted " << selected.size() - failures << '/' << selected.size()
+                  << " sampled NIFs; failures=" << failures << '\n';
     return failures == 0 ? 0 : 3;
 }

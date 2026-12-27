@@ -279,10 +279,12 @@ bool Scene::parse(Document& document, std::string& error) {
             }
             if (r.tell() == local_start) {
                 if (semantic_candidate_type) {
-                    // Generic 10.0.1.0 scene blocks can have short non-zero
-                    // prefixes. Search a bounded window, accepting a shift
-                    // only when the semantic parser validates the candidate.
-                    for (size_t padding = 1; padding <= 16 && padding + 4 <= r.remaining(); ++padding) {
+                    // Generic 10.0.1.0 scene blocks can carry a short prefix
+                    // before the object payload. Retail Oblivion includes an
+                    // 18-byte string/count prefix, so keep this window broad
+                    // enough for that case and accept a shift only when the
+                    // semantic parser validates the candidate.
+                    for (size_t padding = 1; padding <= 32 && padding + 4 <= r.remaining(); ++padding) {
                         if (can_parse_candidate(absolute_start + padding)) {
                             r.seek(local_start + padding);
                             block.header_offset = absolute_start + padding;
