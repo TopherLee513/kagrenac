@@ -18,8 +18,9 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 ## Foundation
 
-- [x] Add Fallout: New Vegas to the Godowind game selector and route the TES4-family world session to `GoodSpringsDocMitchellHouse`. The fake-runtime session smoke test verifies the requested cell ID; the installed New Vegas master has not been checked to confirm that cell and its start marker resolve.
-- [ ] Load the Doc Mitchell house or its exit door marker with correct collision and player placement, then verify explorable exterior cell transitions against retail `FalloutNV.esm`.
+- [x] Add Fallout: New Vegas to the Godowind game selector and route the TES4-family world session to `GSDocMitchellHouse`, the installed master CELL EditorID for Doc Mitchell's house. Fake-runtime session coverage verifies the selected ID; installed scene and marker behavior are tracked below.
+- [x] Build the installed `GSDocMitchellHouse` CELL and resolve its `XMarkerHeading` spawn from `FalloutNV.esm`: 423 placed references, 242 rendered objects, and 38 collision bodies in Godot 4.3 headless.
+- [ ] Verify collision quality and player movement in the Doc Mitchell house, activate its exit door, and transition into the Goodsprings exterior using retail data.
 
 ## World generation
 
@@ -80,6 +81,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.6-alpha` working tree | Godot 4.3 with installed New Vegas: `load_game_for_cell(FalloutNV.esm, GSDocMitchellHouse)` loaded 7,026 STATs and 320 DOOR records; `load_cell_into` built 423 references, 242 visuals, 38 colliders, and found `XMarkerHeading` at `(20.72828, 105.1429, -29.20877)`. | Confirms the correct CELL ID, asset resolution, scene construction, and marker discovery. It does not establish player movement/collision quality, door traversal, or Goodsprings exterior streaming. |
 | `dev-v0.1.6-alpha` working tree | Focused installed-master audits: `vivec audit FalloutNV.esm --game fnv --type CELL` reports 30,497 raw/typed records; `--type LAND` reports 29,363 raw/typed records. A retail LAND with a bad Adler-32 checksum but complete DEFLATE payload is covered by `keening_fnv_dispatch`'s synthetic regression and now parses in the retail count audit. | CELL/LAND structure and parser recovery verified; field-by-field correctness, worldspace joins, terrain/material output, and interactive New Vegas exploration remain open. |
 | `dev-v0.1.6-alpha` working tree | Focused `FalloutNV.esm` audits report 14/14 WRLD and 89/89 LTEX raw/typed records. | No full landscape texture linking, full exterior scene construction, or player exploration verified. |
 | `dev-v0.1.5-alpha3` working tree | Shared TES4 parser decodes selected FNV AMMO fields, including FNV-only DAT2 projectile count/reference, weight, consumed-ammo reference/percentage, plus script and ammo-effect links. Synthetic FNV dispatch fixture passes. Schema: [xEdit FNV AMMO](https://tes5edit.github.io/fopdoc/FalloutNV/Records/AMMO.html). | Synthetic fixture only; retail FNV validation and complete weapon/ammunition behavior remain open. |

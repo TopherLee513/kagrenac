@@ -54,7 +54,7 @@ func _run() -> void:
 	runtime.loaded_cell.free()
 	runtime.loaded_cell = null
 	session.load_exploration_start(runtime, "fnv", PackedStringArray(["FalloutNV.esm"]), cells)
-	if runtime.requested_cell != "GoodSpringsDocMitchellHouse":
+	if runtime.requested_cell != "GSDocMitchellHouse":
 		_fail("New Vegas exploration start did not select the Doc Mitchell house")
 	print("TES4_WORLD_SESSION_PASS")
 	runtime.loaded_cell.free()

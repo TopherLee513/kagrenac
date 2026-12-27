@@ -12,7 +12,7 @@ func exploration_cell_id(game_id: String) -> String:
 		"fo3":
 			return "Vault101a"
 		"fnv":
-			return "GoodSpringsDocMitchellHouse"
+			return "GSDocMitchellHouse"
 	return ""
 
 
