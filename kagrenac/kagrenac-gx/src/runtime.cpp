@@ -1,6 +1,7 @@
 #include <wraithguard/core/tes3_world_map.hpp>
 #include <wraithguard/core/tes3_quest.hpp>
 #include <wraithguard/core/tes3_script.hpp>
+#include <wraithguard/core/tes4_actor.hpp>
 #include <wraithguard/tes3_transform.hpp>
 /**
  * @file runtime.cpp
@@ -77,6 +78,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -1814,61 +1816,6 @@ bool GodowindRuntime::start_cells_asset_prefetch(
     }
     finish_cell_asset_prefetch();
 
-    std::vector<const keening::tes3::CellRecord*> cells_to_prefetch;
-    std::set<std::pair<int, int>> exterior_grids;
-    std::set<std::string> seen_cells;
-    std::vector<std::string> missing_cells;
-    for (int64_t index = 0; index < cell_ids.size(); ++index) {
-        const std::string id = gd_to_std(cell_ids[index]);
-        if (id.empty() || !seen_cells.insert(lower_copy(id)).second) continue;
-        const auto* cell = find_cell(id);
-        if (!cell) {
-            missing_cells.push_back(id);
-            continue;
-        }
-        cells_to_prefetch.push_back(cell);
-        if (cell->is_interior && include_transition_destinations) {
-            for (const auto& reference : cell->references) {
-                if (!wraithguard::tes3::has_transition(reference)) continue;
-                if (reference.has_destination_grid) {
-                    exterior_grids.emplace(reference.destination_grid_x, reference.destination_grid_y);
-                } else if (!reference.destination_cell.empty()) {
-                    if (const auto* destination = find_cell(reference.destination_cell);
-                        destination && destination->is_exterior())
-                        exterior_grids.emplace(destination->grid_x, destination->grid_y);
-                } else if (reference.has_destination) {
-                    exterior_grids.insert(wraithguard::tes3::exterior_grid(reference.destination_position));
-                }
-            }
-        } else if (!cell->is_interior) {
-            exterior_grids.emplace(cell->grid_x, cell->grid_y);
-        }
-    }
-    if (cells_to_prefetch.empty()) {
-        m_last_error = missing_cells.empty() ? "No cells were supplied for prefetch"
-            : "No preloaded cells were found; first missing cell: " + missing_cells.front();
-        return false;
-    }
-
-    // A door's destination neighborhood is the world shown immediately after
-    // leaving an interior. Warm those static meshes during the intro as well.
-    for (const auto& [center_x, center_y] : exterior_grids) {
-        for (int grid_y = center_y - 1; grid_y <= center_y + 1; ++grid_y) {
-            for (int grid_x = center_x - 1; grid_x <= center_x + 1; ++grid_x) {
-                const std::string grid_key = std::to_string(grid_x) + "_" + std::to_string(grid_y);
-                if (const auto* exterior = find_cell(grid_key); exterior && exterior->is_exterior())
-                    cells_to_prefetch.push_back(exterior);
-            }
-        }
-    }
-    std::string missing_cells_message;
-    if (!missing_cells.empty()) {
-        missing_cells_message = "Preload cells not found in the selected load order: ";
-        for (std::size_t index = 0; index < missing_cells.size(); ++index) {
-            if (index) missing_cells_message += ", ";
-            missing_cells_message += missing_cells[index];
-        }
-    }
     std::set<std::string> unique_paths;
     const auto add_uncached_mesh = [&](const std::string& path) {
         if (path.empty()) return;
@@ -1879,27 +1826,214 @@ bool GodowindRuntime::start_cells_asset_prefetch(
         if (path.empty()) return;
         if (!m_land_texture_cache.contains(lower_copy(path))) unique_paths.insert(path);
     };
-    for (const auto* source_cell : cells_to_prefetch) {
-        const auto portable_cell = wraithguard::tes3::resolve_cell_content(
-            m_world, m_model_index, *source_cell);
-        for (const auto& reference : portable_cell.references) {
-            add_uncached_mesh(reference.model_path);
-            for (const auto& body_part : reference.actor_body_parts)
-                add_uncached_mesh(body_part.model_path);
+
+    std::string missing_cells_message;
+    if (m_game_id == "tes3") {
+        std::vector<const keening::tes3::CellRecord*> cells_to_prefetch;
+        std::set<std::pair<int, int>> exterior_grids;
+        std::set<std::string> seen_cells;
+        std::vector<std::string> missing_cells;
+        for (int64_t index = 0; index < cell_ids.size(); ++index) {
+            const std::string id = gd_to_std(cell_ids[index]);
+            if (id.empty() || !seen_cells.insert(lower_copy(id)).second) continue;
+            const auto* cell = find_cell(id);
+            if (!cell) {
+                missing_cells.push_back(id);
+                continue;
+            }
+            cells_to_prefetch.push_back(cell);
+            if (cell->is_interior && include_transition_destinations) {
+                for (const auto& reference : cell->references) {
+                    if (!wraithguard::tes3::has_transition(reference)) continue;
+                    if (reference.has_destination_grid) {
+                        exterior_grids.emplace(reference.destination_grid_x, reference.destination_grid_y);
+                    } else if (!reference.destination_cell.empty()) {
+                        if (const auto* destination = find_cell(reference.destination_cell);
+                            destination && destination->is_exterior())
+                            exterior_grids.emplace(destination->grid_x, destination->grid_y);
+                    } else if (reference.has_destination) {
+                        exterior_grids.insert(wraithguard::tes3::exterior_grid(reference.destination_position));
+                    }
+                }
+            } else if (!cell->is_interior) {
+                exterior_grids.emplace(cell->grid_x, cell->grid_y);
+            }
         }
-        if (source_cell->is_exterior()) {
-            if (const auto* land = find_land(source_cell->grid_x, source_cell->grid_y)) {
-                for (const uint16_t texture_index : land->texture_indices) {
-                    if (texture_index == 0) {
-                        add_uncached_land_texture("textures/_land_default.dds");
-                    } else if (static_cast<size_t>(texture_index - 1) < m_world.ltex.size()) {
-                        add_uncached_land_texture(m_world.ltex[texture_index - 1].texture_path);
+        // A door's destination neighborhood is the world shown immediately
+        // after leaving an interior. Warm those meshes during the intro too.
+        for (const auto& [center_x, center_y] : exterior_grids) {
+            for (int grid_y = center_y - 1; grid_y <= center_y + 1; ++grid_y) {
+                for (int grid_x = center_x - 1; grid_x <= center_x + 1; ++grid_x) {
+                    const std::string key = std::to_string(grid_x) + "_" + std::to_string(grid_y);
+                    if (const auto* exterior = find_cell(key); exterior && exterior->is_exterior())
+                        cells_to_prefetch.push_back(exterior);
+                }
+            }
+        }
+        if (cells_to_prefetch.empty()) {
+            m_last_error = missing_cells.empty() ? "No cells were supplied for prefetch"
+                : "No preloaded cells were found; first missing cell: " + missing_cells.front();
+            return false;
+        }
+        if (!missing_cells.empty()) {
+            missing_cells_message = "Preload cells not found in the selected load order: ";
+            for (std::size_t index = 0; index < missing_cells.size(); ++index) {
+                if (index) missing_cells_message += ", ";
+                missing_cells_message += missing_cells[index];
+            }
+        }
+        for (const auto* source_cell : cells_to_prefetch) {
+            const auto portable_cell = wraithguard::tes3::resolve_cell_content(
+                m_world, m_model_index, *source_cell);
+            for (const auto& reference : portable_cell.references) {
+                add_uncached_mesh(reference.model_path);
+                for (const auto& body_part : reference.actor_body_parts)
+                    add_uncached_mesh(body_part.model_path);
+            }
+            if (source_cell->is_exterior()) {
+                if (const auto* land = find_land(source_cell->grid_x, source_cell->grid_y)) {
+                    for (const uint16_t texture_index : land->texture_indices) {
+                        if (texture_index == 0) {
+                            add_uncached_land_texture("textures/_land_default.dds");
+                        } else if (static_cast<size_t>(texture_index - 1) < m_world.ltex.size()) {
+                            add_uncached_land_texture(m_world.ltex[texture_index - 1].texture_path);
+                        }
                     }
                 }
             }
         }
+        add_uncached_mesh(std::string(wraithguard::tes3::kMissingMeshFallbackPath));
+    } else {
+        using FormID = keening::tes4::FormID;
+        std::set<FormID> target_cells;
+        std::vector<std::string> missing_cells;
+        std::unordered_map<FormID, std::string> model_paths;
+        const auto index_models = [&](const auto& records) {
+            for (const auto& record : records) {
+                if (!record.model_path.empty()) model_paths[record.form_id] = record.model_path;
+            }
+        };
+        index_models(m_tes4_world.statics);
+        index_models(m_tes4_world.static_collections);
+        index_models(m_tes4_world.movable_statics);
+        index_models(m_tes4_world.key_items);
+        index_models(m_tes4_world.trees);
+        index_models(m_tes4_world.furniture);
+        index_models(m_tes4_world.containers);
+        index_models(m_tes4_world.doors);
+        index_models(m_tes4_world.activators);
+        index_models(m_tes4_world.lights);
+        index_models(m_tes4_world.weapons);
+        index_models(m_tes4_world.armors);
+        index_models(m_tes4_world.clothings);
+        index_models(m_tes4_world.creatures);
+        for (int64_t index = 0; index < cell_ids.size(); ++index) {
+            const std::string id = gd_to_std(cell_ids[index]);
+            if (id.empty()) continue;
+            const size_t separator = id.find('_');
+            int parsed_grid_x = 0;
+            int parsed_grid_y = 0;
+            const auto parse_grid_coordinate = [](std::string_view value, int& output) {
+                if (value.empty()) return false;
+                const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), output);
+                return error == std::errc{} && end == value.data() + value.size();
+            };
+            const bool grid_id = separator != std::string::npos &&
+                parse_grid_coordinate(std::string_view(id).substr(0, separator), parsed_grid_x) &&
+                parse_grid_coordinate(std::string_view(id).substr(separator + 1), parsed_grid_y);
+            if (grid_id) {
+                const int grid_x = parsed_grid_x;
+                const int grid_y = parsed_grid_y;
+                const FormID worldspace_id = find_terrain_worldspace(grid_x, grid_y);
+                if (worldspace_id == 0) {
+                    missing_cells.push_back(id);
+                    continue;
+                }
+                if (!load_tes4_region_cell_content(worldspace_id, grid_x, grid_y,
+                        include_transition_destinations ? 1 : 0)) {
+                    m_last_error = "Could not read TES4 placed references for prefetch: " + m_last_error;
+                    return false;
+                }
+                const int radius = include_transition_destinations ? 1 : 0;
+                for (int y = grid_y - radius; y <= grid_y + radius; ++y) {
+                    for (int x = grid_x - radius; x <= grid_x + radius; ++x) {
+                        const auto land = m_tes4_world.lands_by_world_grid.find(
+                            std::to_string(worldspace_id) + ":" + std::to_string(x) + "_" + std::to_string(y));
+                        if (land == m_tes4_world.lands_by_world_grid.end() || !land->second) continue;
+                        if (land->second->cell_id != 0) target_cells.insert(land->second->cell_id);
+                        for (const FormID ltex_id : land->second->textures) {
+                            const auto ltex = std::find_if(m_tes4_world.ltex.begin(), m_tes4_world.ltex.end(),
+                                [&](const auto& record) { return record.form_id == ltex_id; });
+                            if (ltex == m_tes4_world.ltex.end()) continue;
+                            add_uncached_land_texture(ltex->texture_path);
+                            if (ltex->texture_set_id == 0) continue;
+                            const auto texture_set = std::find_if(m_tes4_world.texture_sets.begin(),
+                                m_tes4_world.texture_sets.end(), [&](const auto& record) {
+                                    return record.form_id == ltex->texture_set_id;
+                                });
+                            if (texture_set != m_tes4_world.texture_sets.end()) {
+                                for (const auto& texture_path : texture_set->texture_paths)
+                                    add_uncached_land_texture(texture_path);
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            auto cell = m_tes4_world.cells_by_editor_id.find(id);
+            if (cell == m_tes4_world.cells_by_editor_id.end()) {
+                cell = std::find_if(m_tes4_world.cells_by_editor_id.begin(),
+                    m_tes4_world.cells_by_editor_id.end(), [&](const auto& entry) {
+                        return lower_copy(entry.first) == lower_copy(id);
+                    });
+            }
+            if (cell == m_tes4_world.cells_by_editor_id.end() || !cell->second) {
+                missing_cells.push_back(id);
+                continue;
+            }
+            target_cells.insert(cell->second->form_id);
+        }
+        for (const FormID cell_id : target_cells) {
+            const auto cell = m_tes4_world.cells_by_id.find(cell_id);
+            if (cell == m_tes4_world.cells_by_id.end() || !cell->second) continue;
+            for (const auto& reference : cell->second->references) {
+                const FormID base = reference.base_form_id;
+                if (const auto model = model_paths.find(base); model != model_paths.end())
+                    add_uncached_mesh(model->second);
+                if (const auto actor = m_tes4_world.creatures_by_id.find(base);
+                    actor != m_tes4_world.creatures_by_id.end() && actor->second)
+                    add_uncached_mesh(wraithguard::tes4::actor_definition(*actor->second).model_path);
+                if (const auto actor = m_tes4_world.npcs_by_id.find(base);
+                    actor != m_tes4_world.npcs_by_id.end() && actor->second) {
+                    const auto definition = wraithguard::tes4::actor_definition(*actor->second);
+                    add_uncached_mesh(definition.model_path);
+                    const auto appearance = wraithguard::tes4::resolve_npc_appearance(
+                        m_tes4_world, *actor->second);
+                    for (const auto& part : appearance.model_parts) add_uncached_mesh(part.model_path);
+                }
+                if (const auto collection = m_tes4_world.static_collections_by_id.find(base);
+                    collection != m_tes4_world.static_collections_by_id.end() && collection->second) {
+                    for (const auto& part : collection->second->parts) {
+                        const auto stat = m_tes4_world.statics_by_id.find(part.static_id);
+                        if (stat != m_tes4_world.statics_by_id.end() && stat->second)
+                            add_uncached_mesh(stat->second->model_path);
+                    }
+                }
+            }
+        }
+        if (target_cells.empty()) {
+            m_last_error = missing_cells.empty() ? "No TES4 cells were found for asset prefetch"
+                : "TES4 cells were not found for asset prefetch; first missing cell: " + missing_cells.front();
+            return false;
+        }
+        if (!missing_cells.empty()) {
+            missing_cells_message = "Some TES4 prefetch cells were not found: ";
+            for (size_t i = 0; i < missing_cells.size(); ++i) {
+                if (i) missing_cells_message += ", ";
+                missing_cells_message += missing_cells[i];
+            }
+        }
     }
-    add_uncached_mesh(std::string(wraithguard::tes3::kMissingMeshFallbackPath));
     std::vector<std::string> paths(unique_paths.begin(), unique_paths.end());
     {
         const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
@@ -1910,39 +2044,111 @@ bool GodowindRuntime::start_cells_asset_prefetch(
     m_cell_prefetch_current.store(0);
     m_cell_prefetch_total.store(static_cast<int>(paths.size()));
     m_cell_prefetch_running.store(true);
-    m_cell_prefetch_thread = std::thread([this, paths = std::move(paths)]() mutable {
+    std::vector<std::string> prefetch_roots;
+    prefetch_roots.push_back(gd_to_std(godot::ProjectSettings::get_singleton()->globalize_path(
+        "res://data_files/" + std_to_gd(m_game_id))));
+    prefetch_roots.push_back((fs::path(gd_to_std(godot::OS::get_singleton()->get_user_data_dir())) /
+        "data_files" / m_game_id).string());
+    prefetch_roots.push_back(m_data_files);
+    const bool scan_nif_dependencies = m_game_id == "tes3";
+    m_cell_prefetch_thread = std::thread([this, paths = std::move(paths),
+                                           prefetch_roots = std::move(prefetch_roots),
+                                           scan_nif_dependencies]() mutable {
         try {
             constexpr size_t max_prefetch_bytes = 128u * 1024u * 1024u;
             size_t prefetched_bytes = 0;
             std::set<std::string> unique(paths.begin(), paths.end());
+            const auto note_prefetch_issue = [&](const std::string& message) {
+                const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+                if (m_cell_prefetch_error.empty()) m_cell_prefetch_error = message;
+            };
+            const auto open_prefetch_stream = [&](const std::string& asset_path) -> sunder::ByteStreamPtr {
+                const auto keys = wraithguard::asset_lookup_keys(asset_path);
+                std::error_code ec;
+                for (const auto& candidate : keys) {
+                    std::string relative = candidate;
+                    std::replace(relative.begin(), relative.end(), '\\', '/');
+                    for (const auto& root : prefetch_roots) {
+                        const fs::path path = fs::path(root) / fs::path(relative);
+                        ec.clear();
+                        if (fs::is_regular_file(path, ec)) {
+                            auto stream = sunder::stream_file(path.string());
+                            if (stream && stream->good()) return stream;
+                        }
+                    }
+                }
+                for (auto archive = m_bsas.rbegin(); archive != m_bsas.rend(); ++archive) {
+                    if (!*archive || !(*archive)->is_open()) continue;
+                    for (const auto& candidate : keys) {
+                        if (!(*archive)->has_file(candidate)) continue;
+                        auto stream = (*archive)->open_entry(candidate);
+                        if (stream && stream->good()) return stream;
+                    }
+                }
+                return {};
+            };
+            const auto read_bounded = [](sunder::ByteStream& stream, size_t limit) {
+                std::vector<uint8_t> bytes;
+                const uint64_t size = stream.size();
+                const uint64_t offset = stream.tell();
+                if (size > offset && size - offset > limit) return bytes;
+                if (size > offset) bytes.reserve(static_cast<size_t>(size - offset));
+                std::array<uint8_t, 64u * 1024u> chunk{};
+                while (true) {
+                    const size_t remaining = limit - bytes.size();
+                    if (remaining == 0) {
+                        uint8_t extra = 0;
+                        if (stream.read(&extra, 1) > 0) bytes.clear();
+                        break;
+                    }
+                    const size_t count = stream.read(chunk.data(), std::min(chunk.size(), remaining));
+                    if (count == 0) break;
+                    bytes.insert(bytes.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(count));
+                }
+                return bytes;
+            };
             for (size_t index = 0; index < paths.size(); ++index) {
                 const auto& path = paths[index];
                 {
                     const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
                     m_cell_prefetch_item = path;
                 }
-                auto stream = open_asset_stream(path);
-                if (stream && stream->good()) {
-                    auto bytes = stream->read_all();
-                    if (!bytes.empty()) {
-                        if (lower_copy(path).ends_with(".nif")) {
-                            sunder::NIFConverter converter;
-                            sunder::NIFInfo info;
-                            if (converter.parse(bytes, info)) {
-                                for (const auto& [texture_key, texture_value] : info.texture_lookup) {
-                                    const std::string texture_path = wraithguard::normalize_asset_path(
-                                        texture_value.empty() ? texture_key : texture_value);
-                                    if (!texture_path.empty() && unique.insert(texture_path).second)
-                                        paths.push_back(texture_path);
+                try {
+                    auto stream = open_prefetch_stream(path);
+                    if (stream && stream->good()) {
+                        auto bytes = read_bounded(*stream, max_prefetch_bytes);
+                        if (!bytes.empty()) {
+                            if (scan_nif_dependencies && lower_copy(path).ends_with(".nif")) {
+                                try {
+                                    sunder::NIFConverter converter;
+                                    sunder::NIFInfo info;
+                                    if (converter.parse(bytes, info)) {
+                                        for (const auto& [texture_key, texture_value] : info.texture_lookup) {
+                                            const std::string texture_path = wraithguard::normalize_asset_path(
+                                                texture_value.empty() ? texture_key : texture_value);
+                                            if (!texture_path.empty() && unique.insert(texture_path).second)
+                                                paths.push_back(texture_path);
+                                        }
+                                    }
+                                } catch (const std::exception& error) {
+                                    note_prefetch_issue("Could not scan NIF texture references in " + path +
+                                        ": " + error.what());
+                                } catch (...) {
+                                    note_prefetch_issue("Could not scan NIF texture references in " + path);
                                 }
                             }
-                        }
-                        if (bytes.size() <= max_prefetch_bytes - prefetched_bytes) {
-                            prefetched_bytes += bytes.size();
-                            const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
-                            m_prefetched_asset_bytes.emplace(wraithguard::normalize_asset_path(path), std::move(bytes));
+                            if (bytes.size() <= max_prefetch_bytes - prefetched_bytes) {
+                                prefetched_bytes += bytes.size();
+                                const std::lock_guard<std::mutex> lock(m_cell_prefetch_mutex);
+                                m_prefetched_asset_bytes.emplace(wraithguard::normalize_asset_path(path),
+                                    std::move(bytes));
+                            }
                         }
                     }
+                } catch (const std::exception& error) {
+                    note_prefetch_issue("Could not prefetch asset " + path + ": " + error.what());
+                } catch (...) {
+                    note_prefetch_issue("Could not prefetch asset: " + path);
                 }
                 m_cell_prefetch_current.fetch_add(1);
                 m_cell_prefetch_total.store(static_cast<int>(paths.size()));

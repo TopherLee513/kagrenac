@@ -26,6 +26,10 @@ namespace {
 
 constexpr uint32_t TES3_VERSION = 0x00000100u;
 constexpr uint32_t TES3_HEADER_SIZE = 12u;
+// A single Bethesda archive entry larger than this is not a practical mesh,
+// texture, or stream payload for the current pipeline. Reject it before a
+// corrupted directory size can drive a multi-gigabyte allocation.
+constexpr uint32_t MAX_BSA_ENTRY_BYTES = 256u * 1024u * 1024u;
 
 uint32_t read_u32(std::ifstream& f) {
     uint32_t v = 0;
@@ -311,9 +315,16 @@ bool TES3BSAParser::extract_file(const BSAInfo& info, const std::string& archive
             return false;
         idx = hit->second;
     }
+    if (idx >= info.files.size()) return false;
     const BSAFileEntry& e = info.files[idx];
+    if (e.size > MAX_BSA_ENTRY_BYTES) return false;
     std::ifstream f(archive_path, std::ios::binary);
     if (!f.is_open())
+        return false;
+    f.seekg(0, std::ios::end);
+    const auto archive_end = f.tellg();
+    if (archive_end < 0 || e.offset > static_cast<uint64_t>(archive_end) ||
+        e.size > static_cast<uint64_t>(archive_end) - e.offset)
         return false;
     f.seekg(e.offset);
     output.resize(e.size);
@@ -496,7 +507,13 @@ bool TES4BSAParser::extract_file(const BSAInfo& info, const std::string& archive
     else { auto hi=info.hash_index.find(tes3::TES3BSAParser::hash_path(key)); if(hi==info.hash_index.end()) return false; idx=hi->second; }
     if(idx>=info.files.size()) return false;
     const auto& e=info.files[idx];
+    if (e.size > MAX_BSA_ENTRY_BYTES) return false;
     std::ifstream f(archive_path,std::ios::binary); if(!f)return false;
+    f.seekg(0, std::ios::end);
+    const auto archive_end = f.tellg();
+    if (archive_end < 0 || e.offset > static_cast<uint64_t>(archive_end) ||
+        e.size > static_cast<uint64_t>(archive_end) - e.offset)
+        return false;
     f.seekg(e.offset); if(!f)return false;
     std::vector<uint8_t> payload(e.size);
     if(!payload.empty()&&!f.read(reinterpret_cast<char*>(payload.data()),payload.size()))return false;
@@ -508,7 +525,7 @@ bool TES4BSAParser::extract_file(const BSAInfo& info, const std::string& archive
     }
     if (payload.size() < 4) return false;
     const uint32_t output_size = read_u32_le(payload.data());
-    if (output_size > (1u << 30)) return false;
+    if (output_size > MAX_BSA_ENTRY_BYTES) return false;
     const uint8_t* compressed_data = payload.data() + 4;
     const size_t compressed_size = payload.size() - 4;
     output.resize(output_size);

@@ -332,6 +332,7 @@ private:
         const keening::tes4::CellRecord& cell, godot::Node3D* parent, bool register_for_unload = true);
     bool load_tes4_region_cell_content(keening::tes4::FormID worldspace_id,
                                        int grid_x, int grid_y, int radius);
+    keening::tes4::FormID find_terrain_worldspace(int grid_x, int grid_y) const;
 
     const keening::tes3::CellRecord* find_cell(const std::string& id) const;
     const keening::tes3::LightRecord* find_light(const std::string& id) const;

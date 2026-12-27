@@ -475,14 +475,33 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
     return root;
 }
 
+keening::tes4::FormID GodowindRuntime::find_terrain_worldspace(int grid_x, int grid_y) const {
+    using FormID = keening::tes4::FormID;
+    const FormID fallback = !m_tes4_world.worldspaces.empty()
+        ? m_tes4_world.worldspaces.front().form_id
+        : (!m_tes4_world.lands.empty() ? m_tes4_world.lands.front().worldspace_id : 0);
+    std::map<FormID, size_t> land_counts;
+    for (const auto& land : m_tes4_world.lands) ++land_counts[land.worldspace_id];
+
+    FormID best = 0;
+    size_t best_land_count = 0;
+    for (const auto& land : m_tes4_world.lands) {
+        if (land.grid_x != grid_x || land.grid_y != grid_y) continue;
+        const size_t count = land_counts[land.worldspace_id];
+        if (best == 0 || count > best_land_count ||
+            (count == best_land_count && land.worldspace_id == fallback)) {
+            best = land.worldspace_id;
+            best_land_count = count;
+        }
+    }
+    return best != 0 ? best : fallback;
+}
+
+
 godot::Node3D* GodowindRuntime::load_terrain(int grid_x, int grid_y, godot::Node3D* parent) {
     if (!m_world_loaded) { m_last_error = "No plugin loaded"; return nullptr; }
     if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv") {
-        keening::tes4::FormID worldspace_id = 0;
-        if (!m_tes4_world.worldspaces.empty())
-            worldspace_id = m_tes4_world.worldspaces.front().form_id;
-        else if (!m_tes4_world.lands.empty())
-            worldspace_id = m_tes4_world.lands.front().worldspace_id;
+        const keening::tes4::FormID worldspace_id = find_terrain_worldspace(grid_x, grid_y);
         return load_tes4_terrain(worldspace_id, grid_x, grid_y, parent);
     }
     const auto* land = find_land(grid_x, grid_y);
@@ -889,11 +908,7 @@ int GodowindRuntime::load_terrain_region(int grid_x, int grid_y, int radius, god
         return 0;
     }
     if (m_game_id == "tes4" || m_game_id == "fo3" || m_game_id == "fnv") {
-        keening::tes4::FormID worldspace_id = 0;
-        if (!m_tes4_world.worldspaces.empty())
-            worldspace_id = m_tes4_world.worldspaces.front().form_id;
-        else if (!m_tes4_world.lands.empty())
-            worldspace_id = m_tes4_world.lands.front().worldspace_id;
+        const keening::tes4::FormID worldspace_id = find_terrain_worldspace(grid_x, grid_y);
         return load_terrain_region_world(worldspace_id, grid_x, grid_y, radius, parent);
     }
     if (radius < 0) radius = 0;

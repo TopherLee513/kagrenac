@@ -339,6 +339,36 @@ int main() {
            std::vector<uint8_t>({'C', 'H', 'K'}));
     assert(sunder::BSAScanner::extract(fo3_bsa.string(), "Meshes\\bad-checksum.nif").empty());
 
+    // Malformed directory sizes must be rejected before allocating the
+    // archive entry buffer or the declared decompressed output buffer.
+    sunder::TES4BSAParser tes4_parser;
+    sunder::BSAInfo oversized_entry;
+    oversized_entry.type = sunder::BSAType::TES4;
+    oversized_entry.file_index["meshes/oversized.nif"] = 0;
+    oversized_entry.files.push_back({"meshes/oversized.nif", 0, 0, 0xffffffffu,
+                                     0xffffffffu, false});
+    std::vector<uint8_t> rejected_payload;
+    assert(!tes4_parser.extract_file(oversized_entry, tes4_bsa.string(),
+                                     "meshes/oversized.nif", rejected_payload));
+    assert(rejected_payload.empty());
+
+    const fs::path oversized_output_bsa = root / "oversized-output.bin";
+    const std::vector<uint8_t> oversized_output_bytes = {0x01, 0x00, 0x00, 0x10, 0x00};
+    {
+        std::ofstream out(oversized_output_bsa, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(oversized_output_bytes.data()),
+                  static_cast<std::streamsize>(oversized_output_bytes.size()));
+    }
+    sunder::BSAInfo oversized_output;
+    oversized_output.type = sunder::BSAType::TES4;
+    oversized_output.file_index["meshes/oversized.nif"] = 0;
+    oversized_output.files.push_back({"meshes/oversized.nif", 0, 0,
+                                      static_cast<uint32_t>(oversized_output_bytes.size()),
+                                      static_cast<uint32_t>(oversized_output_bytes.size()), true});
+    assert(!tes4_parser.extract_file(oversized_output, oversized_output_bsa.string(),
+                                     "meshes/oversized.nif", rejected_payload));
+    assert(rejected_payload.empty());
+
     fs::remove_all(root, ec);
     return 0;
 }
