@@ -65,7 +65,7 @@ function(kagrenac_prepare_ffmpeg platform root jobs)
     set(required_files include/libavcodec/avcodec.h)
     if(platform STREQUAL "android")
         list(APPEND required_files lib/libffmpeg.so)
-        set(marker ".kagrenac-ffmpeg-android-7.1.1-theora-v1")
+        set(marker ".kagrenac-ffmpeg-android-7.1.1-theora-v2")
     else()
         list(APPEND required_files lib/pkgconfig/libavformat.pc
             lib/libavformat.a lib/libavcodec.a lib/libavutil.a lib/libswscale.a lib/libswresample.a
@@ -241,7 +241,8 @@ function(kagrenac_prepare_ffmpeg platform root jobs)
         "--extra-ldflags=-L${xiph_prefix}/lib" "--extra-libs=${extra_libs}"
         --enable-pic --enable-static --disable-shared
         --disable-programs --disable-doc --disable-debug --disable-network
-        --disable-everything --enable-avcodec --enable-avformat --enable-avutil
+        --disable-everything --disable-hwaccels --disable-vulkan
+        --enable-avcodec --enable-avformat --enable-avutil
         --enable-swscale --enable-swresample --enable-zlib
         --enable-demuxer=bink --enable-muxer=ogg,mp4 --enable-protocol=file
         --enable-decoder=bink,binkaudio_dct,binkaudio_rdft,aac,mpeg4

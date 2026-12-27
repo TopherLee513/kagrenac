@@ -88,7 +88,7 @@ the Wraithguard handoff must retain game identity and avoid requiring Godot.
 5. **Thin the GDExtension.** Keep stable Godot-facing classes and methods, input
    validation, marshalling, Godot object lifetime, adapter invocation, resource
    loading, and diagnostics. Move reusable interpretation, reconstruction, and
-   cache policy out of `godowind/src/runtime.cpp` as each operation gains a
+   cache policy out of `kagrenac/kagrenac-gx/src/runtime.cpp` as each operation gains a
    portable owner and regression coverage.
 6. **Split Godowind responsibilities.** Separate Gameplay Runtime, Gameworld
    Management, and the editor-only Godowind Editor Dock. These extractions
@@ -121,7 +121,7 @@ the Wraithguard handoff must retain game identity and avoid requiring Godot.
    path and an initial TES4+ path, but broad TES4-family coverage is not
    complete. See the
    [namespace map](../NAMESPACE_MAP.md) and the
-   [beta layout](DEV_V0.1.5.md#beta-source-layout).
+   [v0.1.5 layout](DEV_V0.1.5.md#v015-source-layout).
 10. **Consolidate consumers and begin Workshop.** Share CLI/TUI/GUI workflows,
     preserve Vivec compatibility, continue the Godowind module split, and build
     the optional desktop Workshop vertical slice over shared libraries.
@@ -292,7 +292,7 @@ path, and decode it once into `nif::Scene`.
 - Wraithguard-Godot owns target resource conversion and Godot serialization.
 - GDExtension APIs are narrow, documented, and primarily marshal requests,
   invoke adapter services, load/return Godot values, and report errors.
-- `godowind/src/runtime.cpp` no longer owns substantial portable world or game
+- `kagrenac/kagrenac-gx/src/runtime.cpp` no longer owns substantial portable world or game
   reconstruction where Wraithguard can express and test it.
 - Godowind UI/input/presentation remain Godot-native and consume shared
   services rather than duplicating format or reconstruction logic.

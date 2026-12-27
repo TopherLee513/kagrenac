@@ -113,7 +113,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Read Godowind package version
-        run: echo "APP_VERSION=$(sed -n 's/^project(kagrenac-gd VERSION \([^ ]*\).*/\1/p' godowind/CMakeLists.txt)" >> "$GITHUB_ENV"
+        run: echo "APP_VERSION=$(sed -n 's/^project(Kagrenac-GX VERSION \([^ ]*\).*/\1/p' kagrenac/kagrenac-gx/CMakeLists.txt)" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v4
         with:
@@ -144,9 +144,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            _deps/android-armv8/ffmpeg/.kagrenac-ffmpeg-android-*
-            _deps/android-armv8/ffmpeg/include
-            _deps/android-armv8/ffmpeg/libffmpeg.so
+            _build/android-armv8/ndk-r30/ffmpeg/.kagrenac-ffmpeg-android-*
+            _build/android-armv8/ndk-r30/ffmpeg/include
+            _build/android-armv8/ndk-r30/ffmpeg/lib/libffmpeg.so
           key: ffmpeg-ubuntu24-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('cmake/KagrenacFFmpeg.cmake') }}
 
       - name: Install Godot and export templates
@@ -155,7 +155,9 @@ jobs:
       - name: Cache compiled Android Godot bindings
         uses: actions/cache@v4
         with:
-          path: _deps/android-armv8/godot-cpp
+          path: |
+            _build/android-armv8/ndk-r30/godot-cpp
+            _build/android-armv8/ndk-r30/lib/libgodot-cpp.a
           key: godot-cpp-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ env.BUILD_TYPE }}-${{ github.sha }}
           restore-keys: |
             godot-cpp-android-armv8-ndk${{ env.ANDROID_NDK_VERSION }}-${{ env.BUILD_TYPE }}-

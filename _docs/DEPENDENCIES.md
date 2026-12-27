@@ -9,7 +9,7 @@
 | `third_party/stb/` | [stb](https://github.com/nothings/stb) | MIT or public-domain dedication, per the headers |
 | `third_party/tinygltf/` | [TinyGLTF](https://github.com/syoyo/tinygltf) | MIT, with incorporated code notices in the bundled files |
 | `third_party/nif.xml` | [NifTools nifxml](https://github.com/niftools/nifxml) | Upstream GPL-3.0. See the [provenance review](PROVENANCE.md) for the pinned Android copy and generated `kagrenac/sunder/include/sunder/nif_structs.hpp`. |
-| Godowind launcher fonts | [OpenMW font distribution](https://github.com/OpenMW/openmw/tree/master/files/data/fonts), [DejaVu Fonts](https://github.com/dejavu-fonts/dejavu-fonts) | Mystic Cards and Demonic Letters use SIL OFL 1.1. DejaVu uses Bitstream Vera and Arev terms. See the [bundled font notices](../godowind/export_shell/fonts/). |
+| Godowind launcher fonts | [OpenMW font distribution](https://github.com/OpenMW/openmw/tree/master/files/data/fonts), [DejaVu Fonts](https://github.com/dejavu-fonts/dejavu-fonts) | Mystic Cards and Demonic Letters use SIL OFL 1.1. DejaVu uses Bitstream Vera and Arev terms. See the [bundled font notices](../kagrenac/godowind/export_shell/fonts/). |
 
 ## Build and runtime dependencies
 

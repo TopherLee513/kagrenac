@@ -1,7 +1,6 @@
-# Generate ./_godot as disposable staging output from the canonical
-# godowind/export_shell and godowind/addons/godowind sources. Never read
-# application source files from DEST; deleting DEST and rerunning this stage
-# must recreate the editor project and its addon payload.
+# Generate a disposable Godot project from kagrenac/godowind sources. DEST
+# defaults to ./_godot but may target another Godot project. Never read source
+# files from DEST; the staging step should always be repeatable.
 if(NOT DEFINED DEST OR NOT DEFINED SHELL OR NOT DEFINED ADDON OR NOT DEFINED LIBRARY)
     message(FATAL_ERROR "stage_godot_project requires DEST, SHELL, ADDON, and LIBRARY")
 endif()

@@ -2,6 +2,32 @@ cmake_minimum_required(VERSION 3.22)
 
 project(Kagrenac VERSION 0.2.1 LANGUAGES CXX)
 
+# Android compiler and sysroot selections are cached by CMake at first
+# configure. Refuse a mixed tree when the user changes ANDROID_NDK_ROOT; the
+# Android presets use an NDK-r30-specific binary directory to avoid reusing
+# an r25b compiler cache under an r30 preset.
+if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android")
+    if(NOT DEFINED ENV{ANDROID_NDK_ROOT} OR "$ENV{ANDROID_NDK_ROOT}" STREQUAL "")
+        message(FATAL_ERROR "Android builds require ANDROID_NDK_ROOT")
+    endif()
+    file(REAL_PATH "$ENV{ANDROID_NDK_ROOT}" _KAGRENAC_SELECTED_NDK)
+    file(REAL_PATH "${CMAKE_CXX_COMPILER}" _KAGRENAC_CACHED_ANDROID_COMPILER)
+    string(FIND "${_KAGRENAC_CACHED_ANDROID_COMPILER}" "${_KAGRENAC_SELECTED_NDK}/" _KAGRENAC_NDK_COMPILER_PREFIX)
+    if(NOT _KAGRENAC_NDK_COMPILER_PREFIX EQUAL 0)
+        message(FATAL_ERROR
+            "Android CMake cache uses compiler '${_KAGRENAC_CACHED_ANDROID_COMPILER}', "
+            "but ANDROID_NDK_ROOT selects '${_KAGRENAC_SELECTED_NDK}'. Configure a fresh build tree; "
+            "CMake cannot safely replace a cached NDK compiler in place.")
+    endif()
+    file(STRINGS "${_KAGRENAC_SELECTED_NDK}/source.properties" _KAGRENAC_NDK_REVISION
+        REGEX "^Pkg.Revision =")
+    if(NOT _KAGRENAC_NDK_REVISION MATCHES "= *30\\.")
+        message(FATAL_ERROR
+            "This Android build is pinned to NDK r30 (30.0.16248370); selected '${_KAGRENAC_NDK_REVISION}' "
+            "from '${_KAGRENAC_SELECTED_NDK}'.")
+    endif()
+endif()
+
 # Install prefix is `_build/<platform>/`, set in KagrenacDependencies.cmake once
 # KAGRENAC_TARGET_PLATFORM is known. Presets inherit that layout so Keening,
 # Sunder, Wraithguard, godot-cpp, and FFmpeg share one platform tree.
@@ -14,8 +40,8 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 include(GNUInstallDirs)
 include(CTest)
 
-option(ENABLE_CLI "Build Vivec CLI" ON)
-option(ENABLE_GODOT "Build the Wraithguard Godot adapter and Godowind" ON)
+option(ENABLE_CLI "Build Workshop CLI/TUI (Vivec compatibility executable)" ON)
+option(ENABLE_GODOT "Build the Wraithguard Godot adapter and Kagrenac-GX extension" ON)
 option(ENABLE_TESTS "Build tests" ON)
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR DEFINED ENV{TERMUX_VERSION})
     set(_KAGRENAC_RAYLIB_GUI_DEFAULT OFF)
@@ -77,30 +103,39 @@ add_subdirectory(kagrenac/sunder)
 add_subdirectory(kagrenac/wraithguard)
 
 if(ENABLE_GODOT)
-    # Fixed staging path MUST be set before godowind so POST_BUILD can use it.
-    # Do NOT add_dependencies(wraithguard godowind) or $<TARGET_FILE:godowind>
-    # on wraithguard — godowind already links wraithguard (cycle).
+    # Keep the native extension and the Godot project sources separate. The
+    # staged project defaults to _godot but can target any Godot project path.
+    set(KAGRENAC_GX_SOURCE_DIR "${CMAKE_SOURCE_DIR}/kagrenac/kagrenac-gx")
+    set(KAGRENAC_GODOWIND_SOURCE_DIR "${CMAKE_SOURCE_DIR}/kagrenac/godowind")
+    set(KAGRENAC_GODOT_PROJECT_DIR "${CMAKE_SOURCE_DIR}/_godot" CACHE PATH
+        "Godot project directory to receive staged Godowind sources and extension")
     set(KAGRENAC_GODOWIND_STAGED "${CMAKE_BINARY_DIR}/godowind/libgodowind_deploy.so"
-        CACHE FILEPATH "Staged Godowind GDExtension for Vivec project install")
-    set(KAGRENAC_GODOWIND_ADDON_SOURCE "${CMAKE_SOURCE_DIR}/godowind/addons/godowind"
-        CACHE PATH "Canonical Godowind Godot addon source directory")
+        CACHE FILEPATH "Staged Godowind GDExtension for the Godot project")
+    if(NOT DEFINED KAGRENAC_GODOWIND_ADDON_SOURCE OR
+       KAGRENAC_GODOWIND_ADDON_SOURCE STREQUAL "${CMAKE_SOURCE_DIR}/godowind/addons/godowind")
+        set(KAGRENAC_GODOWIND_ADDON_SOURCE "${KAGRENAC_GODOWIND_SOURCE_DIR}/addons/godowind"
+            CACHE PATH "Canonical Godowind Godot addon source directory" FORCE)
+    endif()
     set(KAGRENAC_GODOWIND_ADDON_STAGED "${CMAKE_BINARY_DIR}/godowind/addons/godowind"
         CACHE PATH "Staged Godowind Godot addon directory")
-    add_subdirectory(godowind)
+    add_subdirectory("${KAGRENAC_GX_SOURCE_DIR}" kagrenac-gx)
+    if(TARGET kagrenac_cache_godot_cpp AND TARGET godowind)
+        add_dependencies(godowind kagrenac_cache_godot_cpp)
+    endif()
     target_compile_definitions(wraithguard_godot PRIVATE
         KAGRENAC_GODOWIND_LIBRARY_PATH="${KAGRENAC_GODOWIND_STAGED}"
         KAGRENAC_GODOWIND_ADDON_SOURCE="${KAGRENAC_GODOWIND_ADDON_SOURCE}"
         KAGRENAC_GODOWIND_ADDON_STAGED="${KAGRENAC_GODOWIND_ADDON_STAGED}"
-        KAGRENAC_GODOWIND_EXPORT_SHELL="${CMAKE_SOURCE_DIR}/godowind/export_shell"
+        KAGRENAC_GODOWIND_EXPORT_SHELL="${KAGRENAC_GODOWIND_SOURCE_DIR}/export_shell"
         KAGRENAC_GODOT_COMPATIBILITY_MINIMUM="${KAGRENAC_GODOT_COMPATIBILITY_MINIMUM}")
 endif()
 
 if(ENABLE_CLI)
-    add_subdirectory(kagrenac/vivec)
+    add_subdirectory(kagrenac/workshop)
 endif()
 
 # Godot packaging installs every target into the selected platform prefix.
-# Make sure optional Vivec executables exist before the install script runs.
+# Make sure the optional Workshop executables exist before the install script runs.
 if(ENABLE_GODOT AND TARGET godowind_project)
     foreach(_install_target IN ITEMS vivec vivec-gui)
         if(TARGET ${_install_target})
@@ -131,7 +166,7 @@ if(KAGRENAC_INSTALL_LIBRARIES)
     install(DIRECTORY kagrenac/keening/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
     install(DIRECTORY kagrenac/sunder/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
     if(ENABLE_GODOT)
-        install(DIRECTORY godowind/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+        install(DIRECTORY kagrenac/kagrenac-gx/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
     endif()
     include(CMakePackageConfigHelpers)
     configure_package_config_file(
@@ -169,8 +204,8 @@ if(KAGRENAC_BUILD_DOCS)
              ${CMAKE_SOURCE_DIR}/kagrenac/sunder/include \
              ${CMAKE_SOURCE_DIR}/kagrenac/wraithguard/include \
              ${CMAKE_SOURCE_DIR}/kagrenac/wraithguard/adapters/godot/include \
-             ${CMAKE_SOURCE_DIR}/godowind/include \
-             ${CMAKE_SOURCE_DIR}/kagrenac/vivec/include \
+             ${CMAKE_SOURCE_DIR}/kagrenac/kagrenac-gx/include \
+             ${CMAKE_SOURCE_DIR}/kagrenac/workshop/include \
              ${CMAKE_SOURCE_DIR}/_docs")
         set(DOXYGEN_RECURSIVE YES)
         set(DOXYGEN_EXTRACT_ALL YES)

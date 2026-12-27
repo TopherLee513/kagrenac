@@ -57,8 +57,8 @@
     {
       "name": "cli-desktop",
       "binaryDir": "${sourceDir}/_build/linux-x86_64/cli-desktop",
-      "displayName": "Vivec CLI + GUI (desktop Linux/macOS)",
-      "description": "Keening + Sunder + Vivec CLI and optional Raylib GUI; statically builds the pinned FFmpeg/Theora backend.",
+      "displayName": "Workshop CLI + GUI (desktop Linux/macOS)",
+      "description": "Keening + Sunder + Workshop CLI/TUI compatibility frontend and optional Raylib GUI; statically builds the pinned FFmpeg/Theora backend.",
       "inherits": "base",
       "cacheVariables": {
         "ENABLE_CLI": "ON",
@@ -73,7 +73,7 @@
     {
       "name": "cli-desktop-clang",
       "binaryDir": "${sourceDir}/_build/linux-x86_64-clang/cli-desktop-clang",
-      "displayName": "Vivec CLI + GUI (desktop Clang)",
+      "displayName": "Workshop CLI + GUI (desktop Clang)",
       "description": "Desktop CLI build using Clang and the pinned FFmpeg/Theora backend.",
       "inherits": "cli-desktop",
       "cacheVariables": {
@@ -116,7 +116,7 @@
     {
       "name": "godot-desktop",
       "binaryDir": "${sourceDir}/_build/linux-x86_64/godot-desktop",
-      "displayName": "Godot editor/runtime (desktop)",
+      "displayName": "Kagrenac-GX + Godowind (desktop)",
       "description": "Godot 4.3 Desktop build with embedded static FFmpeg for BIK conversion.",
       "inherits": "godot-base",
       "cacheVariables": {
@@ -133,7 +133,7 @@
     {
       "name": "godot-desktop-clang",
       "binaryDir": "${sourceDir}/_build/linux-x86_64-clang/godot-desktop-clang",
-      "displayName": "Godot editor/runtime (desktop Clang)",
+      "displayName": "Kagrenac-GX + Godowind (desktop Clang)",
       "description": "Godot 4.3 Desktop build using Clang and embedded static FFmpeg.",
       "inherits": "godot-desktop",
       "cacheVariables": {
@@ -143,9 +143,9 @@
     },
     {
       "name": "godot-android",
-      "binaryDir": "${sourceDir}/_build/android-armv8/godot-android",
-      "displayName": "Godowind GDExtension (Android NDK arm64)",
-      "description": "NDK arm64 GDExtension using the NDK Clang toolchain. Bundles libffmpeg.so for .bik.",
+      "binaryDir": "${sourceDir}/_build/android-armv8/godot-android-r30",
+      "displayName": "Kagrenac-GX (Android NDK arm64)",
+      "description": "Kagrenac-GX using the NDK Clang toolchain selected by ANDROID_NDK_ROOT. Bundles libffmpeg.so for .bik.",
       "inherits": "godot-base",
       "toolchainFile": "$env{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake",
       "cacheVariables": {
@@ -166,8 +166,8 @@
     },
     {
       "name": "godot-termux",
-      "binaryDir": "${sourceDir}/_build/android-armv8/godot-termux",
-      "displayName": "Godowind GDExtension (Termux Android arm64)",
+      "binaryDir": "${sourceDir}/_build/android-armv8/godot-termux-r30",
+      "displayName": "Kagrenac-GX (Termux Android arm64)",
       "description": "Build and stage the Godot 4.3 Android project from Termux using the Android NDK.",
       "inherits": "godot-android",
       "cacheVariables": {
@@ -359,6 +359,18 @@
       "displayName": "Build and export Godowind for Web",
       "description": "Build the Web side module, stage the project, and export the Web package.",
       "inherits": "godot-web"
+    },
+    {
+      "name": "kagrenac-gx-linux",
+      "displayName": "Kagrenac-GX (Linux)",
+      "description": "Build the Godot native bridge and its runtime components for Linux.",
+      "inherits": "godot-desktop"
+    },
+    {
+      "name": "kagrenac-gx-android",
+      "displayName": "Kagrenac-GX (Android arm64)",
+      "description": "Build the Godot native bridge using ANDROID_NDK_ROOT.",
+      "inherits": "godot-android"
     }
   ],
   "buildPresets": [
@@ -458,6 +470,27 @@
       "displayName": "Build and export Godowind for Web",
       "configurePreset": "godowind-export-web",
       "targets": ["godot_export_web"],
+      "jobs": 2
+    },
+    {
+      "name": "kagrenac-gx-linux",
+      "displayName": "Build Kagrenac-GX for Linux",
+      "configurePreset": "kagrenac-gx-linux",
+      "targets": ["Kagrenac-GX"],
+      "jobs": 2
+    },
+    {
+      "name": "kagrenac-gx-android",
+      "displayName": "Build Kagrenac-GX for Android arm64",
+      "configurePreset": "kagrenac-gx-android",
+      "targets": ["Kagrenac-GX"],
+      "jobs": 2
+    },
+    {
+      "name": "workshop-cli",
+      "displayName": "Build Workshop CLI/TUI",
+      "configurePreset": "cli-desktop",
+      "targets": ["Workshop"],
       "jobs": 2
     },
     {

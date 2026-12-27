@@ -81,7 +81,7 @@ dependencies, a complete runtime, or parity between streaming and baking.
   adapter services, return/load Godot values, manage object lifetimes, and
   surface structured diagnostics.
 - [ ] Move substantive record-to-world reconstruction and portable cache policy
-  out of `godowind/src/runtime.cpp` as equivalent Wraithguard APIs and parity
+  out of `kagrenac/kagrenac-gx/src/runtime.cpp` as equivalent Wraithguard APIs and parity
   coverage are introduced.
 - [ ] Keep Godot object construction and scene-tree mutation on the Godot side
   and honor its thread rules.

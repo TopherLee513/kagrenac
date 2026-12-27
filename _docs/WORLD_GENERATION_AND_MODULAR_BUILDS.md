@@ -138,7 +138,7 @@ are all at or above the CELL water height.
 
 Godowind's gameplay/runtime facade remains a large orchestration translation
 unit and needs further extraction. Runtime components now live under
-`godowind/src/runtime/`: TES4-family CELL realization, exterior LAND streaming,
+`kagrenac/kagrenac-gx/src/runtime/`: TES4-family CELL realization, exterior LAND streaming,
 and BIK conversion are separate position-independent static component
 libraries (`godowind_runtime_world`, `godowind_runtime_terrain`, and
 `godowind_runtime_video`). Godowind-GX still ships as one shared extension;

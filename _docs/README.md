@@ -11,13 +11,15 @@ and verification evidence.
 - [Root README](../README.md) — short project and build overview.
 - [Architecture](ARCHITECTURE.md) — component responsibilities and intended
   Keening/Sunder → Wraithguard → Godot handoff.
+- [Refactor audit](audits/BETA_REFACTOR_UI_AUDIT.md) — current target graph,
+  compatibility names, refactor order, and verification evidence.
 - [Roadmap](milestones/ROADMAP.md) — milestone order and project acceptance
   criteria.
-- [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md) — alpha keeps the current
-  tree; beta moves C++ modules under `kagrenac/` and splits Keening and Sunder
-  without changing `libkeening.a` or `libsunder.a`. The same plan covers
-  Wraithguard reconstruction, the adapter, the minimal GDExtension, and the
-  three-part Godowind split.
+- [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md) — moves component sources
+  under `kagrenac/`, keeps library and export names compatible, and splits
+  Keening/Sunder builds. It also covers Wraithguard reconstruction, the
+  Wraithguard-Godot adapter, Kagrenac-GX, Workshop, and the three-part Godowind
+  split.
 - [`dev-v0.2` world-generation plan](milestones/DEV_V0.2.md) — full
   streamable world-generation scope for Morrowind through New Vegas.
 - [Namespace map](NAMESPACE_MAP.md) — current `keening`, `sunder`, and
@@ -96,7 +98,7 @@ sync with the `dev-v0.1.5` plan.
 - [Doxygen](DOXYGEN.md)
 - [Reusable pipeline audit prompt](CODEX_FULL_PIPELINE_AUDIT_PROMPT.md)
 
-`kagrenac/vivec/PROJECT_GOALS.md` redirects to the roadmap. The duplicate root
+`kagrenac/workshop/PROJECT_GOALS.md` redirects to the roadmap. The duplicate root
 `PROJECT_GOALS.md` was removed; the root `README.md` links directly to this
 index. `WRAITHGUARD_ENGINE_NEUTRAL.md` redirects to the canonical Wraithguard
 milestone to preserve existing links. Third-party package documentation stays

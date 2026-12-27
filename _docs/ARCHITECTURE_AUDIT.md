@@ -10,7 +10,7 @@ The intended ownership for `dev-v0.1.5` is defined by
 places Keening, Sunder, and Wraithguard under `kagrenac/` without changing
 this audit's ownership rules.
 The current
-`godowind/src/runtime.cpp` responsibilities below describe the implementation
+`kagrenac/kagrenac-gx/src/runtime.cpp` responsibilities below describe the implementation
 today, not the desired endpoint: reusable reconstruction should move to
 Wraithguard core, Godot realization to the Wraithguard-Godot adapter, and the
 GDExtension should remain a thin bridge.
@@ -24,8 +24,8 @@ are maintained in `milestones/KEENING.md`, `milestones/SUNDER.md`, and
 
 ### Streamed Godowind runtime
 
-1. `godowind/export_shell/scripts/launcher.gd` and `kagrenac_main.gd` collect game path, game id, selected plugins, and user settings.
-2. `GodowindRuntime::load_game()` uses Keening for plugin/master parsing and effective `WorldData`; the loader currently performs some orchestration inside `godowind/src/runtime.cpp`.
+1. `kagrenac/godowind/export_shell/scripts/launcher.gd` and `kagrenac_main.gd` collect game path, game id, selected plugins, and user settings.
+2. `GodowindRuntime::load_game()` uses Keening for plugin/master parsing and effective `WorldData`; the loader currently performs some orchestration inside `kagrenac/kagrenac-gx/src/runtime.cpp`.
 3. Godowind mounts selected archives and resolves loose files through Sunder-backed streams. Model and asset associations are prepared through Wraithguard.
 4. `wraithguard::tes3::resolve_cell_content()` joins CELL references to typed object data. Godowind creates the Godot nodes, physics, markers, lights, and audio players.
 5. GDScript owns high-level interaction, movement, UI, world clock/weather orchestration, and the cell-traversal policy. Native code exposes plugin/world queries, asset reads, decoding and node construction.
@@ -40,14 +40,14 @@ The primary risk is two frontends making independent copies of the same policy. 
 
 | Stage | Current source entry points | Observed responsibility |
 |---|---|---|
-| Launcher/settings | `godowind/export_shell/scripts/launcher.gd`; `kagrenac_main.gd::_ready`, `_refresh_plugins`, `_start_game` | Collect install path/load order and call the runtime; avoid adding format parsing here |
-| Plugin session | `godowind/src/runtime.cpp::load_game`, `load_plugin`; Keening `Plugin`/TES3 parser APIs | Select masters, parse plugin records, reset runtime-owned caches |
+| Launcher/settings | `kagrenac/godowind/export_shell/scripts/launcher.gd`; `kagrenac_main.gd::_ready`, `_refresh_plugins`, `_start_game` | Collect install path/load order and call the runtime; avoid adding format parsing here |
+| Plugin session | `kagrenac/kagrenac-gx/src/runtime.cpp::load_game`, `load_plugin`; Keening `Plugin`/TES3 parser APIs | Select masters, parse plugin records, reset runtime-owned caches |
 | Runtime asset lookup | `GodowindRuntime::open_asset_stream`, `mount_all_bsas`; `kagrenac/sunder/src/asset_resolver.cpp::build/resolve/read` | Runtime BSA/loose lookup currently coexists with the reusable Sunder resolver; parity is a concrete audit target |
 | Portable cell join | `GodowindRuntime::load_cell_into`; `wraithguard::tes3::resolve_cell_content` | Wraithguard associates CELL references, object records, and model paths before native Godot realization |
 | Resource realization | `runtime.cpp::load_cell_into`, `load_terrain`; Wraithguard `Pipeline::run` and `SceneBuilder` | Runtime creates Godot meshes, collision, lights and audio; adapter creates baked resources and scenes |
 | Exterior prefetch | `GodowindRuntime::start_cell_asset_prefetch`; `kagrenac_main.gd::_stream_exterior_grid`, `_process` | Worker reads NIF bytes; Godot resource/node creation remains on main thread; current scheduling may wait for/serialize work |
 | Player/UI | `tes3/player.gd::_physics_process`; `pause_menu.gd`; `kagrenac_main.gd::_input`, `_physics_process`, `_process` | Controller handles movement/footsteps; root coordinates input, cell transitions, pause, weather and time |
-| Project staging | `godowind/export_shell/`, `godowind/addons/godowind/`, `cmake/stage_godot_project.cmake`, and `godowind/CMakeLists.txt::godowind_project` | `_godot/` is disposable generated output. CMake can recreate it from the export-shell/addon sources; Godot's platform export/signing step remains a separate operation |
+| Project staging | `kagrenac/godowind/export_shell/`, `kagrenac/godowind/addons/godowind/`, `cmake/stage_godot_project.cmake`, and `kagrenac/kagrenac-gx/CMakeLists.txt::godowind_project` | `_godot/` is disposable generated output. CMake can recreate it from the export-shell/addon sources; Godot's platform export/signing step remains a separate operation |
 
 ## Responsibility boundaries
 
@@ -57,16 +57,16 @@ The primary risk is two frontends making independent copies of the same policy. 
 | Sunder | BSA/loose-file streams, asset path/provenance, NIF/KF/image/audio/video parsing and conversion | Plugin record semantics, CELL/reference meaning, Godot scene policy |
 | Wraithguard core (target) | Effective game-content views, record-to-asset association, world reconstruction, portable actor/cell data, stream/bake preparation, canonical transforms, dependencies and diagnostics | File-format parsing already owned by Keening/Sunder, editor widgets, Godot node lifecycle or `godot-cpp` dependency |
 | Wraithguard-Godot adapter (target) | Portable-to-Godot realization, resource/scene conversion, Godot coordinate/resource policy, bake serialization | Reinterpreting plugin records, duplicating asset resolution, live UI/input policy |
-| Godowind GDExtension (target) | Godot-facing API, validation/marshalling, adapter invocation, resource loading/return, object lifetime, structured error/signal bridge | World reconstruction, game-specific resolution policy, duplicate format or archive readers |
+| Kagrenac-GX (Godowind GDExtension; target) | Godot-facing API, validation/marshalling, adapter invocation, resource loading/return, object lifetime, structured error/signal bridge | World reconstruction, game-specific resolution policy, duplicate format or archive readers |
 | Godowind GDScript | Launcher/dock/menu, movement/input routing, pause flow, clock/weather orchestration, cell scheduling and presentation | Binary parsing, BSA decompression, NIF byte decoding, duplicate record indexes |
-| Vivec | CLI/TUI and batch-job orchestration; optional desktop frontend | Independent copies of parser/converter implementations |
-| Planned Kagrenac's Workshop (`Kagrenac-GUI`) | Wraithguard-backed record/asset visualization and inspection; shared workflow services from `vivec-core`; optional Godot adapter for Godot baking/export | Private ESM/ESP parsers, BSA readers, NIF/DDS decoders, or duplicate asset-resolution and conversion policy |
+| Workshop (Vivec CLI/TUI successor; current executable remains `vivec`) | CLI/TUI and batch-job orchestration; optional desktop frontend | Independent copies of parser/converter implementations |
+| Future Workshop authoring UI | Wraithguard-backed record/asset visualization and inspection; shared workflow services from the current Vivec core; optional Godot adapter for Godot baking/export | Private ESM/ESP parsers, BSA readers, NIF/DDS decoders, or duplicate asset-resolution and conversion policy |
 
 ## Findings: gaps and overlap to manage
 
 ### Current code concentration
 
-- `godowind/src/runtime.cpp` currently owns plugin load orchestration, archive mounting, model resolution, decoding, runtime node creation, cache lifecycle, and inspection dictionaries. The v0.1.5 goal is not merely to split this file: move reusable interpretation/reconstruction into Wraithguard, Godot resource realization into the adapter, and leave the extension facade responsible for bridge behavior. Keep Godowind-specific scheduling and presentation policies in Godowind. Migrate by operation with parity coverage; retain only code that actually requires the Godot boundary.
+- `kagrenac/kagrenac-gx/src/runtime.cpp` currently owns plugin load orchestration, archive mounting, model resolution, decoding, runtime node creation, cache lifecycle, and inspection dictionaries. The v0.1.5 goal is not merely to split this file: move reusable interpretation/reconstruction into Wraithguard, Godot resource realization into the adapter, and leave the extension facade responsible for bridge behavior. Keep Godowind-specific scheduling and presentation policies in Godowind. Migrate by operation with parity coverage; retain only code that actually requires the Godot boundary.
 - `kagrenac_main.gd` coordinates launcher, title flow, videos, options, gameplay, cell streaming, weather and UI. Movement is already in `TES3Player`; loading presentation, inspection HUD, clock rules, weather rules, door transitions, and launcher have separate scripts. Keep it as a thin composition root and extract pause/options flow and world-cell scheduling if those units grow. Do not push UI state into C++ just to reduce line count.
 - Runtime and baked paths both resolve model/asset references. Wraithguard should own the portable association and precedence rules; each consumer may adapt returned paths/streams, but should not independently reinterpret record fields.
 - Runtime BSA mounting and `sunder::AssetResolver` need shared fixtures for case-insensitive lookup, loose-file precedence, plugin/master BSA order, ambiguity and failure reporting. A single policy document and parity tests should prevent the CLI and runtime from diverging.

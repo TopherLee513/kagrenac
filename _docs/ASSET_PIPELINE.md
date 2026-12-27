@@ -5,7 +5,7 @@ access, decoding, and provenance; Wraithguard core owns portable reconstruction.
 The planned v0.1.5 boundary puts Godot realization and Godot serialization in
 the Wraithguard-Godot adapter, with the GDExtension as a minimal bridge and
 Godowind as the UI/input/presentation consumer. The current runtime still has
-some reconstruction work in `godowind/src/runtime.cpp`; see the
+some reconstruction work in `kagrenac/kagrenac-gx/src/runtime.cpp`; see the
 [architecture audit](ARCHITECTURE_AUDIT.md) and
 [`dev-v0.1.5` plan](milestones/DEV_V0.1.5.md).
 

@@ -9,16 +9,17 @@ are the source of truth for build/package metadata; increment MAJOR for
 incompatible public API changes, MINOR for compatible features, and PATCH for
 compatible fixes. Keening is `0.3.0`, Sunder `0.2.1`, Wraithguard core
 `0.1.0`, Wraithguard Godot adapter (`wraithguard-gd`) `0.1.0`, and the
-GDExtension component (`kagrenac-gd`) `0.1.1`. Its current target, extension
-symbol, and addon path retain their Godowind names for compatibility.
+Kagrenac-GX GDExtension `0.1.3`. CMake exposes the `Kagrenac-GX` build target;
+the shipped binary, extension symbol, and addon path retain their Godowind
+names for existing projects during this refactor.
 
 ## Dependencies
 
-- Desktop: C++20 compiler, CMake, Ninja, zlib, and `ffmpeg` if video conversion is needed. Raylib is optional and only used by the desktop `vivec-gui` target.
+- Desktop: C++20 compiler, CMake, Ninja, zlib, and `ffmpeg` if video conversion is needed. Raylib is optional and only used by the desktop `vivec-gui` compatibility target.
 - Godot: Godot 4.3 and the matching `godot-cpp` `godot-4.3-stable` source. A 4.3-built extension can target later Godot 4.x minor releases; the reverse is not compatible with the 4.3 editor. Build the bindings, Wraithguard, and Godowind against the same API.
 - Termux: `pkg install cmake clang ninja zlib`. `cli-termux` does not require Godot or Raylib and explicitly clears Termux's default Android target flags for a native Linux host build. For a Godowind extension, use the Android NDK preset instead of treating a Termux host build as an NDK cross-build.
 - Android Godot from Termux: set `ANDROID_NDK_ROOT` to the installed NDK and use the `godot-termux` preset to build and stage the arm64 extension and editor project under `_godot`; open that project with the Android Godot Editor.
-- Android NDK: set `ANDROID_NDK_ROOT` to the NDK you intend to use. The `godot-android` preset resolves its CMake toolchain from `$ANDROID_NDK_ROOT`; GitHub package builds currently install NDK r30 LTS (`30.0.16248370`) and use that same path for the extension and FFmpeg build.
+- Android NDK: set `ANDROID_NDK_ROOT` to NDK r30 LTS (`30.0.16248370`). The `godot-android` preset reads its toolchain from that environment variable and uses an NDK-r30-specific CMake build tree, so a cached r25 compiler cannot silently leak into the r30 build. GitHub package builds install and use the same pinned NDK.
 - Emscripten: install and activate the Emscripten SDK so `emcmake` is available. CMake uses the Emscripten zlib port for compressed record support.
 
 ### Embedded FFmpeg
@@ -49,8 +50,9 @@ GODOT_BIN="$HOME/bin/Godot_v4.3-stable_linux.x86_64" \
 cmake --build --preset godot-desktop-clang --parallel 2
 ```
 
-`KAGRENAC_FFMPEG_ROOT` defaults to `_build/<platform>/ffmpeg` and can point at
-another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
+`KAGRENAC_FFMPEG_ROOT` defaults to `_build/<platform>/ffmpeg` for native
+platforms and `_build/android-armv8/ndk-r30/ffmpeg` for Android NDK r30; it can
+point at another compatible local build. Set `KAGRENAC_FFMPEG_BUILD_JOBS` to
 control the configure-time build parallelism (default: 2), or set
 `-DKAGRENAC_FFMPEG_FORCE_REBUILD=ON` to reconfigure the bundled FFmpeg build.
 A cold bundle build uses the upstream POSIX configure scripts, Make, and
@@ -72,17 +74,18 @@ cmake --build --preset godot-android --parallel 2
 cmake --build --preset godot-export-android
 ```
 
-`cli-termux`, `godot-android`, and `godot-termux` use the same Android arm64
-bundle at `_build/android-armv8/ffmpeg`. Build it with the NDK once or copy the
-completed directory to the Termux checkout. A native Termux CLI build can
-consume the completed bundle without an NDK. The installed CLI finds
-`libffmpeg.so` in its sibling `lib/` directory. Cross-target portable library
-and Web presets omit video conversion.
+`godot-android` and `godot-termux` use the NDK-r30 Android arm64 bundle at
+`_build/android-armv8/ndk-r30/ffmpeg`. `cli-termux` is a native Termux-host
+build; when `ANDROID_NDK_ROOT` points to the same NDK it shares that Android
+dependency cache. The installed CLI
+finds `libffmpeg.so` in its sibling `lib/` directory. Cross-target portable
+library and Web presets omit video conversion.
 
 CMake shares pinned Godot 4.3 sources in `_deps/godot-cpp-src/` and FFmpeg in
 `_deps/ffmpeg-src/`. Do not clone another `godot-cpp` tree. `_deps/` is
 third-party source only. Each platform **installs** Keening, Sunder, Wraithguard,
-godot-cpp, and FFmpeg into `_build/<platform>/`:
+godot-cpp, and FFmpeg into `_build/<platform>/`. Android's generated dependency
+builds are separately cached in `_build/android-armv8/ndk-r30/`:
 
 ```
 _build/<platform>/
@@ -96,17 +99,21 @@ _build/<platform>/
   lib/libwraithguard_tes4.a
   lib/libgodot-cpp.a
   bin/
-  godot-cpp/     # shared bindings build
-  ffmpeg/        # shared FFmpeg bundle
+  godot-cpp/     # native shared bindings build
+  ffmpeg/        # native FFmpeg bundle
+  ndk-r30/       # Android-only compiled dependency cache
+    godot-cpp/
+    ffmpeg/
   <preset>/      # CMake/Ninja scratch (safe to delete)
 ```
 
-Reserved names under the platform root: `lib`, `include`, `bin`, `godot-cpp`,
-`ffmpeg`. Bindings compile from `_deps/godot-cpp-src` into
-`_build/<platform>/godot-cpp/` only when the installed archive is missing.
-Copy a matching `libgodot-cpp*.a` to `_build/<platform>/lib/libgodot-cpp.a` and
-keep generated headers at `_build/<platform>/godot-cpp/gen/include`; CMake then
-imports that archive and skips compiling godot-cpp.
+Reserved names under the platform install root: `lib`, `include`, `bin`,
+`godot-cpp`, and `ffmpeg`. Android's NDK-generated dependency cache is isolated
+under `ndk-r30/`; its own `libgodot-cpp.a` is imported only by a build using
+that NDK cache. Bindings compile from `_deps/godot-cpp-src`; generated headers
+and compiled archives are retained for later builds using the same NDK major.
+The Android extension and FFmpeg bundle still install/package through the
+platform prefix and Godot project staging flow.
 Debug uses `_build/<platform>-debug/`. Clang uses `_build/linux-x86_64-clang/`.
 Android 64-bit trees use the Kagrenac id `android-armv8` (`_build/android-armv8/`). The NDK ABI is still `arm64-v8a`; Godot’s binary name remains `libgodowind.android.arm64.so`. A 32-bit tree would be `android-armv7`.
 Compatible prebuilt archives can also be supplied with `GODOT_CPP_PREBUILT`
@@ -143,8 +150,10 @@ reuse unchanged component objects.
 
 Godowind also has internal `godowind_runtime_world`,
 `godowind_runtime_terrain`, and `godowind_runtime_video` static targets. The
-final `godowind` extension target links those components with the adapter and
-Godot libraries; build that final target after changing a runtime component.
+final `godowind` extension target (exposed to CMake builds as `Kagrenac-GX`)
+links those components with the adapter and Godot libraries; build that final
+target after changing a runtime component. `Workshop` builds the CLI/TUI while
+the `vivec` executable remains available for existing scripts.
 
 See [DEPENDENCIES.md](DEPENDENCIES.md) for upstream projects and licenses. Preset build trees use `_build/<platform>/<preset>/`; CMake build outputs and generated dependency projects stay in that tree. Never reuse a configured build tree across platforms, ABIs, toolchains, or Godot API versions. CMake reports the selected `KAGRENAC_TARGET_PLATFORM`. Installed libraries belong under `_build/<platform>/`. Do not place game assets in these trees or commit them.
 
@@ -160,18 +169,18 @@ Each preset resolves and links dependencies for its target toolchain. Cross buil
 | Emscripten/WebAssembly | Emscripten zlib port and Emscripten-built dependencies; no host FFmpeg executable or Raylib. Godot Web bindings are acquired only by the Godot Web preset. |
 | Wii U, PS3, original Xbox, Xbox 360 | SDK/toolchain headers and libraries, including target zlib where required; no desktop GUI, host FFmpeg executable, Android FFmpeg, or Godot dependency in the portable library presets. |
 
-Godot-cpp source is shared at `_deps/godot-cpp-src` (headers and rebuilds). The file CMake links is `_build/<platform>/lib/libgodot-cpp.a`; generated wrappers stay in `_build/<platform>/godot-cpp/gen/include`. Do not leave compiled archives in the root of `_build/`. Set `GODOT_CPP_PREBUILT` only to a library built for the same compiler, target platform, architecture, and Godot API as the current preset. TES3-only and TES4-only library presets compile against the same prefix but do not install into it (`KAGRENAC_INSTALL_LIBRARIES=OFF`).
+Godot-C++ source is shared at `_deps/godot-cpp-src`. Native builds cache the archive and generated wrappers under `_build/<platform>/`; Android NDK r30 uses `_build/android-armv8/ndk-r30/lib/libgodot-cpp.a` and `_build/android-armv8/ndk-r30/godot-cpp/gen/include`. Android does not reuse generic or old NDK archives. Do not leave compiled archives in the root of `_build/`. Set `GODOT_CPP_PREBUILT` only to a library built for the same compiler, target platform, architecture, and Godot API as the current preset. TES3-only and TES4-only library presets compile against the same prefix but do not install into it (`KAGRENAC_INSTALL_LIBRARIES=OFF`).
 
 ## Build matrix
 
 | Configure/build preset | Use |
 |---|---|
-| `cli-desktop` | Desktop Vivec CLI and `vivec-gui` when Raylib is installed; Godot export commands are disabled. |
+| `cli-desktop` | Desktop Workshop CLI/TUI (currently the `vivec` compatibility executable) and `vivec-gui` when Raylib is installed; Godot export commands are disabled. |
 | `godot-desktop` | Full native pipeline and Godowind extension, built against Godot 4.3 API. |
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
-| `godot-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
+| `godot-android` / `kagrenac-gx-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
 | `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_app/godot-desktop/Godowind.x86_64`. |
-| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.1.1.apk` (Godowind component version). |
+| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.1.3.apk` (Kagrenac-GX component version). |
 | `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_app/godot-web/index.html` and companion files. |
 | `godowind-export-linux` | Configure and build the full Linux export, reusing `_build/linux-x86_64/godot-desktop`. |
 | `godowind-export-android` | Configure and build the full debug APK export, reusing `_build/android-armv8/godot-android`. |
@@ -282,7 +291,7 @@ cmake --build _build/linux-x86_64/godot-44 --target godowind -j2
 
 Do not lower only `compatibility_minimum`: it does not change the GDExtension interface used by the binary. Use a fresh build directory when changing API versions. For an offline build, set `-DGODOT_CPP_PATH=/path/to/matching/godot-cpp -DGODOT_CPP_FETCH=OFF`.
 
-A desktop `godowind` build stages the editor project into `./_godot`. This directory is generated output, never the canonical source tree: edit `godowind/export_shell/` for project scenes/scripts and `godowind/addons/godowind/` for addon code. You can delete `_godot/` completely; rebuild the matching `godowind_project` target to recreate it from those sources and the selected platform extension. Open the staged folder in Godot 4.3+, or copy its `addons/godowind`, `scenes/`, and `scripts/` into another project. The runtime supports Morrowind exterior streaming and has an Oblivion path for loading the retail master, constructing `ImperialDungeon01`, resolving its start marker, and streaming sampled exterior terrain. The Oblivion build has not yet passed interactive gameplay validation; see the [Oblivion milestone](milestones/OBLIVION.md) for measured coverage and remaining work.
+A Godowind build stages the editor project into `./_godot` by default. This is generated output, never the canonical source tree: edit `kagrenac/godowind/export_shell/` for project scenes/scripts and `kagrenac/godowind/addons/godowind/` for addon code. Set `-DKAGRENAC_GODOT_PROJECT_DIR=/path/to/project` at configure time to stage those sources into another Godot project. Staging copies files into that directory without deleting unrelated project content. Rebuild the `godowind_project` target to refresh it from source and the selected platform extension. The native extension sources are under `kagrenac/kagrenac-gx/`; the build target is `Kagrenac-GX`, while the current exported library and addon ABI names remain compatible. The runtime supports Morrowind exterior streaming and has an Oblivion path for loading the retail master, constructing `ImperialDungeon01`, resolving its start marker, and streaming sampled exterior terrain. The Oblivion build has not yet passed interactive gameplay validation; see the [Oblivion milestone](milestones/OBLIVION.md) for measured coverage and remaining work.
 
 ### Exporting Godot packages with CMake
 
@@ -332,8 +341,8 @@ builds must update an existing installation.
 Verify the final APK with Android SDK Build Tools before transferring it:
 
 ```sh
-apksigner verify --verbose --print-certs Godowind-0.1.1.apk
-unzip -Z1 Godowind-0.1.1.apk | grep '^lib/arm64-v8a/'
+apksigner verify --verbose --print-certs Godowind-0.1.3.apk
+unzip -Z1 Godowind-0.1.3.apk | grep '^lib/arm64-v8a/'
 ```
 
 The standard arm64 export includes both `libgodowind.android.arm64.so` and `libffmpeg.so`. The bundled FFmpeg targets API 28 or later.

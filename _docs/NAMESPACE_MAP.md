@@ -1,12 +1,13 @@
 # Namespace map
 
-Current C++ namespaces in Keening, Sunder, and Wraithguard. This is the tree
-on `dev-v0.1.5-beta` after the initial source move. The new layout keeps these
-names. A directory is not a namespace: Keening's `core/` headers live in
-`keening`, and the Godot adapter lives in `wraithguard`.
+Current C++ namespaces in Keening, Sunder, Wraithguard, Kagrenac-GX, and
+Workshop on `dev-v0.1.5`. A directory is not a namespace: Keening's `core/`
+headers live in `keening`, and the Godot adapter lives in `wraithguard`.
 
-`common/` uses `kagrenac` for shared console and inflate helpers. Vivec uses
-`vivec`. Godowind uses `godowind`. Those are outside the three libraries below.
+`common/` uses `kagrenac` for shared console and inflate helpers. Workshop
+source currently preserves the `vivec` namespace and executable for source/API
+compatibility. Kagrenac-GX uses `godowind` for its existing GDExtension ABI.
+Godowind GDScript is not part of the C++ namespace tree.
 
 ## Keening
 
@@ -59,18 +60,21 @@ Adapter sources under `kagrenac/wraithguard/adapters/godot/` are namespace
 `wraithguard`, except `wraithguard::godot_types`. Core code must not include
 that header.
 
-There is no `wraithguard::tes4` yet. When Fallout 3 or New Vegas reconstruction
-starts, Wraithguard selects the game and calls the shared `keening::tes4` and
-Sunder TES4-family paths. New Vegas differences are applied at that request.
-They do not require a second Keening or Sunder library.
+Wraithguard now has `wraithguard::tes4` APIs for actors, quests, environment,
+navigation, and terrain. Fallout 3 and New Vegas use those TES4-family
+interfaces with game context; the record and asset libraries do not need
+duplicated game-specific namespaces.
 
-## Beta layout status
+## v0.1.5 layout status
 
 | Module | Current directory | Namespace stays |
 |---|---|---|
 | `keening` | `kagrenac/keening/` | `keening`, `keening::tes3`, `keening::tes4` |
 | `sunder` | `kagrenac/sunder/` | `sunder`, `sunder::nif`, `sunder::scene`, `sunder::terrain`, `sunder::tes3` |
 | `wraithguard` | `kagrenac/wraithguard/` | `wraithguard`, `wraithguard::types`, `wraithguard::tes3`, `wraithguard::godot_types` |
+| Kagrenac-GX | `kagrenac/kagrenac-gx/` | `godowind` (GDExtension ABI compatibility) |
+| Godowind project | `kagrenac/godowind/` | GDScript-facing class names and addon identifiers stay `godowind` |
+| Workshop | `kagrenac/workshop/` | `vivec` compatibility namespace and command outputs |
 
 Keening and Sunder compile through internal component object targets. Sunder
 still folds those objects into `libsunder.a`. Keening installs `libkeening.a`

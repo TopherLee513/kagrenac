@@ -1,4 +1,4 @@
-# Godot GDExtension API (Godowind)
+# Kagrenac-GX GDExtension API (Godowind compatibility ABI)
 
 This document describes the current public bridge and its planned narrowing for
 `dev-v0.1.5`. The GDExtension should expose Godot-facing APIs and delegate
@@ -7,16 +7,16 @@ Wraithguard-Godot adapter. It should not become the owner of Morrowind world
 construction. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and
 [`milestones/DEV_V0.1.5.md`](milestones/DEV_V0.1.5.md).
 
-Kagrenac exposes native functionality to Godot 4 via **godot-cpp** and a single
-shared library (`godowind`), not via a full engine module.
+Kagrenac-GX exposes native functionality to Godot 4 via **godot-cpp** and a
+single shared library (`godowind`), not via a full engine module.
 
 ## Load path
 
 | File | Role |
 |------|------|
-| `godowind/src/register_types.cpp` | Init / ClassDB registration |
-| `godowind/addons/godowind/godowind.gdextension.in` | Canonical library map template |
-| `godowind/addons/godowind/` | Installable addon sources and native library target |
+| `kagrenac/kagrenac-gx/src/register_types.cpp` | Init / ClassDB registration |
+| `kagrenac/godowind/addons/godowind/godowind.gdextension.in` | Canonical library map template |
+| `kagrenac/godowind/addons/godowind/` | Installable addon sources and native library target |
 
 ```ini
 [configuration]
@@ -113,7 +113,7 @@ Same GDExtension binary:
 The canonical addon template maps `linux` / `windows` / `macos` /
 `android.arm64` to binaries under `res://addons/godowind/bin/`. CMake generates
 the configured descriptor and stages the complete addon. Android builds output
-`libgodowind.android.arm64.so` (see `godowind/CMakeLists.txt`).
+`libgodowind.android.arm64.so` (see `kagrenac/kagrenac-gx/CMakeLists.txt`).
 
 ## Build
 

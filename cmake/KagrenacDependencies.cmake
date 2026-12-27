@@ -49,13 +49,30 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT OR
     set(CMAKE_INSTALL_PREFIX "${KAGRENAC_PLATFORM_ROOT}" CACHE PATH
         "Kagrenac local install prefix" FORCE)
 endif()
-# Generated dependency artifacts share the platform install prefix. `_deps/`
-# remains source/archive storage; it must not become a second build-output tree.
-# Migrate the former default while preserving an explicit caller override.
+# Generated dependency artifacts use the platform root for native targets.
+# Android's generated artifacts are scoped by NDK major so changing
+# ANDROID_NDK_ROOT cannot silently reuse Godot-C++ or FFmpeg outputs built by a
+# different NDK. `_deps/` remains source/archive storage.
+set(_KAGRENAC_DEFAULT_PLATFORM_DEPS_DIR "${KAGRENAC_PLATFORM_ROOT}")
+if(ANDROID OR
+   (KAGRENAC_TARGET_PLATFORM STREQUAL "android-armv8" AND
+    DEFINED ENV{ANDROID_NDK_ROOT} AND
+    EXISTS "$ENV{ANDROID_NDK_ROOT}/source.properties"))
+    file(STRINGS "$ENV{ANDROID_NDK_ROOT}/source.properties" _KAGRENAC_NDK_REVISION
+        REGEX "^Pkg.Revision =")
+    if(_KAGRENAC_NDK_REVISION MATCHES "= *([0-9]+)\\.")
+        set(_KAGRENAC_NDK_MAJOR "${CMAKE_MATCH_1}")
+    else()
+        message(FATAL_ERROR "Could not read NDK revision from $ENV{ANDROID_NDK_ROOT}/source.properties")
+    endif()
+    set(_KAGRENAC_DEFAULT_PLATFORM_DEPS_DIR
+        "${KAGRENAC_PLATFORM_ROOT}/ndk-r${_KAGRENAC_NDK_MAJOR}")
+endif()
 if(NOT DEFINED KAGRENAC_PLATFORM_DEPS_DIR OR
-   "${KAGRENAC_PLATFORM_DEPS_DIR}" STREQUAL "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}")
-    set(KAGRENAC_PLATFORM_DEPS_DIR "${KAGRENAC_PLATFORM_ROOT}" CACHE PATH
-        "Installed dependency prefix for the selected target" FORCE)
+   "${KAGRENAC_PLATFORM_DEPS_DIR}" STREQUAL "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}" OR
+   "${KAGRENAC_PLATFORM_DEPS_DIR}" STREQUAL "${KAGRENAC_PLATFORM_ROOT}")
+    set(KAGRENAC_PLATFORM_DEPS_DIR "${_KAGRENAC_DEFAULT_PLATFORM_DEPS_DIR}" CACHE PATH
+        "Generated dependency cache for the selected platform/toolchain" FORCE)
 endif()
 file(MAKE_DIRECTORY "${KAGRENAC_PLATFORM_DEPS_DIR}/lib"
     "${KAGRENAC_PLATFORM_DEPS_DIR}/include")
@@ -182,6 +199,13 @@ endif()
 # IMPORTs that archive and does not compile godot-cpp again.
 option(KAGRENAC_CACHE_GODOT_CPP "Unused; compiled godot-cpp is imported from the platform prefix" OFF)
 option(KAGRENAC_AUTO_FETCH_DEPS "Fetch missing dependency sources automatically" ON)
+option(KAGRENAC_UNITY_GODOT_CPP_ANDROID
+    "Batch Android godot-cpp generated wrappers to reduce clean-build time" ON)
+set(KAGRENAC_GODOT_CPP_ANDROID_UNITY_BATCH_SIZE 8 CACHE STRING
+    "Generated godot-cpp wrappers per Android unity translation unit")
+if(NOT KAGRENAC_GODOT_CPP_ANDROID_UNITY_BATCH_SIZE MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "KAGRENAC_GODOT_CPP_ANDROID_UNITY_BATCH_SIZE must be a positive integer")
+endif()
 set(KAGRENAC_GODOT_CPP_TARGET godot-cpp)
 if(ENABLE_GODOT)
     if(NOT GODOT_CPP_TAG)
@@ -191,8 +215,8 @@ if(ENABLE_GODOT)
         set(GODOT_CPP_PATH "${KAGRENAC_DEPS_DIR}/godot-cpp-src")
     endif()
 
-    # Compiled archive: `_build/<platform>/lib/libgodot-cpp.a`
-    # Generated headers: `_build/<platform>/godot-cpp/gen/include`
+    # Compiled archive: `_build/<platform>[/ndk-rN]/lib/libgodot-cpp.a`
+    # Generated headers: `_build/<platform>[/ndk-rN]/godot-cpp/gen/include`
     # Source: `_deps/godot-cpp-src` (headers, and rebuilds only)
     # Discover with locals, not the empty CACHE GODOT_CPP_PREBUILT entry. A
     # previous configure that used add_subdirectory will keep compiling wrappers
@@ -205,6 +229,20 @@ if(ENABLE_GODOT)
     set(_godot_cpp_root "")
     set(_godot_cpp_imported FALSE)
 
+    # Older Android build trees populated GODOT_CPP_PREBUILT with a generic
+    # platform archive. Do not import it after the cache root has become
+    # NDK-versioned; only accept a prebuilt archive from that matching root.
+    if(ANDROID AND GODOT_CPP_PREBUILT AND EXISTS "${GODOT_CPP_PREBUILT}")
+        file(REAL_PATH "${GODOT_CPP_PREBUILT}" _godot_cpp_prebuilt_real)
+        file(REAL_PATH "${KAGRENAC_PLATFORM_DEPS_DIR}" _godot_cpp_cache_real)
+        string(FIND "${_godot_cpp_prebuilt_real}" "${_godot_cpp_cache_real}/" _godot_cpp_cache_match)
+        if(NOT _godot_cpp_cache_match EQUAL 0)
+            message(STATUS
+                "Ignoring Android godot-cpp archive outside the selected NDK cache: ${_godot_cpp_prebuilt_real}")
+            set(GODOT_CPP_PREBUILT "" CACHE FILEPATH "Optional prebuilt godot-cpp static library for verification/builds" FORCE)
+            set(GODOT_CPP_PREBUILT_ROOT "" CACHE PATH "Root of a prebuilt godot-cpp build containing gen/include" FORCE)
+        endif()
+    endif()
     if(GODOT_CPP_PREBUILT AND EXISTS "${GODOT_CPP_PREBUILT}")
         set(_godot_cpp_archive "${GODOT_CPP_PREBUILT}")
     elseif(EXISTS "${_godot_cpp_installed}")
@@ -212,8 +250,7 @@ if(ENABLE_GODOT)
     else()
         if(ANDROID OR _KAGRENAC_ANDROID)
             file(GLOB _godot_cpp_found
-                "${_godot_cpp_bin_dir}/libgodot-cpp.android*.a"
-                "${CMAKE_SOURCE_DIR}/_build/libgodot-cpp.android*.a")
+                "${_godot_cpp_bin_dir}/libgodot-cpp.android*.a")
         elseif(EMSCRIPTEN)
             file(GLOB _godot_cpp_found "${_godot_cpp_bin_dir}/libgodot-cpp.emscripten*.a")
         else()
@@ -287,11 +324,16 @@ if(ENABLE_GODOT)
             message(STATUS "Godot-cpp: no generated headers at ${_godot_cpp_gen}")
         endif()
         add_subdirectory("${GODOT_CPP_PATH}" "${_godot_cpp_build_dir}" EXCLUDE_FROM_ALL)
-        add_custom_command(TARGET godot-cpp POST_BUILD
+        # godot-cpp is created inside its own subdirectory, so CMake does not
+        # allow TARGET POST_BUILD commands to be attached from this directory.
+        # A wrapper target performs the persistent cache copy after the archive
+        # is built without modifying the shared godot-cpp source checkout.
+        add_custom_target(kagrenac_cache_godot_cpp
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${KAGRENAC_PLATFORM_DEPS_DIR}/lib"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                 "$<TARGET_FILE:godot-cpp>" "${_godot_cpp_installed}"
-            COMMENT "Installing godot-cpp archive to ${CMAKE_INSTALL_PREFIX}/lib")
+            DEPENDS godot-cpp
+            COMMENT "Caching godot-cpp archive at ${_godot_cpp_installed}")
     endif()
 
     if(NOT TARGET godot-cpp)
@@ -315,7 +357,7 @@ if(ENABLE_GODOT)
             # Upstream 4.3 supports feature profiles in SCons only.
             if(GODOT_CPP_TAG STREQUAL "godot-4.3-stable" AND NOT GODOT_CUSTOM_API_FILE)
                 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-                set(_profile "${CMAKE_SOURCE_DIR}/godowind/web_build_profile.json")
+                set(_profile "${CMAKE_SOURCE_DIR}/kagrenac/godowind/web_build_profile.json")
                 set(_profile_script "${CMAKE_SOURCE_DIR}/cmake/godot_web_bindings.py")
                 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
                     "${_profile}" "${_profile_script}")
@@ -337,6 +379,23 @@ if(ENABLE_GODOT)
                 PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
             set_target_properties(godot-cpp PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 16)
         endif()
+    endif()
+
+    if(ANDROID AND KAGRENAC_UNITY_GODOT_CPP_ANDROID AND NOT _godot_cpp_imported)
+        # Android clean builds otherwise compile nearly a thousand generated
+        # wrappers as separate translation units. Match the existing Web
+        # strategy: batch only generated class wrappers, leaving hand-written
+        # sources independent so file-local symbols cannot collide.
+        get_target_property(_android_standalone_sources godot-cpp SOURCES)
+        list(FILTER _android_standalone_sources EXCLUDE
+            REGEX "/gen/src/classes/.*\\.cpp$")
+        set_source_files_properties(${_android_standalone_sources} TARGET_DIRECTORY godot-cpp
+            PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+        set_target_properties(godot-cpp PROPERTIES
+            UNITY_BUILD ON
+            UNITY_BUILD_BATCH_SIZE ${KAGRENAC_GODOT_CPP_ANDROID_UNITY_BATCH_SIZE})
+        message(STATUS
+            "Godot-cpp Android unity batches: ${KAGRENAC_GODOT_CPP_ANDROID_UNITY_BATCH_SIZE} generated wrappers")
     endif()
 
     if(NOT TARGET godot::cpp)
@@ -396,7 +455,8 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/KagrenacFFmpeg.cmake")
 
 if(NOT KAGRENAC_FFMPEG_ROOT OR
-   "${KAGRENAC_FFMPEG_ROOT}" STREQUAL "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}/ffmpeg")
+   "${KAGRENAC_FFMPEG_ROOT}" STREQUAL "${KAGRENAC_DEPS_DIR}/${KAGRENAC_TARGET_PLATFORM}/ffmpeg" OR
+   "${KAGRENAC_FFMPEG_ROOT}" STREQUAL "${KAGRENAC_PLATFORM_ROOT}/ffmpeg")
     set(KAGRENAC_FFMPEG_ROOT "${KAGRENAC_PLATFORM_DEPS_DIR}/ffmpeg" CACHE PATH
         "Override the platform FFmpeg bundle directory" FORCE)
 endif()

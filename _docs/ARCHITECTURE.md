@@ -13,17 +13,17 @@ flowchart LR
   K --> W[Wraithguard core: portable reconstructed content]
   S --> W
   W --> A[Wraithguard-Godot adapter: Godot representation and resource output]
-  A --> GDE[GDExtension: minimal native Godot bridge and loading]
+  A --> GDE[Kagrenac-GX: minimal native Godot bridge and loading]
   GDE --> GW[Godowind project]
   GW --> GR[Gameplay Runtime: player and live game systems]
   GW --> WM[Gameworld Management: session, cells, streaming]
   GW -. editor only .-> ED[Godowind Editor Dock: inspect and bake]
-  W --> V[Vivec and other portable consumers]
+  W --> V[Workshop CLI/TUI and other portable consumers]
   W -. future adapters .-> P[Proteus and other Godot-compatible targets]
 ```
 
 The intended direction is `Keening + Sunder → Wraithguard core →
-Wraithguard-Godot adapter → GDExtension → Godowind`. Godowind remains the
+Wraithguard-Godot adapter → Kagrenac-GX → Godowind`. Godowind remains the
 Godot-facing game and editor experience. A future Proteus target may reuse
 Wraithguard's prepared content and Godot-compatible adapter methods without
 requiring Kagrenac's reconstruction policy to live in Godot runtime code.
@@ -36,12 +36,12 @@ requiring Kagrenac's reconstruction policy to live in Godot runtime code.
 | Sunder | BSA and loose-file access, asset provenance, bounded NIF/KF/image/audio/video decoding and portable conversion. The beta layout splits this into `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh`, `sunder-image`, `sunder-video`, and `sunder-audio`. They still produce `libsunder.a`. Handlers autodetect format and version from headers. Fallout 3 and New Vegas share the TES4-family path | Plugin semantics, world/gameplay interpretation, Godot nodes |
 | Wraithguard core | Reconstructing effective game content from Keening and Sunder; cells, references, actors, dependencies, transforms, diagnostics, and stream/bake plans | Godot headers, `godot-cpp`, scene-tree lifecycle, platform UI |
 | Wraithguard-Godot adapter | Godot-aware realization of Wraithguard output: Godot resources/scenes, coordinate conversion, Godot serialization, and adapter-facing load requests | Duplicating game interpretation, plugin parsing, or Sunder decoders |
-| GDExtension | Thin ABI bridge: expose stable calls/types, validate and marshal inputs, invoke the adapter, return resources/results/errors, manage Godot object lifetime | Reconstructing cells/worlds, choosing game semantics, scanning plugins or archives, duplicating caches/resolvers |
+| Kagrenac-GX (GDExtension) | Thin ABI bridge: expose stable calls/types, validate and marshal inputs, invoke the adapter, return resources/results/errors, manage Godot object lifetime | Reconstructing cells/worlds, choosing game semantics, scanning plugins or archives, duplicating caches/resolvers |
 | Godowind Gameplay Runtime | Player/gameplay behavior and live Godot gameplay presentation, using portable Wraithguard rules/content where available | Plugin parsing, asset decoding, or shared world reconstruction |
 | Godowind Gameworld Management | Godot-side game session and world lifecycle orchestration: load requests, cell/terrain scheduling, transitions, and prepared-content handoff | Reimplementing Keening/Sunder/Wraithguard interpretation or the Godot adapter's resource realization |
 | Godowind Editor Dock | Editor-only workspace, inspection, bake/export, and runtime-bake management UI using shared library/adapter APIs | Exported-game gameplay code, private parsers, or duplicate conversion/reconstruction |
 | Godowind project | Scenes, assets, input/UI composition and packaging for the above modules | Binary parsing, archive/NIF decoding, or substantial reusable world reconstruction |
-| Vivec and portable applications | CLI/TUI/GUI workflow, progress, cancellation, output selection, and invocation of shared services | Parallel parser, resolver, or reconstruction implementations |
+| Workshop CLI/TUI (currently shipped as `vivec`) and portable applications | CLI/TUI/GUI workflow, progress, cancellation, output selection, and invocation of shared services | Parallel parser, resolver, or reconstruction implementations |
 
 Wraithguard is **Godot-aware but not Godot-reliant**: it may expose an optional
 Godot adapter and describe target capabilities, but its core builds and runs
@@ -53,7 +53,7 @@ reconstruction results must remain consumable by a non-Godot application.
 Streamed, baked, and hybrid paths must share Wraithguard's interpretation of
 the selected load order. Wraithguard resolves records and asset dependencies
 and prepares deterministic portable content. The adapter realizes that content
-as Godot objects or serialized resources. The GDExtension provides the narrow
+as Godot objects or serialized resources. Kagrenac-GX provides the narrow
 Godot call boundary and loads or returns those results. Godowind requests work
 and presents it; it should not rebuild the interpretation independently.
 
@@ -77,7 +77,7 @@ modules move.
 ## Build and support claims
 
 Keening, Sunder, and Wraithguard core remain independently buildable. Building
-the Wraithguard-Godot adapter or GDExtension is optional. The libraries now
+the Wraithguard-Godot adapter or Kagrenac-GX is optional. The libraries now
 live under `kagrenac/` without changing the linked artifacts. Current C++
 namespaces are listed in
 the [namespace map](NAMESPACE_MAP.md).

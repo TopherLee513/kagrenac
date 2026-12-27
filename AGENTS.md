@@ -2,9 +2,9 @@
 
 ## Project Structure & Module Organization
 
-Kagrenac is a C++20 toolchain organized into focused modules. `kagrenac/keening/` handles plugin parsing and world data; `kagrenac/sunder/` handles archives and asset conversion; `kagrenac/vivec/` provides the CLI/TUI; `kagrenac/wraithguard/` bridges data to Godot resources; and `godowind/` contains the optional Godot extension/runtime. Public headers live in each module's `include/`, with implementations in `src/`. Tests are in `tests/`; shared CMake dependency setup is in `cmake/`; project documentation is in `_docs/`. Godot demo/add-on content is under `_godot/` and `godowind/`.
+Kagrenac is a C++20 toolchain organized into focused modules. `kagrenac/keening/` handles plugin parsing and world data; `kagrenac/sunder/` handles archives and asset conversion; `kagrenac/workshop/` provides the CLI/TUI (legacy executable identity: `vivec`); `kagrenac/wraithguard/` bridges data to Godot resources; `kagrenac/kagrenac-gx/` contains the optional GDExtension; and `kagrenac/godowind/` contains the Godot addon and export shell. Public headers live in each module's `include/`, with implementations in `src/`. Tests are in `tests/`; shared CMake dependency setup is in `cmake/`; project documentation is in `_docs/`. `_godot/` is disposable staging output generated from `kagrenac/godowind/`.
 
-`dev-v0.1.5-beta` is moving Keening and Sunder into focused subprojects while preserving their public targets. The first beta step moved the C++ modules under `kagrenac/`; keep new source there. The linked libraries stay `libkeening.a` (core), `libkeening_tes3.a`, `libkeening_tes4.a`, `libsunder.a`, `libwraithguard_core.a`, `libwraithguard_tes3.a`, and `libwraithguard_tes4.a`. Linking `keening` or `wraithguard_core` pulls the enabled family archives by default. The current namespace tree is `_docs/NAMESPACE_MAP.md`.
+`dev-v0.1.5` moves implementation under `kagrenac/` while preserving final libraries and exported package names. Keep new source there. The linked libraries stay `libkeening.a` (core), `libkeening_tes3.a`, `libkeening_tes4.a`, `libsunder.a`, `libwraithguard_core.a`, `libwraithguard_tes3.a`, and `libwraithguard_tes4.a`. Linking `keening` or `wraithguard_core` pulls the enabled family archives by default. The current namespace tree is `_docs/NAMESPACE_MAP.md`.
 
 ## Build, Test, and Development Commands
 

@@ -1,6 +1,6 @@
 PROJECT_NAME           = "@DOXYGEN_PROJECT_NAME@"
 PROJECT_NUMBER         = "@DOXYGEN_PROJECT_VERSION@"
-PROJECT_BRIEF          = "TES3+ asset pipeline: Keening, Sunder, Wraithguard, Godowind, Vivec"
+PROJECT_BRIEF          = "TES3+ asset pipeline: Keening, Sunder, Wraithguard, Kagrenac-GX, Godowind, Workshop"
 OUTPUT_DIRECTORY       = "@DOXYGEN_OUTPUT_DIRECTORY@"
 CREATE_SUBDIRS         = NO
 OUTPUT_LANGUAGE        = @DOXYGEN_OUTPUT_LANGUAGE@

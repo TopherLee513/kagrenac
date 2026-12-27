@@ -19,7 +19,7 @@ the input header. Keening does not supply the expected game or format. Fallout
 3 and New Vegas append verified differences to the TES4-plus path. Skyrim/TES5
 comes after TES4-family support, with Fallout 4/76 appended to that version
 family. See
-[beta source layout](DEV_V0.1.5.md#beta-source-layout).
+[v0.1.5 source layout](DEV_V0.1.5.md#v015-source-layout).
 
 ## Current verified baseline
 
