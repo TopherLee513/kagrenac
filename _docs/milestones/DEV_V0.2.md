@@ -127,4 +127,5 @@ is made from sampled conversion rates.
 
 | Commit/branch | Build/runtime evidence | Remaining gaps |
 |---|---|---|
+| `a17dc53` on `dev-v0.1.6-alpha` | Desktop CMake build and CTest pass (36/36); Godot 4.3 installed-data smoke built a 3×3 terrain region around grid `0_0` for Oblivion and FO3 (9 tiles each) and 7 available tiles for New Vegas. CELL references, rendered objects, and available placed-reference colliders were counted per region in the game checklists. Android `godowind` shared-library target linked with NDK r30. | One region per game is not full-world traversal. Player-driven streaming/unload cycles, missing/unsupported terrain materials, visual review, and the sparse New Vegas placed-object collision result remain open. |
 | Planned | | |
