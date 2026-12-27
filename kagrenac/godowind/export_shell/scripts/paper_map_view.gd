@@ -28,6 +28,7 @@ var _dragging := false
 var _show_grid := true
 var _player := Vector3.ZERO
 var _has_player := false
+var _cell_size_meters := 8192.0 / 69.99
 var _path := ""
 var _prompt: PanelContainer
 var _status: Label
@@ -92,6 +93,11 @@ func loaded_path() -> String:
 func set_player_position(player_position: Vector3) -> void:
 	_player = player_position
 	_has_player = true
+	queue_redraw()
+
+
+func set_cell_size(cell_size_meters: float) -> void:
+	_cell_size_meters = maxf(cell_size_meters, 0.01)
 	queue_redraw()
 
 
@@ -292,8 +298,8 @@ func _center_on_player() -> void:
 
 func _player_cell() -> Vector2:
 	return Vector2(
-		_player.x / GodowindWorldMapCanvas.CELL_SIZE_METERS,
-		-_player.z / GodowindWorldMapCanvas.CELL_SIZE_METERS)
+		_player.x / _cell_size_meters,
+		-_player.z / _cell_size_meters)
 
 
 func _refresh_texture() -> void:

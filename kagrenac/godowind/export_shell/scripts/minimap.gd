@@ -5,7 +5,6 @@ const TOUCH_MAP_ICON = preload("res://icons/touch_map.svg")
 
 signal map_requested
 
-const CELL_SIZE_METERS := 8192.0 / 69.99
 const VIEW_RADIUS_CELLS := 3.5
 
 var _player_position := Vector3.ZERO
@@ -18,6 +17,7 @@ var _interior_viewport: SubViewport
 var _interior_camera: Camera3D
 var _interior_mode := false
 var _map_icon: TextureRect
+var _cell_size_meters := 8192.0 / 69.99
 
 
 func _ready() -> void:
@@ -70,20 +70,21 @@ func _ready() -> void:
 	add_child(_map_icon)
 
 
-func update_map(player_position: Vector3, player_heading: float, cell_grids: Array[Vector2i], door_pois: PackedVector3Array = PackedVector3Array(), world_3d: World3D = null) -> void:
+func update_map(player_position: Vector3, player_heading: float, cell_grids: Array[Vector2i], door_pois: PackedVector3Array = PackedVector3Array(), world_3d: World3D = null, cell_size_meters: float = 8192.0 / 69.99) -> void:
 	_interior_mode = false
 	_interior_north_heading = 0.0
 	_interior_view.show()
 	if world_3d != null:
 		_interior_viewport.world_3d = world_3d
 	_player_position = player_position
+	_cell_size_meters = maxf(cell_size_meters, 0.01)
 	_player_heading = player_heading
 	_cell_grids.clear()
 	_cell_grids.append_array(cell_grids)
 	_door_pois = door_pois
-	var camera_height := CELL_SIZE_METERS * VIEW_RADIUS_CELLS * 2.2
+	var camera_height := _cell_size_meters * VIEW_RADIUS_CELLS * 2.2
 	var camera_position := player_position + Vector3.UP * camera_height
-	_interior_camera.size = CELL_SIZE_METERS * VIEW_RADIUS_CELLS * 2.0
+	_interior_camera.size = _cell_size_meters * VIEW_RADIUS_CELLS * 2.0
 	_interior_camera.look_at_from_position(camera_position, player_position, Vector3(0.0, 0.0, -1.0))
 	queue_redraw()
 

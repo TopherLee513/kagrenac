@@ -1277,9 +1277,14 @@ func _prefetch_cell_assets(cell_id: String, include_transition_destinations: boo
 
 func _current_exterior_grid() -> Vector2i:
 	var world_position: Vector3 = camera.global_position if _free_camera_enabled else player.global_position
+	var cell_size_meters := TES3_CELL_SIZE_METERS if game_id == "tes3" else (4096.0 / 69.99)
 	return Vector2i(
-		floori(world_position.x / TES3_CELL_SIZE_METERS),
-		floori(-world_position.z / TES3_CELL_SIZE_METERS))
+		floori(world_position.x / cell_size_meters),
+		floori(-world_position.z / cell_size_meters))
+
+
+func _world_cell_size_meters() -> float:
+	return TES3_CELL_SIZE_METERS if game_id == "tes3" else (4096.0 / 69.99)
 
 
 func _look_target() -> CollisionObject3D:
@@ -2155,9 +2160,9 @@ func _toggle_world_map() -> void:
 		status_label.text = "World map data is unavailable in this runtime build."
 		return
 	if runtime.has_method("get_exterior_map_data"):
-		_world_map.set_world_map_data(runtime.get_exterior_map_data(), player.global_position)
+		_world_map.set_world_map_data(runtime.get_exterior_map_data(), player.global_position, _world_cell_size_meters())
 	else:
-		_world_map.set_map_data(runtime.list_exterior_cells(), player.global_position)
+		_world_map.set_map_data(runtime.list_exterior_cells(), player.global_position, _world_cell_size_meters())
 	_world_map.set_paper_map_path(str(_settings.get("paper_map_path", "")))
 	_hud_root.hide()
 	_set_touch_gameplay_active(false)
@@ -2421,7 +2426,7 @@ func _update_minimap(delta: float) -> void:
 			get_viewport().world_3d, _interior_north_direction(), _loaded_door_pois())
 	else:
 		_minimap.update_map(player.global_position, player.global_rotation.y,
-			_loaded_exterior_grids(), _loaded_door_pois(), get_viewport().world_3d)
+			_loaded_exterior_grids(), _loaded_door_pois(), get_viewport().world_3d, _world_cell_size_meters())
 
 
 func _interior_north_direction() -> Vector3:

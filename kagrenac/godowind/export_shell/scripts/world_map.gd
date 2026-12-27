@@ -16,6 +16,7 @@ const EXPLORED_MAP_PATH := "user://world_map_explored.cfg"
 var _explored := {}
 var _last_recorded_grid := Vector2i(2147483647, 2147483647)
 var _cell_entries: Array[Dictionary] = []
+var _cell_size_meters := 8192.0 / 69.99
 
 
 func _ready() -> void:
@@ -36,7 +37,8 @@ func focus_close_button() -> void:
 	_close_button.grab_focus()
 
 
-func set_map_data(exterior_cells: PackedStringArray, player_position: Vector3) -> void:
+func set_map_data(exterior_cells: PackedStringArray, player_position: Vector3, cell_size_meters: float = 8192.0 / 69.99) -> void:
+	_set_cell_size(cell_size_meters)
 	var grids: Array[Vector2i] = []
 	_cell_entries.clear()
 	for cell_id in exterior_cells:
@@ -52,19 +54,20 @@ func set_map_data(exterior_cells: PackedStringArray, player_position: Vector3) -
 			grids.append(grid)
 		_cell_entries.append({"grid": grid, "name": cell_id, "map_color": 0, "has_map_color": false, "pois": []})
 	record_explored(player_position)
-	_canvas.update_map(_cell_entries, player_position, _explored)
+	_canvas.update_map(_cell_entries, player_position, _explored, _cell_size_meters)
 	_paper.set_player_position(player_position)
 	if grids.is_empty():
 		_summary.text = "No exterior cell coordinates are available."
 		return
 	var player_grid := Vector2i(
-		floori(player_position.x / GodowindWorldMapCanvas.CELL_SIZE_METERS),
-		floori(-player_position.z / GodowindWorldMapCanvas.CELL_SIZE_METERS))
+		floori(player_position.x / _cell_size_meters),
+		floori(-player_position.z / _cell_size_meters))
 	_summary.text = "Current cell: %d, %d  ·  %d exterior cells" % [
 		player_grid.x, player_grid.y, grids.size()]
 
 
-func set_world_map_data(cell_data: Array, player_position: Vector3) -> void:
+func set_world_map_data(cell_data: Array, player_position: Vector3, cell_size_meters: float = 8192.0 / 69.99) -> void:
+	_set_cell_size(cell_size_meters)
 	_cell_entries.clear()
 	var grids: Array[Vector2i] = []
 	for value in cell_data:
@@ -76,21 +79,21 @@ func set_world_map_data(cell_data: Array, player_position: Vector3) -> void:
 		_cell_entries.append(entry)
 		grids.append(grid)
 	record_explored(player_position)
-	_canvas.update_map(_cell_entries, player_position, _explored)
+	_canvas.update_map(_cell_entries, player_position, _explored, _cell_size_meters)
 	_paper.set_player_position(player_position)
 	if grids.is_empty():
 		_summary.text = "No exterior cell coordinates are available."
 		return
 	var player_grid := Vector2i(
-		floori(player_position.x / GodowindWorldMapCanvas.CELL_SIZE_METERS),
-		floori(-player_position.z / GodowindWorldMapCanvas.CELL_SIZE_METERS))
+		floori(player_position.x / _cell_size_meters),
+		floori(-player_position.z / _cell_size_meters))
 	_summary.text = "Cell %d, %d  ·  %d map cells" % [player_grid.x, player_grid.y, grids.size()]
 
 
 func record_explored(player_position: Vector3) -> void:
 	var grid := Vector2i(
-		floori(player_position.x / GodowindWorldMapCanvas.CELL_SIZE_METERS),
-		floori(-player_position.z / GodowindWorldMapCanvas.CELL_SIZE_METERS))
+		floori(player_position.x / _cell_size_meters),
+		floori(-player_position.z / _cell_size_meters))
 	if grid == _last_recorded_grid:
 		return
 	_last_recorded_grid = grid
@@ -105,6 +108,12 @@ func record_explored(player_position: Vector3) -> void:
 		cells.append(key)
 	config.set_value("world_map", "explored", cells)
 	config.save(EXPLORED_MAP_PATH)
+
+
+func _set_cell_size(cell_size_meters: float) -> void:
+	_cell_size_meters = maxf(cell_size_meters, 0.01)
+	_canvas.set_cell_size(_cell_size_meters)
+	_paper.set_cell_size(_cell_size_meters)
 
 
 func _load_explored() -> void:

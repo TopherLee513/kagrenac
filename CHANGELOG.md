@@ -8,6 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Use each game's world cell dimensions for exterior streaming and map coordinates: Morrowind uses 8192 game units, while Oblivion, Fallout 3, and New Vegas use 4096. Godot 4.3 headless project startup and script/resource loading pass; player-driven transitions across game-cell boundaries still need an installed-data/device smoke test.
 - Batch-load placed TES4-family references once for an exterior terrain region and realize them with its LAND tiles. Installed Godot 4.3 radius-1 probes built 9/9 candidate tiles around Oblivion worldspace 60 grid `0_0` (1,670 references, 1,146 rendered, 1,039 placed-reference colliders), 9/9 for Fallout 3 (877/807/71), and 7/9 for New Vegas worldspace 880700 (142/128/2; two candidate grids have no LAND). This proves multi-tile region construction against retail data, not continuous player traversal; headless rendering/material warnings, collision quality, unloading under movement, and full-world coverage remain open.
 - Decode TES4-family door `XTEL` destinations into a door-reference FormID and transform; index reference-parent CELL IDs directly from lightweight record headers, so scoped loads can resolve the target cell without retaining every placed-reference body.
 - Retail Godot 4.3 starting-cell smoke resolves XTEL destination metadata on 4/11 Imperial Dungeon, 3/9 Vault 101, and 1/2 Doc Mitchell's House doors. This verifies destination metadata only; actual traversal and exterior streaming remain open.

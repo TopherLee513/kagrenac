@@ -1,22 +1,27 @@
 extends Control
 class_name GodowindWorldMapCanvas
 
-const CELL_SIZE_METERS := 8192.0 / 69.99
-
 var _cell_entries: Array[Dictionary] = []
 var _player_position := Vector3.ZERO
 var _explored := {}
+var _cell_size_meters := 8192.0 / 69.99
 
 
 func _ready() -> void:
 	resized.connect(queue_redraw)
 
 
-func update_map(cell_entries: Array[Dictionary], player_position: Vector3, explored: Dictionary = {}) -> void:
+func update_map(cell_entries: Array[Dictionary], player_position: Vector3, explored: Dictionary = {}, cell_size_meters: float = 8192.0 / 69.99) -> void:
 	_cell_entries.clear()
 	_cell_entries.append_array(cell_entries)
 	_player_position = player_position
 	_explored = explored
+	_cell_size_meters = maxf(cell_size_meters, 0.01)
+	queue_redraw()
+
+
+func set_cell_size(cell_size_meters: float) -> void:
+	_cell_size_meters = maxf(cell_size_meters, 0.01)
 	queue_redraw()
 
 
@@ -70,8 +75,8 @@ func _draw() -> void:
 			var poi: Dictionary = poi_value
 			var local: Vector3 = poi.get("position", Vector3.ZERO)
 			var point := origin + Vector2(
-				float(grid.x - min_x) + local.x / CELL_SIZE_METERS,
-				float(max_y - grid.y) + 1.0 - local.z / CELL_SIZE_METERS) * cell_pixels
+				float(grid.x - min_x) + local.x / _cell_size_meters,
+				float(max_y - grid.y) + 1.0 - local.z / _cell_size_meters) * cell_pixels
 			var location_name := str(poi.get("name", ""))
 			var city_name := _city_name(location_name)
 			if not city_name.is_empty():
@@ -86,8 +91,8 @@ func _draw() -> void:
 		draw_string(get_theme_default_font(), city_point + Vector2(8, -4), city_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.87, 0.62))
 
 	var player_map_position := Vector2(
-		_player_position.x / CELL_SIZE_METERS - float(min_x),
-		float(max_y + 1) + _player_position.z / CELL_SIZE_METERS
+		_player_position.x / _cell_size_meters - float(min_x),
+		float(max_y + 1) + _player_position.z / _cell_size_meters
 	)
 	var marker_position := origin + player_map_position * cell_pixels
 	var map_rect := Rect2(origin, grid_size)
@@ -99,8 +104,8 @@ func _draw() -> void:
 
 func _player_grid() -> Vector2i:
 	return Vector2i(
-		floori(_player_position.x / CELL_SIZE_METERS),
-		floori(-_player_position.z / CELL_SIZE_METERS))
+		floori(_player_position.x / _cell_size_meters),
+		floori(-_player_position.z / _cell_size_meters))
 
 
 func _cell_fill(entry: Dictionary) -> Color:
