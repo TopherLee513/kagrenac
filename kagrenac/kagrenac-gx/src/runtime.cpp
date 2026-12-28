@@ -1165,7 +1165,8 @@ godot::Dictionary GodowindRuntime::take_tes3_world_item(
         result["error"] = "That item was already picked up.";
         return result;
     }
-    if (!m_tes3_item_catalog.find(id)) {
+    const auto* definition = m_tes3_item_catalog.find(id);
+    if (!definition) {
         result["error"] = "That object does not resolve to a Morrowind inventory item.";
         return result;
     }
@@ -1180,6 +1181,7 @@ godot::Dictionary GodowindRuntime::take_tes3_world_item(
     m_tes3_removed_world_items.insert(key);
     result["ok"] = true;
     result["item_id"] = std_to_gd(id);
+    result["item_script_id"] = std_to_gd(definition->script_id);
     result["player_inventory"] = get_tes3_player_inventory();
     return result;
 }

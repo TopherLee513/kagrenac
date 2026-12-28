@@ -2840,6 +2840,11 @@ func _take_world_item(target: CollisionObject3D, detail: Dictionary) -> void:
 		target.queue_free()
 	if is_instance_valid(_hud_root):
 		_hud_root.show_notification("Picked up %s." % str(detail.get("name", detail.get("id", "item"))))
+	var item_script_id := str(result.get("item_script_id", ""))
+	if not item_script_id.is_empty():
+		_tes3_script_runtime.dispatch(runtime, item_script_id, "OnPCAdd",
+			"player_inventory::" + str(detail.get("id", "")).to_lower(),
+			_gameplay_screens != null and _gameplay_screens.visible)
 
 
 func _unhandled_input(event: InputEvent) -> void:
