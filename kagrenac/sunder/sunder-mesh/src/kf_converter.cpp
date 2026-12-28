@@ -156,6 +156,31 @@ tinygltf::Value::Array point3_track_array(const std::vector<KFPoint3Track>& trac
     return result;
 }
 
+tinygltf::Value::Array spline_float_track_array(const std::vector<KFSplineFloatTrack>& tracks,
+                                                size_t animation_index) {
+    tinygltf::Value::Array result;
+    for (const auto& track : tracks) {
+        tinygltf::Value::Object entry;
+        entry["animation_index"] = tinygltf::Value(static_cast<int>(animation_index));
+        entry["target_name"] = tinygltf::Value(track.target_name);
+        entry["interpolator_type"] = tinygltf::Value(track.interpolator_type);
+        entry["start_time"] = tinygltf::Value(static_cast<double>(track.start_time));
+        entry["stop_time"] = tinygltf::Value(static_cast<double>(track.stop_time));
+        entry["base_value"] = tinygltf::Value(static_cast<double>(track.base_value));
+        entry["control_point_count"] = tinygltf::Value(static_cast<int>(track.control_point_count));
+        entry["data_offset"] = tinygltf::Value(static_cast<int>(track.data_offset));
+        entry["spline_data_block"] = tinygltf::Value(track.spline_data_block);
+        entry["basis_data_block"] = tinygltf::Value(track.basis_data_block);
+        entry["missing_spline_data_reference"] = tinygltf::Value(track.missing_spline_data_reference);
+        entry["missing_basis_data_reference"] = tinygltf::Value(track.missing_basis_data_reference);
+        entry["bias"] = tinygltf::Value(static_cast<double>(track.bias));
+        entry["multiplier"] = tinygltf::Value(static_cast<double>(track.multiplier));
+        entry["control_points"] = number_array(track.control_points);
+        result.emplace_back(std::move(entry));
+    }
+    return result;
+}
+
 struct Block {
     std::string type;
     size_t body = 0;
@@ -558,6 +583,7 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         legacy_clip.float_tracks = info.float_tracks;
         legacy_clip.bool_tracks = info.bool_tracks;
         legacy_clip.point3_tracks = info.point3_tracks;
+        legacy_clip.spline_float_tracks = info.spline_float_tracks;
         legacy_clip.unsupported_channel_count = info.unsupported_channel_count;
         legacy_clip.unsupported_channel_reasons = info.unsupported_channel_reasons;
         legacy_clip.start_time = info.start_time;
@@ -581,6 +607,7 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     tinygltf::Value::Array scene_float_tracks;
     tinygltf::Value::Array scene_bool_tracks;
     tinygltf::Value::Array scene_point3_tracks;
+    tinygltf::Value::Array scene_spline_float_tracks;
     for (size_t i = 0; i < animation_count; ++i) {
         const KFAnimation& clip = animations ? (*animations)[i] : legacy_clip;
         const auto entries = spline_track_array(clip.spline_tracks, i);
@@ -591,11 +618,15 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         scene_bool_tracks.insert(scene_bool_tracks.end(), bool_entries.begin(), bool_entries.end());
         const auto point3_entries = point3_track_array(clip.point3_tracks, i);
         scene_point3_tracks.insert(scene_point3_tracks.end(), point3_entries.begin(), point3_entries.end());
+        const auto spline_float_entries = spline_float_track_array(clip.spline_float_tracks, i);
+        scene_spline_float_tracks.insert(scene_spline_float_tracks.end(), spline_float_entries.begin(),
+                                         spline_float_entries.end());
     }
     scene_extras["spline_tracks"] = tinygltf::Value(scene_spline_tracks);
     scene_extras["float_tracks"] = tinygltf::Value(scene_float_tracks);
     scene_extras["bool_tracks"] = tinygltf::Value(scene_bool_tracks);
     scene_extras["point3_tracks"] = tinygltf::Value(scene_point3_tracks);
+    scene_extras["spline_float_tracks"] = tinygltf::Value(scene_spline_float_tracks);
     m.scenes[0].extras = tinygltf::Value(scene_extras);
     std::map<std::string, int> nodes_by_target;
     for (size_t animation_index = 0; animation_index < animation_count; ++animation_index) {

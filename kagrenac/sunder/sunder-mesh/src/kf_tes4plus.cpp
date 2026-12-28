@@ -325,6 +325,56 @@ bool parse_spline_transform(nif::Document& document, uint32_t block_index,
                               scale_bias, scale_range, track.scale_control_points, error);
 }
 
+bool parse_spline_float(nif::Document& document, uint32_t block_index,
+                        std::string target_name, KFSplineFloatTrack& track,
+                        std::string& error) {
+    const auto& block = document.blocks()[block_index];
+    track.target_name = std::move(target_name);
+    track.interpolator_type = block.type;
+    auto reader = document.reader(block.data_offset, block.data_size);
+    int32_t spline_ref = -1, basis_ref = -1;
+    if (!reader.f32(track.start_time) || !reader.f32(track.stop_time) ||
+        !reader.i32(spline_ref) || !reader.i32(basis_ref) || !reader.f32(track.base_value) ||
+        !reader.u32(track.data_offset) || !reader.f32(track.bias) || !reader.f32(track.multiplier)) {
+        error = reader.error();
+        return false;
+    }
+    if (!std::isfinite(track.start_time) || !std::isfinite(track.stop_time) ||
+        !std::isfinite(track.base_value) || !std::isfinite(track.bias) ||
+        !std::isfinite(track.multiplier)) {
+        error = "non-finite KF B-spline float interpolator value";
+        return false;
+    }
+    if (spline_ref < -1 || basis_ref < -1 ||
+        (spline_ref >= 0 && static_cast<size_t>(spline_ref) >= document.blocks().size()) ||
+        (basis_ref >= 0 && static_cast<size_t>(basis_ref) >= document.blocks().size())) {
+        error = "out-of-range B-spline float data or basis reference";
+        return false;
+    }
+    track.spline_data_block = spline_ref;
+    track.basis_data_block = basis_ref;
+    if (spline_ref >= 0 && document.blocks()[static_cast<size_t>(spline_ref)].type != "NiBSplineData") {
+        error = "B-spline float data reference targets " + document.blocks()[static_cast<size_t>(spline_ref)].type;
+        return false;
+    }
+    if (basis_ref >= 0 && document.blocks()[static_cast<size_t>(basis_ref)].type != "NiBSplineBasisData") {
+        error = "B-spline float basis reference targets " + document.blocks()[static_cast<size_t>(basis_ref)].type;
+        return false;
+    }
+    if (spline_ref == -1 || basis_ref == -1) {
+        track.missing_spline_data_reference = spline_ref == -1 && basis_ref >= 0;
+        track.missing_basis_data_reference = basis_ref == -1 && spline_ref >= 0;
+        return true;
+    }
+    std::vector<float> float_points;
+    std::vector<int16_t> compact_points;
+    if (!read_spline_control_data(document, spline_ref, basis_ref, track.control_point_count,
+                                  float_points, compact_points, error)) return false;
+    return copy_spline_points(track.data_offset, track.control_point_count, 1,
+                              float_points, compact_points, true, track.bias, track.multiplier,
+                              track.control_points, error);
+}
+
 bool parse_float_interpolator(nif::Document& document, uint32_t block_index,
                               std::string target_name, KFFloatTrack& track,
                               std::string& error) {
@@ -752,6 +802,26 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
                     record_unsupported_channel(clip_info, reason);
                     continue;
                 }
+                if (interpolator_block.type == "NiBSplineCompFloatInterpolator") {
+                    KFSplineFloatTrack spline_float_track;
+                    if (!parse_spline_float(document, static_cast<uint32_t>(track.interpolator),
+                                            std::move(track.target_name), spline_float_track, error)) {
+                        if (error == "non-finite KF B-spline float interpolator value") {
+                            record_unsupported_channel(clip_info, "invalid_spline_float_numeric_value");
+                            continue;
+                        }
+                        error = "invalid KF compressed B-spline float track: " + error;
+                        return false;
+                    }
+                    const std::string reason = spline_float_track.missing_basis_data_reference
+                        ? "parsed_spline_float_missing_basis_reference"
+                        : (spline_float_track.missing_spline_data_reference
+                            ? "parsed_spline_float_missing_data_reference"
+                            : "parsed_spline_float_not_sampled");
+                    clip_info.spline_float_tracks.push_back(std::move(spline_float_track));
+                    record_unsupported_channel(clip_info, reason);
+                    continue;
+                }
                 if (interpolator_block.type == "NiFloatInterpolator") {
                     KFFloatTrack float_track;
                     if (!parse_float_interpolator(document, static_cast<uint32_t>(track.interpolator),
@@ -849,6 +919,8 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
             if (!track.keys.empty() && std::isfinite(track.keys.back().time))
                 clip_info.stop_time = std::max(clip_info.stop_time, track.keys.back().time);
         }
+        for (const auto& track : clip_info.spline_float_tracks)
+            if (std::isfinite(track.stop_time)) clip_info.stop_time = std::max(clip_info.stop_time, track.stop_time);
         for (const auto& key : clip_info.text_keys)
             clip_info.stop_time = std::max(clip_info.stop_time, key.time);
 
@@ -860,6 +932,7 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
         animation.float_tracks = std::move(clip_info.float_tracks);
         animation.bool_tracks = std::move(clip_info.bool_tracks);
         animation.point3_tracks = std::move(clip_info.point3_tracks);
+        animation.spline_float_tracks = std::move(clip_info.spline_float_tracks);
         animation.unsupported_channel_count = clip_info.unsupported_channel_count;
         animation.unsupported_channel_reasons = std::move(clip_info.unsupported_channel_reasons);
         animation.start_time = clip_info.start_time;
@@ -872,6 +945,7 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
             info.float_tracks = animation.float_tracks;
             info.bool_tracks = animation.bool_tracks;
             info.point3_tracks = animation.point3_tracks;
+            info.spline_float_tracks = animation.spline_float_tracks;
             info.start_time = animation.start_time;
             info.stop_time = animation.stop_time;
         }
