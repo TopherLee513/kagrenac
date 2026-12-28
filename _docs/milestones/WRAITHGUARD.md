@@ -47,6 +47,9 @@ Godowind owns its Godot project and UI/runtime presentation.
 - [x] Use Wraithguard's CELL terrain blend and LTEX/TXST resolution in the
   TES4 runtime terrain loader, with the prior lookup kept as fallback if the
   owning CELL is unavailable.
+- [x] Feed Wraithguard's validated TES4 LAND vertices into the Godot terrain
+  mesh builder when available; preserve runtime fallback for missing or invalid
+  CELL/LAND associations.
 - [x] Run the existing bounded MWScript executor against TES3 dialogue INFO
   `BNAM` result-script fragments, including journal, item, and message actions;
   unsupported command behavior remains explicitly limited to the basic subset

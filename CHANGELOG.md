@@ -29,6 +29,7 @@ and the linked game and library checklists.
 - Resolve TES4 terrain texture references through Oblivion LTEX direct paths and Fallout LTEX/TXST links, retaining all available texture-set paths for adapter material construction.
 - Keep TES4 LAND coordinates in source Z-up space and wind triangle topology upward for that convention; coordinate conversion remains an adapter responsibility.
 - Route TES4 runtime terrain texture blends and LTEX/TXST path resolution through Wraithguard's portable CELL terrain result, retaining the legacy resolution path when the owning CELL is unavailable.
+- Use Wraithguard's validated portable TES4 LAND vertex grid for Godot terrain placement when available, retaining the previous local grid generation when CELL/LAND links are missing or invalid.
 - Execute the supported basic MWScript subset in TES3 dialogue INFO result-script fragments, returning journal, inventory, and message actions for the game-side caller.
 - Add a Wraithguard TES3 dialogue helper that returns the first eligible INFO in retained DIAL order; synthetic multiple-match and no-match cases pass. Retail dialogue parity and conversation UI remain open.
 - Evaluate MWScript arithmetic with standard precedence, unary signs, and parentheses in assignments and conditions; supported `GetItemCount`, `Player->GetItemCount`, and `GetJournalIndex` values can participate in comparisons. Quest-script regressions cover grouped arithmetic and live inventory conditions. Other MWScript engine functions and command semantics remain incomplete.

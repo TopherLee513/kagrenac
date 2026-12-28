@@ -225,6 +225,8 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
     if (cell_for_land != m_tes4_world.cells_by_id.end() && cell_for_land->second)
         portable_terrain = wraithguard::tes4::resolve_cell_terrain(m_tes4_world, *cell_for_land->second);
     const bool has_portable_terrain = portable_terrain.land_id == land.form_id;
+    const bool has_portable_mesh = has_portable_terrain &&
+        portable_terrain.mesh.status == wraithguard::tes4::TerrainMeshStatus::Ready;
     constexpr int side = keening::tes4::LAND_SIZE;
     constexpr int count = side * side;
     constexpr int half = (side - 1) / 2;
@@ -242,9 +244,22 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
     normals.resize(count);
     if (land.has_colors && land.colors.size() >= count * 3) colors.resize(count);
     const float cell_step = cell_units * scale / static_cast<float>(side - 1);
+    const float source_origin_x = static_cast<float>(grid_x) * wraithguard::tes4::land_cell_size;
+    const float source_origin_y = static_cast<float>(grid_y) * wraithguard::tes4::land_cell_size;
     for (int z = 0; z < side; ++z) for (int x = 0; x < side; ++x) {
         const int i = z * side + x;
-        vertices.set(i, godot::Vector3(x * cell_step, land.heightmap[static_cast<size_t>(i)] * scale, -z * cell_step));
+        if (has_portable_mesh) {
+            const auto& source = portable_terrain.mesh.vertices[static_cast<size_t>(i)];
+            vertices.set(i, godot::Vector3(
+                (source.x - source_origin_x) * scale,
+                source.z * scale,
+                -(source.y - source_origin_y) * scale));
+        } else {
+            vertices.set(i, godot::Vector3(
+                x * cell_step,
+                land.heightmap[static_cast<size_t>(i)] * scale,
+                -z * cell_step));
+        }
         if (land.has_normals && land.normals.size() >= count * 3) {
             const size_t n = static_cast<size_t>(i) * 3;
             godot::Vector3 normal(
