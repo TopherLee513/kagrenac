@@ -156,8 +156,11 @@ public:
     ArithmeticExpression(const std::vector<keening::tes3::mwscript::Token>& tokens,
                          std::size_t begin, std::size_t end,
                          const ScriptContext& context,
-                         const std::unordered_map<std::string, double>& locals)
-        : m_tokens(tokens), m_index(begin), m_end(end), m_context(context), m_locals(locals) {}
+                         const std::unordered_map<std::string, double>& locals,
+                         const std::unordered_map<std::string, int32_t>& journals,
+                         const std::unordered_map<std::string, int32_t>& item_counts)
+        : m_tokens(tokens), m_index(begin), m_end(end), m_context(context), m_locals(locals),
+          m_journals(journals), m_item_counts(item_counts) {}
 
     double evaluate() { return parse_sum(); }
 
@@ -205,6 +208,24 @@ private:
             if (m_index < m_end && m_tokens[m_index].text == ")") ++m_index;
             return value;
         }
+        const auto name = lower_ascii(m_tokens[m_index].text);
+        if ((name == "getjournalindex" || name == "getitemcount") && m_index + 1 < m_end) {
+            const std::string key = lower_ascii(unquote(m_tokens[m_index + 1].text));
+            m_index += 2;
+            if (name == "getjournalindex") {
+                const auto found = m_journals.find(key);
+                return found == m_journals.end() ? 0.0 : static_cast<double>(found->second);
+            }
+            const auto found = m_item_counts.find(key);
+            return found == m_item_counts.end() ? 0.0 : static_cast<double>(found->second);
+        }
+        if (name == "player" && m_index + 3 < m_end && m_tokens[m_index + 1].text == "->" &&
+            lower_ascii(m_tokens[m_index + 2].text) == "getitemcount") {
+            const std::string key = lower_ascii(unquote(m_tokens[m_index + 3].text));
+            m_index += 4;
+            const auto found = m_item_counts.find(key);
+            return found == m_item_counts.end() ? 0.0 : static_cast<double>(found->second);
+        }
         return value_of(m_tokens[m_index++].text, m_context, m_locals);
     }
 
@@ -213,14 +234,18 @@ private:
     std::size_t m_end;
     const ScriptContext& m_context;
     const std::unordered_map<std::string, double>& m_locals;
+    const std::unordered_map<std::string, int32_t>& m_journals;
+    const std::unordered_map<std::string, int32_t>& m_item_counts;
 };
 
 double expression_value(const std::vector<keening::tes3::mwscript::Token>& tokens,
                         std::size_t begin, std::size_t end,
                         const ScriptContext& context,
-                        const std::unordered_map<std::string, double>& locals) {
+                        const std::unordered_map<std::string, double>& locals,
+                        const std::unordered_map<std::string, int32_t>& journals,
+                        const std::unordered_map<std::string, int32_t>& item_counts) {
     if (begin >= end) return 0.0;
-    return ArithmeticExpression(tokens, begin, end, context, locals).evaluate();
+    return ArithmeticExpression(tokens, begin, end, context, locals, journals, item_counts).evaluate();
 }
 
 bool condition_value(const keening::tes3::mwscript::Statement& statement,
@@ -229,39 +254,38 @@ bool condition_value(const keening::tes3::mwscript::Statement& statement,
                      const std::unordered_map<std::string, int32_t>& journals,
                      const std::unordered_map<std::string, int32_t>& item_counts) {
     const auto& tokens = statement.tokens;
-    std::size_t index = 1;
-    while (index < tokens.size() && tokens[index].text == "(") ++index;
-    if (index >= tokens.size()) return false;
-    double lhs = 0.0;
-    const auto lhs_name = lower_ascii(tokens[index].text);
-    if (lhs_name == "getjournalindex" && index + 1 < tokens.size()) {
-        const auto quest_id = lower_ascii(unquote(tokens[index + 1].text));
-        const auto current = journals.find(quest_id);
-        const int32_t current_index = current == journals.end() ? 0 : current->second;
-        lhs = current_index;
-        index += 2;
-    } else if (lhs_name == "getitemcount" && index + 1 < tokens.size()) {
-        const auto item_id = lower_ascii(unquote(tokens[index + 1].text));
-        if (const auto found = item_counts.find(item_id); found != item_counts.end())
-            lhs = found->second;
-        index += 2;
-    } else if (index + 3 < tokens.size() && tokens[index + 1].text == "->" &&
-               lower_ascii(tokens[index + 2].text) == "getitemcount") {
-        const auto item_id = lower_ascii(unquote(tokens[index + 3].text));
-        if (const auto found = item_counts.find(item_id); found != item_counts.end())
-            lhs = found->second;
-        index += 4;
-    } else {
-        lhs = value_of(tokens[index++].text, context, locals);
+    std::size_t begin = 1;
+    std::size_t end = tokens.size();
+    if (begin < end && tokens[begin].text == "(" && tokens[end - 1].text == ")") {
+        int depth = 0;
+        bool wraps_condition = true;
+        for (std::size_t i = begin; i < end; ++i) {
+            if (tokens[i].text == "(") ++depth;
+            else if (tokens[i].text == ")" && --depth == 0 && i + 1 != end) {
+                wraps_condition = false;
+                break;
+            }
+        }
+        if (wraps_condition) { ++begin; --end; }
     }
-    while (index < tokens.size() && tokens[index].text == ")") ++index;
-    if (index >= tokens.size()) return lhs != 0.0;
-    const std::string op = tokens[index++].text;
-    if (index >= tokens.size()) return false;
-    std::string rhs_text = tokens[index].text;
-    if ((rhs_text == "-" || rhs_text == "+") && index + 1 < tokens.size())
-        rhs_text += tokens[++index].text;
-    const double rhs = value_of(rhs_text, context, locals);
+    if (begin >= end) return false;
+    std::size_t comparison = end;
+    int depth = 0;
+    for (std::size_t i = begin; i < end; ++i) {
+        if (tokens[i].text == "(") ++depth;
+        else if (tokens[i].text == ")") --depth;
+        else if (depth == 0 && (tokens[i].text == "==" || tokens[i].text == "!=" ||
+                 tokens[i].text == ">" || tokens[i].text == "<" ||
+                 tokens[i].text == ">=" || tokens[i].text == "<=")) {
+            comparison = i;
+            break;
+        }
+    }
+    const double lhs = expression_value(tokens, begin, comparison, context, locals, journals, item_counts);
+    if (comparison == end) return lhs != 0.0;
+    if (comparison + 1 >= end) return false;
+    const std::string& op = tokens[comparison].text;
+    const double rhs = expression_value(tokens, comparison + 1, end, context, locals, journals, item_counts);
     if (op == "==") return lhs == rhs;
     if (op == "!=") return lhs != rhs;
     if (op == ">") return lhs > rhs;
@@ -317,7 +341,8 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         if (statement.kind == StatementKind::Assignment && statement.tokens.size() >= 4) {
             const auto& tokens = statement.tokens;
             const auto key = lower_ascii(tokens[1].text);
-            const double value = expression_value(tokens, 3, tokens.size(), context, locals);
+            const double value = expression_value(tokens, 3, tokens.size(), context, locals,
+                                                  journals, item_counts);
             if (locals.contains(key) || !context.globals.contains(key)) locals[key] = value;
             else context.globals[key] = value;
             continue;
@@ -343,7 +368,7 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             else if (name == "dec") value -= 1.0;
             else if (name_index + 2 < tokens.size()) {
                 const double divisor = expression_value(tokens, name_index + 2,
-                    tokens.size(), context, locals);
+                    tokens.size(), context, locals, journals, item_counts);
                 if (divisor != 0.0) value = std::fmod(value, divisor);
             }
             continue;

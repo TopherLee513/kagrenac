@@ -87,13 +87,18 @@ int main() {
         "Set precedence to 2 + 3 * 4\n"
         "Set parenthesized to 2 * ( 3 + 4 )\n"
         "Set negative to -( 2 + 3 )\n"
+        "if ( ( precedence - 2 ) / 2 == 6 )\n"
+        "  MessageBox \"Expression condition\"\n"
+        "endif\n"
         "end ArithmeticScript\n";
     std::unordered_map<std::string, double> arithmetic_locals;
-    (void)wraithguard::tes3::execute_basic_script(arithmetic_script, {}, arithmetic_locals);
+    const auto arithmetic_actions = wraithguard::tes3::execute_basic_script(
+        arithmetic_script, {}, arithmetic_locals);
     assert(arithmetic_locals.at("value") == 3.0);
     assert(arithmetic_locals.at("precedence") == 14.0);
     assert(arithmetic_locals.at("parenthesized") == 14.0);
     assert(arithmetic_locals.at("negative") == -5.0);
+    assert(arithmetic_actions.size() == 1 && arithmetic_actions.front().text == "Expression condition");
 
     keening::tes3::ScriptRecord global_script;
     global_script.editor_id = "GlobalScript";
@@ -124,6 +129,9 @@ int main() {
         "if ( GetItemCount \"ring_keley\" >= 1 )\n"
         "  MessageBox \"The ring is in your inventory.\"\n"
         "endif\n"
+        "if ( ( GetItemCount ring_keley + 1 ) * 2 == 6 )\n"
+        "  MessageBox \"Item query arithmetic\"\n"
+        "endif\n"
         "if ( Player->GetItemCount \"ring_keley\" > 1 )\n"
         "  EnableMagicMenu\n"
         "endif\n"
@@ -133,9 +141,10 @@ int main() {
     std::unordered_map<std::string, double> item_locals;
     const auto item_actions = wraithguard::tes3::execute_basic_script(
         item_condition_script, item_context, item_locals);
-    assert(item_actions.size() == 2);
+    assert(item_actions.size() == 3);
     assert(item_actions[0].kind == wraithguard::tes3::ScriptAction::Kind::MessageBox);
-    assert(item_actions[1].kind == wraithguard::tes3::ScriptAction::Kind::EnableMagicMenu);
+    assert(item_actions[1].text == "Item query arithmetic");
+    assert(item_actions[2].kind == wraithguard::tes3::ScriptAction::Kind::EnableMagicMenu);
 
     keening::tes3::ScriptRecord sequential_inventory_script;
     sequential_inventory_script.editor_id = "SequentialInventoryScript";
