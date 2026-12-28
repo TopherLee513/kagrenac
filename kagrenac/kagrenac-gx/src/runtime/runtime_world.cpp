@@ -452,6 +452,13 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
             start_priority = std::max(start_priority, 10);
             if (start_marker.empty()) start_marker = "XMarkerHeading";
         }
+        // Oblivion's prison opening contains many XMarkerHeading references
+        // for scripted scene actors. The player must start at the uniquely
+        // named CGPlayerStartMarker, not whichever generic marker appears first.
+        if (m_game_id == "tes4" && ref_key == "cgplayerstartmarker") {
+            start_priority = 40;
+            start_marker = "CGPlayerStartMarker";
+        }
         if (start_priority > player_start_priority) {
             // XMarkerHeading is authored at the player start position. The player
             // controller's collision capsule is already offset above its feet.
