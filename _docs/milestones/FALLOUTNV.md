@@ -31,6 +31,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 - [x] Recognize TES4 BSA header version 104 and reject unsupported version 105 (`sunder_format_detection`); this is header detection, not full archive compatibility.
 - [x] Detect BIKf/BIKb/BIKi and NetImmerse NIF signatures for asset routing (`sunder_format_detection`).
+- [x] Convert a deterministic 300-file stratified sample from the installed `Fallout - Meshes.bsa` to glTF (300/300). This checks broad NIF parsing/export, not every archive entry, collision, animation, or in-engine scene output.
 
 - [ ] Reuse compatible FO3 infrastructure
 - [ ] New Vegas record and flag differences
@@ -82,6 +83,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.6-alpha` working tree | Sunder's retail mesh test converted 300/300 entries from a deterministic stratified sample of the installed New Vegas `Fallout - Meshes.bsa`. | Sample only; full archive coverage, Havok collision shapes, KF playback, materials/textures, and runtime world validation remain open. |
 | `dev-v0.1.6-alpha` working tree | Godot 4.3 retail `FalloutNV.esm` used the incremental region path: 9/9 tiles in worldspace 894758 around `0_0`, and final region reconciliation succeeded. | Some sampled exterior cells had zero placed-reference colliders. This is one region only; worldspace coverage, collision quality, visual review, traversal, and frame timing remain open. |
 | `dev-v0.1.6-alpha` working tree | TES4 XTEL smoke against installed `FalloutNV.esm` resolved destination metadata for 1 of 2 doors in `GSDocMitchellHouse`; the destination REFR FormID resolved through its parent CELL header to an indexed destination CELL. | Destination parsing/resolution only. Interactive door use, destination loading, and exterior streaming remain unverified. |
 | `dev-v0.1.6-alpha` working tree | Godot 4.3's terrain-only path loaded 29,363 LAND records, 12 worldspaces, and 21 installed BSAs; worldspace 880700 grid `0_0` produced terrain mesh/collision nodes. | This terrain-only pass intentionally omits placed CELL references. The headless DummyRenderer reported a mesh error, so visual/material correctness is not verified. Full CELL-scoped placement and neighboring-grid streaming remain open. |

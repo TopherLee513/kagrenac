@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -134,10 +135,15 @@ int main(int argc, char** argv) {
                 if (document.parse(bytes, document_error)) {
                     scene.parse(document, document_error);
                     const auto& blocks = document.blocks();
-                    const size_t shown = std::min(blocks.size(), size_t{32});
-                    for (size_t position = 0; position < shown; ++position) {
-                        const size_t index = blocks.size() > shown && position >= shown / 2
-                            ? blocks.size() - (shown - position) : position;
+                    unsigned int failed_index = 0;
+                    const bool has_failed_index = std::sscanf(
+                        converter.last_error().c_str(), "block %u", &failed_index) == 1;
+                    const size_t first = has_failed_index && failed_index > 5
+                        ? static_cast<size_t>(failed_index - 5) : 0;
+                    const size_t last = has_failed_index
+                        ? std::min(blocks.size(), static_cast<size_t>(failed_index) + 6)
+                        : std::min(blocks.size(), size_t{24});
+                    for (size_t index = first; index < last; ++index) {
                         const auto& block = blocks[index];
                         std::cout << "\n  " << block.index << ' ' << block.type << " 0x"
                                   << std::hex << block.data_offset << "..0x" << block.data_end
