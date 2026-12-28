@@ -75,8 +75,11 @@ int main() {
     const auto ranked_candidates = catalog.responses_for_speaker("Greetings", context);
     assert(ranked_candidates.size() == 2);
     assert(ranked_candidates[1] == &world.dialogue_infos[2]);
+    assert(catalog.first_response_for_speaker("Greetings", context) == ranked_candidates.front());
     context.disposition = 49;
     const auto low_disposition_candidates = catalog.responses_for_speaker("Greetings", context);
     assert(low_disposition_candidates.size() == 1);
+    assert(catalog.first_response_for_speaker("Greetings", context) == low_disposition_candidates.front());
+    assert(catalog.first_response_for_speaker("Missing topic", context) == nullptr);
     return 0;
 }

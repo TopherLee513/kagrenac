@@ -196,6 +196,13 @@ DialogueCatalog::responses_for_speaker(std::string_view id,
     return result;
 }
 
+const keening::tes3::DialogueInfoRecord*
+DialogueCatalog::first_response_for_speaker(std::string_view id,
+                                            const DialogueSpeakerContext& context) const {
+    const auto candidates = responses_for_speaker(id, context);
+    return candidates.empty() ? nullptr : candidates.front();
+}
+
 DialogueTopicView DialogueCatalog::topic(std::string_view id) const {
     return {find_topic(id), responses(id)};
 }

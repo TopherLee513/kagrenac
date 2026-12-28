@@ -57,6 +57,9 @@ public:
     /** Apply INFO actor/race/class/faction/cell/player-faction filters. */
     [[nodiscard]] std::vector<const keening::tes3::DialogueInfoRecord*>
     responses_for_speaker(std::string_view id, const DialogueSpeakerContext& context) const;
+    /** Return the first eligible INFO in the source order retained from its DIAL topic. */
+    [[nodiscard]] const keening::tes3::DialogueInfoRecord*
+    first_response_for_speaker(std::string_view id, const DialogueSpeakerContext& context) const;
 
 private:
     std::unordered_map<std::string, const keening::tes3::DialogueRecord*> m_topics;
