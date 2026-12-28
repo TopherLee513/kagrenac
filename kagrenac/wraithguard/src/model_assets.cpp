@@ -152,18 +152,30 @@ std::vector<AnimationBinding> bind_animation(const sunder::scene::Scene& scene,
         });
         return result;
     };
-    for (std::size_t channel_index = 0; channel_index < animation.animation.channels.size(); ++channel_index) {
-        const auto& channel = animation.animation.channels[channel_index];
-        const std::string wanted = canonical(channel.target_name);
-        const auto node = std::find_if(scene.nodes.begin(), scene.nodes.end(), [&](const sunder::scene::Node& candidate) {
-            return canonical(candidate.name) == wanted;
-        });
-        if (node == scene.nodes.end()) {
-            diagnostics.push_back({ContentIssue::MissingAnimationTarget, channel.target_name,
-                                   "KF animation channel has no matching node in the NIF scene"});
-            continue;
+    const auto bind_channels = [&](const std::vector<sunder::KFChannel>& channels,
+                                   std::size_t animation_index) {
+        for (std::size_t channel_index = 0; channel_index < channels.size(); ++channel_index) {
+            const auto& channel = channels[channel_index];
+            const std::string wanted = canonical(channel.target_name);
+            const auto node = std::find_if(scene.nodes.begin(), scene.nodes.end(), [&](const sunder::scene::Node& candidate) {
+                return canonical(candidate.name) == wanted;
+            });
+            if (node == scene.nodes.end()) {
+                diagnostics.push_back({ContentIssue::MissingAnimationTarget, channel.target_name,
+                                       "KF animation channel has no matching node in the NIF scene"});
+                continue;
+            }
+            bindings.push_back({animation_index, channel_index,
+                                static_cast<std::int32_t>(node - scene.nodes.begin())});
         }
-        bindings.push_back({channel_index, static_cast<std::int32_t>(node - scene.nodes.begin())});
+    };
+    if (animation.animation.animations.empty()) {
+        bind_channels(animation.animation.channels, 0);
+    } else {
+        for (std::size_t animation_index = 0;
+             animation_index < animation.animation.animations.size(); ++animation_index) {
+            bind_channels(animation.animation.animations[animation_index].channels, animation_index);
+        }
     }
     return bindings;
 }

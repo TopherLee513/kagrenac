@@ -76,8 +76,22 @@ int main(int argc, char** argv) {
     scene.nodes.push_back(node);
     std::vector<wraithguard::ContentDiagnostic> diagnostics;
     const auto bindings = wraithguard::bind_animation(scene, animation, diagnostics);
-    if (bindings.size() != 1 || bindings[0].channel_index != 0 || bindings[0].target_node != 0 ||
+    if (bindings.size() != 1 || bindings[0].animation_index != 0 ||
+        bindings[0].channel_index != 0 || bindings[0].target_node != 0 ||
         !diagnostics.empty()) return 4;
+
+    sunder::KFAnimation walk;
+    walk.name = "Walk";
+    walk.channels = animation.animation.channels;
+    sunder::KFAnimation idle;
+    idle.name = "Idle";
+    idle.channels = animation.animation.channels;
+    animation.animation.animations = {walk, idle};
+    const auto multi_clip_bindings = wraithguard::bind_animation(scene, animation, diagnostics);
+    if (multi_clip_bindings.size() != 2 || multi_clip_bindings[0].animation_index != 0 ||
+        multi_clip_bindings[1].animation_index != 1 || multi_clip_bindings[0].channel_index != 0 ||
+        multi_clip_bindings[1].channel_index != 0 || !diagnostics.empty()) return 6;
+    animation.animation.animations.clear();
 
     scene.nodes.clear();
     const auto unmatched = wraithguard::bind_animation(scene, animation, diagnostics);

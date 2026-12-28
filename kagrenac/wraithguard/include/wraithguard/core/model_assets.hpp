@@ -37,6 +37,7 @@ struct PreparedAnimation {
 
 /** Channel-to-node link produced when a KF is assembled with a NIF scene. */
 struct AnimationBinding {
+    std::size_t animation_index = 0;
     std::size_t channel_index = 0;
     std::int32_t target_node = -1;
 };
@@ -58,7 +59,7 @@ PreparedModel prepare_model(const sunder::AssetResolver& resolver, std::string_v
 PreparedAnimation prepare_animation(const sunder::AssetResolver& resolver,
                                     std::string_view animation_path);
 
-/** Match KF channel target names to portable scene nodes; unmatched tracks diagnose. */
+/** Match every clip's KF channel target names to portable scene nodes; unmatched tracks diagnose. */
 std::vector<AnimationBinding> bind_animation(const sunder::scene::Scene& scene,
                                              const PreparedAnimation& animation,
                                              std::vector<ContentDiagnostic>& diagnostics);

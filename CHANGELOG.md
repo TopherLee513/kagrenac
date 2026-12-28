@@ -10,6 +10,7 @@ and the linked game and library checklists.
 
 - Decode TES4+ constant/step interpolation keys, export them as glTF `STEP`, and retain multi-sequence KFs as separate glTF animations. Retail audits parse all 11,043 KF files across installed Oblivion, Fallout 3, and New Vegas base/DLC BSAs; 257,559 channels remain unsupported, so skeleton binding and runtime playback are still incomplete.
 - Categorize unsupported TES4+ KF channels by interpolator/data block and preserve those counts in glTF scene/animation extras, including files whose unsupported tracks produce no glTF channels.
+- Bind each Wraithguard KF clip independently to NIF scene nodes and include the clip index in portable binding results, preventing later Oblivion/Fallout sequences from being dropped by the legacy single-clip view.
 - Correct TES3 dialogue association: preserve INFO `INAM` as its unique response ID and attach the INFO to the preceding DIAL topic. Journal INFO IDs and parent journal topics are distinct too; Keening now builds the expected ordered topic and QUST journal indexes.
 - Calculate portable TES3 inventory encumbrance from stack weights, Strength × 5 base capacity, and explicit Burden/Feather magnitudes; runtime player-state/effect hookup remains pending.
 - Resolve TES4-family CELL climate/water with WRLD fallbacks into portable Wraithguard data for Oblivion, Fallout 3, and New Vegas, retaining CELL lighting/fog, weather palettes, clouds, sounds, climate chances, water properties, and timing for future runtime environment control.
