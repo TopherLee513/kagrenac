@@ -837,7 +837,9 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
                 continue;
             }
             const auto& interpolator_block = document.blocks()[static_cast<size_t>(track.interpolator)];
-            if (interpolator_block.type != "NiTransformInterpolator") {
+            const bool accumulated_rotation =
+                interpolator_block.type == "BSRotAccumTransfInterpolator";
+            if (interpolator_block.type != "NiTransformInterpolator" && !accumulated_rotation) {
                 if (interpolator_block.type == "NiBSplineTransformInterpolator" ||
                     interpolator_block.type == "NiBSplineCompTransformInterpolator") {
                     KFSplineTrack spline_track;
@@ -951,6 +953,7 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
 
             KFChannel channel;
             channel.target_name = std::move(track.target_name);
+            channel.interpolator_type = interpolator_block.type;
             if (data_ref >= 0 && static_cast<size_t>(data_ref) < document.blocks().size() &&
                 document.blocks()[static_cast<size_t>(data_ref)].type == "NiTransformData") {
                 if (!read_transform_data(document, static_cast<uint32_t>(data_ref), channel, error)) {
@@ -969,6 +972,8 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
             }
             if (!channel.translations.empty() || !channel.rotations.empty() || !channel.scales.empty())
                 clip_info.channels.push_back(std::move(channel));
+            if (accumulated_rotation)
+                record_unsupported_channel(clip_info, "parsed_BSRotAccumTransfInterpolator_not_sampled");
         }
         if (!read_text_keys(document, text_keys, clip_info.text_keys, error)) return false;
 

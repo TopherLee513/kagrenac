@@ -44,6 +44,8 @@ struct KFKeyQuat {
 
 struct KFChannel {
     std::string target_name;
+    /** Source interpolator class; distinguishes Bethesda subclasses from plain transforms. */
+    std::string interpolator_type;
     std::vector<KFKeyVec3> translations;
     std::vector<KFKeyQuat> rotations;
     std::vector<KFKeyFloat> scales;

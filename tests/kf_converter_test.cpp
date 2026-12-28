@@ -193,6 +193,10 @@ int main() {
     spline_info.format_family = "TES4+ Gamebryo";
     sunder::KFAnimation spline_clip;
     spline_clip.name = "Spline";
+    sunder::KFChannel accumulated_rotation_channel;
+    accumulated_rotation_channel.target_name = "Bip01";
+    accumulated_rotation_channel.interpolator_type = "BSRotAccumTransfInterpolator";
+    spline_clip.channels.push_back(accumulated_rotation_channel);
     sunder::KFSplineTrack spline_track;
     spline_track.target_name = "Bip01";
     spline_track.interpolator_type = "NiBSplineCompTransformInterpolator";
@@ -261,6 +265,8 @@ int main() {
         spline_text.find("\"interpolator_type\": \"NiBSplineCompFloatInterpolator\"") == std::string::npos ||
         spline_text.find("\"spline_point3_tracks\"") == std::string::npos ||
         spline_text.find("\"interpolator_type\": \"NiBSplineCompPoint3Interpolator\"") == std::string::npos ||
+        spline_text.find("\"transform_interpolators\"") == std::string::npos ||
+        spline_text.find("\"interpolator_type\": \"BSRotAccumTransfInterpolator\"") == std::string::npos ||
         spline_points.find("1.0") == std::string::npos || spline_points.find("2.0") == std::string::npos ||
         spline_points.find("3.0") == std::string::npos) {
         std::cerr << "KF spline extras missing expected metadata: " << spline_text << '\n';

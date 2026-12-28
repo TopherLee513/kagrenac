@@ -46,6 +46,9 @@ Godowind owns its Godot project and UI/runtime presentation.
   control points, offsets, quantization values, and missing-reference state in
   `PreparedAnimation` through the owned `sunder::KFInfo`. Sunder parses all 525
   retail tracks; curve evaluation and property binding remain open.
+- [x] Preserve `BSRotAccumTransfInterpolator` source identity and inherited
+  transform keys through `PreparedAnimation`; 76 retail channels are retained,
+  but Bethesda accumulated-rotation playback is not implemented.
 - [x] Keep Wraithguard core, TES3, and TES4-family sources in separate CMake
   object/archive targets and keep the Godot adapter as an optional subproject.
   Portable family builds therefore avoid compiling Godot adapter code; a

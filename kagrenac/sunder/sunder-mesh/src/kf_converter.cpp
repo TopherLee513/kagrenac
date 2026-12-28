@@ -206,6 +206,24 @@ tinygltf::Value::Array spline_point3_track_array(const std::vector<KFSplinePoint
     return result;
 }
 
+tinygltf::Value::Array transform_interpolator_array(const std::vector<KFAnimation>& animations,
+                                                     const KFAnimation* legacy_clip) {
+    tinygltf::Value::Array result;
+    const size_t count = animations.empty() ? (legacy_clip ? 1u : 0u) : animations.size();
+    for (size_t animation_index = 0; animation_index < count; ++animation_index) {
+        const auto& clip = animations.empty() ? *legacy_clip : animations[animation_index];
+        for (const auto& channel : clip.channels) {
+            if (channel.interpolator_type.empty()) continue;
+            tinygltf::Value::Object entry;
+            entry["animation_index"] = tinygltf::Value(static_cast<int>(animation_index));
+            entry["target_name"] = tinygltf::Value(channel.target_name);
+            entry["interpolator_type"] = tinygltf::Value(channel.interpolator_type);
+            result.emplace_back(std::move(entry));
+        }
+    }
+    return result;
+}
+
 struct Block {
     std::string type;
     size_t body = 0;
@@ -658,6 +676,8 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     scene_extras["point3_tracks"] = tinygltf::Value(scene_point3_tracks);
     scene_extras["spline_float_tracks"] = tinygltf::Value(scene_spline_float_tracks);
     scene_extras["spline_point3_tracks"] = tinygltf::Value(scene_spline_point3_tracks);
+    scene_extras["transform_interpolators"] = tinygltf::Value(
+        transform_interpolator_array(info.animations, info.animations.empty() ? &legacy_clip : nullptr));
     m.scenes[0].extras = tinygltf::Value(scene_extras);
     std::map<std::string, int> nodes_by_target;
     for (size_t animation_index = 0; animation_index < animation_count; ++animation_index) {
