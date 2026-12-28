@@ -2,6 +2,7 @@ extends CanvasLayer
 class_name GodowindGameplayScreens
 
 signal closed
+signal inventory_transfer_requested(item_id: String, count: int, take_from_container: bool)
 
 const SCREEN_DEFS := [
 	{"name": "Inventory", "icon": preload("res://icons/touch_inventory.svg")},
@@ -19,6 +20,8 @@ var _empty_inventory: Label
 var _item_icon: TextureRect
 var _item_name: Label
 var _item_stats: Label
+var _inventory_status: Label
+var _take_stack_button: Button
 var _item_preview_note: Label
 var _player_page: Control
 var _attributes_list: VBoxContainer
@@ -28,6 +31,7 @@ var _page_buttons: Array[Button] = []
 var _profile: Dictionary = {}
 var _runtime: Node
 var _inventory_items: Array = []
+var _inventory_owned_by_other := false
 var _current_page := "Inventory"
 var _last_icon_id := ""
 
@@ -166,6 +170,16 @@ func _build_inventory_page() -> Control:
 	_item_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_item_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.add_child(_item_stats)
+	_take_stack_button = Button.new()
+	_take_stack_button.text = "Take stack"
+	_take_stack_button.custom_minimum_size = Vector2(140, 48)
+	_take_stack_button.pressed.connect(_request_inventory_transfer.bind(true))
+	detail.add_child(_take_stack_button)
+	_inventory_status = Label.new()
+	_inventory_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inventory_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inventory_status.add_theme_color_override("font_color", Color("#cbb98f"))
+	detail.add_child(_inventory_status)
 	_item_preview_note = Label.new()
 	_item_preview_note.text = "3D preview becomes available when the selected inventory model is exposed by the runtime."
 	_item_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -267,6 +281,12 @@ func open(page_name: String, profile: Dictionary, runtime: Node = null) -> void:
 	_populate_inventory(profile.get("inventory", []))
 	_empty_inventory.text = "No items in %s." % str(profile.get("inventory_owner", "this container")) \
 		if not str(profile.get("inventory_owner", "")).is_empty() else "Your inventory is empty."
+	var has_open_inventory := not str(profile.get("inventory_key", "")).is_empty()
+	_inventory_owned_by_other = bool(profile.get("inventory_owned_by_other", false))
+	_take_stack_button.visible = has_open_inventory
+	_take_stack_button.disabled = _inventory_owned_by_other
+	_inventory_status.text = "This belongs to someone else. Theft rules are not implemented yet." \
+		if _inventory_owned_by_other else ""
 	_select_page(page_name)
 	show()
 	get_viewport().set_input_as_handled()
@@ -311,7 +331,12 @@ func _populate_inventory(items: Array) -> void:
 		if not item_value is Dictionary: continue
 		var item: Dictionary = item_value
 		var row := _inventory_tree.create_item(root)
+		var item_owner := str(item.get("owner_id", ""))
+		var stolen_if_taken := _inventory_owned_by_other or (not item_owner.is_empty()
+			and item_owner.to_lower() != "player")
 		row.set_text(1, str(item.get("name", item.get("id", "Unknown item"))))
+		if stolen_if_taken:
+			row.set_custom_color(1, Color("#d85d58"))
 		row.set_text(2, "%.2f" % float(item.get("weight", 0.0)))
 		row.set_text(3, str(item.get("value", 0)))
 		row.set_text(4, str(item.get("count", 1)))
@@ -334,7 +359,12 @@ func _on_inventory_selected() -> void:
 	var selected := _inventory_tree.get_selected()
 	if selected == null: return
 	var item: Dictionary = selected.get_metadata(0)
+	var item_owner := str(item.get("owner_id", ""))
+	var stolen_if_taken := _inventory_owned_by_other or (not item_owner.is_empty()
+		and item_owner.to_lower() != "player")
+	_take_stack_button.disabled = int(item.get("count", 0)) <= 0 or stolen_if_taken
 	_item_name.text = str(item.get("name", item.get("id", "Unknown item")))
+	_item_name.add_theme_color_override("font_color", Color("#d85d58") if stolen_if_taken else Color("#e7dfce"))
 	var stats := ["Weight %.2f" % float(item.get("weight", 0.0)),
 		"Value %s" % str(item.get("value", 0)), "Count %s" % str(item.get("count", 1))]
 	if int(item.get("weapon_type", -1)) >= 0:
@@ -355,6 +385,26 @@ func _on_inventory_selected() -> void:
 		_item_icon.texture = ImageTexture.create_from_image(image)
 	else:
 		_item_icon.texture = ITEM_FALLBACK_ICON
+
+
+func _request_inventory_transfer(take_from_container: bool) -> void:
+	var selected := _inventory_tree.get_selected()
+	if selected == null:
+		return
+	var item: Dictionary = selected.get_metadata(0)
+	var item_owner := str(item.get("owner_id", ""))
+	if _inventory_owned_by_other or (not item_owner.is_empty()
+			and item_owner.to_lower() != "player"):
+		_inventory_status.text = "This item belongs to someone else. Theft rules are not implemented yet."
+		return
+	inventory_transfer_requested.emit(str(item.get("id", "")),
+		int(item.get("count", 0)), take_from_container)
+
+
+func update_inventory(items: Array, status: String = "") -> void:
+	_profile["inventory"] = items
+	_populate_inventory(items)
+	_inventory_status.text = status
 
 
 func _select_page(page_name: String) -> void:

@@ -159,6 +159,8 @@ var _terrain_effects_enabled := false
 var _ground_coverage_enabled := false
 var _opened_inventory: Array = []
 var _opened_inventory_owner := ""
+var _opened_inventory_key := ""
+var _opened_inventory_owned_by_other := false
 var _pause_menu: PauseMenu
 var _nif_schema_loader: NifSchemaLoader
 var _touch_controls: TouchControls
@@ -1753,6 +1755,8 @@ func _try_use() -> void:
 	elif detail.get("kind") in ["container", "activator"] and bool(detail.get("has_inventory", false)):
 		_opened_inventory = detail.get("inventory", [])
 		_opened_inventory_owner = str(detail.get("name", "Container"))
+		_opened_inventory_key = str(detail.get("container_key", ""))
+		_opened_inventory_owned_by_other = bool(detail.get("owned_by_other", false))
 		_open_gameplay_screen("Inventory")
 	elif detail.get("kind") == "activator":
 		activator_used.emit(str(detail["id"]), str(detail["script"]))
@@ -2670,6 +2674,7 @@ func _build_gameplay_screens() -> void:
 	_gameplay_screens = GameplayScreens.new()
 	_gameplay_screens.name = "GameplayScreens"
 	_gameplay_screens.closed.connect(_close_gameplay_screen)
+	_gameplay_screens.inventory_transfer_requested.connect(_transfer_inventory_item)
 	add_child(_gameplay_screens)
 
 
@@ -2691,6 +2696,9 @@ func _open_gameplay_screen(page: String) -> void:
 	if _opened_inventory_owner.is_empty() and is_instance_valid(runtime) \
 			and runtime.has_method("get_tes3_player_inventory"):
 		inventory_items = runtime.call("get_tes3_player_inventory")
+	elif not _opened_inventory_key.is_empty() and is_instance_valid(runtime) \
+			and runtime.has_method("get_tes3_container_inventory"):
+		inventory_items = runtime.call("get_tes3_container_inventory", _opened_inventory_key)
 	var profile := {
 		"character_name": str(player.get_meta("character_name", "Player")) if player != null else "Player",
 		"race_name": str(player.get_meta("character_race_name", "")) if player != null else "",
@@ -2708,6 +2716,8 @@ func _open_gameplay_screen(page: String) -> void:
 		"skills": player.skills if player != null else {},
 		"inventory": inventory_items,
 		"inventory_owner": _opened_inventory_owner,
+		"inventory_key": _opened_inventory_key,
+		"inventory_owned_by_other": _opened_inventory_owned_by_other,
 		"debug_view": debug_mode,
 	}
 	_gameplay_screens.open(page, profile, runtime)
@@ -2722,6 +2732,10 @@ func _close_gameplay_screen() -> void:
 	if _gameplay_screens == null or not _gameplay_screens.visible:
 		return
 	_gameplay_screens.hide()
+	_opened_inventory = []
+	_opened_inventory_owner = ""
+	_opened_inventory_key = ""
+	_opened_inventory_owned_by_other = false
 	if _gameplay_screen_from_pause:
 		_gameplay_screen_from_pause = false
 		_hud_root.hide()
@@ -2736,6 +2750,25 @@ func _close_gameplay_screen() -> void:
 	if _on_foot and player != null:
 		player.active = true
 	_set_touch_gameplay_active(_on_foot and not _free_camera_enabled)
+
+
+func _transfer_inventory_item(item_id: String, count: int, take_from_container: bool) -> void:
+	if _opened_inventory_key.is_empty() or runtime == null \
+			or not runtime.has_method("transfer_tes3_container_item"):
+		_gameplay_screens.update_inventory(_opened_inventory,
+			"This inventory cannot be changed in the current runtime.")
+		return
+	var result: Dictionary = runtime.call("transfer_tes3_container_item",
+		_opened_inventory_key, item_id, count, take_from_container)
+	var current_inventory: Array = runtime.call(
+		"get_tes3_container_inventory", _opened_inventory_key)
+	if not bool(result.get("ok", false)):
+		_gameplay_screens.update_inventory(current_inventory,
+			str(result.get("error", "Item transfer failed.")))
+		return
+	_opened_inventory = result.get("container_inventory", current_inventory)
+	_gameplay_screens.update_inventory(_opened_inventory,
+		"Moved %d × %s." % [count, item_id])
 	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:

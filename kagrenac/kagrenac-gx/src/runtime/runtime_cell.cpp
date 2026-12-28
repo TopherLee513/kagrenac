@@ -977,24 +977,50 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             }
             const auto& content_inventory = !ref.inventory.empty() ? ref.inventory
                 : info ? info->inventory : ref.inventory;
-            godot::Array target_inventory;
-            for (const auto& [item_id, count] : content_inventory) {
-                godot::Dictionary item;
-                item["id"] = std_to_gd(item_id);
-                item["count"] = count;
-                if (const auto item_info = inspections.find(lower_copy(item_id)); item_info != inspections.end()) {
-                    item["name"] = std_to_gd(item_info->second.name.empty() ? item_id : item_info->second.name);
-                    item["icon_path"] = std_to_gd(item_info->second.icon_path);
-                    if (item_info->second.has_item_stats) {
-                        item["weight"] = item_info->second.weight;
-                        item["value"] = item_info->second.value;
+            const bool inventory_bearing = info && (info->kind == "container"
+                || info->kind == "actor" || info->kind == "creature");
+            const std::string container_key = ref.source_plugin + ":"
+                + std::to_string(ref.refr_index) + ":"
+                + (cell->is_interior ? cell->editor_id : cell->grid_key());
+            const bool has_inventory = inventory_bearing || !content_inventory.empty();
+            auto inventory_it = m_tes3_container_inventories.end();
+            if (has_inventory) {
+                auto inserted = m_tes3_container_inventories.try_emplace(container_key);
+                inventory_it = inserted.first;
+                if (inserted.second) {
+                    for (const auto& [item_id, count] : content_inventory) {
+                        if (count <= 0) continue;
+                        std::string error;
+                        if (!inventory_it->second.add({item_id, count, {}, {}, {}},
+                                m_tes3_item_catalog, error)) {
+                            godot::UtilityFunctions::push_warning(
+                                "GodowindRuntime: ignored invalid container stack "
+                                + std_to_gd(item_id) + ": " + std_to_gd(error));
+                        }
                     }
                 }
-                target_inventory.push_back(item);
+            }
+            godot::Array target_inventory;
+            if (inventory_it != m_tes3_container_inventories.end()) {
+                for (const auto& stack : inventory_it->second.stacks()) {
+                    const auto& item_id = stack.item_id;
+                    godot::Dictionary item;
+                    item["id"] = std_to_gd(item_id);
+                    item["count"] = stack.count;
+                    if (const auto item_info = inspections.find(lower_copy(item_id)); item_info != inspections.end()) {
+                        item["name"] = std_to_gd(item_info->second.name.empty() ? item_id : item_info->second.name);
+                        item["icon_path"] = std_to_gd(item_info->second.icon_path);
+                        if (item_info->second.has_item_stats) {
+                            item["weight"] = item_info->second.weight;
+                            item["value"] = item_info->second.value;
+                        }
+                    }
+                    target_inventory.push_back(item);
+                }
             }
             target["inventory"] = target_inventory;
-            const bool inventory_bearing = info && info->kind == "container";
             target["has_inventory"] = !target_inventory.is_empty() || inventory_bearing;
+            if (has_inventory) target["container_key"] = std_to_gd(container_key);
             target["locked"] = ref.lock_level > 0;
             target["lock_level"] = ref.lock_level;
             target["source_plugin"] = std_to_gd(ref.source_plugin);

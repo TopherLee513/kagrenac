@@ -88,6 +88,7 @@
 #include <array>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -305,6 +306,10 @@ void GodowindRuntime::_bind_methods() {
         DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()), DEFVAL(false), DEFVAL(false));
     ClassDB::bind_method(D_METHOD("get_tes3_player_inventory"),
         &GodowindRuntime::get_tes3_player_inventory);
+    ClassDB::bind_method(D_METHOD("get_tes3_container_inventory", "container_key"),
+        &GodowindRuntime::get_tes3_container_inventory);
+    ClassDB::bind_method(D_METHOD("transfer_tes3_container_item", "container_key", "item_id",
+        "count", "take_from_container"), &GodowindRuntime::transfer_tes3_container_item);
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
@@ -1083,6 +1088,57 @@ godot::Array GodowindRuntime::get_tes3_player_inventory() const {
     return result;
 }
 
+godot::Array GodowindRuntime::get_tes3_container_inventory(const godot::String& container_key) const {
+    godot::Array result;
+    const auto found = m_tes3_container_inventories.find(gd_to_std(container_key));
+    if (found == m_tes3_container_inventories.end()) return result;
+    for (const auto& stack : found->second.stacks()) {
+        godot::Dictionary item;
+        item["id"] = std_to_gd(stack.item_id);
+        item["count"] = stack.count;
+        item["owner_id"] = std_to_gd(stack.owner_id);
+        if (const auto* definition = m_tes3_item_catalog.find(stack.item_id)) {
+            item["name"] = std_to_gd(definition->name);
+            item["weight"] = definition->weight;
+            item["value"] = definition->value;
+            item["icon_path"] = std_to_gd(definition->icon_path);
+            item["model_path"] = std_to_gd(definition->model_path);
+            item["kind"] = static_cast<int>(definition->kind);
+        }
+        result.push_back(item);
+    }
+    return result;
+}
+
+godot::Dictionary GodowindRuntime::transfer_tes3_container_item(
+        const godot::String& container_key, const godot::String& item_id,
+        int32_t count, bool take_from_container) {
+    godot::Dictionary result;
+    result["ok"] = false;
+    if (m_game_id != "tes3" || !m_world_loaded) {
+        result["error"] = "Load a Morrowind world before transferring inventory items.";
+        return result;
+    }
+    const auto found = m_tes3_container_inventories.find(gd_to_std(container_key));
+    if (found == m_tes3_container_inventories.end()) {
+        result["error"] = "That container is no longer loaded.";
+        return result;
+    }
+    std::string error;
+    const bool transferred = take_from_container
+        ? wraithguard::tes3::transfer_items(found->second, m_tes3_player_inventory,
+            gd_to_std(item_id), count, m_tes3_item_catalog,
+            std::numeric_limits<float>::infinity(), error)
+        : wraithguard::tes3::transfer_items(m_tes3_player_inventory, found->second,
+            gd_to_std(item_id), count, m_tes3_item_catalog,
+            std::numeric_limits<float>::infinity(), error);
+    result["ok"] = transferred;
+    if (!transferred) result["error"] = std_to_gd(error);
+    result["player_inventory"] = get_tes3_player_inventory();
+    result["container_inventory"] = get_tes3_container_inventory(container_key);
+    return result;
+}
+
 bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins) {
     m_last_error.clear();
     m_world_loaded = false;
@@ -1102,6 +1158,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_model_index = {};
     m_tes3_item_catalog = {};
     m_tes3_player_inventory = {};
+    m_tes3_container_inventories.clear();
     if (m_game_id != "tes3") return load_tes4_plugins(selected_plugins);
     BakedWorldCache baked_cache;
     if (load_baked_world_cache(m_game_id, selected_plugins, baked_cache)) {

@@ -110,13 +110,13 @@ migration. See [architecture](../ARCHITECTURE.md) and
 ## Inventory
 
 - [x] Keening parses CONT definitions and NPC/CREA inventory fields
-- [ ] Spawn/query CONT records as mutable runtime container instances
-- [ ] NPC and creature inventories
-- [ ] Item definitions and instances
-- [ ] Stack splitting and merging
-- [ ] Atomic transfers
+- [x] Spawn/query placed TES3 container references as mutable per-reference runtime inventories seeded from the resolved reference/base inventory; runtime smoke is still needed against retail containers
+- [ ] NPC and creature inventory screens and actor-specific transfer rules
+- [x] Wraithguard item-definition catalog and mutable inventory stack model; Godowind runtime exposes player inventory and item metadata
+- [x] Wraithguard stack splitting and merging; Godowind can take a full selected container stack into the player inventory
+- [x] Atomic, capacity-checked Wraithguard transfer; Godowind provides runtime container-to-player transfer (no save persistence yet)
 - [ ] Equipment slots
-- [ ] Ownership
+- [ ] Ownership and crime behavior; ownership metadata drives red labels and blocks transfers from owned containers/stacks until theft rules are implemented
 - [ ] Condition and charges
 - [ ] Pickup and dropping
 - [ ] Capacity and encumbrance
@@ -148,7 +148,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [x] Pause menu with Escape/controller Start, Resume, New Game, Save, Load, Main Menu, Launcher, Options, Debug, and Quit actions; Save/Load writing and restoration remain unimplemented
 - [x] Debug panel exposes runtime status and latest error; F3 marker toggle and debug `U` unlock remain available
 - [x] PlayerScreen displays available attribute and skill dictionaries plus known character name/race/class/birthsign fields (calculated game-rule values remain open)
-- [x] TES3 item records expose inventory ITEX icons and world MODL separately. Armor/clothing preserve gendered BNAM/CNAM equipment body-part meshes; the Inventory UI loads each item's icon through loose/BSA asset lookup. Wraithguard inventory supports stacks, weight, atomic transfers, and capacity checks; Godowind exposes an in-memory player inventory and basic AddItem/RemoveItem script actions. ESS inventory restoration, inventory transfers in UI, persistent saves, and actual equipment selection/rendering remain open
+- [x] TES3 item records expose inventory ITEX icons and world MODL separately. Armor/clothing preserve gendered BNAM/CNAM equipment body-part meshes; the Inventory UI loads each item's icon through loose/BSA asset lookup. Wraithguard inventory supports stacks, weight, atomic transfers, and capacity checks; Godowind exposes in-memory player and per-reference container inventories, UI take-stack action, and basic AddItem/RemoveItem script actions. Ownership transfers are blocked pending crime rules; ESS inventory restoration, persistent saves, NPC/creature inventory UI, and actual equipment selection/rendering remain open
 - [x] Resolve NPC and player base body-part records by effective race, gender, and part slot; assembled BODY records take precedence over the NPC's generic MODL, latest BODY records override earlier records by slot, and repeated model paths are instantiated once for full-body replacers. Fallback actor capsule sizing now uses decoded body-part mesh bounds; skinning, equipment-driven submesh swaps, and retail collision/animation validation remain open
 - [ ] Diseases, buffs and debuffs
 - [ ] Two-inventory transfer screen
