@@ -169,12 +169,36 @@ std::vector<AnimationBinding> bind_animation(const sunder::scene::Scene& scene,
                                 static_cast<std::int32_t>(node - scene.nodes.begin())});
         }
     };
+    const auto bind_spline_tracks = [&](const std::vector<sunder::KFSplineTrack>& tracks,
+                                        std::size_t animation_index) {
+        for (std::size_t track_index = 0; track_index < tracks.size(); ++track_index) {
+            const auto& track = tracks[track_index];
+            const std::string wanted = canonical(track.target_name);
+            const auto node = std::find_if(scene.nodes.begin(), scene.nodes.end(), [&](const sunder::scene::Node& candidate) {
+                return canonical(candidate.name) == wanted;
+            });
+            if (node == scene.nodes.end()) {
+                diagnostics.push_back({ContentIssue::MissingAnimationTarget, track.target_name,
+                                       "KF B-spline track has no matching node in the NIF scene"});
+                continue;
+            }
+            AnimationBinding binding;
+            binding.animation_index = animation_index;
+            binding.target_node = static_cast<std::int32_t>(node - scene.nodes.begin());
+            binding.spline_track = true;
+            binding.spline_track_index = track_index;
+            bindings.push_back(binding);
+        }
+    };
     if (animation.animation.animations.empty()) {
         bind_channels(animation.animation.channels, 0);
+        bind_spline_tracks(animation.animation.spline_tracks, 0);
     } else {
         for (std::size_t animation_index = 0;
              animation_index < animation.animation.animations.size(); ++animation_index) {
             bind_channels(animation.animation.animations[animation_index].channels, animation_index);
+            bind_spline_tracks(animation.animation.animations[animation_index].spline_tracks,
+                               animation_index);
         }
     }
     return bindings;

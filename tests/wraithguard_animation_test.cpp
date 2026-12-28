@@ -75,28 +75,38 @@ int main(int argc, char** argv) {
     node.name = "bip01";
     scene.nodes.push_back(node);
     std::vector<wraithguard::ContentDiagnostic> diagnostics;
+    sunder::KFSplineTrack spline_track;
+    spline_track.target_name = "BIP01";
+    animation.animation.spline_tracks.push_back(spline_track);
     const auto bindings = wraithguard::bind_animation(scene, animation, diagnostics);
-    if (bindings.size() != 1 || bindings[0].animation_index != 0 ||
+    if (bindings.size() != 2 || bindings[0].animation_index != 0 ||
         bindings[0].channel_index != 0 || bindings[0].target_node != 0 ||
+        bindings[0].spline_track || !bindings[1].spline_track ||
+        bindings[1].spline_track_index != 0 || bindings[1].target_node != 0 ||
         !diagnostics.empty()) return 4;
 
     sunder::KFAnimation walk;
     walk.name = "Walk";
     walk.channels = animation.animation.channels;
+    walk.spline_tracks = animation.animation.spline_tracks;
     sunder::KFAnimation idle;
     idle.name = "Idle";
     idle.channels = animation.animation.channels;
+    idle.spline_tracks = animation.animation.spline_tracks;
     animation.animation.animations = {walk, idle};
     const auto multi_clip_bindings = wraithguard::bind_animation(scene, animation, diagnostics);
-    if (multi_clip_bindings.size() != 2 || multi_clip_bindings[0].animation_index != 0 ||
-        multi_clip_bindings[1].animation_index != 1 || multi_clip_bindings[0].channel_index != 0 ||
-        multi_clip_bindings[1].channel_index != 0 || !diagnostics.empty()) return 6;
+    if (multi_clip_bindings.size() != 4 || multi_clip_bindings[0].animation_index != 0 ||
+        multi_clip_bindings[1].animation_index != 0 || multi_clip_bindings[2].animation_index != 1 ||
+        multi_clip_bindings[3].animation_index != 1 || multi_clip_bindings[0].channel_index != 0 ||
+        multi_clip_bindings[2].channel_index != 0 || !multi_clip_bindings[1].spline_track ||
+        !multi_clip_bindings[3].spline_track || !diagnostics.empty()) return 6;
     animation.animation.animations.clear();
 
     scene.nodes.clear();
     const auto unmatched = wraithguard::bind_animation(scene, animation, diagnostics);
-    if (!unmatched.empty() || diagnostics.size() != 1 ||
-        diagnostics[0].issue != wraithguard::ContentIssue::MissingAnimationTarget) return 5;
+    if (!unmatched.empty() || diagnostics.size() != 2 ||
+        diagnostics[0].issue != wraithguard::ContentIssue::MissingAnimationTarget ||
+        diagnostics[1].issue != wraithguard::ContentIssue::MissingAnimationTarget) return 5;
     fs::remove_all(root, ec);
     std::cout << "Wraithguard KF assembly PASS\n";
     return 0;

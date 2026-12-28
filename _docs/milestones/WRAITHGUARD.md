@@ -29,6 +29,10 @@ Godowind owns its Godot project and UI/runtime presentation.
   and per-cell scenes.
 - [x] Provide pipeline/build-mode smoke coverage and core content/actor/save
   tests.
+- [x] Bind TES4+ KF B-spline transform tracks to case-insensitive NIF scene
+  node names and return clip/track/node indices to portable consumers. Missing
+  targets produce diagnostics. Sunder retains the basis handles and control
+  points; basis evaluation, Godot playback, and actor validation remain open.
 - [x] Keep Wraithguard core, TES3, and TES4-family sources in separate CMake
   object/archive targets and keep the Godot adapter as an optional subproject.
   Portable family builds therefore avoid compiling Godot adapter code; a

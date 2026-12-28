@@ -40,6 +40,8 @@ struct AnimationBinding {
     std::size_t animation_index = 0;
     std::size_t channel_index = 0;
     std::int32_t target_node = -1;
+    bool spline_track = false;
+    std::size_t spline_track_index = 0;
 };
 
 /** Normalize separators, leading relative markers, and ASCII path case. */
