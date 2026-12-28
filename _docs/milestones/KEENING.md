@@ -34,6 +34,7 @@ and must be removed from parser dispatch. The linked library remains
 - [x] Decompress TES4 compressed records with bounded output and require the decoded byte count to match the declared size; cover valid compressed data and mismatched-size rejection in `keening_tes4_oblivion_parser`.
 - [x] Decode typed TES4 subrecord integers and floats explicitly as little-endian values, independent of host byte order; cover unsigned, signed, and IEEE-754 values in `keening_tes4_oblivion_parser`.
 - [x] Decode TES4 plugin, record, and GRUP header integers explicitly as little-endian values; cover the probed header size, record FormID, compression flag, and GRUP-derived fields in `keening_tes4_oblivion_parser`.
+- [x] Provide a TES4 CELL-scoped read that returns all CELL metadata plus shared records and references for the requested CELL in two file scans; synthetic coverage verifies multiple CELLs remain indexed while non-target references stay filtered.
 - [x] Allow explicit TES4-family identity hints for the current Wraithguard integration when the shared `TES4` magic is ambiguous (transitional API; removal is planned below).
 - [x] Share the raw 32-bit `keening::FormID` between the format-neutral record container and `keening::tes4::FormID`; typed TES4 cell references retain both placed-reference and base-record IDs unchanged.
 - [x] Build and test the Keening core independently of Godot.

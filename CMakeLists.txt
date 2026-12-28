@@ -134,15 +134,7 @@ if(ENABLE_CLI)
     add_subdirectory(kagrenac/workshop)
 endif()
 
-# Godot packaging installs every target into the selected platform prefix.
-# Make sure the optional Workshop executables exist before the install script runs.
-if(ENABLE_GODOT AND TARGET godowind_project)
-    foreach(_install_target IN ITEMS vivec vivec-gui)
-        if(TARGET ${_install_target})
-            add_dependencies(godowind_project ${_install_target})
-        endif()
-    endforeach()
-endif()
+# Staging the Godowind project is independent of Workshop CLI/TUI builds.
 
 if(ENABLE_TESTS AND BUILD_TESTING)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tests/CMakeLists.txt")

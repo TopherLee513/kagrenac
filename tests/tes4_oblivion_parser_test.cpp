@@ -1708,6 +1708,14 @@ int main(int argc, char** argv) {
             {printable_cell_form_id, 0x43}, game));
         assert(id_reader.records_of_type("CELL").size() == 2);
         assert(id_reader.records_of_type("REFR").size() == 2);
+
+        keening::ESMReader metadata_reader;
+        assert(metadata_reader.load_types_for_cell_with_all_cells(
+            scoped_path.string(), {"CELL", "REFR", "STAT"}, "TestCell", game));
+        assert(metadata_reader.records_of_type("CELL").size() == 2);
+        assert(metadata_reader.records_of_type("REFR").size() == 1);
+        assert(metadata_reader.records_of_type("REFR").front()->parent_form_id == printable_cell_form_id);
+        assert(metadata_reader.records_of_type("STAT").size() == 1);
         fs::remove(scoped_path);
     }
 

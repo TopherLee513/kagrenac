@@ -647,9 +647,12 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
                             return static_cast<char>(std::tolower(ch));
                         });
                     }
-                    if (m_cell_editor_id_filters.count(editor_id) != 0) {
+                    const bool is_target = m_cell_editor_id_filters.count(editor_id) != 0;
+                    if (is_target) {
                         m_cell_filter_form_ids.insert(rec.form_id);
                         m_cell_filter_matched_editor_ids.insert(editor_id);
+                    }
+                    if (is_target || m_collect_all_cell_metadata) {
                         m_records.push_back(std::move(rec));
                         invalidate_record_index();
                     }
@@ -855,6 +858,18 @@ bool ESMReader::load_types_for_cell(const std::string& file_path, const std::set
 
 bool ESMReader::load_types_for_cells(const std::string& file_path, const std::set<std::string>& types,
                                      const std::set<std::string>& cell_editor_ids, GameId game_hint) {
+    return load_types_for_cells_impl(file_path, types, cell_editor_ids, game_hint, false);
+}
+
+bool ESMReader::load_types_for_cell_with_all_cells(
+        const std::string& file_path, const std::set<std::string>& types,
+        const std::string& cell_editor_id, GameId game_hint) {
+    return load_types_for_cells_impl(file_path, types, {cell_editor_id}, game_hint, true);
+}
+
+bool ESMReader::load_types_for_cells_impl(const std::string& file_path,
+        const std::set<std::string>& types, const std::set<std::string>& cell_editor_ids,
+        GameId game_hint, bool include_all_cells) {
     if (game_hint != GameId::Tes4 && game_hint != GameId::Fo3 && game_hint != GameId::Fnv) {
         m_error = "CELL-scoped loading requires a TES4-family game hint";
         return false;
@@ -872,12 +887,14 @@ bool ESMReader::load_types_for_cells(const std::string& file_path, const std::se
     m_cell_filter_matched_editor_ids.clear();
     m_cell_filter_form_ids.clear();
     m_collecting_cell_filter_ids = true;
+    m_collect_all_cell_metadata = include_all_cells;
     const std::set<std::string> cell_types{"CELL"};
     if (!load_filtered(file_path, &cell_types, game_hint)) {
         m_cell_editor_id_filters.clear();
         m_cell_filter_matched_editor_ids.clear();
         m_cell_filter_form_ids.clear();
         m_collecting_cell_filter_ids = false;
+        m_collect_all_cell_metadata = false;
         return false;
     }
     m_collecting_cell_filter_ids = false;
@@ -886,13 +903,27 @@ bool ESMReader::load_types_for_cells(const std::string& file_path, const std::se
         m_cell_editor_id_filters.clear();
         m_cell_filter_matched_editor_ids.clear();
         m_cell_filter_form_ids.clear();
+        m_collect_all_cell_metadata = false;
         return false;
     }
-    const bool loaded = load_types_for_cell_ids(file_path, types, m_cell_filter_form_ids, game_hint);
+
+    std::vector<ESMRecord> all_cells;
+    if (include_all_cells) all_cells = std::move(m_records);
+    auto scoped_types = types;
+    if (include_all_cells) scoped_types.erase("CELL");
+    bool loaded = load_types_for_cell_ids(file_path, scoped_types, m_cell_filter_form_ids, game_hint);
+    if (loaded && include_all_cells) {
+        auto scoped_records = std::move(m_records);
+        m_records = std::move(all_cells);
+        m_records.reserve(m_records.size() + scoped_records.size());
+        for (auto& record : scoped_records) m_records.push_back(std::move(record));
+        invalidate_record_index();
+    }
     m_cell_editor_id_filters.clear();
     m_cell_filter_matched_editor_ids.clear();
     m_cell_filter_form_ids.clear();
     m_collecting_cell_filter_ids = false;
+    m_collect_all_cell_metadata = false;
     return loaded;
 }
 

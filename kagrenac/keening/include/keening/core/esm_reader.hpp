@@ -53,6 +53,11 @@ public:
     /** Load shared types and placed references for a batch of TES4-family CELL EDIDs in one GRUP scan. */
     bool load_types_for_cells(const std::string& file_path, const std::set<std::string>& types,
                               const std::set<std::string>& cell_editor_ids, GameId game_hint);
+    /** Load all CELL records, shared types, and placed references for selected CELL EDIDs in two scans. */
+    bool load_types_for_cell_with_all_cells(const std::string& file_path,
+                                            const std::set<std::string>& types,
+                                            const std::string& cell_editor_id,
+                                            GameId game_hint);
     /** Load shared types and placed references for known TES4-family CELL FormIDs in one scan. */
     bool load_types_for_cell_ids(const std::string& file_path, const std::set<std::string>& types,
                                  const std::set<uint32_t>& cell_form_ids, GameId game_hint);
@@ -103,6 +108,7 @@ private:
     std::set<std::string> m_cell_filter_matched_editor_ids;
     std::set<uint32_t> m_cell_filter_form_ids;
     bool m_collecting_cell_filter_ids = false;
+    bool m_collect_all_cell_metadata = false;
 
     bool read_exact(std::ifstream& f, void* buf, size_t n);
 
@@ -116,6 +122,10 @@ private:
     void invalidate_record_index() { m_records_by_type_dirty = true; }
     bool load_filtered(const std::string& file_path, const std::set<std::string>* filter,
                        GameId game_hint = GameId::Unknown);
+    bool load_types_for_cells_impl(const std::string& file_path,
+                                   const std::set<std::string>& types,
+                                   const std::set<std::string>& cell_editor_ids,
+                                   GameId game_hint, bool include_all_cells);
     bool walk_tes4(std::ifstream& f, const std::set<std::string>* filter, int depth,
                   std::streamoff end_pos = -1, uint32_t parent_form_id = 0,
                   std::vector<Tes4GroupHeader> group_path = {},

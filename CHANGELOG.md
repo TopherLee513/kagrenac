@@ -8,6 +8,14 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Keep `godowind_project` staging independent of the optional Workshop CLI/TUI
+  executables, so rebuilding the Godot app does not compile unrelated command
+  line targets.
+- Reduce TES4 CELL-scoped plugin loading from three full scans to two by
+  collecting destination CELL metadata alongside the requested cell's scoped
+  content. The installed Oblivion master loaded the Imperial Dungeon test cell
+  in 78.4 seconds total; complete startup, shutdown, and traversal performance
+  still need work.
 - Decode TES4+ constant/step interpolation keys, export them as glTF `STEP`, and retain multi-sequence KFs as separate glTF animations. Retail audits parse all 11,043 KF files across installed Oblivion, Fallout 3, and New Vegas base/DLC BSAs; sampled playback realization for the 257,559 channel entries, skeleton binding, and runtime playback remain incomplete.
 - Categorize unsupported TES4+ KF channels by interpolator/data block and preserve those counts in glTF scene/animation extras, including files whose unsupported tracks produce no glTF channels.
 - Decode TES4+ `NiBSplineTransformInterpolator` and `NiBSplineCompTransformInterpolator` bindings, base transforms, handles, and available float/dequantized control points. Preserve them and missing basis-link state in glTF scene extras. The 11,043-file audit records 241,564 spline tracks, 3,065 with missing basis references; New Vegas retail `2hrunequip.kf` verifies 51 spline tracks and the exported extras. Curves are not sampled into playback keys yet.

@@ -861,30 +861,16 @@ bool GodowindRuntime::load_tes4_plugins(const godot::PackedStringArray& selected
     bool semantic_ok = true;
     const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
         : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
-    // Cell-scoped exploration still needs a FormID -> editor ID/grid lookup
-    // for XTEL door destinations. Read only CELL records first; the main pass
-    // below continues to load placed references only for the requested cell.
-    if (!cell_editor_id.empty()) {
-        static const std::set<std::string> cell_metadata_types = {"CELL"};
-        for (const auto& name : m_plugin_load_order) {
-            const fs::path path = fs::path(m_data_files) / name;
-            keening::ESMReader reader;
-            if (!reader.load_types(path.string(), cell_metadata_types, game)) {
-                m_last_error = "Failed to index CELL destinations from " + name + ": " + reader.last_error();
-                return false;
-            }
-            if (!tes4_parser.parse_layer(reader, m_tes4_world)) {
-                m_last_error = "Failed to interpret CELL destination metadata in " + name;
-                return false;
-            }
-        }
-    }
+    // The CELL-scoped reader returns global CELL metadata and references for
+    // the requested CELL together. This keeps XTEL destination lookups intact
+    // while avoiding a separate full-plugin CELL scan.
     for (const auto& name : m_plugin_load_order) {
         const fs::path path = fs::path(m_data_files) / name;
         keening::ESMReader reader;
         const bool parsed = cell_editor_id.empty()
             ? reader.load_types(path.string(), runtime_record_types, game)
-            : reader.load_types_for_cell(path.string(), runtime_record_types, cell_editor_id, game);
+            : reader.load_types_for_cell_with_all_cells(
+                path.string(), runtime_record_types, cell_editor_id, game);
         if (!parsed) {
             m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
             return false;
