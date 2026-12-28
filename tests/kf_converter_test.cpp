@@ -232,6 +232,18 @@ int main() {
     spline_float_track.multiplier = 2.0f;
     spline_float_track.control_points = {0.75f, 1.25f};
     spline_clip.spline_float_tracks.push_back(spline_float_track);
+    sunder::KFSplinePoint3Track spline_point3_track;
+    spline_point3_track.target_name = "Bip01";
+    spline_point3_track.interpolator_type = "NiBSplineCompPoint3Interpolator";
+    spline_point3_track.base_value = {0.5f, 1.0f, 1.5f};
+    spline_point3_track.control_point_count = 1;
+    spline_point3_track.data_offset = 6;
+    spline_point3_track.spline_data_block = 7;
+    spline_point3_track.basis_data_block = 8;
+    spline_point3_track.bias = 0.25f;
+    spline_point3_track.multiplier = 0.75f;
+    spline_point3_track.control_points = {2.0f, 3.0f, 4.0f};
+    spline_clip.spline_point3_tracks.push_back(spline_point3_track);
     spline_info.animations.push_back(spline_clip);
     const auto spline_out = std::filesystem::temp_directory_path() / "kagrenac-spline-kf-test.anim.gltf";
     if (!converter.to_gltf(spline_info, spline_out.string())) return 17;
@@ -247,6 +259,8 @@ int main() {
         spline_text.find("\"point3_tracks\"") == std::string::npos ||
         spline_text.find("\"spline_float_tracks\"") == std::string::npos ||
         spline_text.find("\"interpolator_type\": \"NiBSplineCompFloatInterpolator\"") == std::string::npos ||
+        spline_text.find("\"spline_point3_tracks\"") == std::string::npos ||
+        spline_text.find("\"interpolator_type\": \"NiBSplineCompPoint3Interpolator\"") == std::string::npos ||
         spline_points.find("1.0") == std::string::npos || spline_points.find("2.0") == std::string::npos ||
         spline_points.find("3.0") == std::string::npos) {
         std::cerr << "KF spline extras missing expected metadata: " << spline_text << '\n';

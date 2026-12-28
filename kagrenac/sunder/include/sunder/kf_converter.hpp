@@ -130,6 +130,23 @@ struct KFSplineFloatTrack {
     std::vector<float> control_points;
 };
 
+struct KFSplinePoint3Track {
+    std::string target_name;
+    std::string interpolator_type;
+    float start_time = 0.0f;
+    float stop_time = 0.0f;
+    std::array<float, 3> base_value{};
+    uint32_t control_point_count = 0;
+    uint32_t data_offset = 0xffffffffu;
+    int32_t spline_data_block = -1;
+    int32_t basis_data_block = -1;
+    bool missing_spline_data_reference = false;
+    bool missing_basis_data_reference = false;
+    float bias = 0.0f;
+    float multiplier = 1.0f;
+    std::vector<float> control_points;
+};
+
 struct KFAnimation {
     std::string name;
     std::vector<KFChannel> channels;
@@ -139,6 +156,7 @@ struct KFAnimation {
     std::vector<KFBoolTrack> bool_tracks;
     std::vector<KFPoint3Track> point3_tracks;
     std::vector<KFSplineFloatTrack> spline_float_tracks;
+    std::vector<KFSplinePoint3Track> spline_point3_tracks;
     uint32_t unsupported_channel_count = 0;
     std::vector<std::pair<std::string, uint32_t>> unsupported_channel_reasons;
     float start_time = 0.0f;
@@ -158,6 +176,7 @@ struct KFInfo {
     std::vector<KFBoolTrack> bool_tracks;
     std::vector<KFPoint3Track> point3_tracks;
     std::vector<KFSplineFloatTrack> spline_float_tracks;
+    std::vector<KFSplinePoint3Track> spline_point3_tracks;
     /** All TES4+ NiControllerSequence clips. Legacy top-level fields mirror the first clip. */
     std::vector<KFAnimation> animations;
     uint32_t unsupported_channel_count = 0;

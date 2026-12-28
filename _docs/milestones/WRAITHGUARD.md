@@ -42,6 +42,10 @@ Godowind owns its Godot project and UI/runtime presentation.
   `PreparedAnimation` through the owned `sunder::KFInfo`; Sunder's retail audit
   confirms the data is present in glTF extras. Curve evaluation and property
   binding remain open.
+- [x] Keep TES4+ compressed B-spline point-vector tracks, their base values,
+  control points, offsets, quantization values, and missing-reference state in
+  `PreparedAnimation` through the owned `sunder::KFInfo`. Sunder parses all 525
+  retail tracks; curve evaluation and property binding remain open.
 - [x] Keep Wraithguard core, TES3, and TES4-family sources in separate CMake
   object/archive targets and keep the Godot adapter as an optional subproject.
   Portable family builds therefore avoid compiling Godot adapter code; a

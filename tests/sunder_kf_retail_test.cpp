@@ -45,6 +45,7 @@ int main(int argc, char** argv) {
     std::size_t parsed_bool_tracks = 0;
     std::size_t parsed_point3_tracks = 0;
     std::size_t parsed_spline_float_tracks = 0;
+    std::size_t parsed_spline_point3_tracks = 0;
     std::map<std::string, std::size_t> unsupported_reasons;
     std::map<std::string, std::size_t> failures;
     std::map<std::string, std::vector<std::string>> failure_samples;
@@ -65,6 +66,7 @@ int main(int argc, char** argv) {
         std::size_t archive_bool_tracks = 0;
         std::size_t archive_point3_tracks = 0;
         std::size_t archive_spline_float_tracks = 0;
+        std::size_t archive_spline_point3_tracks = 0;
         for (const auto& path : paths) {
             if (!lower(path).ends_with(".kf")) continue;
             if (entry_filter && lower(path) != wanted_entry) continue;
@@ -123,6 +125,8 @@ int main(int argc, char** argv) {
                 archive_point3_tracks += animation.point3_tracks.size();
                 parsed_spline_float_tracks += animation.spline_float_tracks.size();
                 archive_spline_float_tracks += animation.spline_float_tracks.size();
+                parsed_spline_point3_tracks += animation.spline_point3_tracks.size();
+                archive_spline_point3_tracks += animation.spline_point3_tracks.size();
             }
             if (info.animations.empty()) {
                 parsed_spline_tracks += info.spline_tracks.size();
@@ -135,15 +139,18 @@ int main(int argc, char** argv) {
                 archive_point3_tracks += info.point3_tracks.size();
                 parsed_spline_float_tracks += info.spline_float_tracks.size();
                 archive_spline_float_tracks += info.spline_float_tracks.size();
+                parsed_spline_point3_tracks += info.spline_point3_tracks.size();
+                archive_spline_point3_tracks += info.spline_point3_tracks.size();
             }
             for (const auto& [reason, count] : info.unsupported_channel_reasons)
                 unsupported_reasons[reason] += count;
             if (entry_filter && (!info.spline_tracks.empty() || !info.float_tracks.empty() ||
                 !info.bool_tracks.empty() || !info.point3_tracks.empty() || !info.spline_float_tracks.empty() ||
+                !info.spline_point3_tracks.empty() ||
                 std::any_of(info.animations.begin(), info.animations.end(), [](const auto& animation) {
                     return !animation.spline_tracks.empty() || !animation.float_tracks.empty() ||
                         !animation.bool_tracks.empty() || !animation.point3_tracks.empty() ||
-                        !animation.spline_float_tracks.empty();
+                        !animation.spline_float_tracks.empty() || !animation.spline_point3_tracks.empty();
                 }))) {
                 const auto output = std::filesystem::temp_directory_path() / "kagrenac-retail-kf-audit.gltf";
                 if (!converter.to_gltf(info, output.string())) {
@@ -161,7 +168,9 @@ int main(int argc, char** argv) {
                     (parsed_bool_tracks != 0 && json.find("\"bool_tracks\"") == std::string::npos) ||
                     (parsed_point3_tracks != 0 && json.find("\"point3_tracks\"") == std::string::npos) ||
                     (parsed_spline_float_tracks != 0 &&
-                     json.find("\"spline_float_tracks\"") == std::string::npos)) {
+                     json.find("\"spline_float_tracks\"") == std::string::npos) ||
+                    (parsed_spline_point3_tracks != 0 &&
+                     json.find("\"spline_point3_tracks\"") == std::string::npos)) {
                     std::cerr << "KF auxiliary track data missing from glTF extras for " << path << '\n';
                     return 5;
                 }
@@ -197,6 +206,7 @@ int main(int argc, char** argv) {
                   << " bool_tracks=" << archive_bool_tracks
                   << " point3_tracks=" << archive_point3_tracks
                   << " spline_float_tracks=" << archive_spline_float_tracks
+                  << " spline_point3_tracks=" << archive_spline_point3_tracks
                   << " unsupported_channels=" << archive_unsupported << '\n';
     }
 
@@ -207,6 +217,7 @@ int main(int argc, char** argv) {
               << " parsed_bool_tracks=" << parsed_bool_tracks
               << " parsed_point3_tracks=" << parsed_point3_tracks
               << " parsed_spline_float_tracks=" << parsed_spline_float_tracks
+              << " parsed_spline_point3_tracks=" << parsed_spline_point3_tracks
               << " failed=" << (total - parsed_count) << '\n';
     for (const auto& [reason, count] : unsupported_reasons)
         std::cout << "  unsupported " << count << " x " << reason << '\n';
