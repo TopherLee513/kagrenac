@@ -38,6 +38,9 @@ Godowind owns its Godot project and UI/runtime presentation.
   non-finite height data return explicit status (`wraithguard_tes4_environment`).
   Texture weight resolution remains a separate operation; the Godot adapter
   does not yet realize this mesh into a streamed/baked terrain scene.
+- [x] Resolve a TES4 exterior CELL to its LAND by explicit FormID, then the
+  Keening CELL association, and return geometry, four quadrant texture blends,
+  coordinates, and mismatch diagnostics as one portable cell-terrain value.
 - [x] Provide an optional Godot adapter and pipeline to write Godot resources
   and per-cell scenes.
 - [x] Provide pipeline/build-mode smoke coverage and core content/actor/save

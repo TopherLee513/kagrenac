@@ -63,6 +63,39 @@ int main() {
     assert(wraithguard::tes4::build_land_mesh(land).status
            == wraithguard::tes4::TerrainMeshStatus::NonFiniteHeight);
 
+    keening::tes4::WorldData terrain_world;
+    keening::tes4::CellRecord terrain_cell;
+    terrain_cell.form_id = 0x01000010;
+    terrain_cell.land_id = 0x01000011;
+    terrain_cell.worldspace_id = 0x01000012;
+    terrain_cell.grid_x = 3;
+    terrain_cell.grid_y = -4;
+    terrain_world.cells.push_back(terrain_cell);
+    auto& linked_land = terrain_world.lands.emplace_back();
+    linked_land.form_id = terrain_cell.land_id;
+    linked_land.cell_id = terrain_cell.form_id;
+    linked_land.worldspace_id = terrain_cell.worldspace_id;
+    linked_land.grid_x = terrain_cell.grid_x;
+    linked_land.grid_y = terrain_cell.grid_y;
+    linked_land.has_heights = true;
+    linked_land.heightmap.assign(wraithguard::tes4::land_grid_vertex_count, 12.0f);
+    auto& linked_base = linked_land.layers.emplace_back();
+    linked_base.texture_id = 0x01000013;
+    linked_base.quadrant = 2;
+    terrain_world.lands_by_id[linked_land.form_id] = &linked_land;
+    terrain_world.lands_by_cell_id[terrain_cell.form_id] = &linked_land;
+    const auto cell_terrain = wraithguard::tes4::resolve_cell_terrain(
+        terrain_world, terrain_world.cells.front());
+    assert(cell_terrain.cell_id == terrain_cell.form_id
+        && cell_terrain.land_id == linked_land.form_id
+        && cell_terrain.mesh.status == wraithguard::tes4::TerrainMeshStatus::Ready
+        && cell_terrain.quadrant_blends[2].vertices[0].layers[0].texture_id == linked_base.texture_id
+        && cell_terrain.diagnostics.empty());
+    terrain_world.lands_by_id.clear();
+    const auto fallback_cell_terrain = wraithguard::tes4::resolve_cell_terrain(
+        terrain_world, terrain_world.cells.front());
+    assert(fallback_cell_terrain.mesh.status == wraithguard::tes4::TerrainMeshStatus::Ready);
+
     keening::tes4::WorldData world;
     auto& source = world.waters.emplace_back();
     source.form_id = 0x01000042;

@@ -135,4 +135,42 @@ TerrainMesh build_land_mesh(const keening::tes4::LandRecord& land) {
     return result;
 }
 
+CellTerrain resolve_cell_terrain(const keening::tes4::WorldData& world,
+                                 const keening::tes4::CellRecord& cell) {
+    CellTerrain result;
+    result.cell_id = cell.form_id;
+    result.worldspace_id = cell.worldspace_id;
+    result.grid_x = cell.grid_x;
+    result.grid_y = cell.grid_y;
+
+    const keening::tes4::LandRecord* land = nullptr;
+    if (cell.land_id != 0) {
+        const auto found = world.lands_by_id.find(cell.land_id);
+        if (found != world.lands_by_id.end()) land = found->second;
+    }
+    if (!land) {
+        const auto by_cell = world.lands_by_cell_id.find(cell.form_id);
+        if (by_cell != world.lands_by_cell_id.end()) land = by_cell->second;
+    }
+    if (!land) {
+        result.diagnostics.push_back(cell.land_id != 0
+            ? "CELL LAND FormID is unresolved"
+            : "CELL has no resolved LAND record");
+        return result;
+    }
+
+    result.land_id = land->form_id;
+    if (land->cell_id != 0 && land->cell_id != cell.form_id)
+        result.diagnostics.push_back("LAND owning CELL does not match requested CELL");
+    if (land->worldspace_id != 0 && cell.worldspace_id != 0 &&
+        land->worldspace_id != cell.worldspace_id)
+        result.diagnostics.push_back("LAND worldspace does not match requested CELL");
+    result.mesh = build_land_mesh(*land);
+    if (result.mesh.status != TerrainMeshStatus::Ready)
+        result.diagnostics.push_back("LAND geometry is unavailable or invalid");
+    for (uint8_t quadrant = 0; quadrant < result.quadrant_blends.size(); ++quadrant)
+        result.quadrant_blends[quadrant] = resolve_land_quadrant_blend(*land, quadrant);
+    return result;
+}
+
 } // namespace wraithguard::tes4

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace wraithguard::tes4 {
@@ -53,6 +54,17 @@ struct TerrainQuadrantBlend {
     std::size_t truncated_vertex_layers = 0;
 };
 
+struct CellTerrain {
+    keening::tes4::FormID cell_id = 0;
+    keening::tes4::FormID land_id = 0;
+    keening::tes4::FormID worldspace_id = 0;
+    int32_t grid_x = 0;
+    int32_t grid_y = 0;
+    TerrainMesh mesh;
+    std::array<TerrainQuadrantBlend, 4> quadrant_blends{};
+    std::vector<std::string> diagnostics;
+};
+
 /** Resolve LAND BTXT/ATXT/VTXT data into normalized per-vertex texture weights.
  *
  * VTXT positions address the LAND 33x33 vertex grid. Each 17x17 quadrant
@@ -65,5 +77,9 @@ TerrainQuadrantBlend resolve_land_quadrant_blend(
 
 /** Build 33x33 LAND vertices and upward-wound triangles from Keening's VHGT samples. */
 [[nodiscard]] TerrainMesh build_land_mesh(const keening::tes4::LandRecord& land);
+
+/** Resolve the CELL's linked LAND (or Keening's indexed CELL association) and build its data. */
+[[nodiscard]] CellTerrain resolve_cell_terrain(
+    const keening::tes4::WorldData& world, const keening::tes4::CellRecord& cell);
 
 } // namespace wraithguard::tes4
