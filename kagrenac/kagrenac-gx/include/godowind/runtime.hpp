@@ -105,7 +105,8 @@ public:
     godot::Dictionary execute_tes3_script(const godot::String& script_id,
         const godot::String& event, const godot::Dictionary& local_state = {},
         const godot::Dictionary& journal_state = {},
-        bool menu_mode = false, bool xbox = false);
+        bool menu_mode = false, bool xbox = false,
+        const godot::Dictionary& global_state = {});
     godot::Array get_tes3_player_inventory() const;
     godot::Array get_tes3_container_inventory(const godot::String& container_key) const;
     godot::Dictionary transfer_tes3_container_item(const godot::String& container_key,

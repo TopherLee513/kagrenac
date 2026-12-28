@@ -89,6 +89,29 @@ int main() {
     (void)wraithguard::tes3::execute_basic_script(arithmetic_script, {}, arithmetic_locals);
     assert(arithmetic_locals.at("value") == 3.0);
 
+    keening::tes3::ScriptRecord global_script;
+    global_script.editor_id = "GlobalScript";
+    global_script.source_code = "begin GlobalScript\n"
+        "set quest_started to quest_started + 1\n"
+        "Inc quest_started\n"
+        "if ( quest_started == 2 )\n"
+        "  MessageBox \"Quest global changed\"\n"
+        "endif\n"
+        "end GlobalScript\n";
+    wraithguard::tes3::ScriptContext global_context;
+    global_context.globals["quest_started"] = 0.0;
+    std::unordered_map<std::string, double> global_locals;
+    std::unordered_map<std::string, double> global_values;
+    const auto first_global_actions = wraithguard::tes3::execute_basic_script(
+        global_script, global_context, global_locals, nullptr, &global_values);
+    assert(global_values.at("quest_started") == 2.0);
+    assert(first_global_actions.size() == 1);
+    assert(first_global_actions.front().text == "Quest global changed");
+    const auto second_global_actions = wraithguard::tes3::execute_basic_script(
+        global_script, global_context, global_locals, nullptr, &global_values);
+    assert(global_values.at("quest_started") == 4.0);
+    assert(second_global_actions.empty());
+
     keening::tes3::ScriptRecord item_condition_script;
     item_condition_script.editor_id = "ItemConditionScript";
     item_condition_script.source_code = "begin ItemConditionScript\n"

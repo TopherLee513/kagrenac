@@ -29,6 +29,11 @@ and the linked game and library checklists.
   `GetItemCount` conditions see earlier successful `Player->AddItem` and
   `Player->RemoveItem` commands in the same source script. Sequential action
   ordering is covered by the TES3 quest interpreter test.
+- Keep MWScript local assignments distinct from mutable game globals. `set`
+  updates a declared SCPT local or an existing global, and the Godot script
+  runtime carries changed globals into later event dispatches. Synthetic
+  interpreter coverage and the desktop Godowind build pass; game-specific
+  numeric coercion and the full global-variable model remain open.
 - Build TES4-family exterior regions through the Godot session one tile per
   frame, nearest first, using a single worldspace and the existing 1/2/4 terrain
   LOD tiers. The final region pass reconciles/culls already-built tiles. Retail

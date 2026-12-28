@@ -175,7 +175,7 @@ bool condition_value(const keening::tes3::mwscript::Statement& statement,
 }
 
 bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& statements,
-                    const ScriptContext& context,
+                    ScriptContext& context,
                     std::unordered_map<std::string, double>& locals,
                     std::unordered_map<std::string, int32_t>& journals,
                     std::unordered_map<std::string, int32_t>& item_counts,
@@ -219,8 +219,10 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         }
         if (statement.kind == StatementKind::Assignment && statement.tokens.size() >= 4) {
             const auto& tokens = statement.tokens;
-            locals[lower_ascii(tokens[1].text)] = expression_value(
-                tokens, 3, tokens.size(), context, locals);
+            const auto key = lower_ascii(tokens[1].text);
+            const double value = expression_value(tokens, 3, tokens.size(), context, locals);
+            if (locals.contains(key) || !context.globals.contains(key)) locals[key] = value;
+            else context.globals[key] = value;
             continue;
         }
         if (statement.kind != StatementKind::Command || statement.tokens.empty()) continue;
@@ -236,7 +238,10 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         if (name == "inc" || name == "dec" || name == "mod") {
             if (name_index + 1 >= tokens.size()) continue;
             const auto key = lower_ascii(tokens[name_index + 1].text);
-            auto& value = locals[key];
+            auto local = locals.find(key);
+            auto global = context.globals.find(key);
+            double& value = local != locals.end() || global == context.globals.end()
+                ? locals[key] : global->second;
             if (name == "inc") value += 1.0;
             else if (name == "dec") value -= 1.0;
             else if (name_index + 2 < tokens.size()) {
@@ -310,7 +315,8 @@ ScriptAnalysis analyze_script(const keening::tes3::ScriptRecord& script) {
 std::vector<ScriptAction> execute_basic_script(const keening::tes3::ScriptRecord& script,
                                                const ScriptContext& context,
                                                std::unordered_map<std::string, double>& local_state,
-                                               std::unordered_map<std::string, int32_t>* journal_state) {
+                                               std::unordered_map<std::string, int32_t>* journal_state,
+                                               std::unordered_map<std::string, double>* global_state) {
     std::vector<ScriptAction> actions;
     const auto parsed = script.parse_source();
     if (!parsed.ok()) return actions;
@@ -320,8 +326,18 @@ std::vector<ScriptAction> execute_basic_script(const keening::tes3::ScriptRecord
         for (const auto& [quest_id, index] : *journal_state)
             journals[lower_ascii(quest_id)] = index;
     }
-    run_statements(parsed.scripts, context, local_state, journals, item_counts, actions);
+    ScriptContext execution_context = context;
+    if (global_state) {
+        for (const auto& [name, value] : *global_state)
+            execution_context.globals[lower_ascii(name)] = value;
+    }
+    for (const auto& variable : script.variables) {
+        if (!variable.name.empty())
+            local_state.try_emplace(lower_ascii(variable.name), variable.value);
+    }
+    run_statements(parsed.scripts, execution_context, local_state, journals, item_counts, actions);
     if (journal_state) *journal_state = std::move(journals);
+    if (global_state) *global_state = std::move(execution_context.globals);
     return actions;
 }
 

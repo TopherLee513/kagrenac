@@ -302,8 +302,9 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_character_creation_catalog"), &GodowindRuntime::get_character_creation_catalog);
     ClassDB::bind_method(D_METHOD("get_tes3_new_game_start"), &GodowindRuntime::get_tes3_new_game_start);
     ClassDB::bind_method(D_METHOD("execute_tes3_script", "script_id", "event", "local_state",
-        "journal_state", "menu_mode", "xbox"), &GodowindRuntime::execute_tes3_script,
-        DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()), DEFVAL(false), DEFVAL(false));
+        "journal_state", "menu_mode", "xbox", "global_state"), &GodowindRuntime::execute_tes3_script,
+        DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()), DEFVAL(false), DEFVAL(false),
+        DEFVAL(godot::Dictionary()));
     ClassDB::bind_method(D_METHOD("get_tes3_player_inventory"),
         &GodowindRuntime::get_tes3_player_inventory);
     ClassDB::bind_method(D_METHOD("get_tes3_container_inventory", "container_key"),
@@ -934,7 +935,8 @@ godot::Dictionary GodowindRuntime::get_tes3_new_game_start() const {
 
 godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& script_id,
         const godot::String& event, const godot::Dictionary& local_state,
-        const godot::Dictionary& journal_state, bool menu_mode, bool xbox) {
+        const godot::Dictionary& journal_state, bool menu_mode, bool xbox,
+        const godot::Dictionary& global_state) {
     godot::Dictionary result;
     result["ok"] = false;
     if (m_game_id != "tes3" || !m_world_loaded) {
@@ -973,7 +975,14 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
         const godot::String key = journal_keys[index];
         journals[lower_copy(gd_to_std(key))] = static_cast<int32_t>(journal_state[key]);
     }
-    const auto actions = wraithguard::tes3::execute_basic_script(*found, context, locals, &journals);
+    std::unordered_map<std::string, double> globals;
+    const godot::Array global_keys = global_state.keys();
+    for (int64_t index = 0; index < global_keys.size(); ++index) {
+        const godot::String key = global_keys[index];
+        globals[lower_copy(gd_to_std(key))] = static_cast<double>(global_state[key]);
+    }
+    const auto actions = wraithguard::tes3::execute_basic_script(
+        *found, context, locals, &journals, &globals);
     godot::Array action_array;
     for (const auto& action : actions) {
         godot::Dictionary item;
@@ -1044,10 +1053,14 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
     godot::Dictionary updated_journal_state;
     for (const auto& [quest_id, journal_index] : journals)
         updated_journal_state[std_to_gd(quest_id)] = journal_index;
+    godot::Dictionary updated_global_state;
+    for (const auto& [name, value] : globals)
+        updated_global_state[std_to_gd(name)] = value;
     result["ok"] = true;
     result["actions"] = action_array;
     result["local_state"] = updated_state;
     result["journal_state"] = updated_journal_state;
+    result["global_state"] = updated_global_state;
     return result;
 }
 

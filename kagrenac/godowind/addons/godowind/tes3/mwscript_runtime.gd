@@ -7,6 +7,7 @@ signal quest_journal_update_requested(quest_id: String, journal_index: int,
 signal script_error(script_id: String, message: String)
 
 var _locals_by_instance: Dictionary = {}
+var global_values: Dictionary = {}
 var journal_indices: Dictionary = {}
 var journal_entries: Dictionary = {}
 var magic_menu_enabled := false
@@ -22,13 +23,14 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 	var state_key := "%s::%s" % [instance_id, script_id.to_lower()]
 	var local_state: Dictionary = _locals_by_instance.get(state_key, {})
 	var result: Dictionary = runtime.execute_tes3_script(
-		script_id, event, local_state, journal_indices, menu_mode, xbox)
+		script_id, event, local_state, journal_indices, menu_mode, xbox, global_values)
 	if not bool(result.get("ok", false)):
 		script_error.emit(script_id, str(result.get("error", "Script execution failed.")))
 		_dispatch_stack.pop_back()
 		return []
 	_locals_by_instance[state_key] = result.get("local_state", {})
 	journal_indices = result.get("journal_state", journal_indices)
+	global_values = result.get("global_state", global_values)
 	var actions: Array[Dictionary] = []
 	var followup_scripts: Array[Dictionary] = []
 	for action_value in result.get("actions", []):
@@ -83,6 +85,7 @@ func reset_instance(instance_id: String) -> void:
 
 func reset_world() -> void:
 	_locals_by_instance.clear()
+	global_values.clear()
 	journal_indices.clear()
 	journal_entries.clear()
 	_dispatch_stack.clear()

@@ -54,7 +54,8 @@ struct ScriptAction {
 [[nodiscard]] std::vector<ScriptAction> execute_basic_script(
     const keening::tes3::ScriptRecord& script, const ScriptContext& context,
     std::unordered_map<std::string, double>& local_state,
-    std::unordered_map<std::string, int32_t>* journal_state = nullptr);
+    std::unordered_map<std::string, int32_t>* journal_state = nullptr,
+    std::unordered_map<std::string, double>* global_state = nullptr);
 
 /** Parse a TES3 script and collect its commands plus referenced game IDs. */
 [[nodiscard]] ScriptAnalysis analyze_script(const keening::tes3::ScriptRecord& script);
