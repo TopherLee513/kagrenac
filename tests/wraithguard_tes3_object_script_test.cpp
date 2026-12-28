@@ -9,7 +9,15 @@ int main() {
     activator.script_id = "barrel_magic_menu";
     auto& script = world.scripts.emplace_back();
     script.editor_id = "barrel_magic_menu";
-    script.source_code = "begin barrel_magic_menu\nmessagebox \"A message\"\nend\n";
+    script.source_code = "begin barrel_magic_menu\n"
+        "messagebox \"A message\"\n"
+        "playsound \"barrel_open\"\n"
+        "end\n";
+
+    const auto analysis = analyze_script(script);
+    if (analysis.commands.size() != 2
+        || !analysis.commands[0].basic_executor_supported
+        || analysis.commands[1].basic_executor_supported) return 4;
 
     keening::tes3::CellReference reference;
     reference.object_id = "BARREL_BEHIND_OFFICE";

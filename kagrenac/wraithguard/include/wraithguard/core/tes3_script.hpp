@@ -16,6 +16,8 @@ struct ScriptCommand {
     std::string receiver;
     std::string name;
     std::vector<std::string> arguments;
+    /** Whether execute_basic_script currently implements this command. */
+    bool basic_executor_supported = false;
 };
 
 /** Shallow, engine-neutral view for resolving command handlers and game refs. */

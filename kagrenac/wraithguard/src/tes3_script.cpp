@@ -81,6 +81,14 @@ bool is_quest_argument(std::string_view command, std::size_t argument) {
         name == "getjournalindex");
 }
 
+bool basic_executor_supports(std::string_view command) {
+    const auto name = lower_ascii(command);
+    return name == "return" || name == "inc" || name == "dec" || name == "mod"
+        || name == "enablemagicmenu" || name == "disablemagicmenu" || name == "messagebox"
+        || name == "journal" || name == "setjournalindex" || name == "additem"
+        || name == "removeitem";
+}
+
 void append_unique(std::vector<std::string>& values, const std::string& value) {
     if (value.empty()) return;
     const auto key = lower_ascii(value);
@@ -108,6 +116,7 @@ void collect_commands(const keening::tes3::mwscript::Statement& statement,
         } else {
             command.name = tokens[0].text;
         }
+        command.basic_executor_supported = basic_executor_supports(command.name);
         for (std::size_t index = first_argument; index < tokens.size(); ++index) {
             command.arguments.push_back(tokens[index].text);
             const auto argument_index = index - first_argument;
