@@ -4,6 +4,7 @@
 #include <keening/tes3/world_data.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -25,6 +26,10 @@ struct DialogueSpeakerContext {
     std::string faction_id;
     std::string cell_id;
     std::string player_faction_id;
+    int32_t actor_rank = -1;
+    int32_t actor_gender = -1;
+    int32_t player_rank = -1;
+    int32_t disposition = -1;
 };
 
 /**

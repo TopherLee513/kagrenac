@@ -34,6 +34,10 @@ and the linked game and library checklists.
   runtime carries changed globals into later event dispatches. Synthetic
   interpreter coverage and the desktop Godowind build pass; game-specific
   numeric coercion and the full global-variable model remain open.
+- Filter TES3 INFO response candidates by speaker rank, speaker gender, player
+  rank, and minimum disposition when those values are supplied, alongside the
+  existing identity/cell filters. Synthetic candidate tests pass; runtime
+  character-state plumbing and full dialogue condition execution remain open.
 - Build TES4-family exterior regions through the Godot session one tile per
   frame, nearest first, using a single worldspace and the existing 1/2/4 terrain
   LOD tiers. The final region pass reconciles/culls already-built tiles. Retail
