@@ -545,6 +545,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         report_load_progress(this, "CELL " + (cell->editor_id.empty() ? id : cell->editor_id),
                              progress_item, reference_index,
                              static_cast<int>(portable_cell.references.size()));
+        const std::string reference_key = ref.source_plugin + ":"
+            + std::to_string(ref.refr_index) + ":"
+            + (cell->is_interior ? cell->editor_id : cell->grid_key());
+        if (m_tes3_removed_world_items.contains(reference_key)) continue;
         auto* mi = memnew(godot::MeshInstance3D);
         std::string n = sanitize_node_name(ref.object_id.empty() ? "ref" : ref.object_id);
         mi->set_name(std_to_gd(n));
@@ -968,6 +972,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 target["name"] = std_to_gd(ref.object_id);
             target["kind"] = door || teleports ? "door" : info ? info->kind.c_str() : "";
             target["id"] = std_to_gd(ref.object_id);
+            target["reference_key"] = std_to_gd(reference_key);
             target["script"] = std_to_gd(effective_script);
             target["icon_path"] = info ? std_to_gd(info->icon_path) : godot::String();
             if (info && !info->book_text.empty()) target["book_text"] = std_to_gd(info->book_text);
@@ -986,9 +991,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 : info ? info->inventory : ref.inventory;
             const bool inventory_bearing = info && (info->kind == "container"
                 || info->kind == "actor" || info->kind == "creature");
-            const std::string container_key = ref.source_plugin + ":"
-                + std::to_string(ref.refr_index) + ":"
-                + (cell->is_interior ? cell->editor_id : cell->grid_key());
+            const std::string container_key = reference_key;
             const bool has_inventory = inventory_bearing || !content_inventory.empty();
             auto inventory_it = m_tes3_container_inventories.end();
             if (has_inventory) {
@@ -1060,6 +1063,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             target["organic_container"] = info && info->organic_container;
             target["quick_loot"] = info && info->organic_container;
             if (has_inventory) target["container_key"] = std_to_gd(container_key);
+            if (info && info->kind == "item")
+                target["kagrenac_pickup_node"] = godot::Variant(static_cast<godot::Object*>(mi));
             target["locked"] = ref.lock_level > 0;
             target["lock_level"] = ref.lock_level;
             target["source_plugin"] = std_to_gd(ref.source_plugin);

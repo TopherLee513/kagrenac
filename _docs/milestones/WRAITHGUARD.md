@@ -34,6 +34,10 @@ Godowind owns its Godot project and UI/runtime presentation.
   its inspection/inventory dictionaries. Non-owned organic containers use an
   atomic Take All transfer through Wraithguard's inventory API; timed
   restock/reset behavior is not implemented yet.
+- [x] Godowind can pick up resolved TES3 inventory objects into player
+  inventory. It removes their rendered/collision targets and keeps stable
+  plugin/reference/cell identities suppressed across cell rebuilds for the
+  current session; `.ess` persistence and equipment state remain open.
 - [x] Mark analyzed MWScript commands according to the current basic executor
   subset so callers can distinguish implemented commands from commands that
   are only retained for analysis (`wraithguard_tes3_object_script`). This is a

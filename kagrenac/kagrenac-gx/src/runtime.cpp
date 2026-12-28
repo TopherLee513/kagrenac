@@ -313,6 +313,8 @@ void GodowindRuntime::_bind_methods() {
         &GodowindRuntime::get_tes3_player_inventory);
     ClassDB::bind_method(D_METHOD("get_tes3_container_inventory", "container_key"),
         &GodowindRuntime::get_tes3_container_inventory);
+    ClassDB::bind_method(D_METHOD("take_tes3_world_item", "reference_key", "item_id"),
+        &GodowindRuntime::take_tes3_world_item);
     ClassDB::bind_method(D_METHOD("transfer_tes3_container_item", "container_key", "item_id",
         "count", "take_from_container"), &GodowindRuntime::transfer_tes3_container_item);
     ClassDB::bind_method(D_METHOD("quick_loot_tes3_container", "container_key"),
@@ -1145,6 +1147,43 @@ godot::Array GodowindRuntime::get_tes3_container_inventory(const godot::String& 
     return result;
 }
 
+godot::Dictionary GodowindRuntime::take_tes3_world_item(
+        const godot::String& reference_key, const godot::String& item_id) {
+    godot::Dictionary result;
+    result["ok"] = false;
+    if (m_game_id != "tes3" || !m_world_loaded) {
+        result["error"] = "Load a Morrowind world before picking up items.";
+        return result;
+    }
+    const auto key = gd_to_std(reference_key);
+    const auto id = gd_to_std(item_id);
+    if (key.empty() || id.empty()) {
+        result["error"] = "The placed item has no stable reference or item ID.";
+        return result;
+    }
+    if (m_tes3_removed_world_items.contains(key)) {
+        result["error"] = "That item was already picked up.";
+        return result;
+    }
+    if (!m_tes3_item_catalog.find(id)) {
+        result["error"] = "That object does not resolve to a Morrowind inventory item.";
+        return result;
+    }
+
+    auto player_inventory = m_tes3_player_inventory;
+    std::string error;
+    if (!player_inventory.add({id, 1, {}, {}, {}}, m_tes3_item_catalog, error)) {
+        result["error"] = std_to_gd(error);
+        return result;
+    }
+    m_tes3_player_inventory = std::move(player_inventory);
+    m_tes3_removed_world_items.insert(key);
+    result["ok"] = true;
+    result["item_id"] = std_to_gd(id);
+    result["player_inventory"] = get_tes3_player_inventory();
+    return result;
+}
+
 godot::Dictionary GodowindRuntime::transfer_tes3_container_item(
         const godot::String& container_key, const godot::String& item_id,
         int32_t count, bool take_from_container) {
@@ -1241,6 +1280,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_tes3_player_inventory = {};
     m_tes3_container_inventories.clear();
     m_tes3_container_organic.clear();
+    m_tes3_removed_world_items.clear();
     if (m_game_id != "tes3") return load_tes4_plugins(selected_plugins);
     BakedWorldCache baked_cache;
     if (load_baked_world_cache(m_game_id, selected_plugins, baked_cache)) {

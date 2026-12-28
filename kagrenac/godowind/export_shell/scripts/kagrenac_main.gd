@@ -1741,6 +1741,8 @@ func _physics_process(_delta: float) -> void:
 		action = "E  Close" if target.get_meta("kagrenac_open", false) else "E  Open"
 	elif detail.get("kind") == "item" and detail.has("book_text"):
 		action = "E  Read"
+	elif detail.get("kind") == "item":
+		action = "E  Take" if game_id == "tes3" else "E  Inspect"
 	elif detail.get("kind") == "container":
 		var can_quick_loot := bool(detail.get("quick_loot", false)) \
 				and not bool(detail.get("owned_by_other", false))
@@ -1778,6 +1780,8 @@ func _try_use() -> void:
 		_activate_door(target)
 	elif detail.get("kind") == "item" and detail.has("book_text"):
 		_open_book(str(detail.get("name", "Book")), str(detail["book_text"]))
+	elif detail.get("kind") == "item" and game_id == "tes3":
+		_take_world_item(target, detail)
 	elif detail.get("kind") == "container" and bool(detail.get("quick_loot", false)) \
 			and not bool(detail.get("owned_by_other", false)):
 		_quick_loot_container(detail)
@@ -2819,6 +2823,23 @@ func _quick_loot_container(detail: Dictionary) -> void:
 			_hud_root.show_notification("Nothing to take.")
 		else:
 			_hud_root.show_notification("Took %d item%s." % [count, "" if count == 1 else "s"])
+
+
+func _take_world_item(target: CollisionObject3D, detail: Dictionary) -> void:
+	if runtime == null or not runtime.has_method("take_tes3_world_item"):
+		return
+	var result: Dictionary = runtime.call("take_tes3_world_item",
+		str(detail.get("reference_key", "")), str(detail.get("id", "")))
+	if not bool(result.get("ok", false)):
+		push_warning("Item pickup failed: %s" % str(result.get("error", "Unknown error")))
+		return
+	var pickup_node := target.get_meta("kagrenac_pickup_node", null) as Node3D
+	if pickup_node != null and is_instance_valid(pickup_node):
+		pickup_node.queue_free()
+	if is_instance_valid(target):
+		target.queue_free()
+	if is_instance_valid(_hud_root):
+		_hud_root.show_notification("Picked up %s." % str(detail.get("name", detail.get("id", "item"))))
 
 
 func _unhandled_input(event: InputEvent) -> void:

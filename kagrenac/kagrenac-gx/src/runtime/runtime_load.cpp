@@ -76,6 +76,7 @@ bool GodowindRuntime::start_load_game_async(const godot::PackedStringArray& sele
     m_tes3_player_inventory = {};
     m_tes3_container_inventories.clear();
     m_tes3_container_organic.clear();
+    m_tes3_removed_world_items.clear();
 
     BakedWorldCache baked_cache;
     if (load_baked_world_cache(m_game_id, selected_plugins, baked_cache)) {

@@ -113,6 +113,8 @@ public:
         const godot::Dictionary& speaker_context = {}) const;
     godot::Array get_tes3_player_inventory() const;
     godot::Array get_tes3_container_inventory(const godot::String& container_key) const;
+    godot::Dictionary take_tes3_world_item(const godot::String& reference_key,
+        const godot::String& item_id);
     godot::Dictionary transfer_tes3_container_item(const godot::String& container_key,
         const godot::String& item_id, int32_t count, bool take_from_container);
     godot::Dictionary quick_loot_tes3_container(const godot::String& container_key);
@@ -331,6 +333,7 @@ private:
     wraithguard::tes3::Inventory m_tes3_player_inventory;
     std::unordered_map<std::string, wraithguard::tes3::Inventory> m_tes3_container_inventories;
     std::unordered_map<std::string, bool> m_tes3_container_organic;
+    std::set<std::string> m_tes3_removed_world_items;
     bool m_world_loaded = false;
     bool m_debug_mode = false;
     std::vector<godot::Node3D*> m_loaded_roots;
