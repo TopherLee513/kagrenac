@@ -184,6 +184,11 @@ if(KEENING_ENABLE_TES3)
     target_compile_features(wraithguard_tes3_inventory_test PRIVATE cxx_std_20)
     add_test(NAME wraithguard_tes3_inventory COMMAND wraithguard_tes3_inventory_test)
 
+    add_executable(wraithguard_tes3_object_script_test wraithguard_tes3_object_script_test.cpp)
+    target_link_libraries(wraithguard_tes3_object_script_test PRIVATE wraithguard_core)
+    target_compile_features(wraithguard_tes3_object_script_test PRIVATE cxx_std_20)
+    add_test(NAME wraithguard_tes3_object_script COMMAND wraithguard_tes3_object_script_test)
+
     add_executable(wraithguard_tes3_startup_test wraithguard_tes3_startup_test.cpp)
     target_link_libraries(wraithguard_tes3_startup_test PRIVATE wraithguard_core)
     target_compile_features(wraithguard_tes3_startup_test PRIVATE cxx_std_20)

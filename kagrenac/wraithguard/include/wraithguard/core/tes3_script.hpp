@@ -35,6 +35,18 @@ struct ScriptContext {
     bool xbox = false;
 };
 
+/** Resolved script attached either to a placed reference or its base record. */
+struct ObjectScriptBinding {
+    std::string object_id;
+    std::string script_id;
+    bool from_reference = false;
+    bool script_record_found = false;
+};
+
+/** Resolve the script for a placed reference, preferring a reference SCRI over base-record SCRI. */
+[[nodiscard]] ObjectScriptBinding resolve_object_script(
+    const keening::tes3::WorldData& world, const keening::tes3::CellReference& reference);
+
 struct ScriptAction {
     enum class Kind {
         MessageBox, EnableMagicMenu, DisableMagicMenu, JournalUpdate, AddItem, RemoveItem

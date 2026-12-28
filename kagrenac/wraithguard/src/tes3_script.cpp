@@ -1,5 +1,7 @@
 #include "wraithguard/core/tes3_script.hpp"
 
+#include <keening/tes3/world_data.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -16,6 +18,53 @@ std::string lower_ascii(std::string_view value) {
         return static_cast<char>(std::tolower(ch));
     });
     return result;
+}
+
+template <typename Records>
+std::string find_base_script(const Records& records, std::string_view object_id) {
+    const auto wanted = lower_ascii(object_id);
+    for (const auto& record : records) {
+        if constexpr (requires { record.editor_id; record.script_id; }) {
+            if (lower_ascii(record.editor_id) == wanted && !record.script_id.empty())
+                return record.script_id;
+        }
+    }
+    return {};
+}
+
+std::string find_base_script(const keening::tes3::WorldData& world,
+                             std::string_view object_id) {
+#define FIND_TES3_SCRIPT(member) \
+    if (const auto script = find_base_script(world.member, object_id); !script.empty()) return script
+    FIND_TES3_SCRIPT(statics);
+    FIND_TES3_SCRIPT(containers);
+    FIND_TES3_SCRIPT(doors);
+    FIND_TES3_SCRIPT(activators);
+    FIND_TES3_SCRIPT(lights);
+    FIND_TES3_SCRIPT(weapons);
+    FIND_TES3_SCRIPT(armors);
+    FIND_TES3_SCRIPT(clothings);
+    FIND_TES3_SCRIPT(books);
+    FIND_TES3_SCRIPT(alchemies);
+    FIND_TES3_SCRIPT(ingredients);
+    FIND_TES3_SCRIPT(misc_items);
+    FIND_TES3_SCRIPT(keys);
+    FIND_TES3_SCRIPT(apparatuses);
+    FIND_TES3_SCRIPT(repair_items);
+    FIND_TES3_SCRIPT(lockpicks);
+    FIND_TES3_SCRIPT(probes);
+    FIND_TES3_SCRIPT(npcs);
+    FIND_TES3_SCRIPT(creatures);
+    FIND_TES3_SCRIPT(spells);
+#undef FIND_TES3_SCRIPT
+    return {};
+}
+
+bool has_script_record(const keening::tes3::WorldData& world, std::string_view script_id) {
+    const auto wanted = lower_ascii(script_id);
+    return std::any_of(world.scripts.begin(), world.scripts.end(), [&](const auto& script) {
+        return lower_ascii(script.editor_id) == wanted;
+    });
 }
 
 bool is_reference_argument(std::string_view command, std::size_t argument) {
@@ -309,6 +358,17 @@ ScriptAnalysis analyze_script(const keening::tes3::ScriptRecord& script) {
     const auto parsed = script.parse_source();
     if (!parsed.ok()) return result;
     for (const auto& root : parsed.scripts) collect_commands(root, result);
+    return result;
+}
+
+ObjectScriptBinding resolve_object_script(
+    const keening::tes3::WorldData& world, const keening::tes3::CellReference& reference) {
+    ObjectScriptBinding result;
+    result.object_id = reference.object_id;
+    result.script_id = reference.script_id;
+    result.from_reference = !result.script_id.empty();
+    if (result.script_id.empty()) result.script_id = find_base_script(world, reference.object_id);
+    if (!result.script_id.empty()) result.script_record_found = has_script_record(world, result.script_id);
     return result;
 }
 

@@ -1,0 +1,30 @@
+#include <wraithguard/core/tes3_script.hpp>
+#include <keening/tes3/world_data.hpp>
+
+int main() {
+    using namespace wraithguard::tes3;
+    keening::tes3::WorldData world;
+    auto& activator = world.activators.emplace_back();
+    activator.editor_id = "barrel_behind_office";
+    activator.script_id = "barrel_magic_menu";
+    auto& script = world.scripts.emplace_back();
+    script.editor_id = "barrel_magic_menu";
+    script.source_code = "begin barrel_magic_menu\nmessagebox \"A message\"\nend\n";
+
+    keening::tes3::CellReference reference;
+    reference.object_id = "BARREL_BEHIND_OFFICE";
+    auto resolved = resolve_object_script(world, reference);
+    if (resolved.object_id != reference.object_id || resolved.script_id != "barrel_magic_menu"
+        || resolved.from_reference || !resolved.script_record_found) return 1;
+
+    reference.script_id = "reference_override";
+    resolved = resolve_object_script(world, reference);
+    if (resolved.script_id != "reference_override" || !resolved.from_reference
+        || resolved.script_record_found) return 2;
+
+    reference.script_id.clear();
+    reference.object_id = "unscripted_crate";
+    resolved = resolve_object_script(world, reference);
+    if (!resolved.script_id.empty() || resolved.from_reference || resolved.script_record_found) return 3;
+    return 0;
+}
