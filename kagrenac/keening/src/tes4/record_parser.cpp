@@ -548,9 +548,11 @@ bool RecordParser::ingest_weather(const ESMRecord& rec, std::vector<WeatherRecor
                     std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>((layer * 4 + time) * 4), 4,
                                 weather.cloud_layer_colors[layer][time].begin());
         } else if (sub.type == "NAM0" && sub.data.size() >= 160) {
+            const size_t time_count = sub.data.size() >= 240 ? 6 : 4;
+            weather.time_of_day_count = static_cast<uint8_t>(time_count);
             for (size_t color = 0; color < 10; ++color)
-                for (size_t time = 0; time < 4; ++time)
-                    std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>((color * 4 + time) * 4), 4,
+                for (size_t time = 0; time < time_count; ++time)
+                    std::copy_n(sub.data.begin() + static_cast<std::ptrdiff_t>((color * time_count + time) * 4), 4,
                                 weather.time_of_day_colors[color][time].begin());
         } else if (sub.type == "FNAM" && sub.data.size() >= 24) {
             for (size_t i = 0; i < weather.fog.size(); ++i)

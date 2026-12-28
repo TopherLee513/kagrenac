@@ -849,6 +849,20 @@ int main(int argc, char** argv) {
     auto weather_group = grup(fourcc("WTHR"), 0, weather_record);
     file.insert(file.end(), weather_group.begin(), weather_group.end());
 
+    std::vector<uint8_t> fnv_weather_payload;
+    sub(fnv_weather_payload, "EDID", str("TestFNVWeather"));
+    std::vector<uint8_t> fnv_image_space; u32(fnv_image_space, 0x0100004a);
+    sub(fnv_weather_payload, "\4IAD", fnv_image_space);
+    fnv_image_space.clear(); u32(fnv_image_space, 0x0100004b);
+    sub(fnv_weather_payload, "\5IAD", fnv_image_space);
+    std::vector<uint8_t> fnv_weather_colors(240);
+    for (size_t i = 0; i < fnv_weather_colors.size(); ++i)
+        fnv_weather_colors[i] = static_cast<uint8_t>(i + 1);
+    sub(fnv_weather_payload, "NAM0", fnv_weather_colors);
+    const auto fnv_weather_record = record("WTHR", 0x0100004c, fnv_weather_payload);
+    const auto fnv_weather_group = grup(fourcc("WTHR"), 0, fnv_weather_record);
+    file.insert(file.end(), fnv_weather_group.begin(), fnv_weather_group.end());
+
     std::vector<uint8_t> climate_payload;
     sub(climate_payload, "EDID", str("TestClimate"));
     std::vector<uint8_t> weather_list; u32(weather_list, 0x01000040); u32(weather_list, 65);
@@ -1796,17 +1810,26 @@ int main(int argc, char** argv) {
     keening::tes4::WorldData world;
     keening::tes4::RecordParser parser;
     if (!parser.parse_all(reader, world)) return 13;
-    assert(world.weathers.size() == 1 && world.climates.size() == 1 && world.waters.size() == 1);
+    assert(world.weathers.size() == 2 && world.climates.size() == 1 && world.waters.size() == 1);
     assert(world.grasses.size() == 1 && world.trees.size() == 1);
     assert(world.furniture.size() == 1);
     assert(world.regions.size() == 1);
     const auto& parsed_weather = world.weathers.front();
     assert(parsed_weather.editor_id == "TestWeather");
     assert(parsed_weather.image_space_modifiers[0] == 0x01000041);
+    assert(parsed_weather.time_of_day_count == 4);
     assert(parsed_weather.cloud_textures[3] == "Textures\\Sky\\Cloud3.dds");
     assert(parsed_weather.cloud_layer_speeds == (std::array<uint8_t, 4>{10, 20, 30, 40}));
     assert(parsed_weather.cloud_layer_colors[3][3] == (keening::tes4::WeatherRgba{60, 61, 62, 63}));
     assert(parsed_weather.time_of_day_colors[9][3] == (keening::tes4::WeatherRgba{157, 158, 159, 160}));
+    const auto& parsed_fnv_weather = world.weathers.at(1);
+    assert(parsed_fnv_weather.editor_id == "TestFNVWeather");
+    assert(parsed_fnv_weather.time_of_day_count == 6);
+    assert(parsed_fnv_weather.image_space_modifiers[4] == 0x0100004a
+        && parsed_fnv_weather.image_space_modifiers[5] == 0x0100004b);
+    assert(parsed_fnv_weather.time_of_day_colors[0][4] == (keening::tes4::WeatherRgba{17, 18, 19, 20}));
+    assert(parsed_fnv_weather.time_of_day_colors[9][3] == (keening::tes4::WeatherRgba{229, 230, 231, 232}));
+    assert(parsed_fnv_weather.time_of_day_colors[9][5] == (keening::tes4::WeatherRgba{237, 238, 239, 240}));
     assert(parsed_weather.fog == (std::array<float, 6>{1, 2, 3, 4, 5, 6}));
     assert(parsed_weather.wind_speed == 1 && parsed_weather.classification == 4);
     assert(parsed_weather.lightning_color == (std::array<uint8_t, 3>{12, 13, 14}));

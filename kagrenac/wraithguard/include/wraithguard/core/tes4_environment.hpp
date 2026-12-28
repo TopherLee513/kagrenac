@@ -20,11 +20,12 @@ struct WeatherSoundDescription {
 struct WeatherDescription {
     uint32_t form_id = 0;
     std::string editor_id;
-    std::array<uint32_t, 4> image_space_modifiers{};
+    std::array<uint32_t, 6> image_space_modifiers{};
     std::array<std::string, 4> cloud_textures;
     std::array<float, 4> cloud_layer_speeds{};
     std::array<std::array<types::Color, 4>, 4> cloud_layer_colors{};
-    std::array<std::array<types::Color, 4>, 10> time_of_day_colors{};
+    std::array<std::array<types::Color, 6>, 10> time_of_day_colors{};
+    uint8_t time_of_day_count = 4;
     std::array<float, 6> fog{};
     uint8_t wind_speed = 0;
     uint8_t lower_cloud_speed = 0;

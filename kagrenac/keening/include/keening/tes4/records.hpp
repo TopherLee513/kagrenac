@@ -71,11 +71,12 @@ struct WeatherSound {
 struct WeatherRecord {
     FormID form_id = 0;
     std::string editor_id;
-    std::array<FormID, 4> image_space_modifiers{}; // sunrise, day, sunset, night
+    std::array<FormID, 6> image_space_modifiers{}; // FNV adds high noon and midnight
     std::array<std::string, 4> cloud_textures;
     std::array<uint8_t, 4> cloud_layer_speeds{}; // schema speed = byte / 2550.0
     std::array<std::array<WeatherRgba, 4>, 4> cloud_layer_colors{};
-    std::array<std::array<WeatherRgba, 4>, 10> time_of_day_colors{};
+    std::array<std::array<WeatherRgba, 6>, 10> time_of_day_colors{};
+    uint8_t time_of_day_count = 4; // TES4/FO3 use 4; FNV WTHR NAM0 uses 6
     std::array<float, 6> fog{}; // day near/far, night near/far, day/night power
     std::vector<uint8_t> unused_data;
     uint8_t wind_speed = 0;

@@ -1,5 +1,6 @@
 #include <wraithguard/core/tes4_environment.hpp>
 
+#include <algorithm>
 #include <cstddef>
 
 namespace wraithguard::tes4 {
@@ -33,6 +34,7 @@ std::optional<WeatherDescription> resolve_weather(
     result.form_id = source.form_id;
     result.editor_id = source.editor_id;
     result.image_space_modifiers = source.image_space_modifiers;
+    result.time_of_day_count = source.time_of_day_count;
     result.cloud_textures = source.cloud_textures;
     for (std::size_t i = 0; i < result.cloud_layer_speeds.size(); ++i)
         result.cloud_layer_speeds[i] = static_cast<float>(source.cloud_layer_speeds[i]) / 2550.0f;
@@ -40,7 +42,8 @@ std::optional<WeatherDescription> resolve_weather(
         for (std::size_t time = 0; time < result.cloud_layer_colors[layer].size(); ++time)
             result.cloud_layer_colors[layer][time] = rgba(source.cloud_layer_colors[layer][time]);
     for (std::size_t color = 0; color < result.time_of_day_colors.size(); ++color)
-        for (std::size_t time = 0; time < result.time_of_day_colors[color].size(); ++time)
+        for (std::size_t time = 0; time < std::min<std::size_t>(source.time_of_day_count,
+                                                                result.time_of_day_colors[color].size()); ++time)
             result.time_of_day_colors[color][time] = rgba(source.time_of_day_colors[color][time]);
     result.fog = source.fog;
     result.wind_speed = source.wind_speed;
