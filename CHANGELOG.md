@@ -29,6 +29,14 @@ and the linked game and library checklists.
   `GetItemCount` conditions see earlier successful `Player->AddItem` and
   `Player->RemoveItem` commands in the same source script. Sequential action
   ordering is covered by the TES3 quest interpreter test.
+- Build TES4-family exterior regions through the Godot session one tile per
+  frame, nearest first, using a single worldspace and the existing 1/2/4 terrain
+  LOD tiers. The final region pass reconciles/culls already-built tiles. Retail
+  Godot 4.3 smokes built 9/9 tiles for Oblivion (`60`, `0_0`), Fallout 3 (`60`,
+  `-10_-1`), and New Vegas (`894758`, `0_0`); CTest and Godot session tests pass.
+  Region reference preparation and each tile's own mesh/reference realization
+  remain synchronous; visual quality, collision review, traversal, and device
+  frame-time checks remain open.
 - Replace the launcher's install browser with one editable master-plugin path. Applying a Morrowind, Oblivion, Fallout 3, or New Vegas `.esm` checks its TES3/TES4 header, selects the matching game, derives the Data Files directory, and scans sibling plugins. Morrowind exterior tiles now build nearest-first across frames instead of constructing the full configured window in one main-thread call.
 - Move Sunder mesh/NIF/KF, image/DDS/TGA, and BIK decode/conversion sources into
   physical handler subprojects while retaining `libsunder.a` for existing

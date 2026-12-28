@@ -24,6 +24,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 ## World generation
 
+- [x] Schedule shared TES4-family exterior tile realization center-first across frames and preserve 1/2/4 distance LOD. Installed Godot 4.3 smoke built all 9 available tiles for worldspace 894758 around `0_0`; CELL/reference preparation and each tile's own scene build remain synchronous, and collision quality, traversal, and device performance checks remain open.
 - [ ] Join the verified CELL/LAND records to worldspace coordinates and build the Goodsprings exterior and alternate worldspaces with terrain textures, water, collision, and transitions. Typed record counts alone do not verify scene output.
 
 ### Shared asset/container preflight (verified; not full game support)
@@ -81,6 +82,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.6-alpha` working tree | Godot 4.3 retail `FalloutNV.esm` used the incremental region path: 9/9 tiles in worldspace 894758 around `0_0`, and final region reconciliation succeeded. | Some sampled exterior cells had zero placed-reference colliders. This is one region only; worldspace coverage, collision quality, visual review, traversal, and frame timing remain open. |
 | `dev-v0.1.6-alpha` working tree | TES4 XTEL smoke against installed `FalloutNV.esm` resolved destination metadata for 1 of 2 doors in `GSDocMitchellHouse`; the destination REFR FormID resolved through its parent CELL header to an indexed destination CELL. | Destination parsing/resolution only. Interactive door use, destination loading, and exterior streaming remain unverified. |
 | `dev-v0.1.6-alpha` working tree | Godot 4.3's terrain-only path loaded 29,363 LAND records, 12 worldspaces, and 21 installed BSAs; worldspace 880700 grid `0_0` produced terrain mesh/collision nodes. | This terrain-only pass intentionally omits placed CELL references. The headless DummyRenderer reported a mesh error, so visual/material correctness is not verified. Full CELL-scoped placement and neighboring-grid streaming remain open. |
 | `dev-v0.1.6-alpha` working tree | Updated Godot 4.3 installed-game terrain smoke builds worldspace 880700 grid `0_0`: 56 placed references, 44 rendered objects, and no placed-reference collision shapes; the tile root has 46 mesh instances and one LAND collision shape. | Confirms scoped CELL reference parsing and object realization for one grid. Optional malformed-record warnings and a headless DummyRenderer mesh-surface error persist. The lack of placed-reference colliders makes New Vegas collision coverage a direct follow-up. Region traversal, visual/material quality, and gameplay remain open. |

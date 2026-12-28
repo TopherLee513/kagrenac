@@ -164,6 +164,11 @@ v0.1.5 rather than guessing from total load time:
   Prioritize terrain, visible/collidable nearby statics, and transition
   destinations; defer distant textures, clutter, audio, and actors without
   making walking wait on a worker join.
+- [x] Schedule TES4-family exterior terrain tiles center-first across frames,
+  retaining the shared 1/2/4 distance-LOD tiers. Retail headless region smokes
+  built 9/9 candidate tiles for Oblivion, Fallout 3, and New Vegas. Region
+  reference preparation and each tile's own realization are still synchronous;
+  this does not complete the broader bounded-resource-work item above.
 - [ ] Reuse immutable mesh/material/texture resources across references; use
   instancing or MultiMesh for repeated noninteractive cover/clutter where it
   preserves culling and material behavior. Keep interactive references

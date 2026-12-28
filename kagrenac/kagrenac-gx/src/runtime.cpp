@@ -357,8 +357,12 @@ void GodowindRuntime::_bind_methods() {
                          &GodowindRuntime::load_terrain_region, DEFVAL(1), DEFVAL(godot::Variant()));
     ClassDB::bind_method(D_METHOD("list_terrain_worldspaces"), &GodowindRuntime::list_terrain_worldspaces);
     ClassDB::bind_method(D_METHOD("list_terrain_grids", "worldspace_id"), &GodowindRuntime::list_terrain_grids);
-    ClassDB::bind_method(D_METHOD("load_terrain_world", "worldspace_id", "grid_x", "grid_y", "parent"),
-                         &GodowindRuntime::load_terrain_world, DEFVAL(godot::Variant()));
+    ClassDB::bind_method(D_METHOD("get_terrain_worldspace_id", "grid_x", "grid_y"),
+                         &GodowindRuntime::get_terrain_worldspace_id);
+    ClassDB::bind_method(D_METHOD("prepare_terrain_region_world", "worldspace_id", "grid_x", "grid_y", "radius"),
+                         &GodowindRuntime::prepare_terrain_region_world);
+    ClassDB::bind_method(D_METHOD("load_terrain_world", "worldspace_id", "grid_x", "grid_y", "parent", "lod_step"),
+                         &GodowindRuntime::load_terrain_world, DEFVAL(godot::Variant()), DEFVAL(1));
     ClassDB::bind_method(D_METHOD("load_terrain_region_world", "worldspace_id", "grid_x", "grid_y", "radius", "parent"),
                          &GodowindRuntime::load_terrain_region_world, DEFVAL(1), DEFVAL(godot::Variant()));
     ClassDB::bind_method(D_METHOD("unload_terrain"), &GodowindRuntime::unload_terrain);

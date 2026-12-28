@@ -3,6 +3,7 @@ extends Node
 signal loading_cell(cell_id: String)
 signal cell_loaded(cell: Node3D, spawn: Vector3, yaw: float, marker: String)
 signal loading_failed(message: String)
+signal terrain_progress(current: int, total: int, grid_id: String)
 
 
 func exploration_cell_id(game_id: String) -> String:
@@ -47,3 +48,63 @@ func load_exploration_start(runtime: Node, game_id: String, plugins: PackedStrin
 	var yaw := float(cell.get_meta("kagrenac_player_start_yaw", 0.0))
 	var marker := str(cell.get_meta("kagrenac_player_start_marker", ""))
 	cell_loaded.emit(cell, spawn, yaw, marker)
+
+
+func load_terrain_region_incremental(runtime: Node, grid_x: int, grid_y: int,
+		radius: int, terrain_parent: Node3D) -> int:
+	var load_radius := clampi(radius, 0, 8)
+	var worldspace_id := int(runtime.get_terrain_worldspace_id(grid_x, grid_y))
+	if worldspace_id < 0:
+		push_warning("No TES4 worldspace has terrain at %d, %d." % [grid_x, grid_y])
+		return 0
+	if not runtime.prepare_terrain_region_world(worldspace_id, grid_x, grid_y, load_radius):
+		return 0
+
+	var available := {}
+	for grid_id in runtime.list_terrain_grids(worldspace_id):
+		available[str(grid_id)] = true
+	var present := {}
+	for tile in terrain_parent.get_children():
+		if not tile is Node3D or not tile.has_meta("tes4_worldspace_id"):
+			continue
+		if int(tile.get_meta("tes4_worldspace_id")) != worldspace_id:
+			continue
+		var tile_x := int(tile.get_meta("kagrenac_grid_x", 2147483647))
+		var tile_y := int(tile.get_meta("kagrenac_grid_y", 2147483647))
+		var distance := maxi(absi(tile_x - grid_x), absi(tile_y - grid_y))
+		var lod := 4 if distance >= 5 else 2 if distance >= 2 else 1
+		if int(tile.get_meta("tes4_lod_step", 1)) == lod:
+			present["%d_%d" % [tile_x, tile_y]] = true
+
+	var pending: Array[Vector2i] = []
+	for y in range(grid_y - load_radius, grid_y + load_radius + 1):
+		for x in range(grid_x - load_radius, grid_x + load_radius + 1):
+			var grid_id := "%d_%d" % [x, y]
+			if available.has(grid_id) and not present.has(grid_id):
+				pending.append(Vector2i(x, y))
+	pending.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var a_distance := maxi(absi(a.x - grid_x), absi(a.y - grid_y))
+		var b_distance := maxi(absi(b.x - grid_x), absi(b.y - grid_y))
+		if a_distance == b_distance:
+			return a.y == b.y and a.x < b.x or a.y < b.y
+		return a_distance < b_distance
+	)
+
+	var total := pending.size()
+	var completed := 0
+	for coordinate in pending:
+		var distance := maxi(absi(coordinate.x - grid_x), absi(coordinate.y - grid_y))
+		var lod := 4 if distance >= 5 else 2 if distance >= 2 else 1
+		var tile := runtime.load_terrain_world(
+			worldspace_id, coordinate.x, coordinate.y, terrain_parent, lod) as Node3D
+		if tile != null:
+			present["%d_%d" % [coordinate.x, coordinate.y]] = true
+		completed += 1
+		terrain_progress.emit(completed, total, "%d, %d" % [coordinate.x, coordinate.y])
+		await get_tree().process_frame
+
+	var loaded := int(runtime.load_terrain_region_world(
+		worldspace_id, grid_x, grid_y, load_radius, terrain_parent))
+	if loaded <= 0:
+		push_warning("TES4 exterior region load failed: %s" % runtime.get_last_error())
+	return loaded

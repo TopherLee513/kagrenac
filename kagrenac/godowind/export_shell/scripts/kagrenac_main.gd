@@ -200,6 +200,7 @@ func _ready() -> void:
 	game_choice.item_selected.connect(_on_game_selected)
 	_tes4_world_session.cell_loaded.connect(_on_tes4_cell_loaded)
 	_tes4_world_session.loading_failed.connect(_on_tes4_cell_load_failed)
+	_tes4_world_session.terrain_progress.connect(_on_terrain_region_progress)
 	_tes3_script_runtime.message_box_requested.connect(_on_mwscript_message_box_requested)
 	_tes3_script_runtime.quest_journal_update_requested.connect(_on_quest_journal_update_requested)
 	_tes3_script_runtime.magic_menu_enabled_changed.connect(_on_mwscript_magic_menu_changed)
@@ -916,6 +917,11 @@ func _on_tes4_cell_load_failed(message: String) -> void:
 		_show_title_menu()
 
 
+func _on_terrain_region_progress(current: int, total: int, grid_id: String) -> void:
+	if loading.visible:
+		loading.set_status("Building exterior cells", current, total, grid_id)
+
+
 func _open_title_menu_after_logo() -> void:
 	await _load_title_menu()
 	if not runtime.play_background_music("Music/Special/Morrowind Title.mp3"):
@@ -1613,7 +1619,8 @@ func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 func _load_exterior_region(grid_x: int, grid_y: int) -> int:
 	var load_radius := clampi(radius, 0, 8)
 	if game_id != "tes3":
-		return runtime.load_terrain_region(grid_x, grid_y, load_radius, terrain)
+		return await _tes4_world_session.load_terrain_region_incremental(
+			runtime, grid_x, grid_y, load_radius, terrain)
 
 	# TES3 terrain tiles also instantiate every reference in their CELL. Building
 	# a 3x3 window in one native call can block the desktop and Android main

@@ -222,8 +222,10 @@ public:
     /** TES4-family terrain grids are qualified by WRLD because coordinates can repeat. */
     godot::PackedStringArray list_terrain_worldspaces() const;
     godot::PackedStringArray list_terrain_grids(int64_t worldspace_id) const;
+    int64_t get_terrain_worldspace_id(int grid_x, int grid_y) const;
+    bool prepare_terrain_region_world(int64_t worldspace_id, int grid_x, int grid_y, int radius);
     godot::Node3D* load_terrain_world(int64_t worldspace_id, int grid_x, int grid_y,
-                                      godot::Node3D* parent = nullptr);
+                                      godot::Node3D* parent = nullptr, int lod_step = 1);
     int load_terrain_region_world(int64_t worldspace_id, int grid_x, int grid_y,
                                   int radius = 1, godot::Node3D* parent = nullptr);
 

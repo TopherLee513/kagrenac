@@ -90,8 +90,32 @@ godot::PackedStringArray GodowindRuntime::list_terrain_grids(int64_t worldspace_
     return result;
 }
 
+int64_t GodowindRuntime::get_terrain_worldspace_id(int grid_x, int grid_y) const {
+    if (!m_world_loaded || m_game_id == "tes3" || m_tes4_world.lands.empty()) return -1;
+    return static_cast<int64_t>(find_terrain_worldspace(grid_x, grid_y));
+}
+
+bool GodowindRuntime::prepare_terrain_region_world(
+        int64_t worldspace_id, int grid_x, int grid_y, int radius) {
+    if (!m_world_loaded) {
+        m_last_error = "No terrain data loaded";
+        return false;
+    }
+    if (m_game_id == "tes3") {
+        m_last_error = "Worldspace-qualified terrain is only available for TES4-family games.";
+        return false;
+    }
+    if (worldspace_id < 0 || worldspace_id > std::numeric_limits<keening::tes4::FormID>::max()) {
+        m_last_error = "Invalid TES4 worldspace FormID.";
+        return false;
+    }
+    radius = std::clamp(radius, 0, 8);
+    return load_tes4_region_cell_content(
+        static_cast<keening::tes4::FormID>(worldspace_id), grid_x, grid_y, radius);
+}
+
 godot::Node3D* GodowindRuntime::load_terrain_world(
-    int64_t worldspace_id, int grid_x, int grid_y, godot::Node3D* parent) {
+    int64_t worldspace_id, int grid_x, int grid_y, godot::Node3D* parent, int lod_step) {
     m_last_error.clear();
     if (!m_world_loaded) {
         m_last_error = "No terrain data loaded";
@@ -105,10 +129,10 @@ godot::Node3D* GodowindRuntime::load_terrain_world(
         m_last_error = "Invalid TES4 worldspace FormID.";
         return nullptr;
     }
-    if (!load_tes4_region_cell_content(static_cast<keening::tes4::FormID>(worldspace_id),
-                                       grid_x, grid_y, 0))
+    if (!prepare_terrain_region_world(worldspace_id, grid_x, grid_y, 0))
         return nullptr;
-    return load_tes4_terrain(static_cast<keening::tes4::FormID>(worldspace_id), grid_x, grid_y, parent);
+    return load_tes4_terrain(static_cast<keening::tes4::FormID>(worldspace_id),
+                             grid_x, grid_y, parent, lod_step);
 }
 
 bool GodowindRuntime::load_tes4_region_cell_content(
@@ -172,7 +196,7 @@ int GodowindRuntime::load_terrain_region_world(
     const auto world = static_cast<keening::tes4::FormID>(worldspace_id);
     if (radius < 0) radius = 0;
     if (radius > 8) radius = 8;
-    if (!load_tes4_region_cell_content(world, grid_x, grid_y, radius)) return 0;
+    if (!prepare_terrain_region_world(world, grid_x, grid_y, radius)) return 0;
     const auto lod_for = [&](int x, int y) {
         const int distance = std::max(std::abs(x - grid_x), std::abs(y - grid_y));
         return distance >= 5 ? 4 : distance >= 2 ? 2 : 1;
