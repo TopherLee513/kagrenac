@@ -115,6 +115,7 @@ public:
     godot::Array get_tes3_container_inventory(const godot::String& container_key) const;
     godot::Dictionary transfer_tes3_container_item(const godot::String& container_key,
         const godot::String& item_id, int32_t count, bool take_from_container);
+    godot::Dictionary quick_loot_tes3_container(const godot::String& container_key);
 
     /** Load selected plugins and their masters; empty selection defaults to Morrowind.esm. */
     bool load_game(const godot::PackedStringArray& selected_plugins = {});
@@ -329,6 +330,7 @@ private:
     wraithguard::tes3::DialogueCatalog m_tes3_dialogue_catalog;
     wraithguard::tes3::Inventory m_tes3_player_inventory;
     std::unordered_map<std::string, wraithguard::tes3::Inventory> m_tes3_container_inventories;
+    std::unordered_map<std::string, bool> m_tes3_container_organic;
     bool m_world_loaded = false;
     bool m_debug_mode = false;
     std::vector<godot::Node3D*> m_loaded_roots;

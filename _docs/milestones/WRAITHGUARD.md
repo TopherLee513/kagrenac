@@ -31,9 +31,9 @@ Godowind owns its Godot project and UI/runtime presentation.
   invalid counts are returned as diagnostics (`wraithguard_tes3_inventory`).
 - [x] Godowind's TES3 runtime uses Wraithguard's validated template builders
   for placed base containers, NPCs, and creatures, and exposes stack flags in
-  its inspection/inventory dictionaries. Organic containers are marked as
-  quick-loot candidates; the loot action and restock/reset behavior are not
-  implemented yet.
+  its inspection/inventory dictionaries. Non-owned organic containers use an
+  atomic Take All transfer through Wraithguard's inventory API; timed
+  restock/reset behavior is not implemented yet.
 - [x] Mark analyzed MWScript commands according to the current basic executor
   subset so callers can distinguish implemented commands from commands that
   are only retained for analysis (`wraithguard_tes3_object_script`). This is a

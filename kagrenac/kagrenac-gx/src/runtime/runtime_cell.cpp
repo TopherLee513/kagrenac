@@ -994,6 +994,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if (has_inventory) {
                 auto inserted = m_tes3_container_inventories.try_emplace(container_key);
                 inventory_it = inserted.first;
+                if (info && info->kind == "container")
+                    m_tes3_container_organic[container_key] = info->organic_container;
                 if (inserted.second) {
                     bool template_inventory_built = false;
                     if (info && ref.inventory.empty() && info->kind == "container") {

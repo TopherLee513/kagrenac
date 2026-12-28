@@ -1741,7 +1741,11 @@ func _physics_process(_delta: float) -> void:
 		action = "E  Close" if target.get_meta("kagrenac_open", false) else "E  Open"
 	elif detail.get("kind") == "item" and detail.has("book_text"):
 		action = "E  Read"
-	elif detail.get("kind") == "container" or (detail.get("kind") == "activator" and bool(detail.get("has_inventory", false))):
+	elif detail.get("kind") == "container":
+		var can_quick_loot := bool(detail.get("quick_loot", false)) \
+				and not bool(detail.get("owned_by_other", false))
+		action = "E  Take all" if can_quick_loot else "E  Open"
+	elif detail.get("kind") == "activator" and bool(detail.get("has_inventory", false)):
 		action = "E  Open"
 	elif detail.get("kind") == "activator":
 		action = "E  Activate"
@@ -1774,6 +1778,9 @@ func _try_use() -> void:
 		_activate_door(target)
 	elif detail.get("kind") == "item" and detail.has("book_text"):
 		_open_book(str(detail.get("name", "Book")), str(detail["book_text"]))
+	elif detail.get("kind") == "container" and bool(detail.get("quick_loot", false)) \
+			and not bool(detail.get("owned_by_other", false)):
+		_quick_loot_container(detail)
 	elif detail.get("kind") in ["container", "activator"] and bool(detail.get("has_inventory", false)):
 		_opened_inventory = detail.get("inventory", [])
 		_opened_inventory_owner = str(detail.get("name", "Container"))
@@ -2795,6 +2802,23 @@ func _transfer_inventory_item(item_id: String, count: int, take_from_container: 
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _quick_loot_container(detail: Dictionary) -> void:
+	var container_key := str(detail.get("container_key", ""))
+	if container_key.is_empty() or runtime == null \
+			or not runtime.has_method("quick_loot_tes3_container"):
+		return
+	var result: Dictionary = runtime.call("quick_loot_tes3_container", container_key)
+	if not bool(result.get("ok", false)):
+		push_warning("Quick loot failed: %s" % str(result.get("error", "Unknown error")))
+		return
+	var count := int(result.get("transferred_count", 0))
+	if is_instance_valid(_hud_root):
+		if count == 0:
+			_hud_root.show_notification("Nothing to take.")
+		else:
+			_hud_root.show_notification("Took %d item%s." % [count, "" if count == 1 else "s"])
 
 
 func _unhandled_input(event: InputEvent) -> void:

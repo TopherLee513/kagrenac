@@ -315,6 +315,8 @@ void GodowindRuntime::_bind_methods() {
         &GodowindRuntime::get_tes3_container_inventory);
     ClassDB::bind_method(D_METHOD("transfer_tes3_container_item", "container_key", "item_id",
         "count", "take_from_container"), &GodowindRuntime::transfer_tes3_container_item);
+    ClassDB::bind_method(D_METHOD("quick_loot_tes3_container", "container_key"),
+        &GodowindRuntime::quick_loot_tes3_container);
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
@@ -1172,6 +1174,52 @@ godot::Dictionary GodowindRuntime::transfer_tes3_container_item(
     return result;
 }
 
+godot::Dictionary GodowindRuntime::quick_loot_tes3_container(
+        const godot::String& container_key) {
+    godot::Dictionary result;
+    result["ok"] = false;
+    if (m_game_id != "tes3" || !m_world_loaded) {
+        result["error"] = "Load a Morrowind world before quick-looting.";
+        return result;
+    }
+    const auto key = gd_to_std(container_key);
+    const auto organic = m_tes3_container_organic.find(key);
+    if (organic == m_tes3_container_organic.end() || !organic->second) {
+        result["error"] = "That object is not an organic Morrowind container.";
+        return result;
+    }
+    const auto found = m_tes3_container_inventories.find(key);
+    if (found == m_tes3_container_inventories.end()) {
+        result["error"] = "That container is no longer loaded.";
+        return result;
+    }
+
+    auto container_inventory = found->second;
+    auto player_inventory = m_tes3_player_inventory;
+    std::int64_t transferred_count = 0;
+    while (!container_inventory.empty()) {
+        const auto& next_stack = container_inventory.stacks().front();
+        const std::string item_id = next_stack.item_id;
+        const int32_t count = next_stack.count;
+        std::string error;
+        if (!wraithguard::tes3::transfer_items(container_inventory, player_inventory,
+                item_id, count, m_tes3_item_catalog,
+                std::numeric_limits<float>::infinity(), error)) {
+            result["error"] = std_to_gd(error);
+            return result;
+        }
+        transferred_count += count;
+    }
+
+    found->second = std::move(container_inventory);
+    m_tes3_player_inventory = std::move(player_inventory);
+    result["ok"] = true;
+    result["transferred_count"] = transferred_count;
+    result["player_inventory"] = get_tes3_player_inventory();
+    result["container_inventory"] = get_tes3_container_inventory(container_key);
+    return result;
+}
+
 bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins) {
     m_last_error.clear();
     m_world_loaded = false;
@@ -1192,6 +1240,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     m_tes3_item_catalog = {};
     m_tes3_player_inventory = {};
     m_tes3_container_inventories.clear();
+    m_tes3_container_organic.clear();
     if (m_game_id != "tes3") return load_tes4_plugins(selected_plugins);
     BakedWorldCache baked_cache;
     if (load_baked_world_cache(m_game_id, selected_plugins, baked_cache)) {
