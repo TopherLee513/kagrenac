@@ -16,7 +16,8 @@ std::string folded(std::string_view value) {
 
 bool same_stack(const ItemStack& a, const ItemStack& b) {
     return folded(a.item_id) == folded(b.item_id) && a.condition == b.condition
-        && a.enchantment_charge == b.enchantment_charge && folded(a.owner_id) == folded(b.owner_id);
+        && a.enchantment_charge == b.enchantment_charge && folded(a.owner_id) == folded(b.owner_id)
+        && a.restocking == b.restocking && a.organic == b.organic;
 }
 
 template <typename Record>
@@ -81,6 +82,48 @@ void ItemCatalog::rebuild(const keening::tes3::WorldData& world) {
 const ItemDefinition* ItemCatalog::find(std::string_view id) const {
     const auto it = m_items.find(folded(id));
     return it == m_items.end() ? nullptr : &it->second;
+}
+
+Inventory build_actor_inventory(const keening::tes3::NPCRecord& actor,
+                                const ItemCatalog& catalog,
+                                std::vector<std::string>& diagnostics) {
+    Inventory inventory;
+    diagnostics.clear();
+    for (const auto& [item_id, count] : actor.inventory) {
+        if (count <= 0) {
+            diagnostics.push_back("Ignored non-positive NPCO count for " + item_id);
+            continue;
+        }
+        ItemStack stack;
+        stack.item_id = item_id;
+        stack.count = count;
+        std::string error;
+        if (!inventory.add(std::move(stack), catalog, error))
+            diagnostics.push_back(std::move(error));
+    }
+    return inventory;
+}
+
+ContainerInventoryTemplate build_container_inventory(
+    const keening::tes3::ContainerRecord& container, const ItemCatalog& catalog) {
+    ContainerInventoryTemplate result;
+    result.organic = container.organic != 0;
+    for (const auto& entry : container.items) {
+        if (entry.count == 0 || entry.count > static_cast<std::uint32_t>(
+                std::numeric_limits<std::int32_t>::max())) {
+            result.diagnostics.push_back("Ignored out-of-range NPCO count for " + entry.item_id);
+            continue;
+        }
+        ItemStack stack;
+        stack.item_id = entry.item_id;
+        stack.count = static_cast<std::int32_t>(entry.count);
+        stack.restocking = entry.restocking;
+        stack.organic = entry.is_organic;
+        std::string error;
+        if (!result.inventory.add(std::move(stack), catalog, error))
+            result.diagnostics.push_back(std::move(error));
+    }
+    return result;
 }
 
 bool Inventory::add(ItemStack stack, const ItemCatalog& catalog, std::string& error) {

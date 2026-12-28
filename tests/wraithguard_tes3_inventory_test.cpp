@@ -93,6 +93,30 @@ int main() {
     if (!player.remove("iron_sword", 1, catalog, removed, error)
         || removed.size() != 1 || removed.front().condition != 75
         || player.stacks().size() != 2) return 5;
+
+    keening::tes3::NPCRecord actor;
+    actor.inventory = {{"potion_restore_health", 2}, {"missing_item", 1}, {"iron_sword", 0}};
+    std::vector<std::string> actor_diagnostics;
+    const auto actor_inventory = build_actor_inventory(actor, catalog, actor_diagnostics);
+    if (actor_inventory.stacks().size() != 1 || actor_inventory.stacks().front().count != 2
+        || actor_diagnostics.size() != 2) return 13;
+
+    keening::tes3::ContainerRecord container;
+    container.organic = 1;
+    container.items = {
+        {"potion_restore_health", 2, true, false},
+        {"potion_restore_health", 1, false, true},
+        {"missing_item", 3, false, false},
+        {"iron_sword", 0, false, false}
+    };
+    const auto container_inventory = build_container_inventory(container, catalog);
+    if (!container_inventory.organic || container_inventory.inventory.stacks().size() != 2
+        || container_inventory.diagnostics.size() != 2) return 14;
+    const auto& restocking = container_inventory.inventory.stacks()[0];
+    const auto& organic_item = container_inventory.inventory.stacks()[1];
+    if (!restocking.restocking || restocking.organic || restocking.count != 2
+        || organic_item.restocking || !organic_item.organic || organic_item.count != 1) return 15;
+
     if (player.add({"missing", 1}, catalog, error)
         || player.add({"iron_sword", 0}, catalog, error)
         || player.add({"potion_restore_health", std::numeric_limits<int>::max()}, catalog, error))

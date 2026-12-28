@@ -25,6 +25,10 @@ Godowind owns its Godot project and UI/runtime presentation.
 - [x] Build a character catalog over effective Keening records.
 - [x] Provide save overlay primitives for plugin requirements and runtime
   deltas.
+- [x] Materialize parsed TES3 NPC/creature and container `NPCO` templates into
+  validated inventory stacks. Container results retain the container-level
+  organic flag plus per-entry restocking/organic flags; unknown items and
+  invalid counts are returned as diagnostics (`wraithguard_tes3_inventory`).
 - [x] Provide an optional Godot adapter and pipeline to write Godot resources
   and per-cell scenes.
 - [x] Provide pipeline/build-mode smoke coverage and core content/actor/save
@@ -56,6 +60,8 @@ Godowind owns its Godot project and UI/runtime presentation.
 
 These foundations do not establish full TES3 reconstruction, all asset
 dependencies, a complete runtime, or parity between streaming and baking.
+Template materialization does not implement container reset timers or actor
+inventory persistence in `.ess` saves.
 
 ## Planned core work — `dev-v0.1.5`
 

@@ -54,6 +54,8 @@ struct ItemStack {
     std::optional<std::int32_t> condition;
     std::optional<std::int32_t> enchantment_charge;
     std::string owner_id;
+    bool restocking = false;
+    bool organic = false;
 };
 
 class ItemCatalog {
@@ -78,6 +80,22 @@ private:
                                const ItemCatalog&, float, std::string&);
     std::vector<ItemStack> m_stacks;
 };
+
+/** Parsed TES3 container contents plus container-level organic behavior. */
+struct ContainerInventoryTemplate {
+    Inventory inventory;
+    bool organic = false;
+    std::vector<std::string> diagnostics;
+};
+
+/** Materialize NPC/creature NPCO template entries as validated runtime stacks. */
+[[nodiscard]] Inventory build_actor_inventory(
+    const keening::tes3::NPCRecord& actor, const ItemCatalog& catalog,
+    std::vector<std::string>& diagnostics);
+
+/** Materialize CNDT/NPCO container data while retaining restock and organic flags. */
+[[nodiscard]] ContainerInventoryTemplate build_container_inventory(
+    const keening::tes3::ContainerRecord& container, const ItemCatalog& catalog);
 
 /** Current Morrowind carry load relative to Strength and active Burden/Feather effects. */
 struct EncumbranceSummary {
