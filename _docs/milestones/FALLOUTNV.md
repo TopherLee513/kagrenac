@@ -44,6 +44,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 - [x] Decode selected FNV WEAP DATA/DNAM/CRDT fields and repeated WMI1 modification links (`keening_fnv_dispatch`, synthetic fixture); full modification semantics remain open.
 - [x] Decode selected FNV ARMO DATA, DNAM, BMDT, model/icon variants, and selected links (`keening_fnv_dispatch`, synthetic fixture); FNV-specific animation-sound links remain open.
 - [x] Decode FNV BOOK DATA, text, icons, script, and pickup/drop sounds using the shared verified 10-byte layout (`keening_fnv_dispatch`, synthetic fixture).
+- [x] Audit every installed New Vegas base/update/DLC BSA KF: Sunder parses 5,014/5,014 files and retains 5,059 clips. Retail constant interpolation keys and multi-clip export are covered; 113,734 channels remain unsupported, and skeleton binding/playback remain open. No proprietary animation data is committed.
 - [ ] NPC and companion records
 - [ ] Dialogue, script and quest differences
 - [ ] Factions, perks, challenges and recipes
@@ -85,6 +86,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 
 | Commit | Build/test evidence | Status or blocker |
 |---|---|---|
+| `dev-v0.1.6-alpha` working tree (2026-12-28) | Retail archive audit: New Vegas base, update, and DLC BSAs contain 5,014 KF files; Sunder parses all and retains 5,059 clips. | 113,734 channels remain unsupported; skeleton binding, runtime playback, and in-game animation remain open. |
 | `dev-v0.1.6-alpha` working tree | Sunder's retail mesh test converted all 14,881 NIF entries in the installed New Vegas `Fallout - Meshes.bsa` to glTF, with zero failures. | Complete for this archive only; DLC BSA NIF entries, Havok collision shapes, KF playback, material fidelity, and runtime world validation remain open. |
 | `dev-v0.1.6-alpha` working tree | Godot 4.3 retail `FalloutNV.esm` used the incremental region path: 9/9 tiles in worldspace 894758 around `0_0`, and final region reconciliation succeeded. | Some sampled exterior cells had zero placed-reference colliders. This is one region only; worldspace coverage, collision quality, visual review, traversal, and frame timing remain open. |
 | `dev-v0.1.6-alpha` working tree | TES4 XTEL smoke against installed `FalloutNV.esm` resolved destination metadata for 1 of 2 doors in `GSDocMitchellHouse`; the destination REFR FormID resolved through its parent CELL header to an indexed destination CELL. | Destination parsing/resolution only. Interactive door use, destination loading, and exterior streaming remain unverified. |

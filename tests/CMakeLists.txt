@@ -72,6 +72,11 @@ target_link_libraries(sunder_kf_converter_test PRIVATE sunder)
 target_compile_features(sunder_kf_converter_test PRIVATE cxx_std_20)
 add_test(NAME sunder_kf_converter COMMAND sunder_kf_converter_test)
 
+add_executable(sunder_kf_retail_test sunder_kf_retail_test.cpp)
+target_link_libraries(sunder_kf_retail_test PRIVATE sunder)
+target_compile_features(sunder_kf_retail_test PRIVATE cxx_std_20)
+add_test(NAME sunder_kf_retail COMMAND sunder_kf_retail_test)
+
 if(TARGET wraithguard_core)
     add_executable(wraithguard_animation_test wraithguard_animation_test.cpp)
     target_link_libraries(wraithguard_animation_test PRIVATE wraithguard_core)

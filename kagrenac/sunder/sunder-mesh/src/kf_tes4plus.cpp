@@ -44,8 +44,10 @@ bool read_float_keys(nif::Reader& reader, std::vector<KFKeyFloat>& keys,
     keys.clear();
     keys.reserve(count);
     if (count == 0) return true;
-    if (!reader.u32(interpolation) || interpolation < 1 || interpolation > 3) {
-        error = reader.error().empty() ? "invalid KF float-key interpolation" : reader.error();
+    if (!reader.u32(interpolation) || ((interpolation < 1 || interpolation > 3) && interpolation != 5)) {
+        error = reader.error().empty()
+            ? "invalid KF float-key interpolation " + std::to_string(interpolation)
+            : reader.error();
         return false;
     }
     for (uint32_t i = 0; i < count; ++i) {
@@ -83,8 +85,10 @@ bool read_vec3_keys(nif::Reader& reader, std::vector<KFKeyVec3>& keys,
     keys.clear();
     keys.reserve(count);
     if (count == 0) return true;
-    if (!reader.u32(interpolation) || interpolation < 1 || interpolation > 3) {
-        error = reader.error().empty() ? "invalid KF vector-key interpolation" : reader.error();
+    if (!reader.u32(interpolation) || ((interpolation < 1 || interpolation > 3) && interpolation != 5)) {
+        error = reader.error().empty()
+            ? "invalid KF vector-key interpolation " + std::to_string(interpolation)
+            : reader.error();
         return false;
     }
     for (uint32_t i = 0; i < count; ++i) {
@@ -125,7 +129,7 @@ std::vector<float> union_times(const std::array<std::vector<KFKeyFloat>, 3>& axe
     return {time_set.begin(), time_set.end()};
 }
 
-float sample_linear(const std::vector<KFKeyFloat>& keys, float time) {
+float sample_keys(const std::vector<KFKeyFloat>& keys, uint32_t interpolation, float time) {
     if (keys.empty()) return 0.0f;
     if (keys.size() == 1 || time <= keys.front().time) return keys.front().value;
     if (time >= keys.back().time) return keys.back().value;
@@ -133,6 +137,7 @@ float sample_linear(const std::vector<KFKeyFloat>& keys, float time) {
         if (time <= keys[i].time) {
             const auto& a = keys[i - 1];
             const auto& b = keys[i];
+            if (interpolation == 5) return time < b.time ? a.value : b.value;
             const float delta = b.time - a.time;
             const float amount = delta > 1e-8f ? (time - a.time) / delta : 0.0f;
             return a.value + (b.value - a.value) * amount;
@@ -165,22 +170,29 @@ bool read_transform_data(nif::Document& document, uint32_t block_index,
     }
     if (rotation_count != 0) {
         uint32_t rotation_type = 0;
-        if (!reader.u32(rotation_type) || rotation_type < 1 || rotation_type > 4) {
-            error = reader.error().empty() ? "invalid KF rotation interpolation" : reader.error();
+        if (!reader.u32(rotation_type) || rotation_type < 1 || rotation_type > 5) {
+            error = reader.error().empty()
+                ? "invalid KF rotation interpolation " + std::to_string(rotation_type)
+                : reader.error();
             return false;
         }
         if (rotation_type == 4) {
             std::array<std::vector<KFKeyFloat>, 3> axes;
-            for (auto& axis : axes) {
-                uint32_t axis_interpolation = 1;
-                if (!read_float_keys(reader, axis, axis_interpolation, error)) return false;
+            std::array<uint32_t, 3> axis_modes{1, 1, 1};
+            for (size_t axis_index = 0; axis_index < axes.size(); ++axis_index) {
+                if (!read_float_keys(reader, axes[axis_index], axis_modes[axis_index], error)) return false;
             }
+            const bool all_constant = std::all_of(axis_modes.begin(), axis_modes.end(),
+                [](uint32_t mode) { return mode == 5; });
+            channel.rotation_interpolation = all_constant ? 5 : 1;
             for (const float time : union_times(axes)) {
                 channel.rotations.push_back(euler_to_quat(
-                    sample_linear(axes[0], time), sample_linear(axes[1], time),
-                    sample_linear(axes[2], time), time));
+                    sample_keys(axes[0], axis_modes[0], time),
+                    sample_keys(axes[1], axis_modes[1], time),
+                    sample_keys(axes[2], axis_modes[2], time), time));
             }
         } else {
+            channel.rotation_interpolation = rotation_type;
             channel.rotations.reserve(rotation_count);
             for (uint32_t i = 0; i < rotation_count; ++i) {
                 KFKeyQuat key;
@@ -391,72 +403,90 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
         error = "TES4+ KF has no NiControllerSequence root";
         return false;
     }
-    if (sequences.size() > 1) {
-        error = "TES4+ KF contains multiple controller sequences; multi-clip KF export is not implemented";
-        return false;
-    }
-
-    std::vector<SequenceTrack> tracks;
-    std::string palette;
-    int32_t text_keys = -1;
-    if (!parse_sequence(document, sequences.front(), info, tracks, text_keys, palette, error)) {
-        error = "invalid KF controller sequence: " + error;
-        return false;
-    }
-    for (auto& track : tracks) {
-        if (track.target_name.empty() && track.target_name_offset != UINT32_MAX)
-            resolve_palette_name(palette, track.target_name_offset, track.target_name);
-        if (track.target_name.empty()) track.target_name = "bone_" + std::to_string(info.channels.size());
-        if (track.interpolator < 0 || static_cast<size_t>(track.interpolator) >= document.blocks().size()) {
-            ++info.unsupported_channel_count;
-            continue;
-        }
-        const auto& interpolator_block = document.blocks()[static_cast<size_t>(track.interpolator)];
-        if (interpolator_block.type != "NiTransformInterpolator") {
-            ++info.unsupported_channel_count;
-            continue;
-        }
-        auto interpolator = document.reader(interpolator_block.data_offset, interpolator_block.data_size);
-        nif::Vector3 translation;
-        nif::Quaternion rotation;
-        float scale = 1.0f;
-        if (!interpolator.vec3(translation) || !interpolator.quaternion(rotation) || !interpolator.f32(scale)) {
-            error = interpolator.error();
+    for (const auto sequence_index : sequences) {
+        KFInfo clip_info;
+        std::vector<SequenceTrack> tracks;
+        std::string palette;
+        int32_t text_keys = -1;
+        if (!parse_sequence(document, sequence_index, clip_info, tracks, text_keys, palette, error)) {
+            error = "invalid KF controller sequence " + std::to_string(sequence_index) + ": " + error;
             return false;
         }
-        if (document.version() <= 0x0A01006Du) {
-            bool valid = false;
-            for (int i = 0; i < 3; ++i) if (!interpolator.boolean(valid, false)) { error = interpolator.error(); return false; }
-        }
-        int32_t data_ref = -1;
-        if (!interpolator.i32(data_ref)) { error = interpolator.error(); return false; }
-
-        KFChannel channel;
-        channel.target_name = std::move(track.target_name);
-        if (data_ref >= 0 && static_cast<size_t>(data_ref) < document.blocks().size() &&
-            document.blocks()[static_cast<size_t>(data_ref)].type == "NiTransformData") {
-            if (!read_transform_data(document, static_cast<uint32_t>(data_ref), channel, error)) {
-                error = "invalid KF transform data: " + error;
+        for (auto& track : tracks) {
+            if (track.target_name.empty() && track.target_name_offset != UINT32_MAX)
+                resolve_palette_name(palette, track.target_name_offset, track.target_name);
+            if (track.target_name.empty())
+                track.target_name = "bone_" + std::to_string(clip_info.channels.size());
+            if (track.interpolator < 0 || static_cast<size_t>(track.interpolator) >= document.blocks().size()) {
+                ++clip_info.unsupported_channel_count;
+                continue;
+            }
+            const auto& interpolator_block = document.blocks()[static_cast<size_t>(track.interpolator)];
+            if (interpolator_block.type != "NiTransformInterpolator") {
+                ++clip_info.unsupported_channel_count;
+                continue;
+            }
+            auto interpolator = document.reader(interpolator_block.data_offset, interpolator_block.data_size);
+            nif::Vector3 translation;
+            nif::Quaternion rotation;
+            float scale = 1.0f;
+            if (!interpolator.vec3(translation) || !interpolator.quaternion(rotation) || !interpolator.f32(scale)) {
+                error = interpolator.error();
                 return false;
             }
-        } else if (data_ref >= 0) {
-            ++info.unsupported_channel_count;
-            continue;
-        }
-        if (!channel.translations.empty() || !channel.rotations.empty() || !channel.scales.empty())
-            info.channels.push_back(std::move(channel));
-    }
-    if (!read_text_keys(document, text_keys, info.text_keys, error)) return false;
+            if (document.version() <= 0x0A01006Du) {
+                bool valid = false;
+                for (int i = 0; i < 3; ++i)
+                    if (!interpolator.boolean(valid, false)) { error = interpolator.error(); return false; }
+            }
+            int32_t data_ref = -1;
+            if (!interpolator.i32(data_ref)) { error = interpolator.error(); return false; }
 
-    for (const auto& channel : info.channels) {
-        const auto extend = [&info](float time) {
-            if (std::isfinite(time)) info.stop_time = std::max(info.stop_time, time);
-        };
-        if (!channel.translations.empty()) extend(channel.translations.back().time);
-        if (!channel.rotations.empty()) extend(channel.rotations.back().time);
-        if (!channel.scales.empty()) extend(channel.scales.back().time);
+            KFChannel channel;
+            channel.target_name = std::move(track.target_name);
+            if (data_ref >= 0 && static_cast<size_t>(data_ref) < document.blocks().size() &&
+                document.blocks()[static_cast<size_t>(data_ref)].type == "NiTransformData") {
+                if (!read_transform_data(document, static_cast<uint32_t>(data_ref), channel, error)) {
+                    error = "invalid KF transform data: " + error;
+                    return false;
+                }
+            } else if (data_ref >= 0) {
+                ++clip_info.unsupported_channel_count;
+                continue;
+            }
+            if (!channel.translations.empty() || !channel.rotations.empty() || !channel.scales.empty())
+                clip_info.channels.push_back(std::move(channel));
+        }
+        if (!read_text_keys(document, text_keys, clip_info.text_keys, error)) return false;
+
+        for (const auto& channel : clip_info.channels) {
+            const auto extend = [&clip_info](float time) {
+                if (std::isfinite(time)) clip_info.stop_time = std::max(clip_info.stop_time, time);
+            };
+            if (!channel.translations.empty()) extend(channel.translations.back().time);
+            if (!channel.rotations.empty()) extend(channel.rotations.back().time);
+            if (!channel.scales.empty()) extend(channel.scales.back().time);
+        }
+        for (const auto& key : clip_info.text_keys)
+            clip_info.stop_time = std::max(clip_info.stop_time, key.time);
+
+        KFAnimation animation;
+        animation.name = clip_info.name;
+        animation.channels = std::move(clip_info.channels);
+        animation.text_keys = std::move(clip_info.text_keys);
+        animation.unsupported_channel_count = clip_info.unsupported_channel_count;
+        animation.start_time = clip_info.start_time;
+        animation.stop_time = clip_info.stop_time;
+        if (info.animations.empty()) {
+            info.name = animation.name;
+            info.channels = animation.channels;
+            info.text_keys = animation.text_keys;
+            info.start_time = animation.start_time;
+            info.stop_time = animation.stop_time;
+        }
+        info.unsupported_channel_count += animation.unsupported_channel_count;
+        info.animations.push_back(std::move(animation));
     }
-    for (const auto& key : info.text_keys) info.stop_time = std::max(info.stop_time, key.time);
     return true;
 }
 

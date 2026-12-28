@@ -17,7 +17,7 @@ void f32(std::vector<uint8_t>& d, float v) { uint32_t x; std::memcpy(&x, &v, siz
 void sized(std::vector<uint8_t>& d, const char* s) { const auto n = static_cast<uint32_t>(std::strlen(s)); u32(d,n); d.insert(d.end(),s,s+n); }
 void sized(std::vector<uint8_t>& d, const std::string& s) { u32(d, static_cast<uint32_t>(s.size())); d.insert(d.end(), s.begin(), s.end()); }
 
-std::vector<uint8_t> make_oblivion_kf() {
+std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false) {
     std::vector<uint8_t> d;
     const std::string header = "Gamebryo File Format, Version 20.0.0.4\n";
     d.insert(d.end(), header.begin(), header.end());
@@ -51,11 +51,13 @@ std::vector<uint8_t> make_oblivion_kf() {
     f32(d, 1.0f); i32(d, 2);
 
     // One quaternion, translation, and scale key.
-    u32(d, 1); u32(d, 1); f32(d, 0.0f);
+    u32(d, 1); u32(d, constant_keys ? 5u : 1u); f32(d, 0.0f);
     f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
-    u32(d, 1); u32(d, 2); f32(d, 0.0f); f32(d, 1.0f); f32(d, 2.0f); f32(d, 3.0f);
-    f32(d, 4.0f); f32(d, 5.0f); f32(d, 6.0f);
-    f32(d, -4.0f); f32(d, -5.0f); f32(d, -6.0f);
+    u32(d, 1); u32(d, constant_keys ? 5u : 2u); f32(d, 0.0f); f32(d, 1.0f); f32(d, 2.0f); f32(d, 3.0f);
+    if (!constant_keys) {
+        f32(d, 4.0f); f32(d, 5.0f); f32(d, 6.0f);
+        f32(d, -4.0f); f32(d, -5.0f); f32(d, -6.0f);
+    }
     u32(d, 1); u32(d, 3); f32(d, 0.0f); f32(d, 1.0f);
     f32(d, 0.25f); f32(d, -0.5f); f32(d, 0.75f);
 
@@ -139,6 +141,23 @@ int main() {
         oblivion_text.find("CUBICSPLINE") == std::string::npos ||
         oblivion_text.find("unsupported_channel_count") == std::string::npos ||
         oblivion_text.find("FootDown") == std::string::npos) return 7;
+
+    const auto constant_bytes = make_oblivion_kf(true);
+    sunder::KFInfo constant_info;
+    if (!converter.parse(constant_bytes, constant_info) || constant_info.channels.size() != 1 ||
+        constant_info.channels.front().rotation_interpolation != 5 ||
+        constant_info.channels.front().translation_interpolation != 5 ||
+        constant_info.channels.front().translations.front().x != 1.0f) {
+        std::cerr << "TES4+ constant key decode failed: " << converter.last_error() << "\n";
+        return 8;
+    }
+    const auto constant_out = std::filesystem::temp_directory_path() / "kagrenac-constant-kf-test.anim.gltf";
+    if (!converter.to_gltf(constant_info, constant_out.string())) return 9;
+    std::ifstream constant_gltf(constant_out);
+    std::string constant_text((std::istreambuf_iterator<char>(constant_gltf)), {});
+    std::filesystem::remove(constant_out);
+    if (constant_text.find("\"interpolation\": \"STEP\"") == std::string::npos) return 10;
+
     std::cout << "KF parser/export PASS\
 ";
     return 0;

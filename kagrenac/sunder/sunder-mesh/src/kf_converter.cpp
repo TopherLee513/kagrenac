@@ -422,14 +422,39 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     m.buffers.emplace_back();
     tinygltf::Scene scene; scene.name=info.name.empty()?"KF":info.name;
     m.scenes.push_back(scene); m.defaultScene=0;
-    tinygltf::Animation anim; anim.name=info.name.empty()?"Animation":info.name;
-    for (const auto& ch:info.channels) {
-        tinygltf::Node node; node.name=ch.target_name; int ni=m.nodes.size(); m.nodes.push_back(node); m.scenes[0].nodes.push_back(ni);
-        auto add_channel=[&](const std::vector<float>& times,const std::vector<float>& vals,int accessor_type,const char* path,bool cubic=false){
+    KFAnimation legacy_clip;
+    const std::vector<KFAnimation>* animations = &info.animations;
+    if (animations->empty()) {
+        legacy_clip.name = info.name;
+        legacy_clip.channels = info.channels;
+        legacy_clip.text_keys = info.text_keys;
+        legacy_clip.unsupported_channel_count = info.unsupported_channel_count;
+        legacy_clip.start_time = info.start_time;
+        legacy_clip.stop_time = info.stop_time;
+        animations = nullptr;
+    }
+    std::map<std::string, int> nodes_by_target;
+    const size_t animation_count = animations ? animations->size() : 1;
+    for (size_t animation_index = 0; animation_index < animation_count; ++animation_index) {
+        const KFAnimation& clip = animations ? (*animations)[animation_index] : legacy_clip;
+        tinygltf::Animation anim;
+        anim.name = clip.name.empty() ? "Animation" : clip.name;
+        for (const auto& ch:clip.channels) {
+        int ni = 0;
+        const auto found_node = nodes_by_target.find(ch.target_name);
+        if (found_node != nodes_by_target.end()) ni = found_node->second;
+        else {
+            tinygltf::Node node; node.name=ch.target_name; ni=static_cast<int>(m.nodes.size());
+            m.nodes.push_back(node); m.scenes[0].nodes.push_back(ni);
+            nodes_by_target.emplace(ch.target_name, ni);
+        }
+        auto add_channel=[&](const std::vector<float>& times,const std::vector<float>& vals,int accessor_type,const char* path,uint32_t interpolation=1){
             if(times.empty()) return;
             int ti=add_scalar_accessor(m,times);
             int vi= accessor_type==3 ? add_vec3_accessor(m,vals) : add_vec4_accessor(m,vals);
-            tinygltf::AnimationSampler s; s.input=ti; s.output=vi; s.interpolation=cubic?"CUBICSPLINE":"LINEAR"; int si=anim.samplers.size(); anim.samplers.push_back(s);
+            tinygltf::AnimationSampler s; s.input=ti; s.output=vi;
+            s.interpolation=interpolation==5?"STEP":(interpolation==2||interpolation==3?"CUBICSPLINE":"LINEAR");
+            int si=anim.samplers.size(); anim.samplers.push_back(s);
             tinygltf::AnimationChannel c; c.sampler=si; c.target_node=ni; c.target_path=path; anim.channels.push_back(c);
         };
         auto append_vec3_keys=[&](const auto& keys,uint32_t mode,std::vector<float>& times,
@@ -497,20 +522,20 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         };
         std::vector<float> t,v;
         append_vec3_keys(ch.translations,ch.translation_interpolation,t,v);
-        add_channel(t,v,3,"translation",ch.translation_interpolation==2||ch.translation_interpolation==3); t.clear();v.clear();
+        add_channel(t,v,3,"translation",ch.translation_interpolation); t.clear();v.clear();
         for(const auto& k:ch.rotations){t.push_back(k.time);v.insert(v.end(),{k.x,k.y,k.z,k.w});}
-        add_channel(t,v,4,"rotation"); t.clear();v.clear();
+        add_channel(t,v,4,"rotation",ch.rotation_interpolation); t.clear();v.clear();
         append_scale_keys(ch.scales,ch.scale_interpolation,t,v);
-        add_channel(t,v,3,"scale",ch.scale_interpolation==2||ch.scale_interpolation==3);
+        add_channel(t,v,3,"scale",ch.scale_interpolation);
     }
     tinygltf::Value::Object extras;
     extras["source_type"] = tinygltf::Value("KF");
     extras["format_family"] = tinygltf::Value(info.format_family);
-    extras["unsupported_channel_count"] = tinygltf::Value(static_cast<int>(info.unsupported_channel_count));
-    extras["start_time"] = tinygltf::Value(info.start_time);
-    extras["stop_time"] = tinygltf::Value(info.stop_time);
+    extras["unsupported_channel_count"] = tinygltf::Value(static_cast<int>(clip.unsupported_channel_count));
+    extras["start_time"] = tinygltf::Value(clip.start_time);
+    extras["stop_time"] = tinygltf::Value(clip.stop_time);
     tinygltf::Value::Array keys;
-    for (const auto& k : info.text_keys) {
+    for (const auto& k : clip.text_keys) {
         tinygltf::Value::Object o;
         o["time"] = tinygltf::Value(k.time);
         o["text"] = tinygltf::Value(k.text);
@@ -519,6 +544,7 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     extras["text_keys"] = tinygltf::Value(keys);
     anim.extras = tinygltf::Value(extras);
     m.animations.push_back(std::move(anim));
+    }
     tinygltf::TinyGLTF writer;
     const bool ok=writer.WriteGltfSceneToFile(&m,output_path,true,true,true,false);
     if(!ok){last_error_="failed writing glTF animation: "+output_path; return false;}

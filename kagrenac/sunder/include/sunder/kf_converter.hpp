@@ -46,14 +46,24 @@ struct KFChannel {
     std::vector<KFKeyQuat> rotations;
     std::vector<KFKeyFloat> scales;
     // NIF KeyType values: 1 linear, 2 quadratic (forward/backward tangents),
-    // 3 TBC (tension/bias/continuity). Rotation keys have separate semantics.
+    // 3 TBC (tension/bias/continuity), 5 constant/step. Rotation keys have separate semantics.
     uint32_t translation_interpolation = 1;
+    uint32_t rotation_interpolation = 1;
     uint32_t scale_interpolation = 1;
 };
 
 struct KFTextKey {
     float time = 0.0f;
     std::string text;
+};
+
+struct KFAnimation {
+    std::string name;
+    std::vector<KFChannel> channels;
+    std::vector<KFTextKey> text_keys;
+    uint32_t unsupported_channel_count = 0;
+    float start_time = 0.0f;
+    float stop_time = 0.0f;
 };
 
 struct KFInfo {
@@ -64,6 +74,8 @@ struct KFInfo {
     std::string format_family;
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
+    /** All TES4+ NiControllerSequence clips. Legacy top-level fields mirror the first clip. */
+    std::vector<KFAnimation> animations;
     uint32_t unsupported_channel_count = 0;
     float start_time = 0.0f;
     float stop_time = 0.0f;
