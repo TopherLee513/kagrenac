@@ -3,6 +3,7 @@
 #include "keening/tes3/record_parser.hpp"
 #include "keening/tes3/record_serializer.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <filesystem>
@@ -176,6 +177,33 @@ int main() {
     pathgrid.subrecords.push_back(std::move(connections));
     records.push_back(std::move(pathgrid));
 
+    ESMRecord greeting{"DIAL"};
+    greeting.subrecords.push_back({"NAME", {'G','r','e','e','t','i','n','g',' ','0',0}});
+    greeting.subrecords.push_back({"DATA", {2}});
+    records.push_back(std::move(greeting));
+    ESMRecord greeting_info{"INFO"};
+    greeting_info.subrecords.push_back({"INAM", {'g','r','e','e','t','i','n','g','_','i','n','f','o',0}});
+    greeting_info.subrecords.push_back({"NAME", {'H','e','l','l','o',0}});
+    greeting_info.subrecords.push_back({"DATA", std::vector<uint8_t>(12)});
+    records.push_back(std::move(greeting_info));
+
+    ESMRecord journal_topic{"DIAL"};
+    journal_topic.subrecords.push_back({"NAME", {'m','a','i','n','_','q','u','e','s','t',0}});
+    journal_topic.subrecords.push_back({"DATA", {4}});
+    records.push_back(std::move(journal_topic));
+    ESMRecord journal_info{"INFO"};
+    journal_info.subrecords.push_back({"INAM", {'j','o','u','r','n','a','l','_','i','d',0}});
+    journal_info.subrecords.push_back({"NAME", {'Q','u','e','s','t',' ','s','t','a','r','t','e','d',0}});
+    auto journal_data = sub("DATA", 8);
+    put<int32_t>(journal_data.data, 0, 10);
+    put<int32_t>(journal_data.data, 4, 20);
+    journal_info.subrecords.push_back(std::move(journal_data));
+    records.push_back(std::move(journal_info));
+
+    ESMRecord quest{"QUST"};
+    quest.subrecords.push_back({"NAME", {'m','a','i','n','_','q','u','e','s','t',0}});
+    records.push_back(std::move(quest));
+
     const auto path = (std::filesystem::temp_directory_path() / "kagrenac-field-semantics.esm").string();
     std::string error;
     if (!ESMWriter::write_tes3(path, header, records, error)) {
@@ -248,6 +276,19 @@ int main() {
     if (RecordSerializer::from_json(json_land, restored)) return 15;
     if (world.npcs.size() != 1 || world.npcs.front().script_id != "npc_s" ||
         world.creatures.size() != 1 || world.creatures.front().script_id != "crea_s") return 16;
+    const auto greeting_dialogue = std::find_if(world.dialogues.begin(), world.dialogues.end(),
+        [](const auto& dialogue) { return dialogue.editor_id == "Greeting 0"; });
+    if (world.dialogue_infos.size() != 1 || world.dialogue_infos[0].info_id != "greeting_info" ||
+        world.dialogue_infos[0].topic_id != "Greeting 0" || greeting_dialogue == world.dialogues.end() ||
+        greeting_dialogue->info_ids != std::vector<std::string>{"greeting_info"} ||
+        greeting_dialogue->info_indices != std::vector<size_t>{0}) return 19;
+    if (world.journals.size() != 1 || world.journals[0].info_id != "journal_id" ||
+        world.journals[0].quest_name != "main_quest" || world.journals[0].index != 10 ||
+        world.quests.size() != 1 || world.quests[0].journal_indices != std::vector<size_t>{0} ||
+        world.quests[0].journals.size() != 1) return 20;
+    tes3::DialogueInfoRecord restored_info;
+    if (!RecordSerializer::from_json(RecordSerializer::to_json(world.dialogue_infos[0]), restored_info) ||
+        restored_info.info_id != "greeting_info" || restored_info.topic_id != "Greeting 0") return 21;
     const auto& grid = world.pathgrids.at(0);
     if (grid.width != 2 || grid.height != 1 || grid.points.size() != 2 ||
         grid.points[0].position.x != 100.0f || grid.points[0].position.y != 200.0f ||

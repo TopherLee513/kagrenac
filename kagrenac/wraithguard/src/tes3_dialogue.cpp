@@ -1,5 +1,9 @@
 #include <wraithguard/core/tes3_dialogue.hpp>
 
+#include <algorithm>
+#include <cctype>
+#include <optional>
+
 namespace wraithguard::tes3 {
 namespace {
 
@@ -10,6 +14,110 @@ std::string fold_id(std::string_view value) {
             character = static_cast<char>(character + ('a' - 'A'));
     }
     return result;
+}
+
+std::optional<double> compare_value(const keening::tes3::DialogueCondition& condition) {
+    if (condition.has_float_value) return static_cast<double>(condition.float_value);
+    if (condition.has_int_value) return static_cast<double>(condition.int_value);
+    return std::nullopt;
+}
+
+bool compare_condition(double actual, double expected, char operation) {
+    switch (operation) {
+        case '0': return actual == expected;
+        case '1': return actual != expected;
+        case '2': return actual > expected;
+        case '3': return actual >= expected;
+        case '4': return actual < expected;
+        case '5': return actual <= expected;
+        default: return false;
+    }
+}
+
+template <typename Value>
+const Value* find_folded(const std::unordered_map<std::string, Value>& values,
+                         std::string_view name) {
+    const auto exact = values.find(std::string(name));
+    if (exact != values.end()) return &exact->second;
+    const auto folded_name = fold_id(name);
+    const auto folded = values.find(folded_name);
+    return folded == values.end() ? nullptr : &folded->second;
+}
+
+bool conditions_match(const keening::tes3::DialogueInfoRecord& response,
+                      const DialogueSpeakerContext& context) {
+    for (const auto& condition : response.parsed_conditions) {
+        const char type = condition.type_code;
+        if (type == '0' || type == 0) continue;
+        if (condition.name.empty() && type != '1') return false;
+
+        const auto not_matches = [&](std::string_view actual) {
+            return !actual.empty() && fold_id(actual) != fold_id(condition.name);
+        };
+        if (type == '7') {
+            if (!not_matches(context.actor_id)) return false;
+            continue;
+        }
+        if (type == '8') {
+            if (!not_matches(context.faction_id)) return false;
+            continue;
+        }
+        if (type == '9') {
+            if (!not_matches(context.class_id)) return false;
+            continue;
+        }
+        if (type == 'A') {
+            if (!not_matches(context.race_id)) return false;
+            continue;
+        }
+        if (type == 'B') {
+            if (!not_matches(context.player_cell_id)) return false;
+            continue;
+        }
+        if (type == 'C') {
+            const auto* actual = find_folded(context.speaker_local_values, condition.name);
+            if (!actual) continue;
+            const auto expected = compare_value(condition);
+            if (!expected) return false;
+            if (*actual == *expected) return false;
+            continue;
+        }
+
+        const auto expected = compare_value(condition);
+        if (!expected) return false;
+        std::optional<double> actual;
+        switch (type) {
+            case '1':
+                if (const auto* value = find_folded(context.function_values,
+                                                     condition.function_code))
+                    actual = *value;
+                break;
+            case '2':
+                if (const auto* value = find_folded(context.global_values, condition.name))
+                    actual = *value;
+                break;
+            case '3':
+                if (const auto* value = find_folded(context.speaker_local_values, condition.name))
+                    actual = *value;
+                break;
+            case '4':
+                if (const auto* value = find_folded(context.journal_indices, condition.name))
+                    actual = static_cast<double>(*value);
+                break;
+            case '5':
+                if (const auto* value = find_folded(context.player_item_counts, condition.name))
+                    actual = static_cast<double>(*value);
+                break;
+            case '6':
+                if (const auto* value = find_folded(context.dead_actor_counts, condition.name))
+                    actual = static_cast<double>(*value);
+                break;
+            default:
+                return false; // Unknown SCVR type/function is not guessed.
+        }
+        if (!actual || !compare_condition(*actual, *expected, condition.comparison_code)) return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -81,6 +189,7 @@ DialogueCatalog::responses_for_speaker(std::string_view id,
                 !exact_if_known(response->player_rank, context.player_rank)) continue;
             if (response->disposition > 0 && context.disposition >= 0 &&
                 context.disposition < response->disposition) continue;
+            if (!conditions_match(*response, context)) continue;
             result.push_back(response);
         }
     }

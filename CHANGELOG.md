@@ -8,6 +8,13 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Correct TES3 dialogue association: preserve INFO `INAM` as its unique response ID and attach the INFO to the preceding DIAL topic. Journal INFO IDs and parent journal topics are distinct too; Keening now builds the expected ordered topic and QUST journal indexes.
+- Evaluate TES3 INFO response SCVR conditions in Wraithguard when the caller
+  supplies the relevant global, speaker-local, function, journal, inventory,
+  and death-count context. Numeric comparisons support all six operators;
+  missing required condition state fails closed. Runtime dialogue context,
+  exact function mappings, INFO result execution, and conversation UI remain
+  pending.
 - Parse selected Morrowind plugin load orders on a native worker while Godot
   continues processing frames, then install the Keening world and mount BSAs
   on the main thread. The launcher now uses this path for New Game and save

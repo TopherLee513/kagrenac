@@ -30,6 +30,15 @@ struct DialogueSpeakerContext {
     int32_t actor_gender = -1;
     int32_t player_rank = -1;
     int32_t disposition = -1;
+    std::string player_cell_id;
+    /** Values keyed by case-insensitive script/global IDs; absent values fail closed. */
+    std::unordered_map<std::string, double> global_values;
+    std::unordered_map<std::string, double> speaker_local_values;
+    /** Evaluated dialogue function results keyed by SCVR's two-byte function code. */
+    std::unordered_map<std::string, double> function_values;
+    std::unordered_map<std::string, int32_t> journal_indices;
+    std::unordered_map<std::string, int32_t> player_item_counts;
+    std::unordered_map<std::string, int32_t> dead_actor_counts;
 };
 
 /**

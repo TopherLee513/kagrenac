@@ -210,6 +210,7 @@ bool GodowindRuntime::finish_load_game_async() {
     keening::tes3::RecordParser::build_indexes(m_world);
     m_model_index.rebuild(m_world);
     m_tes3_item_catalog.rebuild(m_world);
+    m_tes3_dialogue_catalog.rebuild(m_world);
     if (m_bsas.empty()) mount_all_bsas();
     m_world_loaded = true;
     m_last_error.clear();

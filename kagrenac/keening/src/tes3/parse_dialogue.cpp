@@ -27,6 +27,7 @@ bool RecordParser::ingest_dialogue(const ESMRecord& rec, std::vector<DialogueRec
         }
     }
     last_dial_type = d.type;
+    last_dial_topic_id = d.editor_id;
     out.push_back(std::move(d));
     return true;
 }
@@ -40,7 +41,8 @@ bool RecordParser::parse_dialogue(const ESMReader& reader, std::vector<DialogueR
 
 bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<DialogueInfoRecord>& out) {
     DialogueInfoRecord i;
-    i.topic_id = rec.get_string("INAM");
+    i.info_id = rec.get_string("INAM");
+    i.topic_id = last_dial_topic_id;
     i.previous_info = rec.get_string("PNAM");
     if (const auto* next = rec.find("NNAM"); next && next->data.size() >= 4)
         i.next_info = read_uint32(next, 0);
@@ -118,23 +120,28 @@ bool RecordParser::ingest_dialogue_info(const ESMRecord& rec, std::vector<Dialog
 }
 
 bool RecordParser::parse_dialogue_infos(const ESMReader& reader, std::vector<DialogueInfoRecord>& out) {
-    // Selective path: no DIAL context — keep all INFO as dialogue (legacy behavior).
-    for (const auto* r : reader.records_of_type("INFO")) {
-        ingest_dialogue_info(*r, out);
+    last_dial_type = -1;
+    last_dial_topic_id.clear();
+    for (const auto& record : reader.get_records()) {
+        if (record.type == "DIAL") {
+            std::vector<DialogueRecord> ignored;
+            ingest_dialogue(record, ignored);
+        } else if (record.type == "INFO" && last_dial_type != kDialTypeJournal && last_dial_type >= 0) {
+            ingest_dialogue_info(record, out);
+        }
     }
+    last_dial_type = -1;
+    last_dial_topic_id.clear();
     return true;
 }
 
 bool RecordParser::ingest_journal(const ESMRecord& rec, std::vector<JournalRecord>& out) {
     // Only valid when parent DIAL is Journal (type 4). Registry enforces exclusivity;
     // this guard keeps selective parse_journals() from treating every INFO as journal.
-    if (last_dial_type != kDialTypeJournal && last_dial_type != -1) {
-        // When called from exclusive registry path, last_dial_type is set.
-        // When last_dial_type == -1 (unknown), fall back to permissive accept.
-    }
     JournalRecord j;
+    j.info_id = rec.get_string("INAM");
     j.text = rec.get_string("NAME");
-    j.quest_name = rec.get_string("INAM");
+    j.quest_name = last_dial_topic_id;
     j.previous_info = rec.get_string("PNAM");
     if (const auto* next = rec.find("NNAM"); next && next->data.size() >= 4)
         j.next_info = read_uint32(next, 0);
@@ -153,13 +160,18 @@ bool RecordParser::ingest_journal(const ESMRecord& rec, std::vector<JournalRecor
 }
 
 bool RecordParser::parse_journals(const ESMReader& reader, std::vector<JournalRecord>& out) {
-    // Selective multi-pass: approximate by scanning DIAL type=4 then following INFOs is
-    // not available here without full sequential walk. Prefer parse_all / registry.
-    last_dial_type = kDialTypeJournal; // force journal interpretation for selective API
-    for (const auto* r : reader.records_of_type("INFO")) {
-        ingest_journal(*r, out);
+    last_dial_type = -1;
+    last_dial_topic_id.clear();
+    for (const auto& record : reader.get_records()) {
+        if (record.type == "DIAL") {
+            std::vector<DialogueRecord> ignored;
+            ingest_dialogue(record, ignored);
+        } else if (record.type == "INFO" && last_dial_type == kDialTypeJournal) {
+            ingest_journal(record, out);
+        }
     }
     last_dial_type = -1;
+    last_dial_topic_id.clear();
     return true;
 }
 

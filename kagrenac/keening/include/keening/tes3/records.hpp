@@ -716,7 +716,8 @@ struct DialogueCondition {
 };
 
 struct DialogueInfoRecord {
-    EditorID topic_id;                  // INAM - topic ID
+    EditorID info_id;                   // INAM - unique INFO identifier
+    EditorID topic_id;                  // Parent DIAL NAME
     EditorID speaker;                   // Compatibility alias for ONAM actor
     EditorID previous_info;             // PNAM - previous info
     uint32_t next_info = 0;            // NNAM - next info
@@ -752,10 +753,11 @@ struct DialogueInfoRecord {
 };
 
 struct JournalRecord {
+    EditorID info_id;                   // INAM - unique journal INFO identifier
     int32_t index = 0;                 // DATA - journal index
     std::string text;                   // NAME - journal text
     EditorID sound;                     // SNAM - sound
-    std::string quest_name;             // INAM - quest name
+    std::string quest_name;             // Parent Journal DIAL NAME
     std::string quest_text;             // QSTN - quest text
     int32_t quest_index = 0;           // QSTI - quest index
     EditorID previous_info;             // PNAM - previous journal INFO

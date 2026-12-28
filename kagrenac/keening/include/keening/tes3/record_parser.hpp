@@ -169,6 +169,8 @@ public:
 
     /** Set during DIAL ingest; used to route INFO exclusively to journals vs dialogue. */
     int last_dial_type = -1;
+    /** Parent DIAL editor ID for following INFO records in the TES3 stream. */
+    EditorID last_dial_topic_id;
 };
 
 

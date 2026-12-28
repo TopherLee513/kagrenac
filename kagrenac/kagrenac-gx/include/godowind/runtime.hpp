@@ -22,6 +22,7 @@
 
 #include <wraithguard/core/tes3_content.hpp>
 #include <wraithguard/core/tes3_inventory.hpp>
+#include <wraithguard/core/tes3_dialogue.hpp>
 #include <wraithguard/core/tes3_startup.hpp>
 #include <sunder/stream.hpp>
 
@@ -107,6 +108,9 @@ public:
         const godot::Dictionary& journal_state = {},
         bool menu_mode = false, bool xbox = false,
         const godot::Dictionary& global_state = {});
+    /** Return ordered TES3 INFO candidates after identity and SCVR filtering. */
+    godot::Array get_tes3_dialogue_responses(const godot::String& topic_id,
+        const godot::Dictionary& speaker_context = {}) const;
     godot::Array get_tes3_player_inventory() const;
     godot::Array get_tes3_container_inventory(const godot::String& container_key) const;
     godot::Dictionary transfer_tes3_container_item(const godot::String& container_key,
@@ -322,6 +326,7 @@ private:
     keening::tes4::WorldData m_tes4_world;
     wraithguard::tes3::ModelIndex m_model_index;
     wraithguard::tes3::ItemCatalog m_tes3_item_catalog;
+    wraithguard::tes3::DialogueCatalog m_tes3_dialogue_catalog;
     wraithguard::tes3::Inventory m_tes3_player_inventory;
     std::unordered_map<std::string, wraithguard::tes3::Inventory> m_tes3_container_inventories;
     bool m_world_loaded = false;

@@ -199,7 +199,7 @@ inline json RecordSerializer::to_json<tes3::DialogueInfoRecord>(const tes3::Dial
             {"float_value", condition.float_value}
         });
     }
-    return json{{"topic_id", r.topic_id}, {"speaker", r.speaker}, {"previous_info", r.previous_info},
+    return json{{"info_id", r.info_id}, {"topic_id", r.topic_id}, {"speaker", r.speaker}, {"previous_info", r.previous_info},
         {"next_info", r.next_info}, {"result_script", r.result_script}, {"cell", r.cell},
         {"faction", r.faction}, {"actor", r.actor}, {"race", r.race},
         {"class_id", r.class_id}, {"player_faction", r.player_faction},
@@ -216,7 +216,7 @@ inline json RecordSerializer::to_json<tes3::DialogueInfoRecord>(const tes3::Dial
 template<>
 inline bool RecordSerializer::from_json<tes3::DialogueInfoRecord>(const json& j, tes3::DialogueInfoRecord& r) {
     try {
-        r.topic_id = j.value("topic_id", ""); r.speaker = j.value("speaker", "");
+        r.info_id = j.value("info_id", ""); r.topic_id = j.value("topic_id", ""); r.speaker = j.value("speaker", "");
         r.previous_info = j.value("previous_info", ""); r.next_info = j.value("next_info", 0u);
         r.result_script = j.value("result_script", ""); r.cell = j.value("cell", "");
         r.faction = j.value("faction", ""); r.actor = j.value("actor", "");
@@ -259,14 +259,14 @@ inline bool RecordSerializer::from_json<tes3::DialogueInfoRecord>(const json& j,
 
 template<>
 inline json RecordSerializer::to_json<tes3::JournalRecord>(const tes3::JournalRecord& r) {
-    return json{{"index", r.index}, {"text", r.text}, {"sound", r.sound},
+    return json{{"info_id", r.info_id}, {"index", r.index}, {"text", r.text}, {"sound", r.sound},
         {"quest_name", r.quest_name}, {"quest_text", r.quest_text}, {"quest_index", r.quest_index},
         {"previous_info", r.previous_info}, {"next_info", r.next_info}};
 }
 template<>
 inline bool RecordSerializer::from_json<tes3::JournalRecord>(const json& j, tes3::JournalRecord& r) {
     try {
-        r.index = j.value("index", 0); r.text = j.value("text", ""); r.sound = j.value("sound", "");
+        r.info_id = j.value("info_id", ""); r.index = j.value("index", 0); r.text = j.value("text", ""); r.sound = j.value("sound", "");
         r.quest_name = j.value("quest_name", ""); r.quest_text = j.value("quest_text", "");
         r.quest_index = j.value("quest_index", 0); r.previous_info = j.value("previous_info", "");
         r.next_info = j.value("next_info", 0u);

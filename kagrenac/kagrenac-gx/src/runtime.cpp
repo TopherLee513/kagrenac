@@ -307,6 +307,8 @@ void GodowindRuntime::_bind_methods() {
         "journal_state", "menu_mode", "xbox", "global_state"), &GodowindRuntime::execute_tes3_script,
         DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()), DEFVAL(false), DEFVAL(false),
         DEFVAL(godot::Dictionary()));
+    ClassDB::bind_method(D_METHOD("get_tes3_dialogue_responses", "topic_id", "speaker_context"),
+        &GodowindRuntime::get_tes3_dialogue_responses, DEFVAL(godot::Dictionary()));
     ClassDB::bind_method(D_METHOD("get_tes3_player_inventory"),
         &GodowindRuntime::get_tes3_player_inventory);
     ClassDB::bind_method(D_METHOD("get_tes3_container_inventory", "container_key"),
@@ -1206,6 +1208,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         keening::tes3::RecordParser::build_indexes(m_world);
         m_model_index.rebuild(m_world);
         m_tes3_item_catalog.rebuild(m_world);
+        m_tes3_dialogue_catalog.rebuild(m_world);
         if (m_bsas.empty()) mount_all_bsas();
         m_world_loaded = true;
         m_last_error.clear();
@@ -1240,6 +1243,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
     mount_all_bsas();
     m_model_index.rebuild(m_world);
     m_tes3_item_catalog.rebuild(m_world);
+    m_tes3_dialogue_catalog.rebuild(m_world);
     m_world_loaded = loaded > 0;
     godot::UtilityFunctions::print("GodowindRuntime: load order loaded plugins=", loaded,
         " cells=", static_cast<int64_t>(m_world.cells.size()),
@@ -1291,6 +1295,7 @@ bool GodowindRuntime::append_save_overlay(const godot::String& save_path) {
     keening::tes3::RecordParser::build_indexes(m_world);
     m_model_index.rebuild(m_world);
     m_tes3_item_catalog.rebuild(m_world);
+    m_tes3_dialogue_catalog.rebuild(m_world);
     m_last_error.clear();
     return true;
 }

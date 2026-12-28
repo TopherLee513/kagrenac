@@ -279,6 +279,7 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
     world.raw_records.insert(world.raw_records.end(), reader.get_records().begin(), reader.get_records().end());
     world.plugin_layers.push_back(std::move(layer));
     last_dial_type = -1;
+    last_dial_topic_id.clear();
     ParseContext ctx{world, *this};
     const size_t first_cell = world.cells.size();
     const bool ok = tes3_record_registry().dispatch_all(reader.get_records(), ctx);
@@ -314,7 +315,10 @@ void RecordParser::build_indexes(WorldData& world) {
         });
         return value;
     };
-    for (auto& dialogue : world.dialogues) dialogue.info_indices.clear();
+    for (auto& dialogue : world.dialogues) {
+        dialogue.info_ids.clear();
+        dialogue.info_indices.clear();
+    }
     for (auto& quest : world.quests) {
         quest.journal_indices.clear();
         quest.journals.clear();
@@ -327,7 +331,11 @@ void RecordParser::build_indexes(WorldData& world) {
         quest_by_id[folded_id(world.quests[i].editor_id)] = i;
     for (size_t i = 0; i < world.dialogue_infos.size(); ++i) {
         const auto found = dialogue_by_id.find(folded_id(world.dialogue_infos[i].topic_id));
-        if (found != dialogue_by_id.end()) world.dialogues[found->second].info_indices.push_back(i);
+        if (found != dialogue_by_id.end()) {
+            auto& dialogue = world.dialogues[found->second];
+            dialogue.info_ids.push_back(world.dialogue_infos[i].info_id);
+            dialogue.info_indices.push_back(i);
+        }
     }
     for (size_t i = 0; i < world.journals.size(); ++i) {
         const auto found = quest_by_id.find(folded_id(world.journals[i].quest_name));
