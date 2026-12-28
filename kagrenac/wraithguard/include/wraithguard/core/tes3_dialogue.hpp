@@ -2,6 +2,7 @@
 
 #include <keening/tes3/records.hpp>
 #include <keening/tes3/world_data.hpp>
+#include <wraithguard/core/tes3_script.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -66,5 +67,12 @@ private:
     std::unordered_map<std::string,
         std::vector<const keening::tes3::DialogueInfoRecord*>> m_responses;
 };
+
+/** Execute the supported MWScript subset embedded in an INFO BNAM result script. */
+[[nodiscard]] std::vector<ScriptAction> execute_dialogue_result_script(
+    const keening::tes3::DialogueInfoRecord& response, const ScriptContext& context,
+    std::unordered_map<std::string, double>& local_state,
+    std::unordered_map<std::string, int32_t>* journal_state = nullptr,
+    std::unordered_map<std::string, double>* global_state = nullptr);
 
 } // namespace wraithguard::tes3

@@ -1,6 +1,7 @@
 #include "wraithguard/core/tes3_dialogue.hpp"
 
 #include <cassert>
+#include <unordered_map>
 
 int main() {
     keening::tes3::WorldData world;
@@ -81,5 +82,22 @@ int main() {
     assert(low_disposition_candidates.size() == 1);
     assert(catalog.first_response_for_speaker("Greetings", context) == low_disposition_candidates.front());
     assert(catalog.first_response_for_speaker("Missing topic", context) == nullptr);
+
+    keening::tes3::DialogueInfoRecord result_response;
+    result_response.info_id = "response_gives_key";
+    result_response.result_script = "Journal \"main_quest\" 20\n"
+        "Player->AddItem quest_key 1\n"
+        "MessageBox \"The key is yours.\"\n";
+    std::unordered_map<std::string, double> result_locals;
+    std::unordered_map<std::string, int32_t> result_journals;
+    const auto result_actions = wraithguard::tes3::execute_dialogue_result_script(
+        result_response, {}, result_locals, &result_journals);
+    assert(result_actions.size() == 3);
+    assert(result_actions[0].kind == wraithguard::tes3::ScriptAction::Kind::JournalUpdate);
+    assert(result_actions[1].kind == wraithguard::tes3::ScriptAction::Kind::AddItem);
+    assert(result_actions[1].item_id == "quest_key");
+    assert(result_actions[2].kind == wraithguard::tes3::ScriptAction::Kind::MessageBox);
+    assert(result_actions[2].text == "The key is yours.");
+    assert(result_journals.at("main_quest") == 20);
     return 0;
 }

@@ -41,6 +41,10 @@ Godowind owns its Godot project and UI/runtime presentation.
 - [x] Resolve a TES4 exterior CELL to its LAND by explicit FormID, then the
   Keening CELL association, and return geometry, four quadrant texture blends,
   coordinates, and mismatch diagnostics as one portable cell-terrain value.
+- [x] Run the existing bounded MWScript executor against TES3 dialogue INFO
+  `BNAM` result-script fragments, including journal, item, and message actions;
+  unsupported command behavior remains explicitly limited to the basic subset
+  (`wraithguard_tes3_dialogue`).
 - [x] Provide an optional Godot adapter and pipeline to write Godot resources
   and per-cell scenes.
 - [x] Provide pipeline/build-mode smoke coverage and core content/actor/save

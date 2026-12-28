@@ -207,4 +207,18 @@ DialogueTopicView DialogueCatalog::topic(std::string_view id) const {
     return {find_topic(id), responses(id)};
 }
 
+std::vector<ScriptAction> execute_dialogue_result_script(
+    const keening::tes3::DialogueInfoRecord& response, const ScriptContext& context,
+    std::unordered_map<std::string, double>& local_state,
+    std::unordered_map<std::string, int32_t>* journal_state,
+    std::unordered_map<std::string, double>* global_state) {
+    if (response.result_script.empty()) return {};
+    keening::tes3::ScriptRecord script;
+    script.editor_id = response.info_id;
+    script.source_code = "begin __dialogue_info_result\n" + response.result_script;
+    if (response.result_script.back() != '\n') script.source_code.push_back('\n');
+    script.source_code += "end __dialogue_info_result\n";
+    return execute_basic_script(script, context, local_state, journal_state, global_state);
+}
+
 } // namespace wraithguard::tes3
