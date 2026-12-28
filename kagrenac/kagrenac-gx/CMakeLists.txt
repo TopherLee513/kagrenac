@@ -305,6 +305,13 @@ endif()
 
 set(KAGRENAC_GODOT_EXPORT_DIR "${CMAKE_SOURCE_DIR}/_app" CACHE PATH
     "Output directory for Godot desktop, Android, and Web packages")
+file(STRINGS "${CMAKE_SOURCE_DIR}/kagrenac/godowind/export_shell/project.godot"
+    _godowind_version_line REGEX "^config/version=")
+string(REGEX REPLACE "^config/version=\"([^\"]+)\"$" "\\1"
+    GODOWIND_APP_VERSION "${_godowind_version_line}")
+if(NOT GODOWIND_APP_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+")
+    message(FATAL_ERROR "Godowind project.godot must define config/version as a semantic version")
+endif()
 set(_godot_export_script "${CMAKE_SOURCE_DIR}/cmake/run_godot_export.cmake")
 set(_godot_project_dir "${KAGRENAC_GODOT_PROJECT_DIR}")
 
@@ -336,7 +343,7 @@ endfunction()
 set(_godot_config_export_mode "$<IF:$<CONFIG:Debug>,debug,release>")
 kagrenac_add_godot_export(godot_export_linux Linux godot-desktop/Godowind.x86_64 "${_godot_config_export_mode}"
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.so")
-kagrenac_add_godot_export(godot_export_android Android godot-android/Godowind-${PROJECT_VERSION}.apk debug
+kagrenac_add_godot_export(godot_export_android Android godot-android/Godowind-${GODOWIND_APP_VERSION}.apk debug
     "${_godot_project_dir}/addons/godowind/bin/libgodowind.android.arm64.so"
     "${_godot_project_dir}/addons/godowind/bin/libffmpeg.so")
 kagrenac_add_godot_export(godot_export_web "Godowind Web" godot-web/index.html "${_godot_config_export_mode}"

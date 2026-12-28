@@ -413,9 +413,11 @@ bool Scene::parse(Document& document, std::string& error) {
                 // Havok payload as a fake NiNode. For scene objects require the
                 // semantic decoder and all object references to validate too.
                 // Then check several following blocks before trusting a boundary.
-                const auto parse_boundary_candidate = [&](size_t candidate_offset,
+                const auto parse_boundary_candidate = [&](uint32_t candidate_index,
+                                                           const std::string& candidate_type,
+                                                           size_t candidate_offset,
                                                            Reader& candidate) {
-                    if (is_node_type(block.type) || is_geometry_type(block.type)) {
+                    if (is_node_type(candidate_type) || is_geometry_type(candidate_type)) {
                         Reader object_net = document.reader(candidate_offset);
                         std::string object_name;
                         std::string candidate_error;
@@ -439,9 +441,56 @@ bool Scene::parse(Document& document, std::string& error) {
                         if (controller != -1 &&
                             (controller < 0 || static_cast<size_t>(controller) >= n)) return false;
                     }
+                    const bool semantic_boundary_type = is_node_type(candidate_type) ||
+                        is_geometry_type(candidate_type) || is_material_type(candidate_type) ||
+                        is_texturing_type(candidate_type);
+                    if (semantic_boundary_type) {
+                        // Prefer the engine-neutral decoder's consumed boundary
+                        // when it understands this block. Schema skip layouts
+                        // are useful for opaque blocks, but can be shorter than
+                        // retail Bethesda semantic layouts and leave the next
+                        // block probe starting inside the current block.
+                        Scene probe;
+                        probe.document_ = &document;
+                        probe.nodes_.resize(n);
+                        probe.integer_extra_data_.resize(n);
+                        probe.next_extra_data_.resize(n, -1);
+                        probe.geometry_by_block_.resize(n, -1);
+                        probe.material_by_block_.resize(n, -1);
+                        probe.texture_by_block_.resize(n, -1);
+                        probe.skin_by_block_.resize(n, -1);
+                        Reader semantic = document.reader(candidate_offset);
+                        std::string semantic_error;
+                        if (probe.parse_bethesda_block(candidate_index, candidate_type,
+                                                       semantic, semantic_error)) {
+                            if (is_node_type(candidate_type) || is_geometry_type(candidate_type)) {
+                                const Node& object = probe.nodes_[candidate_index];
+                                const auto valid_reference = [n](int32_t reference) {
+                                    return reference == -1 ||
+                                        (reference >= 0 && static_cast<size_t>(reference) < n);
+                                };
+                                const auto valid_references = [&valid_reference](
+                                        const std::vector<int32_t>& references) {
+                                    return std::all_of(references.begin(), references.end(), valid_reference);
+                                };
+                                if (!valid_references(object.extra_data) ||
+                                    !valid_references(object.properties) ||
+                                    !valid_references(object.children) ||
+                                    !valid_reference(object.collision_object) ||
+                                    !std::all_of(std::begin(object.translation), std::end(object.translation),
+                                        [](float value) { return std::isfinite(value); }) ||
+                                    !std::isfinite(object.scale)) return false;
+                                if (is_geometry_type(candidate_type) &&
+                                    (!valid_reference(object.geometry_data) ||
+                                     !valid_reference(object.skin_instance))) return false;
+                            }
+                            candidate = std::move(semantic);
+                            return true;
+                        }
+                    }
                     candidate = document.reader(candidate_offset);
                     std::string candidate_error;
-                    return schema.skip_block(candidate, block.type, document.version(), candidate_error,
+                    return schema.skip_block(candidate, candidate_type, document.version(), candidate_error,
                                              document.user_version(), document.user_version_2());
                 };
                 const size_t remaining_blocks = n - (i + 1);
@@ -458,19 +507,29 @@ bool Scene::parse(Document& document, std::string& error) {
                         // string/count pattern for this block type.
                         if (previous_boundary_verified && candidate_offset < absolute_start) continue;
                         Reader candidate = document.reader(candidate_offset);
-                        if (!parse_boundary_candidate(candidate_offset, candidate)) {
+                        if (!parse_boundary_candidate(i, block.type, candidate_offset, candidate)) {
                             continue;
                         }
                         const size_t candidate_end = candidate_offset + candidate.tell();
                         size_t lookahead = 0;
-                        std::string candidate_error;
+                        size_t lookahead_offset = candidate_end;
                         for (size_t next_index = i + 1; next_index < i + 1 + required_lookahead; ++next_index) {
-                            candidate_error.clear();
                             const auto& next_block = document.blocks()[next_index];
-                            if (!schema.skip_block(candidate, next_block.type, document.version(), candidate_error,
-                                                   document.user_version(), document.user_version_2()))
+                            bool found_next = false;
+                            const size_t correction_limit = std::min(
+                                kMaxBoundaryCorrection, document.data().size() - lookahead_offset);
+                            for (size_t correction = 0; correction <= correction_limit; ++correction) {
+                                const size_t next_offset = lookahead_offset + correction;
+                                Reader next_candidate = document.reader(next_offset);
+                                if (!parse_boundary_candidate(static_cast<uint32_t>(next_index),
+                                                              next_block.type, next_offset,
+                                                              next_candidate)) continue;
+                                lookahead_offset = next_offset + next_candidate.tell();
+                                found_next = true;
+                                ++lookahead;
                                 break;
-                            ++lookahead;
+                            }
+                            if (!found_next) break;
                         }
                         if (lookahead == required_lookahead) {
                             recovered_offset = candidate_offset;

@@ -16,14 +16,21 @@ signal free_camera_requested
 signal hud_toggle_requested
 signal bake_cell_requested
 signal debug_weather_requested
+signal debug_weather_selected(weather_id: int)
+signal wait_requested(hours: float)
+signal wait_until_time_requested(hour: float)
 signal quit_requested
 
 var _panel: PanelContainer
 var _heading: Label
 var _buttons: VBoxContainer
 var _debug_options: VBoxContainer
+var _wait_options: VBoxContainer
 var _debug_output: TextEdit
 var _message: Label
+var _wait_hours: HSlider
+var _wait_value: Label
+var _weather_selector: OptionButton
 var _debug_visible := false
 
 
@@ -63,6 +70,7 @@ func _ready() -> void:
 	_add_button("New Game", new_game_requested.emit)
 	_add_button("Save Game", save_game_requested.emit)
 	_add_button("Load Game", load_game_requested.emit)
+	_add_button("Wait…", _show_wait_options)
 	_add_button("Inventory", inventory_requested.emit)
 	_add_button("Player", player_requested.emit)
 	_add_button("Spells", spells_requested.emit)
@@ -81,9 +89,43 @@ func _ready() -> void:
 	_add_button_to(_debug_options, "FreeCam: Off", free_camera_requested.emit)
 	_add_button_to(_debug_options, "HUD: On", hud_toggle_requested.emit)
 	_add_button_to(_debug_options, "Bake Current Cell", bake_cell_requested.emit)
-	_add_button_to(_debug_options, "Next Test Weather", debug_weather_requested.emit)
+	_weather_selector = OptionButton.new()
+	_weather_selector.name = "DebugWeatherSelector"
+	var weather_heading := Label.new()
+	weather_heading.text = "Test weather (Debug View)"
+	_debug_options.add_child(weather_heading)
+	for weather_name in ["Clear", "Cloudy", "Fog", "Overcast", "Rain", "Thunderstorm", "Ashstorm", "Blight", "Snow", "Blizzard"]:
+		_weather_selector.add_item(weather_name)
+	_weather_selector.item_selected.connect(func(index: int) -> void: debug_weather_selected.emit(index))
+	_debug_options.add_child(_weather_selector)
 	_add_button_to(_debug_options, "Debug Info", _toggle_debug)
 	_add_button_to(_debug_options, "Back to Pause Menu", _show_main_menu)
+	_wait_options = VBoxContainer.new()
+	_wait_options.name = "WaitOptions"
+	_wait_options.add_theme_constant_override("separation", 8)
+	_wait_options.hide()
+	content.add_child(_wait_options)
+	var wait_description := Label.new()
+	wait_description.text = "Choose how long to wait. The world clock and sky will advance."
+	wait_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wait_options.add_child(wait_description)
+	_wait_value = Label.new()
+	_wait_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wait_value.text = "1 hour"
+	_wait_options.add_child(_wait_value)
+	_wait_hours = HSlider.new()
+	_wait_hours.name = "WaitHours"
+	_wait_hours.min_value = 1.0
+	_wait_hours.max_value = 24.0
+	_wait_hours.step = 1.0
+	_wait_hours.value = 1.0
+	_wait_hours.custom_minimum_size.y = 42.0
+	_wait_hours.value_changed.connect(_update_wait_value)
+	_wait_options.add_child(_wait_hours)
+	_add_button_to(_wait_options, "Wait", _confirm_wait)
+	_add_button_to(_wait_options, "Until Night (20:00)", _wait_until_night)
+	_add_button_to(_wait_options, "Until Morning (06:00)", _wait_until_morning)
+	_add_button_to(_wait_options, "Back", _show_main_menu)
 	_message = Label.new()
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -105,6 +147,7 @@ func open(debug_text: String = "") -> void:
 	_heading.text = "Paused"
 	_buttons.show()
 	_debug_options.hide()
+	_wait_options.hide()
 	show()
 	_focus_first()
 
@@ -144,6 +187,7 @@ func _show_debug_options() -> void:
 	_heading.text = "Debug Options"
 	_buttons.hide()
 	_debug_options.show()
+	_wait_options.hide()
 	_message.text = "FreeCam: WASD to move, Q/E vertical, mouse to look, Shift to boost. Toggle it again to return to the player."
 	_focus_first()
 
@@ -151,11 +195,47 @@ func _show_debug_options() -> void:
 func _show_main_menu() -> void:
 	_heading.text = "Paused"
 	_debug_options.hide()
+	_wait_options.hide()
 	_buttons.show()
 	_message.text = ""
 	_debug_output.hide()
 	_debug_visible = false
 	_focus_first()
+
+
+func _show_wait_options() -> void:
+	_heading.text = "Wait"
+	_buttons.hide()
+	_debug_options.hide()
+	_wait_options.show()
+	_message.text = ""
+	_wait_hours.grab_focus()
+
+
+func _update_wait_value(value: float) -> void:
+	if _wait_value != null:
+		_wait_value.text = "%d hour%s" % [roundi(value), "" if is_equal_approx(value, 1.0) else "s"]
+
+
+func _confirm_wait() -> void:
+	var hours := _wait_hours.value
+	_show_main_menu()
+	wait_requested.emit(hours)
+
+
+func _wait_until_night() -> void:
+	_show_main_menu()
+	wait_until_time_requested.emit(20.0)
+
+
+func _wait_until_morning() -> void:
+	_show_main_menu()
+	wait_until_time_requested.emit(6.0)
+
+
+func set_debug_weather(weather_id: int) -> void:
+	if _weather_selector != null:
+		_weather_selector.select(clampi(weather_id, 0, _weather_selector.item_count - 1))
 
 
 func _toggle_debug() -> void:
@@ -194,7 +274,10 @@ func _find_button(caption: String) -> Button:
 
 
 func _focus_first() -> void:
-	var active_menu := _debug_options if _debug_options.visible else _buttons
+	if _wait_options.visible:
+		_wait_hours.grab_focus()
+		return
+	var active_menu: VBoxContainer = _debug_options if _debug_options.visible else _buttons
 	for child in active_menu.get_children():
 		if child is Button:
 			child.grab_focus()

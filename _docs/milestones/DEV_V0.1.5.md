@@ -173,9 +173,8 @@ v0.1.5 rather than guessing from total load time:
   still pass.
 - [ ] Set platform-specific memory and frame-time budgets from real desktop and
   Android measurements. Do not infer console budgets from desktop results.
-- [ ] Keep local incremental builds practical by disabling or narrowing CMake
-  unity batches for frequently edited component code; enable larger unity
-  batches for CI/release only when clean-build measurements support it.
+- [ ] Measure Keening CMake unity batch sizes against cold-build and
+  single-parser-edit rebuild time before changing the current batch size.
 - [ ] Add repeatable cold/warm load benchmarks and regression gates after the
   relevant APIs expose stable phase metrics.
 

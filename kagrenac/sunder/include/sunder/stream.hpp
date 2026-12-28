@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sunder {
@@ -83,6 +84,24 @@ struct VideoStreamInfo {
     double fps = 0.0;
     double duration_sec = 0.0;
     std::string codec;
+    bool has_audio = false;
+    int audio_sample_rate = 0;
+    int audio_channels = 0;
+};
+
+struct VideoFrame {
+    std::vector<std::uint8_t> rgba;
+    int width = 0;
+    int height = 0;
+    double timestamp_sec = 0.0;
+};
+
+struct VideoAudioFrame {
+    // Interleaved float PCM, normalized to [-1, 1].
+    std::vector<float> samples;
+    int sample_rate = 0;
+    int channels = 0;
+    double timestamp_sec = 0.0;
 };
 
 class VideoStream {
@@ -91,11 +110,23 @@ public:
     virtual bool good() const = 0;
     virtual std::string last_error() const = 0;
     virtual VideoStreamInfo info() const = 0;
-    /** Pull next frame as RGBA (empty = EOF). */
-    virtual std::vector<std::uint8_t> next_frame_rgba() = 0;
+    /** Decode the next video frame as RGBA. False means EOF or decoder error. */
+    virtual bool read_video_frame(VideoFrame& frame) = 0;
+    /** Pull the next decoded audio chunk, if present. */
+    virtual bool read_audio_frame(VideoAudioFrame& frame) { (void)frame; return false; }
+    /** Seek to a presentation timestamp. Returns false if the backend cannot seek. */
+    virtual bool seek(double timestamp_sec) { (void)timestamp_sec; return false; }
+    /** Compatibility helper for callers that only need pixels. */
+    virtual std::vector<std::uint8_t> next_frame_rgba() {
+        VideoFrame frame;
+        if (!read_video_frame(frame)) return {};
+        return std::move(frame.rgba);
+    }
 };
 
 std::unique_ptr<VideoStream> stream_bik(const std::string& input_path);
+std::unique_ptr<VideoStream> stream_bik(const std::string& input_path, std::string* error);
+std::unique_ptr<VideoStream> stream_bik(ByteStreamPtr input, std::string* error = nullptr);
 
 /** NIF as stream of raw file bytes (parse separately) or future node iterator. */
 ByteStreamPtr stream_nif(const std::string& input_path);

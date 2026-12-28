@@ -37,6 +37,10 @@ and must be removed from parser dispatch. The linked library remains
 - [x] Allow explicit TES4-family identity hints for the current Wraithguard integration when the shared `TES4` magic is ambiguous (transitional API; removal is planned below).
 - [x] Share the raw 32-bit `keening::FormID` between the format-neutral record container and `keening::tes4::FormID`; typed TES4 cell references retain both placed-reference and base-record IDs unchanged.
 - [x] Build and test the Keening core independently of Godot.
+- [x] Keep `keening_core`, `keening_tes3`, and `keening_tes4` as separate
+  CMake object/archive targets. Unity batch sizing remains a build-time tradeoff
+  to measure before changing: smaller batches reduce incremental rebuild scope
+  but increase clean-build translation-unit count.
 
 Evidence: `keening_plugin_binary`, `keening_world_serializer`, `keening_tes3_roundtrip`, `keening_tes3_semantic_coverage`, `keening_tes4_oblivion_parser`, and `wraithguard_save_support` CTest targets where enabled. The current load-order API has an additional synthetic two-plugin preservation/export test (`keening_tes3_load_order`). These tests do not establish full game compatibility.
 

@@ -200,6 +200,10 @@ build.
   begins with Oblivion and grows through verified FO3/FNV deltas. TES5 Skyrim
   becomes the next baseline, followed by FO4/FO76 deltas. The first incremental
   CMake split extracts TES3 and TES4-plus decoders into separate object targets.
+  Build-tree static archives now expose core, archive, shared mesh, TES3 mesh,
+  TES4-plus mesh, image, and video components from those same object targets;
+  `libsunder.a` remains the compatibility aggregate until consumer/API and ABI
+  migration is complete.
   TES4+ KF sequences now use a separate reader from the TES3 layout. The shared
   NIF document, schema, Scene contract, and glTF writer remain in mesh-core;
   decoder behavior is selected from file version/header facts. The target

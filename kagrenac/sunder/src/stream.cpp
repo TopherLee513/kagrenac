@@ -7,7 +7,6 @@
 // Minimal implementations — wire to BSAScanner / ifstream.
 #include "sunder/stream.hpp"
 #include "sunder/bsa_reader.hpp"
-#include "sunder/bik_converter.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -155,45 +154,6 @@ private:
     BSAInfo info_;
 };
 
-// Simple BIK video stream that extracts frames using the converter
-class BikVideoStream : public VideoStream {
-public:
-    explicit BikVideoStream(const std::string& path) : path_(path) {
-        converter_ = std::make_unique<BikConverter>();
-        info_ = converter_->get_info(path);
-        if (info_.width > 0 && info_.height > 0) {
-            good_ = true;
-        }
-    }
-    
-    bool good() const override { return good_; }
-    
-    std::string last_error() const override { return last_error_; }
-    
-    VideoStreamInfo info() const override {
-        VideoStreamInfo vinfo;
-        vinfo.width = info_.width;
-        vinfo.height = info_.height;
-        vinfo.duration_sec = info_.duration;
-        vinfo.codec = info_.video_codec;
-        return vinfo;
-    }
-    
-    std::vector<std::uint8_t> next_frame_rgba() override {
-        // This is a simplified implementation
-        // Full implementation would need FFmpeg integration
-        // For now, return empty (EOF)
-        return {};
-    }
-
-private:
-    std::string path_;
-    std::unique_ptr<BikConverter> converter_;
-    VideoInfo info_;
-    bool good_ = false;
-    std::string last_error_;
-};
-
 } // namespace
 
 std::vector<std::uint8_t> ByteStream::read_all() {
@@ -241,15 +201,6 @@ ByteStreamPtr stream_bytes(std::vector<std::uint8_t> bytes) {
 
 ByteStreamPtr stream_nif(const std::string& input_path) {
     return stream_file(input_path);
-}
-
-std::unique_ptr<VideoStream> stream_bik(const std::string& input_path) {
-    // Try to create a BIK video stream
-    auto stream = std::make_unique<BikVideoStream>(input_path);
-    if (!stream->good()) {
-        return nullptr;
-    }
-    return stream;
 }
 
 } // namespace sunder

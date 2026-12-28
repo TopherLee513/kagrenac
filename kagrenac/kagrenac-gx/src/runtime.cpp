@@ -264,6 +264,7 @@ GodowindRuntime::GodowindRuntime() = default;
 
 GodowindRuntime::~GodowindRuntime() {
     finish_cell_asset_prefetch();
+    stop_bik_stream();
     {
         const std::lock_guard<std::mutex> lock(m_bik_conversion_mutex);
         m_bik_conversion_stop = true;
@@ -315,6 +316,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("load_terrain_data", "selected_plugins"), &GodowindRuntime::load_terrain_data,
                          DEFVAL(godot::PackedStringArray()));
     ClassDB::bind_method(D_METHOD("open_bsa", "bsa_filename"), &GodowindRuntime::open_bsa, DEFVAL(String()));
+    ClassDB::bind_method(D_METHOD("clear_bsa_archives"), &GodowindRuntime::clear_bsa_archives);
     ClassDB::bind_method(D_METHOD("mount_all_bsas"), &GodowindRuntime::mount_all_bsas);
     ClassDB::bind_method(D_METHOD("open_media_archive", "archive_path"), &GodowindRuntime::open_media_archive);
     ClassDB::bind_method(D_METHOD("list_media_archive_entries"), &GodowindRuntime::list_media_archive_entries);
@@ -368,6 +370,11 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("convert_bik_to_ogv", "bik_path"), &GodowindRuntime::convert_bik_to_ogv);
     ClassDB::bind_method(D_METHOD("start_bik_conversion", "bik_path"), &GodowindRuntime::start_bik_conversion);
     ClassDB::bind_method(D_METHOD("get_bik_conversion_status"), &GodowindRuntime::get_bik_conversion_status);
+    ClassDB::bind_method(D_METHOD("start_bik_stream", "bik_path"), &GodowindRuntime::start_bik_stream);
+    ClassDB::bind_method(D_METHOD("get_bik_stream_status"), &GodowindRuntime::get_bik_stream_status);
+    ClassDB::bind_method(D_METHOD("pop_bik_video_frame"), &GodowindRuntime::pop_bik_video_frame);
+    ClassDB::bind_method(D_METHOD("pop_bik_audio_frame"), &GodowindRuntime::pop_bik_audio_frame);
+    ClassDB::bind_method(D_METHOD("stop_bik_stream"), &GodowindRuntime::stop_bik_stream);
 
     ClassDB::bind_method(D_METHOD("is_ready"), &GodowindRuntime::is_ready);
     ClassDB::bind_method(D_METHOD("get_last_error"), &GodowindRuntime::get_last_error);
@@ -1357,6 +1364,12 @@ bool GodowindRuntime::open_bsa(const godot::String& bsa_filename) {
     godot::UtilityFunctions::print("GodowindRuntime: mounted BSA ", std_to_gd(path.string()),
         " files=", static_cast<int64_t>(m_bsas.back()->file_count()));
     return true;
+}
+
+void GodowindRuntime::clear_bsa_archives() {
+    m_bsas.clear();
+    m_bsa_path.clear();
+    m_last_error.clear();
 }
 
 godot::Ref<godot::Image> GodowindRuntime::decode_dds_bytes(const godot::PackedByteArray& packed) {

@@ -8,6 +8,7 @@ var _gameplay_active := false
 var _saturation := 1.0
 var _brightness := 1.0
 var _cel_shading := false
+var _underwater := false
 
 
 func _ready() -> void:
@@ -32,6 +33,7 @@ func apply_settings(settings: Dictionary) -> void:
 	_screen_material.set_shader_parameter("saturation", _saturation)
 	_screen_material.set_shader_parameter("brightness", _brightness)
 	_screen_material.set_shader_parameter("cel_shading", 1.0 if _cel_shading else 0.0)
+	_screen_material.set_shader_parameter("underwater_amount", 1.0 if _underwater else 0.0)
 	_refresh_visibility()
 
 
@@ -40,9 +42,11 @@ func set_gameplay_active(active: bool) -> void:
 	_refresh_visibility()
 
 
-func _process(_delta: float) -> void:
+func set_underwater(active: bool) -> void:
+	_underwater = active
 	if _screen_material != null:
-		_screen_material.set_shader_parameter("viewport_size", get_viewport().get_visible_rect().size)
+		_screen_material.set_shader_parameter("underwater_amount", 1.0 if active else 0.0)
+	_refresh_visibility()
 
 
 func _refresh_visibility() -> void:
@@ -52,4 +56,5 @@ func _refresh_visibility() -> void:
 		not is_equal_approx(_saturation, 1.0)
 		or not is_equal_approx(_brightness, 1.0)
 		or _cel_shading
+		or _underwater
 	)

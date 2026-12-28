@@ -1,6 +1,6 @@
 # Sunder
 
-Sunder owns BSA/loose-file streams, asset provenance, and asset parsing/conversion. It does not interpret plugin record semantics or create Godot nodes/resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract. The beta layout in [`DEV_V0.1.5.md`](../_docs/milestones/DEV_V0.1.5.md#beta-source-layout) moves this tree to `kagrenac/sunder/` and splits `sunder-archive` (`.bsa` and loose Data Files), `sunder-mesh`, `sunder-image`, `sunder-video`, and `sunder-audio` without changing `libsunder.a`. Namespaces are in the [namespace map](../_docs/NAMESPACE_MAP.md).
+Sunder owns BSA/loose-file streams, asset provenance, and asset parsing/conversion. It does not interpret plugin record semantics or create Godot nodes/resources. See the [pipeline architecture audit](../_docs/ARCHITECTURE_AUDIT.md) for the full cross-library contract. Mesh, image, and video sources now live in dedicated CMake subprojects; core and archive sources remain in this directory. Component archives are build-tree targets, not a stable installed ABI. `libsunder.a` remains the compatibility aggregate. Namespaces are in the [namespace map](../_docs/NAMESPACE_MAP.md).
 
 Sunder is Kagrenac's archive and asset library. It reads BSA files and loose
 assets, resolves asset sources, decodes supported Gamebryo data, and converts
@@ -22,6 +22,21 @@ source information. Wraithguard decides which assets a parsed record uses. The
 Godot adapter turns portable results into project resources, while Godowind
 handles runtime integration. Vivec uses the same Sunder interfaces for batch
 inspection and conversion.
+
+## Source and build modules
+
+| Module | Source location | Current role |
+|---|---|---|
+| Core and archive | `src/` | Asset lookup, byte streams, provenance, BSA indexing and extraction |
+| Mesh | `sunder-mesh/` | NIF document/scene parsing, shared glTF output, TES3 and TES4+ scene handling, KF, terrain and sky conversion |
+| Image | `sunder-image/` | DDS/TGA decode and image conversion |
+| Video | `sunder-video/` | BIK frame/audio decode, seeking, and conversion through the optional FFmpeg backend |
+
+The root Sunder build aggregates these object targets into `libsunder.a` so
+existing CLI, Godot, and test link lines keep working. Direct component targets
+are available for focused builds. Core/archive have not yet been moved into
+their own physical source directories, and component libraries are not
+installed as independent public packages.
 
 ## Data flow
 
@@ -78,11 +93,25 @@ BIK-to-OGV when FFmpeg is available. Browser/Wasm builds disable video
 conversion. Console availability depends on the target toolchain and external
 dependencies; do not infer console support from desktop builds.
 
+`sunder-video` is a separate CMake subproject and build target. With `SUNDER_EMBED_FFMPEG=ON`,
+`stream_bik()` opens BIK from a loose file or any `ByteStream` (including a BSA
+entry), decodes timestamped RGBA frames and interleaved float PCM, and supports
+seeking. `next_frame_rgba()` is a compatibility wrapper over the decoded frame
+API. `BikConverter` uses the same FFmpeg dependency for OGV/MP4 conversion.
+Godowind's launcher consumes bounded frame/audio queues on a worker thread and
+uploads frames to Godot; its Tools export still produces a cached OGV for
+Godot's `VideoStreamTheora` path. Builds without embedded FFmpeg report an
+unavailable decoder, and the caller can use cached/exported OGV instead.
+
 Native desktop CLI/Vivec, Godot, and library-desktop configurations build
 Kagrenac's pinned static FFmpeg/Theora bundle under `_build/linux-x86_64/ffmpeg`
-during CMake configuration when `SUNDER_EMBED_FFMPEG=ON`. Android uses the
-separate arm64 shared bundle, also prepared by CMake when enabled.
-Cross-target library presets do not link host FFmpeg. See the
+during CMake configuration when `SUNDER_EMBED_FFMPEG=ON`. Android has a
+separate arm64 FFmpeg bundle and enables the same Bink demux/decode path when
+that preset is configured with the embedded libraries. Desktop BIK frame/audio
+decode and conversion are exercised with an installed Morrowind logo sample;
+Android device playback, other BIK revisions, and console SDK builds still
+need verification. Wii U and PS3 support is not implied by the portable API or
+desktop FFmpeg tests. Cross-target library presets do not link host FFmpeg. See the
 [build guide](../_docs/BUILD.md) for configuration examples.
 
 See the [Sunder feature-complete checklist](../_docs/milestones/SUNDER.md)

@@ -23,7 +23,6 @@ const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
 @onready var start_button: Button = %Start
 @onready var options_button: Button = %Options
 @onready var exit_button: Button = %Exit
-@onready var install_dialog: FileDialog = %InstallDialog
 
 @onready var _browser_tabs: TabContainer = %LauncherTabs
 @onready var _android_navigation: GridContainer = %AndroidNavigation
@@ -195,7 +194,7 @@ func _select_browser_tab(index: int) -> void:
 
 
 func _open_builder() -> void:
-	_builder_screen.set_build_context(_selected_game_id(), install_path_edit.text, selected_plugins())
+	_builder_screen.set_build_context(_selected_game_id(), Loader.data_files_path(install_path_edit.text), selected_plugins())
 	_builder_screen.show_screen()
 
 
@@ -270,7 +269,7 @@ func set_runtime(value: Node) -> void:
 
 func refresh_debug_menu() -> void:
 	if _debug_menu != null:
-		_debug_menu.set_data_files_path(install_path_edit.text)
+		_debug_menu.set_data_files_path(Loader.data_files_path(install_path_edit.text))
 		_debug_menu.refresh()
 
 

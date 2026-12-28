@@ -109,16 +109,18 @@ void sky() {
 	color += vec3(1.0, 0.76, 0.52) * (smoothstep(cos(0.012), cos(0.005), sun_dot)
 		+ pow(sun_dot, 24.0) * 0.10) * daylight;
 	if (god_rays_enabled && daylight > 0.01) {
-		// Stylized sky-space shafts fan out around the sun. Keeping the effect in
-		// the sky shader avoids a full-screen blur pass and its mobile bandwidth cost.
+		// A restrained sky-only shaft hint. This is intentionally broad and dim:
+		// sky shaders cannot be occluded by scene geometry, so strong contrast
+		// reads as a graphic sunburst instead of atmospheric scattering.
 		vec3 ray_right = normalize(cross(sun_dir, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
 		vec3 ray_up = normalize(cross(ray_right, sun_dir));
 		float ray_angle = atan(dot(direction, ray_up), dot(direction, ray_right));
-		float ray_bands = pow(0.5 + 0.5 * cos(ray_angle * 22.0 + sin(ray_angle * 5.0) * 2.2), 9.0);
-		float ray_falloff = smoothstep(cos(0.62), cos(0.035), sun_dot);
+		float ray_bands = 0.72 + 0.28 * pow(0.5 + 0.5 * cos(ray_angle * 9.0), 2.0);
+		float ray_falloff = smoothstep(cos(0.48), cos(0.055), sun_dot);
 		float horizon_fade = smoothstep(-0.08, 0.18, sun_dir.y);
-		float rays = ray_bands * ray_falloff * horizon_fade * daylight;
-		color += mix(vec3(1.0, 0.57, 0.30), vec3(1.0, 0.86, 0.62), daylight) * rays * 0.17;
+		float rays = ray_bands * ray_falloff * horizon_fade * daylight
+			* (1.0 - weather_cover * 0.62);
+		color += mix(vec3(1.0, 0.65, 0.43), vec3(1.0, 0.91, 0.76), daylight) * rays * 0.028;
 	}
 	float masser_radius = 0.011 * clamp(masser_size / 94.0, 0.35, 1.4);
 	float secunda_radius = 0.011 * clamp(secunda_size / 94.0, 0.25, 1.0);

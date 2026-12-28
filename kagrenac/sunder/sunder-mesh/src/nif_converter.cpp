@@ -60,6 +60,28 @@ static std::string lower_string(std::string s) {
     return s;
 }
 
+static std::string bytes_to_hex(const std::vector<uint8_t>& bytes, size_t offset, size_t length) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string encoded;
+    encoded.reserve(length * 2);
+    for (size_t i = 0; i < length; ++i) {
+        const uint8_t value = bytes[offset + i];
+        encoded.push_back(digits[value >> 4]);
+        encoded.push_back(digits[value & 0x0fu]);
+    }
+    return encoded;
+}
+
+static bool is_particle_block_type(const std::string& type) {
+    return type.find("Particle") != std::string::npos ||
+        type.find("PSys") != std::string::npos ||
+        type.find("Psys") != std::string::npos ||
+        type.find("Emitter") != std::string::npos ||
+        type.find("Collider") != std::string::npos ||
+        type == "BSWindModifier" || type == "NiGravity" ||
+        type == "NiParticleBomb" || type == "NiParticleRotation";
+}
+
 static bool is_collision_node(const std::string& name) {
     std::string lower = name;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
@@ -592,6 +614,7 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
         nlohmann::json lights = nlohmann::json::array();
         nlohmann::json cameras = nlohmann::json::array();
         nlohmann::json skins = nlohmann::json::array();
+        nlohmann::json particles = nlohmann::json::array();
 
         if (pimpl->scene) {
             for (const auto& tex : pimpl->scene->textures()) {
@@ -614,8 +637,11 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
             for (size_t bi = 0; bi < pimpl->scene->nodes().size(); ++bi) {
                 const auto& n = pimpl->scene->nodes()[bi];
                 if (n.name.empty() && n.children.empty() && !n.geometry && !n.collision) continue;
+                const std::string block_type = pimpl->document && bi < pimpl->document->blocks().size()
+                    ? pimpl->document->blocks()[bi].type : std::string{};
                 nodes.push_back({
                     {"block", static_cast<int>(bi)},
+                    {"type", block_type},
                     {"name", n.name},
                     {"flags", n.flags},
                     {"translation", {n.translation[0], n.translation[1], n.translation[2]}},
@@ -668,6 +694,30 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
                     {"bones", S.bones}
                 });
             }
+            if (pimpl->document) {
+                const auto& source_bytes = pimpl->document->data();
+                for (const auto& block : pimpl->document->blocks()) {
+                    if (!is_particle_block_type(block.type)) continue;
+                    nlohmann::json particle = {
+                        {"block", block.index},
+                        {"type", block.type},
+                        {"source_offset", block.data_offset},
+                        {"source_size", block.data_size}
+                    };
+                    if (const auto diagnostic = pimpl->scene->block_diagnostics().find(block.index);
+                        diagnostic != pimpl->scene->block_diagnostics().end()) {
+                        particle["parse_diagnostic"] = diagnostic->second;
+                    }
+                    if (block.data_offset <= source_bytes.size() &&
+                        block.data_size <= source_bytes.size() - block.data_offset) {
+                        particle["raw_data_encoding"] = "hex";
+                        particle["raw_data"] = bytes_to_hex(source_bytes, block.data_offset, block.data_size);
+                    } else {
+                        particle["raw_data_error"] = "NIF block range is outside source data";
+                    }
+                    particles.push_back(std::move(particle));
+                }
+            }
         }
 
         std::string stem_l = out_path.stem().string();
@@ -694,7 +744,7 @@ bool NIFConverter::to_gltf(const NIFInfo& info, const std::string& output_path,
         j["lights"] = std::move(lights);
         j["cameras"] = std::move(cameras);
         j["skins"] = std::move(skins);
-        j["particles"] = nlohmann::json::array(); // filled as particle fields are stored on Scene
+        j["particles"] = std::move(particles);
 
         std::ofstream out(effects_path);
         if (!out) return false;

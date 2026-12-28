@@ -45,6 +45,10 @@ var active: bool = false
 var sneaking: bool = false
 var touch_move := Vector2.ZERO
 var touch_jump := false
+var touch_dive := false
+var water_surface_y := -INF
+var is_swimming := false
+var is_underwater := false
 var _footstep_distance: float = 0.0
 var _jump_buffer_seconds := 0.0
 var _coyote_time_seconds := 0.0
@@ -99,6 +103,10 @@ func set_touch_jump(pressed: bool) -> void:
 		_jump_buffer_seconds = kJumpBufferSeconds
 
 
+func set_water_surface(level: float) -> void:
+	water_surface_y = level
+
+
 func request_attack() -> void:
 	if active:
 		attack_requested.emit()
@@ -136,6 +144,9 @@ func _physics_process(delta: float) -> void:
 			controller_move = controller_move.normalized() * minf(1.0, (controller_move.length() - 0.18) / 0.82)
 	var move_input := (keyboard_move + controller_move + touch_move).limit_length(1.0)
 	var wish := right * move_input.x - forward * move_input.y
+	var camera_y := view_camera.global_position.y
+	is_swimming = is_finite(water_surface_y) and water_surface_y > global_position.y + 0.35
+	is_underwater = is_swimming and water_surface_y > camera_y
 
 	var speed := base_walk_speed
 	if keyboard_enabled and Input.is_physical_key_pressed(KEY_SHIFT):
@@ -143,8 +154,10 @@ func _physics_process(delta: float) -> void:
 	if sneaking:
 		speed *= _gmst("fSneakSpeedMultiplier", 0.75)
 	var horizontal_speed := speed
+	if is_swimming:
+		horizontal_speed *= 0.72
 	if wish.length_squared() > 0.0001:
-		wish *= speed
+		wish *= horizontal_speed
 		velocity.x = wish.x
 		velocity.z = wish.z
 	else:
@@ -152,6 +165,20 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, horizontal_speed * 5.0 * delta)
 
 	var jump_held := (keyboard_enabled and Input.is_physical_key_pressed(KEY_SPACE)) or touch_jump
+	var dive_held := (keyboard_enabled and Input.is_physical_key_pressed(KEY_CTRL)) or touch_dive
+	var joy_dive := false
+	var joy_swim_up := false
+	var joypads_for_vertical := Input.get_connected_joypads()
+	if not joypads_for_vertical.is_empty():
+		joy_dive = Input.is_joy_button_pressed(joypads_for_vertical[0], JOY_BUTTON_B)
+		joy_swim_up = Input.is_joy_button_pressed(joypads_for_vertical[0], JOY_BUTTON_A)
+	jump_held = jump_held or joy_swim_up
+	if is_swimming:
+		var swim_vertical := (1.0 if jump_held else 0.0) - (1.0 if dive_held or joy_dive else 0.0)
+		var target_buoyancy := clampf((water_surface_y - global_position.y - 0.8) * 1.6, -1.6, 1.6)
+		velocity.y = move_toward(velocity.y, target_buoyancy + swim_vertical * 2.4, 5.5 * delta)
+		move_and_slide()
+		return
 	if jump_held:
 		_jump_buffer_seconds = kJumpBufferSeconds
 	else:

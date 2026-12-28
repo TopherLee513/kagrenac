@@ -234,9 +234,17 @@ std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id,
     }
 
     std::vector<ActorBodyPart> result;
+    std::map<std::string, bool> emitted_models;
     result.reserve(selected.size());
     for (auto& [slot, part] : selected) {
         (void)slot;
+        // Total-conversion body replacers such as Better Bodies assign the
+        // same complete, rigged skin NIF to every BODY slot. Keep one copy of
+        // that asset; instancing it once per slot produces a stack of
+        // coincident full-body meshes. Vanilla part NIFs remain distinct.
+        std::string model_key = folded(part.model_path);
+        for (char& c : model_key) if (c == '\\') c = '/';
+        if (!emitted_models.emplace(std::move(model_key), true).second) continue;
         result.push_back(std::move(part));
     }
     return result;
@@ -266,9 +274,13 @@ std::vector<ActorBodyPart> CharacterCatalog::player_body_parts(std::string_view 
     }
 
     std::vector<ActorBodyPart> result;
+    std::map<std::string, bool> emitted_models;
     result.reserve(selected.size());
     for (auto& [part, body] : selected) {
         (void)part;
+        std::string model_key = folded(body.model_path);
+        for (char& c : model_key) if (c == '\\') c = '/';
+        if (!emitted_models.emplace(std::move(model_key), true).second) continue;
         result.push_back(std::move(body));
     }
     return result;

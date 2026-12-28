@@ -23,6 +23,7 @@
 #include <wraithguard/core/tes3_content.hpp>
 #include <wraithguard/core/tes3_inventory.hpp>
 #include <wraithguard/core/tes3_startup.hpp>
+#include <sunder/stream.hpp>
 
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/audio_stream_player.hpp>
@@ -36,6 +37,12 @@
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/vector3.hpp>
+
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
 
 #include <keening/tes3/world_data.hpp>
 #include <keening/tes4/records.hpp>
@@ -127,6 +134,7 @@ public:
 
     /** Mount one BSA for runtime streaming. Empty is not accepted here; use mount_all_bsas(). */
     bool open_bsa(const godot::String& bsa_filename = godot::String());
+    void clear_bsa_archives();
 
     /** Mount BSAs for the selected plugin load order, skipping unrelated archives. */
     bool mount_all_bsas();
@@ -259,6 +267,12 @@ public:
     /** Convert a BIK on a worker thread; poll get_bik_conversion_status() on the main thread. */
     bool start_bik_conversion(const godot::String& bik_path);
     godot::Dictionary get_bik_conversion_status();
+    /** Decode a BIK to bounded frame/audio queues without making Godot depend on OGV imports. */
+    bool start_bik_stream(const godot::String& bik_path);
+    godot::Dictionary get_bik_stream_status() const;
+    godot::Dictionary pop_bik_video_frame();
+    godot::Dictionary pop_bik_audio_frame();
+    void stop_bik_stream();
 
     bool is_ready() const;
     godot::String get_last_error() const;
@@ -322,6 +336,18 @@ private:
     std::string m_bik_conversion_user_dir;
     std::string m_bik_conversion_result;
     std::string m_bik_conversion_error;
+    std::thread m_bik_stream_thread;
+    mutable std::mutex m_bik_stream_mutex;
+    std::condition_variable m_bik_stream_condition;
+    std::deque<sunder::VideoFrame> m_bik_video_frames;
+    std::deque<sunder::VideoAudioFrame> m_bik_audio_frames;
+    sunder::VideoStreamInfo m_bik_stream_info;
+    std::string m_bik_stream_error;
+    std::string m_bik_stream_input;
+    std::atomic<bool> m_bik_stream_running{false};
+    std::atomic<bool> m_bik_stream_done{false};
+    bool m_bik_stream_stop = false;
+    void bik_stream_worker();
 
     void bik_conversion_worker();
 

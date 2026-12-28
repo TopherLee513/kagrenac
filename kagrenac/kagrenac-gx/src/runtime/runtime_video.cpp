@@ -164,15 +164,15 @@ godot::String GodowindRuntime::convert_bik_to_ogv(const godot::String& bik_path)
         return {};
     }
     const godot::String user_dir = godot::OS::get_singleton()->get_user_data_dir();
-    const fs::path cache = fs::path(gd_to_std(user_dir)) / "data_files" / m_game_id / "Video";
+    const fs::path cache = fs::path(gd_to_std(user_dir)) / m_game_id / "data_files" / "video";
     fs::create_directories(cache, ec);
     if (ec) {
         m_last_error = "Could not create converted video cache: " + cache.string() + ": " + ec.message();
         return {};
     }
     const fs::path output = cache / (input.stem().string() + "_480x270_10.ogv");
-    const godot::String resource_path = godot::String("user://data_files/") + std_to_gd(m_game_id) +
-        "/Video/" + std_to_gd(output.filename().string());
+    const godot::String resource_path = godot::String("user://") + std_to_gd(m_game_id) +
+        "/data_files/video/" + std_to_gd(output.filename().string());
     const auto is_ogg_file = [](const fs::path& path) {
         std::ifstream stream(path, std::ios::binary);
         char signature[4]{};
@@ -221,6 +221,179 @@ bool GodowindRuntime::start_bik_conversion(const godot::String& bik_path) {
     return true;
 }
 
+bool GodowindRuntime::start_bik_stream(const godot::String& bik_path) {
+    const std::string input_path = gd_to_std(bik_path);
+    if (input_path.empty()) {
+        m_last_error = "BIK stream source path is empty";
+        return false;
+    }
+
+    stop_bik_stream();
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        m_bik_stream_input = input_path;
+        m_bik_stream_info = {};
+        m_bik_stream_error.clear();
+        m_bik_video_frames.clear();
+        m_bik_audio_frames.clear();
+        m_bik_stream_stop = false;
+        m_bik_stream_done.store(false);
+        m_bik_stream_running.store(true);
+    }
+    m_bik_stream_thread = std::thread(&GodowindRuntime::bik_stream_worker, this);
+    return true;
+}
+
+void GodowindRuntime::bik_stream_worker() {
+    std::string input_path;
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        input_path = m_bik_stream_input;
+    }
+
+    std::string error;
+    auto stream = sunder::stream_bik(input_path, &error);
+    if (!stream) {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        m_bik_stream_error = error.empty() ? "Sunder could not open the BIK stream" : std::move(error);
+        m_bik_stream_running.store(false);
+        m_bik_stream_done.store(true);
+        m_bik_stream_condition.notify_all();
+        return;
+    }
+
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        m_bik_stream_info = stream->info();
+    }
+
+    for (;;) {
+        {
+            std::unique_lock<std::mutex> lock(m_bik_stream_mutex);
+            m_bik_stream_condition.wait(lock, [this]() {
+                return m_bik_stream_stop ||
+                    (m_bik_video_frames.size() < 3 && m_bik_audio_frames.size() < 8);
+            });
+            if (m_bik_stream_stop) break;
+        }
+
+        sunder::VideoFrame video_frame;
+        if (!stream->read_video_frame(video_frame)) {
+            const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+            m_bik_stream_error = stream->last_error();
+            m_bik_stream_running.store(false);
+            m_bik_stream_done.store(true);
+            m_bik_stream_condition.notify_all();
+            return;
+        }
+
+        {
+            const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+            if (m_bik_stream_stop) break;
+            m_bik_video_frames.push_back(std::move(video_frame));
+        }
+        m_bik_stream_condition.notify_all();
+
+        while (true) {
+            {
+                const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+                if (m_bik_stream_stop || m_bik_audio_frames.size() >= 8) break;
+            }
+            sunder::VideoAudioFrame audio_frame;
+            if (!stream->read_audio_frame(audio_frame)) break;
+            {
+                const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+                if (m_bik_stream_stop) break;
+                m_bik_audio_frames.push_back(std::move(audio_frame));
+            }
+            m_bik_stream_condition.notify_all();
+        }
+    }
+
+    const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+    m_bik_stream_running.store(false);
+    m_bik_stream_done.store(true);
+    m_bik_stream_condition.notify_all();
+}
+
+godot::Dictionary GodowindRuntime::get_bik_stream_status() const {
+    godot::Dictionary status;
+    const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+    status["running"] = m_bik_stream_running.load();
+    status["done"] = m_bik_stream_done.load();
+    status["error"] = std_to_gd(m_bik_stream_error);
+    status["width"] = m_bik_stream_info.width;
+    status["height"] = m_bik_stream_info.height;
+    status["fps"] = m_bik_stream_info.fps;
+    status["duration"] = m_bik_stream_info.duration_sec;
+    status["has_audio"] = m_bik_stream_info.has_audio;
+    status["audio_sample_rate"] = m_bik_stream_info.audio_sample_rate;
+    status["audio_channels"] = m_bik_stream_info.audio_channels;
+    status["queued_video_frames"] = static_cast<int64_t>(m_bik_video_frames.size());
+    status["queued_audio_frames"] = static_cast<int64_t>(m_bik_audio_frames.size());
+    return status;
+}
+
+godot::Dictionary GodowindRuntime::pop_bik_video_frame() {
+    godot::Dictionary result;
+    sunder::VideoFrame frame;
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        if (m_bik_video_frames.empty()) return result;
+        frame = std::move(m_bik_video_frames.front());
+        m_bik_video_frames.pop_front();
+    }
+    m_bik_stream_condition.notify_all();
+
+    godot::PackedByteArray pixels;
+    pixels.resize(static_cast<int64_t>(frame.rgba.size()));
+    if (!frame.rgba.empty())
+        std::memcpy(pixels.ptrw(), frame.rgba.data(), frame.rgba.size());
+    result["pixels"] = pixels;
+    result["width"] = frame.width;
+    result["height"] = frame.height;
+    result["timestamp"] = frame.timestamp_sec;
+    return result;
+}
+
+godot::Dictionary GodowindRuntime::pop_bik_audio_frame() {
+    godot::Dictionary result;
+    sunder::VideoAudioFrame frame;
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        if (m_bik_audio_frames.empty()) return result;
+        frame = std::move(m_bik_audio_frames.front());
+        m_bik_audio_frames.pop_front();
+    }
+    m_bik_stream_condition.notify_all();
+
+    godot::PackedFloat32Array samples;
+    samples.resize(static_cast<int64_t>(frame.samples.size()));
+    for (int64_t i = 0; i < samples.size(); ++i)
+        samples.set(i, frame.samples[static_cast<std::size_t>(i)]);
+    result["samples"] = samples;
+    result["sample_rate"] = frame.sample_rate;
+    result["channels"] = frame.channels;
+    result["timestamp"] = frame.timestamp_sec;
+    return result;
+}
+
+void GodowindRuntime::stop_bik_stream() {
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        m_bik_stream_stop = true;
+    }
+    m_bik_stream_condition.notify_all();
+    if (m_bik_stream_thread.joinable()) m_bik_stream_thread.join();
+    {
+        const std::lock_guard<std::mutex> lock(m_bik_stream_mutex);
+        m_bik_video_frames.clear();
+        m_bik_audio_frames.clear();
+        m_bik_stream_running.store(false);
+        m_bik_stream_done.store(true);
+    }
+}
+
 void GodowindRuntime::bik_conversion_worker() {
     for (;;) {
         std::string input_path;
@@ -248,7 +421,7 @@ void GodowindRuntime::bik_conversion_worker() {
             } else if (game_id != "tes3" && game_id != "tes4" && game_id != "fo3" && game_id != "fnv") {
                 error = "Unknown game id '" + game_id + "'; cannot place converted video cache.";
             } else {
-                const fs::path cache = fs::path(user_dir) / "data_files" / game_id / "Video";
+                const fs::path cache = fs::path(user_dir) / game_id / "data_files" / "video";
                 fs::create_directories(cache, ec);
                 if (ec) {
                     error = "Could not create converted video cache: " + cache.string() + ": " + ec.message();
@@ -280,7 +453,7 @@ void GodowindRuntime::bik_conversion_worker() {
                         }
                     }
                     if (error.empty())
-                        result = "user://data_files/" + game_id + "/Video/" + output.filename().string();
+                        result = "user://" + game_id + "/data_files/video/" + output.filename().string();
                 }
             }
         } catch (const std::exception& exception) {

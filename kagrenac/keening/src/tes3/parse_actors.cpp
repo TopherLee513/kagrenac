@@ -74,9 +74,9 @@ bool RecordParser::ingest_npc(const ESMRecord& rec, std::vector<NPCRecord>& out)
         n.head_id = rec.get_string("BNAM");
         n.hair_id = rec.get_string("KNAM");
         n.class_id = rec.get_string("CLAS");
-        // TES3 NPC_ stores its race in RNAM (RACE is not the TES3 subrecord
-        // here). Keeping this empty prevents Wraithguard from selecting any
-        // race/gender BODY meshes for ordinary placed NPCs.
+        // TES3 NPC_ stores its race in RNAM; RACE is not the TES3 subrecord
+        // here. Wraithguard uses this identifier with BODY and RNAM/FLAG
+        // gender data to select the effective race-specific skin records.
         n.race_id = rec.get_string("RNAM");
         if (const auto* flags = rec.find("FLAG")) {
             n.flags = read_uint32(flags, 0);

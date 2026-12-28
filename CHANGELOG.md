@@ -8,6 +8,21 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Replace the launcher's install browser with one editable master-plugin path. Applying a Morrowind, Oblivion, Fallout 3, or New Vegas `.esm` checks its TES3/TES4 header, selects the matching game, derives the Data Files directory, and scans sibling plugins. Morrowind exterior tiles now build nearest-first across frames instead of constructing the full configured window in one main-thread call.
+- Move Sunder mesh/NIF/KF, image/DDS/TGA, and BIK decode/conversion sources into
+  physical handler subprojects while retaining `libsunder.a` for existing
+  consumers. Linux focused Sunder tests pass after the moves, including the
+  Oblivion NIF regression and streamed BIK frame/audio/seek coverage.
+- Keep world collision on the physical ray layer and place only explicit HUD
+  targets on the inspection layer, so scenery and hidden collision helpers do
+  not cover small items or doors. Treat scripted `Sound_*` ACTI placeholders as
+  debug-only emitters, not activators. Reduce enhanced-water opacity, foam, and
+  wave intensity while restoring scene lighting response.
+- Read each selected game's default INI beside its Data Files on launcher startup. TES4 title startup uses its configured intro sequence, menu logo/loop, and title track; Fallout 3 uses its configured intro, title track, and tries the `Loading.sMainMenuBackground` asset from base BSAs. Oblivion's title actions now flow horizontally along the bottom, and New Game plays `OblivionIntro.bik` before requesting the Imperial Prison exploration cell. Cell-load failures are surfaced on the title screen; retail/device New Game remains unverified.
+- Bundle open-font candidates for separate TES4 and Fallout UI themes: Cinzel Decorative and IM Fell English for Oblivion, Share Tech Mono and Oxanium for Fallout 3/New Vegas, and IBM Plex Sans with Oxanium for Fallout 4/76. Each font's SIL OFL text is bundled; per-game themes have not yet been applied. See [`_docs/GAME_UI_FONTS.md`](_docs/GAME_UI_FONTS.md).
+- Move Sunder video into its own `sunder-video` CMake subproject and build-tree archive; decode timestamped BIK RGBA frames, float PCM audio, and seek positions through FFmpeg. The installed Morrowind logo sample passes the Linux frame/audio/seek/conversion test; other BIK variants and Android/console devices remain unverified.
+- Play BIK frames/audio directly in Godowind's logo, menu, intro, and credits paths through bounded worker queues. Keep asynchronous OGV conversion as a fallback and the Android Video Tools export path under `user://<game_id>/data_files/video/`. Godot 4.3 script parsing passes; GX compilation and in-engine playback remain unverified.
+- Keep Morrowind plugin parsing out of the Start Game/title-menu path. New Game loads the chosen plugins before character setup and intro playback. Godot 4.3 GDScript check and staged-project startup were exercised; retail-data New Game and device video playback remain to be tested.
 - Use each game's world cell dimensions for exterior streaming and map coordinates: Morrowind uses 8192 game units, while Oblivion, Fallout 3, and New Vegas use 4096. Godot 4.3 headless project startup and script/resource loading pass; player-driven transitions across game-cell boundaries still need an installed-data/device smoke test.
 - Make TES4-family asset prefetch use a Godot-free filesystem/Sunder worker resolver, bounded reads, and per-asset failure handling; skip worker NIF dependency parsing for TES4-family data. Resolve the default terrain worldspace from available LAND at the requested grid instead of always taking the first WRLD. Godot 4.3 installed-data prefetch queued 69 Oblivion, 227 Fallout 3, and 128 New Vegas assets; each built a 9/9 region (New Vegas main worldspace 894758 centered at `0_0`). This verifies region prefetch/build, not interactive traversal or visual parity. A 256 MiB BSA entry/output guard rejects unreasonable sizes before allocation; larger archive entries are unsupported by this path.
 - Batch-load placed TES4-family references once for an exterior terrain region and realize them with its LAND tiles. Installed Godot 4.3 radius-1 probes built 9/9 candidate tiles around Oblivion worldspace 60 grid `0_0` (1,670 references, 1,146 rendered, 1,039 placed-reference colliders), 9/9 for Fallout 3 (877/807/71), and 7/9 for New Vegas worldspace 880700 (142/128/2; two candidate grids have no LAND). This proves multi-tile region construction against retail data, not continuous player traversal; headless rendering/material warnings, collision quality, unloading under movement, and full-world coverage remain open.
@@ -184,6 +199,11 @@ and the linked game and library checklists.
 - Add a Load Game entry to the title menu that opens the existing save browser.
 - Add an in-game book reader with scrolling text and a close button, using parsed TES3 BOOK text.
 - Add a Debug View weather cycle for testing each TES3 weather type.
+- Add an in-game Wait panel with adjustable hours and direct waits to night/morning; elapsed time updates the world clock, weather-day roll, and day/night lighting.
+- Add an explicit debug weather selector for all ten TES3 weather presets.
+- Replace the broken screen adjustment shader with a color-preserving toon pass using lifted shadow bands, subtle outlines, and a low-cost four-sample edge pass. Underwater camera tint and a below-surface water color treatment are included; visual tuning still needs a device screenshot.
+- Drive sun elevation from game time and sunrise/sunset values, read Morrowind's active WeatherINI color profile where available, and vary seasonal azimuth and weather-dependent intensity/color. TES4-family sunrise/sunset falls back to game GMST values when present.
+- Inspect the installed Better Bodies.esp (192 BODY overrides): its race/gender body records point many body slots at one shared skinned NIF, unlike vanilla's distinct part NIFs. Wraithguard now emits duplicate model paths once per actor so these complete-body replacements are not stacked repeatedly. The Godot NIF path still needs skin binding and per-slot visibility for correct animation and armor coverage.
 - Render exterior and interior minimaps from the live 3D world, cull actors and small pickup items from the map camera, and overlay destination door markers in both modes.
 - Resolve TES3 light marker NIF placements to Godot point lights; identify `EditorMarker.NIF` as the model referenced by vanilla `Sound_*` activators, use a small generated red Debug View dot instead of assuming `sound_dummy00.nif` is the marker, and avoid playing one-shot sounds on cell load.
 - Restrict world collision to NIF collision geometry, doors/transitions, actors, and explicit collision-marker records; remove the extra synthesized door arrow so placed DoorMarker references control their own position and orientation. Snap player placement to nearby ground after the physics world updates.
@@ -198,7 +218,7 @@ and the linked game and library checklists.
 - Request native platform file dialogs for game, save, debug, terrain, and map file selection; defer Android storage guidance until game data is scanned or loaded instead of requesting runtime permissions at launcher startup. Godot 4.3's Android picker fallback remains until the engine/API is upgraded to 4.4+.
 - Add an independent optional terrain ground-coverage shader test with procedural grass tufts and sparse dandelion blooms; keep material-tinted dust controlled separately.
 - Fix Godot 4.3 GDScript type inference in the interior NorthMarker direction and weather-sky texture lookup.
-- Version the next Android debug APK as `0.1.3` and make the export fail unless the APK contains the Godowind GDExtension descriptor, arm64 shared library, and FFmpeg dependency.
+- Version the next Android debug APK from Godowind app version `0.3.1` (`Godowind-0.3.1.apk`, Android version code 2) instead of Kagrenac-GX's library version, and retain validation that the APK contains its GDExtension descriptor, arm64 library, and FFmpeg dependency.
 
 - Parse vanilla TES3 ESS player level, class, live attributes, cell/grid, and
   saved transform; add a launcher Load Selected Save action that loads the

@@ -14,6 +14,8 @@ signal movement_changed(value: Vector2)
 signal look_changed(delta: Vector2)
 signal jump_pressed
 signal jump_released
+signal dive_pressed
+signal dive_released
 signal use_pressed
 signal attack_pressed
 signal cast_pressed
@@ -27,6 +29,7 @@ var _map_control: Control
 var _stick_base: Panel
 var _stick_knob: Panel
 var _jump_button: Button
+var _dive_button: Button
 var _use_button: Button
 var _attack_button: Button
 var _cast_button: Button
@@ -42,6 +45,7 @@ var _stick_origin := Vector2.ZERO
 var _device_has_touch := false
 var _free_camera_mode := false
 var _debug_mode := false
+var _swimming_mode := false
 
 
 func _ready() -> void:
@@ -133,6 +137,11 @@ func _build_buttons() -> void:
 	_use_button.pressed.connect(use_pressed.emit)
 	_jump_button = _button("Jump", Vector2(-94, -232), Vector2(-18, -142), Control.PRESET_BOTTOM_RIGHT)
 	_jump_button.tooltip_text = "Jump"
+	_dive_button = _button("Dive", Vector2(-178, -232), Vector2(-102, -142), Control.PRESET_BOTTOM_RIGHT)
+	_dive_button.tooltip_text = "Dive underwater"
+	_dive_button.visible = false
+	_dive_button.button_down.connect(dive_pressed.emit)
+	_dive_button.button_up.connect(dive_released.emit)
 	_attack_button = _button("Attack", Vector2(-280, -132), Vector2(-190, -42), Control.PRESET_BOTTOM_RIGHT)
 	_attack_button.tooltip_text = "Attack with equipped weapon"
 	_cast_button = _button("Cast", Vector2(-280, -232), Vector2(-190, -142), Control.PRESET_BOTTOM_RIGHT)
@@ -184,6 +193,7 @@ func set_free_camera_mode(enabled: bool) -> void:
 	_attack_button.visible = not enabled
 	_cast_button.visible = not enabled
 	_unlock_button.visible = _debug_mode and not enabled
+	_refresh_swim_buttons()
 	if enabled:
 		jump_released.emit()
 	if not enabled:
@@ -193,6 +203,19 @@ func set_free_camera_mode(enabled: bool) -> void:
 func set_debug_mode(enabled: bool) -> void:
 	_debug_mode = enabled
 	_unlock_button.visible = enabled and not _free_camera_mode
+
+
+func set_swimming_mode(enabled: bool) -> void:
+	_swimming_mode = enabled
+	_refresh_swim_buttons()
+
+
+func _refresh_swim_buttons() -> void:
+	if _dive_button == null or _jump_button == null:
+		return
+	_dive_button.visible = _swimming_mode and not _free_camera_mode and _root.visible
+	_jump_button.text = "Ascend" if _swimming_mode else "Jump"
+	_jump_button.tooltip_text = "Swim upward" if _swimming_mode else "Jump"
 
 
 func _input(event: InputEvent) -> void:
@@ -260,12 +283,13 @@ func _button_at(point: Vector2) -> Button:
 
 func _all_buttons() -> Array[Button]:
 	return [_debug_button, _use_button, _jump_button, _attack_button, _cast_button,
-		_unlock_button, _free_camera_exit_button, _ascend_button, _descend_button]
+		_dive_button, _unlock_button, _free_camera_exit_button, _ascend_button, _descend_button]
 
 
 func _handle_button_down(button: Button) -> void:
 	match button.name:
 		"Jump": jump_pressed.emit()
+		"Dive": dive_pressed.emit()
 		"Use": use_pressed.emit()
 		"Attack": attack_pressed.emit()
 		"Cast": cast_pressed.emit()
@@ -279,6 +303,7 @@ func _handle_button_down(button: Button) -> void:
 func _handle_button_up(button: Button) -> void:
 	match button.name:
 		"Jump": jump_released.emit()
+		"Dive": dive_released.emit()
 		"Up", "Down": free_camera_vertical_changed.emit(0.0)
 
 

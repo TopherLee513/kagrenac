@@ -645,13 +645,20 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         }
         const Inspection* info = inspection == inspections.end() ? nullptr : &inspection->second;
         const bool sound_emitter_placeholder = info && info->kind == "activator"
-            && wraithguard::normalize_asset_path(modl) == "meshes/editormarker.nif";
+            && (wraithguard::normalize_asset_path(modl) == "meshes/editormarker.nif"
+                || object_key.rfind("sound_", 0) == 0
+                || lower_copy(info->script).rfind("sound_", 0) == 0);
         const bool collision_marker = object_key.find("collision") != std::string::npos
             && wraithguard::normalize_asset_path(modl).find("editormarker_box_01.nif") != std::string::npos;
         if (sound_emitter_placeholder) {
             mi->set_meta("kagrenac_editor_placeholder", true);
             mi->set_visible(false);
             modl.clear();
+            auto* dot = make_debug_marker(n + "_SoundMarker", xf,
+                godot::Color(1.0f, 0.16f, 0.12f), "sound", m_debug_mode, {});
+            dot->set_scale(dot->get_scale() * 0.5f);
+            dot->set_layer_mask(1u << 19);
+            root->add_child(dot);
         }
         if (collision_marker) {
             mi->set_meta("kagrenac_editor_placeholder", true);
@@ -803,7 +810,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const bool teleports = resolved_reference.has_transition;
         const bool door = info && info->kind == "door";
         const bool activator = info && info->kind == "activator";
-        const bool selectable = !marker && !sound_emitter_placeholder && (teleports || door || activator || !effective_script.empty()
+        const bool selectable = !marker && !collision_marker && !sound_emitter_placeholder
+            && (teleports || door || (activator && resolved_reference.sound == nullptr) || !effective_script.empty()
             || (info && !info->kind.empty() && (mesh.is_valid() || actor_body_loaded || info->kind == "item")));
         const bool has_nif_collision = mi->has_meta("kagrenac_collision");
         const bool solid = !marker && !sound_emitter_placeholder
@@ -815,9 +823,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if (faces.is_empty() && mesh.is_valid() && has_nif_collision) faces = collision_faces_for(mesh);
             if (!faces.is_empty() || door || teleports || collision_marker || (actor && actor_body_loaded)) {
                 auto* body = memnew(godot::StaticBody3D);
-                // Layer 1 remains the physical world for the player. Layer 2 is
-                // reserved for aim targets so scenery cannot steal the UI ray.
-                body->set_collision_layer(3);
+                // Physical collision uses layer 1. Enable layer 2 below only
+                // when this body also has explicit inspection metadata; scenery
+                // and invisible collision markers must not block the HUD ray.
+                body->set_collision_layer(1);
                 body->set_collision_mask(0);
                 body->set_name(std_to_gd(n + "_Collision"));
                 body->set_transform(actor ? godot::Transform3D() : xf);
@@ -939,6 +948,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             hit_target = area;
         }
         if (selectable && hit_target) {
+            // Layer 2 is reserved for deliberate HUD/crosshair targets. Keep
+            // ordinary scenery, collision proxies, and editor markers on the
+            // physical-only layer so they cannot occlude small shelf items.
+            hit_target->set_collision_layer(hit_target->get_collision_layer() | 2u);
             godot::Dictionary target;
             std::string label = info ? info->name : std::string{};
             if (label.empty() && (door || teleports)) label = ref.destination_cell.empty()
@@ -1022,7 +1035,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 
         const auto* sound_record = resolved_reference.sound;
         if (sound_record) {
-            if (!marker) {
+            if (!marker && !sound_emitter_placeholder) {
                 auto* sound_marker = make_debug_marker(n + "_SoundMarker", xf,
                     godot::Color(1.0f, 0.16f, 0.12f), "sound", m_debug_mode,
                     {});

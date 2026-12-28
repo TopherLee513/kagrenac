@@ -59,7 +59,6 @@ var launcher_menu: Node
 @onready var status_label: Label = menu.status_label
 @onready var install_path_edit: LineEdit = menu.install_path_edit
 @onready var game_choice: OptionButton = menu.game_choice
-@onready var file_dialog: FileDialog = menu.install_dialog
 @onready var weather_effects: Node3D = $World/WeatherEffects
 @onready var _tes4_world_session: Node = $TES4WorldSession
 @onready var _tes3_script_runtime: Node = $TES3ScriptRuntime
@@ -68,6 +67,7 @@ var launcher_menu: Node
 var runtime: Node3D
 var morrowind_ini
 var morrowind_weather_ini
+var _game_ini_snapshot: Dictionary = {}
 var _settings := {}
 var _launcher_music_key := ""
 var _launcher_art_key := ""
@@ -96,6 +96,16 @@ var title_layer: CanvasLayer
 var menu_art: TextureRect
 var menu_player: VideoStreamPlayer
 var menu_video_art: TextureRect
+var _native_bik_audio_player: AudioStreamPlayer
+var _native_bik_audio_stream: AudioStreamGenerator
+var _native_bik_audio_playback: AudioStreamGeneratorPlayback
+var _native_bik_target: TextureRect
+var _native_bik_texture: ImageTexture
+var _native_bik_pending_video: Dictionary = {}
+var _native_bik_pending_audio: Dictionary = {}
+var _native_bik_path := ""
+var _native_bik_clock := 0.0
+var _native_bik_menu := false
 var title_status: Label
 var hud: Label
 var _inspection_hud: InspectionHud
@@ -144,6 +154,7 @@ var _sky_controller: Node
 var _regional_audio: Node
 var _water_material: ShaderMaterial
 var _enhanced_shaders_enabled := false
+var _water_state_timer := 0.0
 var _terrain_effects_enabled := false
 var _ground_coverage_enabled := false
 var _opened_inventory: Array = []
@@ -191,7 +202,7 @@ func _ready() -> void:
 	_tes3_script_runtime.quest_journal_update_requested.connect(_on_quest_journal_update_requested)
 	_tes3_script_runtime.magic_menu_enabled_changed.connect(_on_mwscript_magic_menu_changed)
 	_tes3_script_runtime.script_error.connect(_on_mwscript_error)
-	menu.browse_button.pressed.connect(_browse_install)
+	menu.browse_button.pressed.connect(_paste_install_path)
 	menu.apply_path_button.pressed.connect(_apply_current_install_path)
 	menu.grant_file_access_button.pressed.connect(_request_android_storage_access)
 	menu.install_path_edit.text_submitted.connect(_on_install_path_submitted)
@@ -200,18 +211,6 @@ func _ready() -> void:
 	menu.start_button.pressed.connect(_start_game)
 	menu.options_button.pressed.connect(_open_options)
 	menu.exit_button.pressed.connect(_exit_game)
-	file_dialog.title = "Select %s.esm" % _game_master_name()
-	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	# Let Android's native picker expose removable storage. Its shared-storage
-	# SAF URIs are converted to paths when the user selects the master file.
-	file_dialog.use_native_dialog = true
-	if OS.get_name() == "Android" and int(Engine.get_version_info().get("minor", 0)) < 4:
-		file_dialog.add_theme_font_size_override("font_size", 22)
-		file_dialog.get_ok_button().custom_minimum_size.y = 72.0
-		file_dialog.get_cancel_button().custom_minimum_size.y = 72.0
-	file_dialog.filters = PackedStringArray(["*.esm ; Game master plugin"])
-	file_dialog.file_selected.connect(_install_plugin_selected)
 	menu.save_path_changed.connect(_on_save_path_changed)
 	menu.save_selected.connect(_on_save_selected)
 	menu.save_load_requested.connect(_load_save_file)
@@ -295,7 +294,7 @@ func _select_game(id: String) -> void:
 
 func _capture() -> void:
 	var key := Loader.install_key(game_id)
-	_settings[key] = install_path_edit.text.strip_edges()
+	_settings[key] = install_path
 	_settings["game_id"] = game_id
 	_settings["grid_x"] = center_x
 	_settings["grid_y"] = center_y
@@ -432,6 +431,7 @@ func _game_master_name() -> String:
 
 func _restore_install_path(configured_path: String = "") -> void:
 	install_path = Loader.install_path_for(_settings)
+	install_path = Loader.data_files_path(install_path)
 	if not install_path.is_empty() and Loader.has_shared_storage_access():
 		if not Loader.is_valid_master_file(install_path.path_join(_game_master_name() + ".esm"), game_id):
 			install_path = ""
@@ -440,7 +440,7 @@ func _restore_install_path(configured_path: String = "") -> void:
 		if not install_path.is_empty():
 			_settings[Loader.install_key(game_id)] = install_path
 			Loader.save_settings(_settings)
-	install_path_edit.text = install_path
+	install_path_edit.text = _master_file_path() if not install_path.is_empty() else ""
 
 
 func _refresh_android_storage_access() -> void:
@@ -456,28 +456,17 @@ func _refresh_android_storage_access() -> void:
 	else:
 		status_label.text = "Allow Godowind All files access in Android Settings before browsing or loading game files."
 	_refresh_plugins()
-func _browse_install() -> void:
-	var current := install_path_edit.text.strip_edges()
-	if OS.get_name() == "Android":
-		if not Loader.has_shared_storage_access():
-			status_label.text = "Godowind needs All files access to browse the SD card and read game plugins and archives."
-			_request_android_storage_access()
-			return
-		# Always expose removable storage when browsing; opening the remembered
-		# install folder can trap the picker on primary storage on Android.
-		file_dialog.current_dir = _android_storage_start_directory()
-	elif DirAccess.dir_exists_absolute(current):
-		file_dialog.current_dir = current
-	else:
-		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
-		if DirAccess.dir_exists_absolute(documents):
-			file_dialog.current_dir = documents
-		else:
-			file_dialog.current_dir = ProjectSettings.globalize_path("res://")
-	file_dialog.title = "Select %s.esm" % _game_master_name()
-	file_dialog.filters = PackedStringArray(["*.esm ; %s master plugin" % _game_master_name()])
-	file_dialog.size = Vector2i(get_viewport().get_visible_rect().size * 0.96)
-	file_dialog.popup_centered_ratio(0.96)
+func _master_file_path() -> String:
+	return install_path.path_join(_game_master_name() + ".esm") if not install_path.is_empty() else ""
+
+
+func _paste_install_path() -> void:
+	var clipboard := DisplayServer.clipboard_get().strip_edges()
+	if clipboard.is_empty():
+		status_label.text = "Paste the full path to the game's .esm into the path field, then press Apply Path."
+		return
+	install_path_edit.text = clipboard
+	_on_esm_file_selected(clipboard)
 
 
 func _request_android_storage_access() -> void:
@@ -487,39 +476,30 @@ func _request_android_storage_access() -> void:
 	status_label.text = "Allow Godowind shared-storage access when Android prompts, then return to browse the SD card."
 
 
-func _android_storage_start_directory() -> String:
-	# Start at the mount table so the built-in picker lists every removable
-	# volume. Starting in primary storage hides sibling SD-card mount points.
-	for path in ["/storage", "/storage/emulated/0", "/storage/self/primary"]:
-		if DirAccess.dir_exists_absolute(path):
-			return path
-	return "/"
-
-
-func _set_install_data_files(data_files: String) -> void:
-	install_path = data_files
-	install_path_edit.text = install_path
-	menu.refresh_debug_menu()
-	menu.refresh_default_save_directory()
+func _on_esm_file_selected(path: String) -> void:
+	path = path.strip_edges().trim_prefix("\"").trim_suffix("\"")
+	if path.is_empty():
+		return
+	if path.begins_with("content://"):
+		status_label.text = "Use a filesystem path to the .esm file. Android document URIs cannot be read by the game runtime."
+		return
+	if DirAccess.dir_exists_absolute(path):
+		path = path.path_join(_game_master_name() + ".esm")
+	var detected_game := Loader.identify_master_game(path)
+	if detected_game.is_empty():
+		status_label.text = "That file is not a readable Morrowind, Oblivion, Fallout 3, or Fallout: New Vegas master .esm."
+		return
+	if detected_game != game_id:
+		game_id = detected_game
+		_select_game(game_id)
+		_settings["game_id"] = game_id
+		menu.refresh_debug_menu()
+	install_path = path.get_base_dir()
+	_settings[Loader.install_key(game_id)] = install_path
+	install_path_edit.text = path
+	menu.refresh_default_save_directory(true)
 	_capture()
 	_refresh_plugins()
-
-
-func _install_plugin_selected(path: String) -> void:
-	if path.begins_with("content://"):
-		path = _android_document_uri_to_path(path)
-		if path.is_empty():
-			status_label.text = "Could not resolve that Android file to a storage path. Enable All files access, then select the .esm from shared storage."
-			return
-	var expected_name := _game_master_name().to_lower() + ".esm"
-	var expected_header := "TES3" if game_id == "tes3" else "TES4"
-	if not FileAccess.file_exists(path) or path.get_file().to_lower() != expected_name:
-		status_label.text = "Select %s from the game's Data Files folder." % expected_name.capitalize()
-		return
-	if not Loader.is_valid_master_file(path, game_id):
-		status_label.text = "%s has an invalid %s master header." % [path.get_file(), expected_header]
-		return
-	_set_install_data_files(path.get_base_dir())
 
 
 func _on_install_path_submitted(text: String) -> void:
@@ -534,22 +514,6 @@ func _on_install_path_focus_exited() -> void:
 	_apply_install_path_text(install_path_edit.text)
 
 
-func _android_document_uri_to_path(uri: String) -> String:
-	# Android's Storage Access Framework encodes shared-storage files as
-	# content://.../document/<volume-id>:<relative-path>. Convert that known
-	# provider URI back to its shared-storage path for the existing runtime.
-	if not uri.begins_with("content://com.android.externalstorage.documents/document/"):
-		return ""
-	var document_id := uri.get_slice("/document/", 1).uri_decode()
-	var separator := document_id.find(":")
-	if separator <= 0:
-		return ""
-	var volume_id := document_id.substr(0, separator)
-	var relative_path := document_id.substr(separator + 1)
-	var volume_root := "/storage/emulated/0" if volume_id.to_lower() == "primary" else "/storage".path_join(volume_id)
-	return volume_root.path_join(relative_path)
-
-
 func _apply_install_path_text(value: String) -> void:
 	var path := value.strip_edges()
 	if path.length() >= 2 and path.begins_with("\"") and path.ends_with("\""):
@@ -558,22 +522,7 @@ func _apply_install_path_text(value: String) -> void:
 		path = path.substr(1, path.length() - 2)
 	if path.is_empty():
 		return
-	if path.begins_with("content://"):
-		status_label.text = "This picker returned a document URI. Select a filesystem path; Android All files access is required for game data."
-		return
-	var expected_name := _game_master_name() + ".esm"
-	if DirAccess.dir_exists_absolute(path):
-		var candidate := path.path_join(expected_name)
-		if FileAccess.file_exists(candidate):
-			_install_plugin_selected(candidate)
-			return
-		for filename in DirAccess.get_files_at(path):
-			if filename.to_lower() == expected_name.to_lower():
-				_install_plugin_selected(path.path_join(filename))
-				return
-		status_label.text = "No %s found in %s." % [expected_name, path]
-		return
-	_install_plugin_selected(path)
+	_on_esm_file_selected(path)
 
 
 func _rescan_plugins() -> void:
@@ -582,13 +531,14 @@ func _rescan_plugins() -> void:
 
 
 func _refresh_plugins() -> void:
-	var path := install_path_edit.text.strip_edges()
-	if path.is_empty():
+	var master_path := install_path_edit.text.strip_edges()
+	if master_path.is_empty():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
 		menu.set_build_context(game_id, "", PackedStringArray())
 		_clear_launcher_atmosphere()
 		status_label.text = "Select %s.esm to locate the game's Data Files. Android needs All files access afterward to scan and load game assets." % _game_master_name() if OS.get_name() == "Android" else "Select %s.esm to locate the game's Data Files." % _game_master_name()
 		return
+	var path := Loader.data_files_path(master_path)
 	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
 		menu.populate_plugins(PackedStringArray(), PackedStringArray(), {})
 		menu.set_build_context(game_id, path, PackedStringArray())
@@ -608,9 +558,8 @@ func _refresh_plugins() -> void:
 		menu.set_build_context(game_id, resolved_path, PackedStringArray())
 		status_label.text = "Cannot access folder: %s. Check the path and Android file permission." % resolved_path
 		return
-	var ini_snapshot: Dictionary = runtime.read_morrowind_ini() if game_id == "tes3" else {
-		"path": "", "available": false, "sections": {}, "comments": PackedStringArray(), "error": ""
-	}
+	var ini_snapshot: Dictionary = _read_game_ini_snapshot(resolved_path)
+	_game_ini_snapshot = ini_snapshot
 	morrowind_ini = MorrowindIniResource.from_snapshot(ini_snapshot)
 	morrowind_weather_ini = WeatherIniResource.from_snapshot(morrowind_ini.to_snapshot())
 	if game_id == "tes3" and not morrowind_weather_ini.available:
@@ -694,6 +643,82 @@ func _clear_launcher_atmosphere() -> void:
 		menu.reset_background()
 
 
+func _read_game_ini_snapshot(data_files_path: String) -> Dictionary:
+	if game_id == "tes3":
+		return runtime.read_morrowind_ini()
+	var install_root := data_files_path.get_base_dir()
+	var candidates := PackedStringArray()
+	match game_id:
+		"tes4":
+			candidates = PackedStringArray(["Oblivion_default.ini", "Oblivion.ini"])
+		"fo3":
+			candidates = PackedStringArray(["Fallout_default.ini", "Fallout3/FalloutPrefs.ini", "Fallout.ini"])
+		"fnv":
+			candidates = PackedStringArray(["Fallout_default.ini", "FalloutNVPrefs.ini", "Fallout.ini"])
+	var sections: Dictionary = {}
+	var comments := PackedStringArray()
+	var selected_paths := PackedStringArray()
+	for relative_path in candidates:
+		var candidate := install_root.path_join(relative_path)
+		if not FileAccess.file_exists(candidate):
+			continue
+		var file := FileAccess.open(candidate, FileAccess.READ)
+		if file == null:
+			continue
+		_parse_ini_text(file.get_as_text(), sections, comments)
+		selected_paths.append(candidate)
+	return {
+		"path": "\n".join(selected_paths),
+		"available": not selected_paths.is_empty(),
+		"sections": sections,
+		"comments": comments,
+		"error": "" if not selected_paths.is_empty() else "No game INI found beside the selected Data Files folder."
+	}
+
+
+func _parse_ini_text(contents: String, sections: Dictionary, comments: PackedStringArray) -> void:
+	var section_name := "general"
+	if not sections.has(section_name):
+		sections[section_name] = {}
+	for raw_line in contents.split("\n"):
+		var line := str(raw_line).strip_edges()
+		if line.is_empty():
+			continue
+		if line.begins_with(";") or line.begins_with("#"):
+			comments.append(line)
+			continue
+		if line.begins_with("[") and line.ends_with("]"):
+			section_name = line.substr(1, line.length() - 2).strip_edges().to_lower()
+			if not sections.has(section_name):
+				sections[section_name] = {}
+			continue
+		var split_at := line.find("=")
+		if split_at < 1:
+			continue
+		var key := line.substr(0, split_at).strip_edges().to_lower()
+		var value := line.substr(split_at + 1).strip_edges()
+		sections[section_name][key] = value
+
+
+func _game_ini_value(section_name: String, key: String, fallback: String = "") -> String:
+	var sections: Dictionary = _game_ini_snapshot.get("sections", {})
+	var section: Dictionary = sections.get(section_name.to_lower(), {})
+	return str(section.get(key.to_lower(), fallback))
+
+
+func _configured_video_names(section_name: String, key: String, comma_separated := false) -> PackedStringArray:
+	var value := _game_ini_value(section_name, key).strip_edges()
+	var names := PackedStringArray()
+	if value.is_empty():
+		return names
+	var entries: PackedStringArray = PackedStringArray(value.split(",")) if comma_separated else PackedStringArray([value])
+	for entry in entries:
+		var filename := str(entry).strip_edges().replace("\\", "/").get_file()
+		if not filename.is_empty():
+			names.append(filename)
+	return names
+
+
 func _selected_plugins() -> PackedStringArray:
 	return menu.selected_plugins()
 
@@ -716,38 +741,152 @@ func _start_game() -> void:
 	if path.is_empty():
 		status_label.text = "Select the game's .esm master file first."
 		return
+	if not Loader.is_valid_master_file(path, game_id):
+		status_label.text = "Apply a readable %s master .esm path before starting the game." % _game_master_name()
+		return
 	if OS.get_name() == "Android" and not Loader.has_shared_storage_access():
 		status_label.text = "Enable Settings → Apps → Godowind → Special app access → All files access before loading game files."
 		return
-	status_label.text = "Reading %s plugins..." % _game_master_name()
-	if not _nif_schema_loader.is_ready():
-		status_label.text = "Downloading and validating the NIF schema..."
-		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
-		if not bool(schema_result.get("ok", false)):
-			status_label.text = str(schema_result.get("message", "NIF schema is unavailable."))
-			return
+	status_label.text = "Starting %s..." % _game_master_name()
 	await get_tree().process_frame
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(path)
 	if game_id != "tes3":
-		await _start_tes4_test_cell()
+		if not _nif_schema_loader.is_ready():
+			status_label.text = "Preparing the NIF asset schema..."
+			var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
+			if not bool(schema_result.get("ok", false)):
+				status_label.text = str(schema_result.get("message", "NIF schema is unavailable."))
+				return
+		await _start_non_tes3_title_flow()
 		return
 	var logo_path := str(runtime.find_video_path("bethesda logo.bik"))
 	if not logo_path.is_empty():
-		var logo_ogv := await _prepare_bik_for_playback(logo_path, "Preparing Bethesda logo")
+		var logo_ogv := ""
+		if OS.get_name() == "Android":
+			logo_ogv = _cached_video_for_bik(logo_path)
+		else:
+			logo_ogv = await _prepare_bik_for_playback(logo_path, "Preparing Bethesda logo")
 		if not logo_ogv.is_empty():
 			_play_videos(PackedStringArray([logo_ogv]), _open_title_menu_after_logo)
 			return
-		title_status.text = runtime.get_last_error()
+		if OS.get_name() != "Android" and not runtime.get_last_error().is_empty():
+			title_status.text = runtime.get_last_error()
 	await _open_title_menu_after_logo()
 
 
 func _start_tes4_test_cell() -> void:
 	status_label.text = "Loading %s exploration cell…" % _game_master_name()
+	if is_instance_valid(_title_menu):
+		_title_menu.status.text = "Loading %s…" % _tes4_world_session.exploration_cell_id(game_id)
 	loading.reset_images()
 	var cell_id: String = _tes4_world_session.exploration_cell_id(game_id)
 	await loading.present(runtime, "Loading %s" % cell_id)
 	_tes4_world_session.load_exploration_start(runtime, game_id, _selected_plugins(), $World/Cells)
+
+
+func _start_non_tes3_title_flow() -> void:
+	if _game_ini_snapshot.is_empty():
+		_game_ini_snapshot = _read_game_ini_snapshot(str(runtime.get_data_files()))
+	var intro_names := PackedStringArray()
+	if game_id == "tes4":
+		intro_names = _configured_video_names("General", "SIntroSequence", true)
+	elif game_id == "fo3":
+		intro_names = _configured_video_names("General", "sIntroMovie")
+	var intro_paths := PackedStringArray()
+	for filename in intro_names:
+		var path := str(runtime.find_video_path(filename))
+		if not path.is_empty():
+			var playback_path := await _prepare_bik_for_playback(path, "Preparing %s" % filename)
+			if not playback_path.is_empty():
+				intro_paths.append(playback_path)
+	if not intro_paths.is_empty():
+		_play_videos(intro_paths, _open_configured_title_menu)
+	else:
+		await _open_configured_title_menu()
+
+
+func _open_configured_title_menu() -> void:
+	_mount_game_menu_archives()
+	menu_art.texture = menu.background.texture if menu.background.texture != null else SPLASH_TEXTURE
+	menu_art.modulate.a = 1.0
+	_load_configured_static_menu_background()
+	status_label.text = "%s Main Menu" % _game_master_name()
+	_menu_video_queue.clear()
+	_menu_video_at = 0
+	_menu_loop_video_at = -1
+	_show_title_menu()
+	menu_player.stop()
+	menu_video_art.hide()
+	var title_intro_names := _configured_video_names("General", "SMainMenuMovieIntro")
+	var loop_names := _configured_video_names("General", "SMainMenuMovie")
+	var title_names := PackedStringArray()
+	title_names.append_array(title_intro_names)
+	title_names.append_array(loop_names)
+	for filename in title_names:
+		var source := str(runtime.find_video_path(filename))
+		if source.is_empty():
+			continue
+		var playback_source := await _prepare_bik_for_playback(source, "Preparing %s" % filename)
+		if playback_source.is_empty():
+			continue
+		if loop_names.has(filename):
+			_menu_loop_video_at = _menu_video_queue.size()
+		_menu_video_queue.append(playback_source)
+	if not _menu_video_queue.is_empty():
+		_play_menu_video_at(0)
+	var title_music := _game_ini_value("General", "SMainMenuMusicTrack")
+	if title_music.is_empty():
+		title_music = _game_ini_value("General", "SMainMenuMusic")
+	if title_music.is_empty():
+		title_music = _game_ini_value("Loading", "sTitleMusic")
+	if not title_music.is_empty() and not runtime.play_background_music(title_music.replace("\\", "/")):
+		_title_menu.status.text = "Title screen loaded; configured music could not be opened: %s" % runtime.get_last_error()
+	await get_tree().process_frame
+
+
+func _mount_game_menu_archives() -> void:
+	if not runtime.has_method("clear_bsa_archives"):
+		return
+	runtime.clear_bsa_archives()
+	var data_files := str(runtime.get_data_files())
+	var archive_names: Array[String] = []
+	for filename in DirAccess.get_files_at(data_files):
+		var lower_name := str(filename).to_lower()
+		if not lower_name.ends_with(".bsa"):
+			continue
+		if game_id == "tes4" and not lower_name.begins_with("oblivion"):
+			continue
+		if (game_id == "fo3" or game_id == "fnv") and not lower_name.begins_with("fallout -"):
+			continue
+		archive_names.append(str(filename))
+	archive_names.sort()
+	for filename in archive_names:
+		if not runtime.open_bsa(filename):
+			push_warning("Could not mount title-menu archive %s: %s" % [filename, runtime.get_last_error()])
+
+
+func _load_configured_static_menu_background() -> void:
+	if game_id == "tes3" or not runtime.has_method("load_asset_image"):
+		return
+	var asset_name := _game_ini_value("Loading", "sMainMenuBackground")
+	if asset_name.is_empty():
+		asset_name = _game_ini_value("General", "sMainMenuBackground")
+	if asset_name.is_empty():
+		return
+	var normalized := asset_name.replace("\\", "/").strip_edges()
+	var candidates := PackedStringArray()
+	if normalized.contains("/") or normalized.contains("."):
+		candidates.append(normalized)
+	else:
+		for base_path in ["textures/interface/mainmenu/", "textures/interface/"]:
+			for extension in [".dds", ".tga", ".png"]:
+				candidates.append(base_path + normalized + extension)
+	for candidate in candidates:
+		var image: Image = runtime.load_asset_image(candidate)
+		if image != null and not image.is_empty():
+			menu_art.texture = ImageTexture.create_from_image(image)
+			return
 
 
 func _on_tes4_cell_loaded(cell: Node3D, spawn: Vector3, yaw: float, marker: String) -> void:
@@ -770,59 +909,121 @@ func _on_tes4_cell_loaded(cell: Node3D, spawn: Vector3, yaw: float, marker: Stri
 func _on_tes4_cell_load_failed(message: String) -> void:
 	loading.hide()
 	status_label.text = message
+	if is_instance_valid(_title_menu):
+		_title_menu.status.text = message
+		_show_title_menu()
 
 
 func _open_title_menu_after_logo() -> void:
+	await _load_title_menu()
 	if not runtime.play_background_music("Music/Special/Morrowind Title.mp3"):
 		title_status.text = runtime.get_last_error()
-	await _load_title_menu()
 
 
 func _load_title_menu() -> void:
-	loading.reset_images()
-	await loading.present(runtime, "Loading Morrowind title screen")
-	if not runtime.load_terrain_data(_selected_plugins()):
-		loading.hide()
-		status_label.text = runtime.get_last_error()
-		menu.visible = true
-		return
-	if _sky_controller != null:
-		_sky_controller.load_game_sky_assets()
-	var art: Image = runtime.load_menu_background()
-	if art != null and not art.is_empty():
-		menu_art.texture = ImageTexture.create_from_image(art)
-	else:
-		menu_art.texture = SPLASH_TEXTURE
-	menu_art.modulate.a = 0.0
+	# Reuse the art already loaded for the launcher instead of synchronously
+	# reopening archives during the transition into the title menu.
+	menu_art.texture = menu.background.texture if menu.background.texture != null else SPLASH_TEXTURE
+	menu_art.modulate.a = 1.0
+	status_label.text = "Morrowind Main Menu"
+	_menu_video_queue.clear()
+	_menu_video_at = 0
+	_menu_loop_video_at = -1
+	_show_title_menu()
+	menu_player.stop()
+	menu_video_art.hide()
 	var loop_video_path := str(runtime.menu_video_path())
 	var menu_sources := PackedStringArray([str(runtime.find_video_path("mw_logo.bik")), loop_video_path])
-	var prepared_menu_videos := PackedStringArray()
-	_menu_loop_video_at = -1
 	for source in menu_sources:
 		if source.is_empty():
 			continue
-		var ogv := await _prepare_bik_for_playback(source, "Preparing %s" % source.get_file())
-		if not ogv.is_empty():
-			if source == loop_video_path:
-				_menu_loop_video_at = prepared_menu_videos.size()
-			prepared_menu_videos.append(ogv)
-	loading.hide()
-	_menu_video_queue = prepared_menu_videos
-	_menu_video_at = 0
-	_show_title_menu()
-	if prepared_menu_videos.is_empty():
+		var playback_source := await _prepare_bik_for_playback(source, "Preparing %s" % source.get_file())
+		if playback_source.is_empty():
+			continue
+		if source == loop_video_path:
+			_menu_loop_video_at = _menu_video_queue.size()
+		_menu_video_queue.append(playback_source)
+	if not _menu_video_queue.is_empty():
+		_play_menu_video_at(0)
+	else:
 		_menu_video_queue.clear()
-		menu_player.stop()
+		_menu_loop_video_at = -1
 		menu_art.modulate.a = 1.0
-		return
+		if OS.get_name() == "Android":
+			if ClassDB.can_instantiate("VideoStreamTheora"):
+				title_status.text = "Main menu ready. Use Tools > Video to export the background movie."
+			else:
+				title_status.text = "Main menu ready. Ogg/Theora playback is unavailable in this Godot export."
+	await get_tree().process_frame
+
+
+func _cached_video_for_bik(source: String) -> String:
+	if source.is_empty():
+		return ""
+	var output := "user://%s/data_files/video/%s_480x270_10.ogv" % [game_id, source.get_file().get_basename()]
+	return output if FileAccess.file_exists(output) else ""
+
+
+func _prepare_bik_for_playback(bik_path: String, status_text: String, force_convert := false) -> String:
+	if not force_convert and runtime != null and runtime.has_method("start_bik_stream"):
+		return "bik://" + bik_path
+	if OS.get_name() == "Android":
+		return _cached_video_for_bik(bik_path)
+	if not ClassDB.can_instantiate("VideoStreamTheora"):
+		push_warning("This Godot build has no Theora playback support for converted BIK video.")
+		return ""
+	if not runtime.has_method("start_bik_conversion") \
+			or not runtime.has_method("get_bik_conversion_status"):
+		push_warning("This Godowind runtime has no background BIK conversion support.")
+		return ""
+	var cached := _cached_video_for_bik(bik_path)
+	if not cached.is_empty():
+		return cached
+	if not bool(runtime.call("start_bik_conversion", bik_path)):
+		push_warning("BIK conversion could not start for %s." % bik_path.get_file())
+		return ""
+	_show_hud_message(status_text, 4.0)
+	var last_progress := -1
+	var status_refresh_msec := Time.get_ticks_msec()
+	while true:
+		var conversion: Dictionary = runtime.call("get_bik_conversion_status")
+		if bool(conversion.get("done", false)):
+			var output_path := str(conversion.get("path", ""))
+			if output_path.is_empty():
+				var error_message := str(conversion.get("error", "BIK conversion failed."))
+				push_warning(error_message)
+				title_status.text = error_message
+			return output_path
+		var progress := int(round(float(conversion.get("progress", 0.0)) * 100.0))
+		if progress > 0 and progress != last_progress:
+			last_progress = progress
+			_show_hud_message("%s (%d%%)" % [status_text, progress], 4.0)
+			status_refresh_msec = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - status_refresh_msec >= 3000:
+			_show_hud_message(status_text, 4.0)
+			status_refresh_msec = Time.get_ticks_msec()
+		await get_tree().process_frame
+	return ""
 
 
 func _play_menu_video_at(index: int) -> void:
 	if not title_layer.visible or _menu_video_queue.is_empty():
 		return
 	_menu_video_at = clampi(index, 0, _menu_video_queue.size() - 1)
+	var path := _menu_video_queue[_menu_video_at]
+	if path.begins_with("bik://"):
+		if _start_native_bik(path.substr(6), true):
+			return
+		_fallback_bik_playback.call_deferred(path.substr(6), true, _menu_video_at)
+		return
+	if path.is_empty() or not ClassDB.can_instantiate("VideoStreamTheora"):
+		menu_player.stop()
+		menu_video_art.hide()
+		menu_art.modulate.a = 1.0
+		return
+	_stop_native_bik()
 	var stream := VideoStreamTheora.new()
-	stream.file = _menu_video_queue[_menu_video_at]
+	stream.file = path
 	menu_player.stop()
 	menu_player.stream = stream
 	menu_video_art.texture = null
@@ -851,43 +1052,9 @@ func _play_videos(paths: PackedStringArray, done: Callable) -> void:
 	menu.visible = false
 	title_layer.visible = false
 	menu_player.stop()
+	_stop_native_bik()
 	video_layer.visible = true
 	_play_video_at(0)
-
-
-func _prepare_bik_for_playback(bik_path: String, status_text: String) -> String:
-	if not ClassDB.can_instantiate("VideoStreamTheora"):
-		push_warning("This Godot build has no Theora playback support for converted BIK video.")
-		return ""
-	if not runtime.has_method("start_bik_conversion") \
-			or not runtime.has_method("get_bik_conversion_status"):
-		push_warning("This Godowind runtime has no background BIK conversion support.")
-		return ""
-	if not bool(runtime.call("start_bik_conversion", bik_path)):
-		push_warning("BIK conversion could not start for %s." % bik_path.get_file())
-		return ""
-	_show_hud_message(status_text, 4.0)
-	var last_progress := -1
-	var status_refresh_msec := Time.get_ticks_msec()
-	while true:
-		var conversion: Dictionary = runtime.call("get_bik_conversion_status")
-		if bool(conversion.get("done", false)):
-			var output_path := str(conversion.get("path", ""))
-			if output_path.is_empty():
-				var error_message := str(conversion.get("error", "BIK conversion failed."))
-				push_warning(error_message)
-				title_status.text = error_message
-			return output_path
-		var progress := int(round(float(conversion.get("progress", 0.0)) * 100.0))
-		if progress > 0 and progress != last_progress:
-			last_progress = progress
-			_show_hud_message("%s (%d%%)" % [status_text, progress], 4.0)
-			status_refresh_msec = Time.get_ticks_msec()
-		elif Time.get_ticks_msec() - status_refresh_msec >= 3000:
-			_show_hud_message(status_text, 4.0)
-			status_refresh_msec = Time.get_ticks_msec()
-		await get_tree().process_frame
-	return ""
 
 
 func _play_video_at(index: int) -> void:
@@ -895,8 +1062,19 @@ func _play_video_at(index: int) -> void:
 		_finish_videos()
 		return
 	_video_at = index
+	var path := _video_queue[index]
+	if path.begins_with("bik://"):
+		if _start_native_bik(path.substr(6), false):
+			return
+		_fallback_bik_playback.call_deferred(path.substr(6), false, _video_at)
+		return
+	if path.is_empty() or not ClassDB.can_instantiate("VideoStreamTheora"):
+		title_status.text = "BIK decoding failed and no playable OGV cache is available."
+		_finish_videos()
+		return
+	_stop_native_bik()
 	var stream := VideoStreamTheora.new()
-	stream.file = _video_queue[index]
+	stream.file = path
 	video_player.stream = stream
 	video_art.texture = null
 	video_art.show()
@@ -923,6 +1101,7 @@ func _update_video_texture(video: VideoStreamPlayer, art: TextureRect) -> void:
 
 func _finish_videos() -> void:
 	_playing_video = false
+	_stop_native_bik()
 	video_player.stop()
 	video_layer.visible = false
 	var done := _video_done
@@ -935,9 +1114,145 @@ func _skip_video() -> void:
 	if not _playing_video:
 		return
 	_playing_video = false
+	_stop_native_bik()
 	video_player.stop()
 	_playing_video = true
 	_play_video_at(_video_at + 1)
+
+
+func _start_native_bik(path: String, menu_video: bool) -> bool:
+	if path.is_empty() or runtime == null or not runtime.has_method("start_bik_stream"):
+		return false
+	_stop_native_bik()
+	if not bool(runtime.call("start_bik_stream", path)):
+		push_warning("BIK stream could not start: " + str(runtime.get_last_error()))
+		return false
+	_native_bik_path = path
+	_native_bik_menu = menu_video
+	_native_bik_target = menu_video_art if menu_video else video_art
+	_native_bik_clock = 0.0
+	_native_bik_pending_video.clear()
+	_native_bik_pending_audio.clear()
+	_native_bik_texture = null
+	_native_bik_audio_playback = null
+	_native_bik_target.texture = null
+	_native_bik_target.show()
+	if menu_video:
+		menu_player.stop()
+	else:
+		video_player.stop()
+	return true
+
+
+func _stop_native_bik() -> void:
+	if not _native_bik_path.is_empty() and runtime != null and runtime.has_method("stop_bik_stream"):
+		runtime.call("stop_bik_stream")
+	if is_instance_valid(_native_bik_audio_player):
+		_native_bik_audio_player.stop()
+	_native_bik_audio_playback = null
+	_native_bik_audio_stream = null
+	_native_bik_pending_video.clear()
+	_native_bik_pending_audio.clear()
+	_native_bik_path = ""
+	_native_bik_target = null
+	_native_bik_texture = null
+
+
+func _fallback_bik_playback(source_path: String, menu_video: bool, index: int) -> void:
+	var cached := _cached_video_for_bik(source_path)
+	if cached.is_empty():
+		cached = await _prepare_bik_for_playback(source_path,
+			"Converting %s" % source_path.get_file(), true)
+	if menu_video:
+		if index >= _menu_video_queue.size():
+			return
+		if cached.is_empty():
+			menu_video_art.hide()
+			menu_art.modulate.a = 1.0
+			return
+		_menu_video_queue[index] = cached
+		_play_menu_video_at(index)
+	else:
+		if index >= _video_queue.size():
+			return
+		if cached.is_empty():
+			title_status.text = "BIK stream and conversion failed; skipping video."
+			_play_video_at(index + 1)
+			return
+		_video_queue[index] = cached
+		_play_video_at(index)
+
+
+func _process_native_bik(delta: float) -> void:
+	if _native_bik_path.is_empty() or runtime == null:
+		return
+	_native_bik_clock += delta
+	var stream_status: Dictionary = runtime.call("get_bik_stream_status")
+	if bool(stream_status.get("has_audio", false)) and _native_bik_audio_playback == null:
+		var rate := int(stream_status.get("audio_sample_rate", 0))
+		if rate > 0 and is_instance_valid(_native_bik_audio_player):
+			_native_bik_audio_stream = AudioStreamGenerator.new()
+			_native_bik_audio_stream.mix_rate = rate
+			_native_bik_audio_stream.buffer_length = 0.5
+			_native_bik_audio_player.stream = _native_bik_audio_stream
+			_native_bik_audio_player.play()
+			_native_bik_audio_playback = _native_bik_audio_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	if _native_bik_pending_video.is_empty():
+		_native_bik_pending_video = runtime.call("pop_bik_video_frame")
+	while not _native_bik_pending_video.is_empty() \
+			and float(_native_bik_pending_video.get("timestamp", 0.0)) <= _native_bik_clock + 0.01:
+		var width := int(_native_bik_pending_video.get("width", 0))
+		var height := int(_native_bik_pending_video.get("height", 0))
+		var pixels: PackedByteArray = _native_bik_pending_video.get("pixels", PackedByteArray())
+		if width > 0 and height > 0 and pixels.size() == width * height * 4:
+			var image := Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, pixels)
+			if _native_bik_texture == null or _native_bik_texture.get_width() != width \
+					or _native_bik_texture.get_height() != height:
+				_native_bik_texture = ImageTexture.create_from_image(image)
+			else:
+				_native_bik_texture.update(image)
+			if is_instance_valid(_native_bik_target):
+				_native_bik_target.texture = _native_bik_texture
+		_native_bik_pending_video = runtime.call("pop_bik_video_frame")
+		if _native_bik_pending_video.is_empty():
+			break
+	if _native_bik_pending_audio.is_empty():
+		_native_bik_pending_audio = runtime.call("pop_bik_audio_frame")
+	if not _native_bik_pending_audio.is_empty() and _native_bik_audio_playback != null:
+		var samples: PackedFloat32Array = _native_bik_pending_audio.get("samples", PackedFloat32Array())
+		var channels := int(_native_bik_pending_audio.get("channels", 0))
+		var available := _native_bik_audio_playback.get_frames_available()
+		var frames := mini(available, samples.size() / maxi(channels, 1))
+		if channels > 0 and frames > 0:
+			var buffer := PackedVector2Array()
+			buffer.resize(frames)
+			for frame_index in range(frames):
+				var sample_index := frame_index * channels
+				var left := samples[sample_index]
+				var right := samples[sample_index + 1] if channels > 1 else left
+				buffer[frame_index] = Vector2(left, right)
+			_native_bik_audio_playback.push_buffer(buffer)
+			if frames == samples.size() / channels:
+				_native_bik_pending_audio.clear()
+			else:
+				_native_bik_pending_audio["samples"] = samples.slice(frames * channels)
+	if bool(stream_status.get("done", false)) \
+			and int(stream_status.get("queued_video_frames", 0)) == 0 \
+			and int(stream_status.get("queued_audio_frames", 0)) == 0 \
+			and _native_bik_pending_video.is_empty() and _native_bik_pending_audio.is_empty():
+		var was_menu := _native_bik_menu
+		var source_path := _native_bik_path
+		var error_message := str(stream_status.get("error", ""))
+		_stop_native_bik()
+		if not error_message.is_empty():
+			push_warning("BIK stream ended: " + error_message)
+			_fallback_bik_playback.call_deferred(source_path, was_menu,
+				_menu_video_at if was_menu else _video_at)
+			return
+		if was_menu:
+			_advance_menu_video()
+		else:
+			_play_video_at(_video_at + 1)
 
 
 func _show_title_menu() -> void:
@@ -1076,13 +1391,15 @@ func _play_credits() -> void:
 	if credits_path.is_empty():
 		title_status.text = "Credits video was not found in the installation."
 		return
-	title_status.text = "Preparing credits..."
-	var credits_ogv := await _prepare_bik_for_playback(credits_path, "Preparing credits")
-	if credits_ogv.is_empty():
-		title_status.text = runtime.get_last_error()
+	var credits_source := await _prepare_bik_for_playback(credits_path, "Preparing credits")
+	if credits_source.is_empty():
+		if OS.get_name() == "Android":
+			title_status.text = "Export mw_credits.bik from Tools > Video before playing it."
+		else:
+			title_status.text = runtime.get_last_error()
 		return
 	runtime.stop_background_music()
-	_play_videos(PackedStringArray([credits_ogv]), _finish_credits)
+	_play_videos(PackedStringArray([credits_source]), _finish_credits)
 
 
 func _finish_credits() -> void:
@@ -1092,6 +1409,41 @@ func _finish_credits() -> void:
 
 
 func _new_game() -> void:
+	if game_id != "tes3":
+		if game_id == "tes4" or game_id == "fo3" or game_id == "fnv":
+			if game_id == "tes4":
+				var intro_path := str(runtime.find_video_path("OblivionIntro.bik"))
+				if not intro_path.is_empty():
+					var intro_playback := await _prepare_bik_for_playback(intro_path, "Preparing Oblivion intro")
+					if not intro_playback.is_empty():
+						_play_videos(PackedStringArray([intro_playback]), _start_tes4_test_cell)
+						return
+					_title_menu.status.text = "Oblivion intro could not play; loading the prison cell."
+			await _start_tes4_test_cell()
+		return
+	if not is_instance_valid(runtime):
+		_title_menu.status.text = "The game runtime is unavailable."
+		return
+	if not _nif_schema_loader.is_ready():
+		_title_menu.status.text = "Preparing the NIF asset schema..."
+		var schema_result: Dictionary = await _nif_schema_loader.wait_until_ready()
+		if not bool(schema_result.get("ok", false)):
+			_title_menu.status.text = str(schema_result.get("message", "NIF schema is unavailable."))
+			return
+	_title_menu.status.text = "Reading %s plugins..." % _game_master_name()
+	loading.reset_images()
+	await loading.present(runtime, "Reading %s plugins" % _game_master_name())
+	runtime.set_game_id(game_id)
+	runtime.set_data_files(install_path_edit.text.strip_edges())
+	if not runtime.load_game(_selected_plugins()):
+		loading.hide()
+		_title_menu.status.text = runtime.get_last_error()
+		menu.visible = false
+		_show_title_menu()
+		return
+	loading.hide()
+	if _sky_controller != null:
+		_sky_controller.load_game_sky_assets()
 	if runtime.has_method("get_character_creation_catalog"):
 		var catalog: Dictionary = runtime.call("get_character_creation_catalog")
 		var races: Array[Dictionary] = []
@@ -1119,10 +1471,10 @@ func _new_game() -> void:
 	var sources: PackedStringArray = runtime.list_intro_videos()
 	var prepared_videos := PackedStringArray()
 	for source in sources:
-		var ogv := await _prepare_bik_for_playback(source, "Preparing %s" % source.get_file())
-		if ogv.is_empty():
+		var playback_source := await _prepare_bik_for_playback(source, "Preparing %s" % source.get_file())
+		if playback_source.is_empty():
 			continue
-		prepared_videos.append(ogv)
+		prepared_videos.append(playback_source)
 	if prepared_videos.is_empty():
 		_load_prison()
 		return
@@ -1221,7 +1573,7 @@ func _enter_door(body: Object) -> void:
 		_begin_walk(pos, destination_yaw)
 		return
 	await _prefetch_cell_assets("%d_%d" % [gx, gy], true)
-	var count: int = runtime.load_terrain_region(gx, gy, clampi(radius, 0, 8), terrain)
+	var count := await _load_exterior_region(gx, gy)
 	loading.hide()
 	if count <= 0:
 		_restore_walk_after_door_error(runtime.get_last_error())
@@ -1245,7 +1597,7 @@ func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 	_streaming_grid = true
 	var cell_id := "%d_%d" % [grid_x, grid_y]
 	await _prefetch_cell_assets(cell_id, true)
-	var count: int = runtime.load_terrain_region(grid_x, grid_y, clampi(radius, 0, 8), terrain)
+	var count := await _load_exterior_region(grid_x, grid_y)
 	if count > 0:
 		_apply_terrain_shaders()
 		_streamed_grid = Vector2i(grid_x, grid_y)
@@ -1254,6 +1606,58 @@ func _stream_exterior_grid(grid_x: int, grid_y: int) -> void:
 	else:
 		push_warning("Exterior cell stream failed at %d,%d: %s" % [grid_x, grid_y, runtime.get_last_error()])
 	_streaming_grid = false
+
+
+func _load_exterior_region(grid_x: int, grid_y: int) -> int:
+	var load_radius := clampi(radius, 0, 8)
+	if game_id != "tes3":
+		return runtime.load_terrain_region(grid_x, grid_y, load_radius, terrain)
+
+	# TES3 terrain tiles also instantiate every reference in their CELL. Building
+	# a 3x3 window in one native call can block the desktop and Android main
+	# threads for several seconds. Add only missing tiles per frame, nearest
+	# first, then let the runtime cull roots outside the configured window.
+	var present := {}
+	for tile in terrain.get_children():
+		if tile.has_meta("kagrenac_grid_x") and tile.has_meta("kagrenac_grid_y"):
+			var key := "%d_%d" % [int(tile.get_meta("kagrenac_grid_x")), int(tile.get_meta("kagrenac_grid_y"))]
+			present[key] = true
+
+	var pending: Array[Vector2i] = []
+	for y in range(grid_y - load_radius, grid_y + load_radius + 1):
+		for x in range(grid_x - load_radius, grid_x + load_radius + 1):
+			var coordinate := Vector2i(x, y)
+			var key := "%d_%d" % [x, y]
+			if not present.has(key):
+				pending.append(coordinate)
+	pending.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var a_distance := maxi(absi(a.x - grid_x), absi(a.y - grid_y))
+		var b_distance := maxi(absi(b.x - grid_x), absi(b.y - grid_y))
+		if a_distance == b_distance:
+			return a.y == b.y and a.x < b.x or a.y < b.y
+		return a_distance < b_distance
+	)
+
+	var loaded_center := present.has("%d_%d" % [grid_x, grid_y])
+	var completed := 0
+	for coordinate in pending:
+		var tile: Node3D = runtime.load_terrain(coordinate.x, coordinate.y, terrain)
+		if tile != null:
+			var key := "%d_%d" % [coordinate.x, coordinate.y]
+			present[key] = true
+			loaded_center = loaded_center or coordinate == Vector2i(grid_x, grid_y)
+		completed += 1
+		if loading.visible:
+			loading.set_status("Building exterior cells", completed, pending.size(),
+				"%d, %d" % [coordinate.x, coordinate.y])
+		await get_tree().process_frame
+
+	# This pass retains all loaded tiles in range, removes stale roots, and avoids
+	# rebuilding tiles already added above.
+	var loaded_count: int = runtime.load_terrain_region(grid_x, grid_y, load_radius, terrain)
+	if not loaded_center:
+		return 0
+	return loaded_count
 
 
 func _prefetch_cell_assets(cell_id: String, include_transition_destinations: bool) -> void:
@@ -1513,24 +1917,42 @@ func _update_day_night(_delta: float) -> void:
 		return
 	var uses_tes3_ini := game_id == "tes3" and morrowind_weather_ini != null \
 		and bool(morrowind_weather_ini.available)
-	var daylight: float = morrowind_weather_ini.daylight(game_hour) if uses_tes3_ini \
-		else clampf(sin((game_hour - 6.0) * TAU / 24.0), 0.0, 1.0)
-	var sun: DirectionalLight3D = $World/Sun
+	var sunrise := float(runtime.get_gmst_float("fSunriseTime", 6.0)) if runtime != null else 6.0
+	var sunset := float(runtime.get_gmst_float("fSunsetTime", 18.0)) if runtime != null else 18.0
 	if uses_tes3_ini:
-		var daylight_span: float = fposmod(morrowind_weather_ini.sunset_time \
-			- morrowind_weather_ini.sunrise_time, 24.0)
-		var sun_phase := fposmod(game_hour - morrowind_weather_ini.sunrise_time, 24.0)
-		sun.rotation_degrees.x = -90.0 * sin(sun_phase * PI / maxf(daylight_span, 0.001))
-	else:
-		sun.rotation_degrees.x = -90.0 * sin((game_hour - 6.0) * TAU / 24.0)
+		sunrise = morrowind_weather_ini.sunrise_time
+		sunset = morrowind_weather_ini.sunset_time
+	var daylight_span := maxf(fposmod(sunset - sunrise, 24.0), 0.1)
+	var sun_phase := fposmod(game_hour - sunrise, 24.0)
+	var daylight := clampf(sin(sun_phase * PI / daylight_span), 0.0, 1.0) if sun_phase <= daylight_span else 0.0
+	var sun: DirectionalLight3D = $World/Sun
+	var season := cos((float(game_month - 6) / 12.0) * TAU)
+	sun.rotation_degrees = Vector3(-90.0 * sin(sun_phase * PI / daylight_span), -52.0 + season * 12.0, 0.0)
 	var weather_sunlight := float(weather_effects.call("sunlight_multiplier"))
 	sun.light_energy = 0.035 + daylight * 1.25 * weather_sunlight
-	sun.light_color = morrowind_weather_ini.color_at(_active_weather, "Sun", game_hour) \
-		if uses_tes3_ini else Color(1.0, 0.94, 0.82)
+	if uses_tes3_ini:
+		sun.light_color = morrowind_weather_ini.color_at(_active_weather, "Sun", game_hour)
+	else:
+		var night_color := Color(0.24, 0.34, 0.58)
+		var day_color := Color(1.0, 0.96, 0.88)
+		var dawn_color := Color(1.0, 0.56, 0.30)
+		var hours_from_sunrise := absf(fposmod(game_hour - sunrise + 12.0, 24.0) - 12.0)
+		var hours_from_sunset := absf(fposmod(game_hour - sunset + 12.0, 24.0) - 12.0)
+		var twilight := maxf(1.0 - smoothstep(0.0, 2.8, hours_from_sunrise),
+			1.0 - smoothstep(0.0, 2.8, hours_from_sunset))
+		sun.light_color = Color.WHITE.lerp(night_color, 1.0 - daylight)
+		sun.light_color = sun.light_color.lerp(day_color, daylight)
+		sun.light_color = sun.light_color.lerp(dawn_color, twilight * 0.72)
+		if _active_weather in [2, 3, 4, 5, 6, 7, 8, 9]:
+			var cloud_color := Color(0.68, 0.74, 0.82) if _active_weather not in [6, 7] else Color(0.75, 0.54, 0.40)
+			sun.light_color = sun.light_color.lerp(cloud_color, (1.0 - weather_sunlight) * 0.44)
 	var env: Environment = $World/Environment.environment
 	env.ambient_light_energy = 0.12 + daylight * 0.82 * lerpf(weather_sunlight, 1.0, 0.32)
 	if uses_tes3_ini:
 		env.ambient_light_color = morrowind_weather_ini.color_at(_active_weather, "Ambient", game_hour)
+	else:
+		env.ambient_light_color = Color(0.13, 0.17, 0.29).lerp(Color(0.62, 0.66, 0.70), daylight)
+	sun.shadow_enabled = OS.get_name() != "Android" and daylight > 0.04
 	var weather_fog := float(weather_effects.call("fog_density"))
 	env.fog_enabled = weather_fog > 0.0
 	if env.fog_enabled:
@@ -1561,14 +1983,39 @@ func _apply_weather_for_cell(cell_data) -> void:
 
 
 func _debug_next_weather() -> void:
+	_debug_set_weather((_active_weather + 1) % WeatherRules.WEATHER_NAMES.size())
+
+
+func _debug_set_weather(weather_id: int) -> void:
 	if not debug_mode:
 		_pause_menu.show_message("Enable Debug View to use weather testing.")
 		return
-	_active_weather = (_active_weather + 1) % WeatherRules.WEATHER_NAMES.size()
+	_active_weather = clampi(weather_id, 0, WeatherRules.WEATHER_NAMES.size() - 1)
 	var anchor: Node3D = player if _on_foot and is_instance_valid(player) else camera
 	weather_effects.call("set_weather", _active_weather, not _in_interior, anchor)
 	_update_day_night(0.0)
+	_apply_terrain_ground_cover()
+	_pause_menu.set_debug_weather(_active_weather)
 	_pause_menu.show_message("Test weather: %s" % WeatherRules.WEATHER_NAMES[_active_weather])
+
+
+func _wait_game_hours(hours: float) -> void:
+	if not _on_foot or runtime == null:
+		_pause_menu.show_message("Wait is available while exploring the world.")
+		return
+	var time_scale := maxf(0.0, runtime.get_gmst_float("fTimeScale", game_time_scale))
+	if time_scale <= 0.0:
+		_pause_menu.show_message("The game time scale is zero, so time cannot advance.")
+		return
+	_advance_world_clock(maxf(hours, 0.0) * 3600.0 / time_scale)
+	_pause_menu.show_message("Waited. It is now %s." % _world_clock.time_text())
+
+
+func _wait_until_game_hour(target_hour: float) -> void:
+	var hours := fposmod(target_hour - _world_clock.hour, 24.0)
+	if hours < 0.01:
+		hours = 24.0
+	_wait_game_hours(hours)
 
 
 func _apply_terrain_shaders() -> void:
@@ -1611,6 +2058,31 @@ func _apply_terrain_ground_cover() -> void:
 		material.set_shader_parameter("snow_strength", snow_amount)
 		material.set_shader_parameter("enhanced_ground_cover", _ground_coverage_enabled)
 		material.set_shader_parameter("dust_strength", 1.0 if _terrain_effects_enabled else 0.0)
+
+
+func _update_player_water_state() -> void:
+	if not is_instance_valid(player):
+		return
+	var surface_y := -INF
+	if _on_foot:
+		var water_nodes: Array[Node] = terrain.find_children("CELL_Water", "MeshInstance3D", true, false)
+		water_nodes.append_array($World/Cells.find_children("CELL_Water", "MeshInstance3D", true, false))
+		for candidate in water_nodes:
+			var water := candidate as MeshInstance3D
+			if water == null or not water.visible:
+				continue
+			var plane := water.mesh as PlaneMesh
+			if plane == null:
+				continue
+			var relative: Vector3 = player.global_position - water.global_position
+			if absf(relative.x) <= plane.size.x * 0.5 and absf(relative.z) <= plane.size.y * 0.5 \
+				and water.global_position.y > player.global_position.y - 1.5:
+				surface_y = maxf(surface_y, water.global_position.y)
+	player.set_water_surface(surface_y)
+	if _visual_effects != null:
+		_visual_effects.set_underwater(player.is_underwater)
+	if _touch_controls != null:
+		_touch_controls.set_swimming_mode(player.is_swimming)
 
 
 func _advance_world_clock(delta: float) -> void:
@@ -1814,6 +2286,9 @@ func _build_video() -> void:
 	video_player.modulate.a = 0.0
 	video_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	video_player.finished.connect(_skip_video)
+	_native_bik_audio_player = AudioStreamPlayer.new()
+	_native_bik_audio_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_native_bik_audio_player)
 	video_art = _make_video_art()
 	video_view.add_child(video_player)
 	video_view.add_child(video_art)
@@ -1902,6 +2377,9 @@ func _build_pause_menu() -> void:
 	_pause_menu.hud_toggle_requested.connect(_pause_toggle_hud)
 	_pause_menu.bake_cell_requested.connect(_bake_current_cell_scene)
 	_pause_menu.debug_weather_requested.connect(_debug_next_weather)
+	_pause_menu.debug_weather_selected.connect(_debug_set_weather)
+	_pause_menu.wait_requested.connect(_wait_game_hours)
+	_pause_menu.wait_until_time_requested.connect(_wait_until_game_hour)
 	_pause_menu.quit_requested.connect(quit_game)
 	add_child(_pause_menu)
 
@@ -1912,6 +2390,8 @@ func _build_touch_controls() -> void:
 	_touch_controls.look_changed.connect(_on_touch_look)
 	_touch_controls.jump_pressed.connect(func() -> void: player.set_touch_jump(true))
 	_touch_controls.jump_released.connect(func() -> void: player.set_touch_jump(false))
+	_touch_controls.dive_pressed.connect(func() -> void: player.touch_dive = true)
+	_touch_controls.dive_released.connect(func() -> void: player.touch_dive = false)
 	_touch_controls.use_pressed.connect(_try_use)
 	_touch_controls.attack_pressed.connect(player.request_attack)
 	_touch_controls.cast_pressed.connect(player.request_cast)
@@ -2247,6 +2727,7 @@ func _close_gameplay_screen() -> void:
 		_hud_root.hide()
 		_pause_menu.open(_pause_debug_text())
 		_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
+		_pause_menu.set_debug_weather(_active_weather)
 		get_tree().paused = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
@@ -2353,6 +2834,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_process_native_bik(delta)
 	_update_video_texture(video_player, video_art)
 	_update_video_texture(menu_player, menu_video_art)
 	if _visual_effects != null:
@@ -2370,6 +2852,10 @@ func _process(delta: float) -> void:
 	_update_minimap(delta)
 	if get_tree().paused:
 		return
+	_water_state_timer -= delta
+	if _water_state_timer <= 0.0:
+		_water_state_timer = 0.2
+		_update_player_water_state()
 	_update_controller_look(delta)
 	_update_light_effects(delta)
 	_update_cell_hud()
@@ -2540,6 +3026,7 @@ func _open_pause_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pause_menu.open(_pause_debug_text())
 	_pause_menu.set_debug_controls(debug_mode, _free_camera_enabled, _hud_enabled)
+	_pause_menu.set_debug_weather(_active_weather)
 	get_tree().paused = true
 
 

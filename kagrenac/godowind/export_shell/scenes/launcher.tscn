@@ -137,7 +137,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5_mono")
 theme_override_font_sizes/font_size = 20
-placeholder_text = "Paste path to Morrowind.esm, Oblivion.esm, or Fallout3.esm"
+placeholder_text = "Full path to Morrowind.esm, Oblivion.esm, Fallout3.esm, or FalloutNV.esm"
 
 [node name="PathActions" type="HBoxContainer" parent="LauncherTabs/GamePanel/Content/InstallRow"]
 layout_mode = 2
@@ -155,7 +155,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Select .esm"
+text = "Paste Path"
 
 [node name="GrantFileAccess" type="Button" parent="LauncherTabs/GamePanel/Content/InstallRow"]
 unique_name_in_owner = true
@@ -628,14 +628,6 @@ grow_vertical = 2
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 6
-
-[node name="InstallDialog" type="FileDialog" parent="."]
-unique_name_in_owner = true
-title = "Select game master .esm"
-ok_button_text = "Open"
-file_mode = 0
-access = 2
-filters = PackedStringArray("*.esm ; Game master plugin")
 
 [node name="BuilderScreen" parent="." instance=ExtResource("7_builder")]
 unique_name_in_owner = true

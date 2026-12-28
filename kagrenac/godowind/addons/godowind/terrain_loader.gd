@@ -182,20 +182,32 @@ static func find_install_path(game_id: String, configured_path: String) -> Strin
 	return ""
 
 
-static func is_valid_master_file(path: String, game_id: String) -> bool:
-	var id := normalize_game_id(game_id)
-	var expected_name := {"tes4": "oblivion.esm", "fo3": "fallout3.esm", "fnv": "falloutnv.esm"}.get(id, "morrowind.esm")
-	var expected_header := "TES3" if id == "tes3" else "TES4"
-	if path.get_file().to_lower() != expected_name:
-		return false
+static func identify_master_game(path: String) -> String:
+	var expected_games := {
+		"morrowind.esm": "tes3",
+		"oblivion.esm": "tes4",
+		"fallout3.esm": "fo3",
+		"falloutnv.esm": "fnv",
+	}
+	var id := str(expected_games.get(path.get_file().to_lower(), ""))
+	if id.is_empty():
+		return ""
 	var master := FileAccess.open(path, FileAccess.READ)
 	if master == null or master.get_length() < 16:
-		return false
-	return master.get_buffer(4).get_string_from_ascii() == expected_header
+		return ""
+	var expected_header := "TES3" if id == "tes3" else "TES4"
+	return id if master.get_buffer(4).get_string_from_ascii() == expected_header else ""
+
+
+static func is_valid_master_file(path: String, game_id: String) -> bool:
+	return identify_master_game(path) == normalize_game_id(game_id)
 
 
 static func data_files_path(path: String) -> String:
 	var selected := path.strip_edges().trim_suffix("/").trim_suffix("\\")
+	var extension := selected.get_extension().to_lower()
+	if extension in ["esm", "esp", "omwaddon"]:
+		return selected.get_base_dir()
 	var nested := selected.path_join("Data Files")
 	return nested if DirAccess.dir_exists_absolute(nested) else selected
 

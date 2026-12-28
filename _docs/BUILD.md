@@ -9,7 +9,9 @@ are the source of truth for build/package metadata; increment MAJOR for
 incompatible public API changes, MINOR for compatible features, and PATCH for
 compatible fixes. Keening is `0.3.0`, Sunder `0.2.1`, Wraithguard core
 `0.1.0`, Wraithguard Godot adapter (`wraithguard-gd`) `0.1.0`, and the
-Kagrenac-GX GDExtension `0.1.3`. CMake exposes the `Kagrenac-GX` build target;
+Kagrenac-GX GDExtension `0.1.3`. Godowind app/addon version `0.3.1` supplies
+the Android APK filename and package version metadata. CMake exposes the
+`Kagrenac-GX` build target;
 the shipped binary, extension symbol, and addon path retain their Godowind
 names for existing projects during this refactor.
 
@@ -182,7 +184,7 @@ Godot-C++ source is shared at `_deps/godot-cpp-src`. Native builds cache the arc
 | `cli-termux` | Native Termux CLI; no GUI, Godot bindings, or NDK cross-compilation. |
 | `godot-android` / `kagrenac-gx-android` | Android NDK arm64-v8a extension. Requires `ANDROID_NDK_ROOT`; this does not package a Godot APK. |
 | `godot-export-linux` | Build/stage the desktop extension, then export `_godot` to `_app/godot-desktop/Godowind.x86_64`. |
-| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.1.3.apk` (Kagrenac-GX component version). |
+| `godot-export-android` | Build/stage Android arm64 plus bundled FFmpeg, then export `_godot` to `_app/godot-android/Godowind-0.3.1.apk` (Godowind app version). |
 | `godot-export-web` | Build/stage the Emscripten side module, then export the Web project to `_app/godot-web/index.html` and companion files. |
 | `godowind-export-linux` | Configure and build the full Linux export, reusing `_build/linux-x86_64/godot-desktop`. |
 | `godowind-export-android` | Configure and build the full debug APK export, reusing `_build/android-armv8/godot-android`. |
@@ -343,8 +345,8 @@ builds must update an existing installation.
 Verify the final APK with Android SDK Build Tools before transferring it:
 
 ```sh
-apksigner verify --verbose --print-certs Godowind-0.1.3.apk
-unzip -Z1 Godowind-0.1.3.apk | grep '^lib/arm64-v8a/'
+apksigner verify --verbose --print-certs Godowind-0.3.1.apk
+unzip -Z1 Godowind-0.3.1.apk | grep '^lib/arm64-v8a/'
 ```
 
 The standard arm64 export includes both `libgodowind.android.arm64.so` and `libffmpeg.so`. The bundled FFmpeg targets API 28 or later.
@@ -367,22 +369,20 @@ Use matching Godot export templates and enable **Extensions Support** and **Thre
 
 ## Android game-data selection and permissions
 
-On Android, select `Morrowind.esm` or `Oblivion.esm` directly in the launcher.
-The install picker opens at the remembered Data Files path when available; the
-save picker opens at the remembered save directory. File dialogs request the
-platform-native picker. Godot 4.4+ supports native Android file dialogs; this
-project currently targets Godot 4.3, where Android falls back to Godot's built-in
-dialog until the engine and `godot-cpp` API are upgraded together. The Android
-native picker has not been device-tested in this checkout.
+On Android, paste or type the full path to the selected game's master plugin
+into the Game tab, for example
+`/storage/emulated/0/Android/Games/Morrowind/Data Files/Morrowind.esm`, then
+press **Apply Path**. **Paste Path** reads the clipboard. The launcher validates
+the master filename and TES3/TES4 header, changes the selected game when the
+master belongs to another supported game, derives the Data Files directory,
+and scans sibling plugins. The selected path is remembered between launches.
 
-Godowind validates the TES3/TES4 master header and uses that file's parent as
-the Data Files path. Reading sibling plugins, archives, and assets still
-requires Android **All files access** because the current runtime uses ordinary
-filesystem paths; SAF `content://` URIs are not supported. The launcher no
-longer hides behind `OS.request_permissions()` at startup: Android's
-`MANAGE_EXTERNAL_STORAGE` special access cannot be granted by that runtime
-permission API. Enable **Settings → Apps → Godowind → Special app access → All
-files access** before scanning or loading the game. The export declares
+Reading sibling plugins, archives, and assets still requires Android **All
+files access** because the current runtime uses ordinary filesystem paths; SAF
+`content://` URIs are not supported. Android's `MANAGE_EXTERNAL_STORAGE` special
+access cannot be granted by `OS.request_permissions()`. Enable **Settings → Apps
+→ Godowind → Special app access → All files access** before scanning or loading
+the game. The export declares
 `MANAGE_EXTERNAL_STORAGE` and `READ_EXTERNAL_STORAGE`; this broad access is
 intended for sideload/debug builds. A Play-distributed build should use a
 scoped directory-grant importer instead.

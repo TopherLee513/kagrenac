@@ -29,6 +29,10 @@ Godowind owns its Godot project and UI/runtime presentation.
   and per-cell scenes.
 - [x] Provide pipeline/build-mode smoke coverage and core content/actor/save
   tests.
+- [x] Keep Wraithguard core, TES3, and TES4-family sources in separate CMake
+  object/archive targets and keep the Godot adapter as an optional subproject.
+  Portable family builds therefore avoid compiling Godot adapter code; a
+  change within one family source only recompiles its owning translation unit.
 
 These foundations do not establish full TES3 reconstruction, all asset
 dependencies, a complete runtime, or parity between streaming and baking.

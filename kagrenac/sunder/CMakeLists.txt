@@ -25,46 +25,78 @@ set(SUNDER_CORE_SOURCES
     src/stream.cpp
 )
 set(SUNDER_ARCHIVE_SOURCES src/bsa_reader.cpp)
-set(SUNDER_MESH_SOURCES
-    src/gltf_writer.cpp
-    src/nif_reader.cpp
-    src/nif_document.cpp
-    src/nif_scene.cpp
-    src/nif_scene_convert.cpp
-    src/nif_schema.cpp
-    src/nif_converter.cpp
-    src/scene_json.cpp
-    src/tinygltf_impl.cpp
-)
-set(SUNDER_TES3_MESH_SOURCES
-    src/gltf_exporter.cpp
-    src/kf_converter.cpp
-    src/nif_scene_tes3.cpp
-    src/sky_converter.cpp
-    src/terrain.cpp
-)
-set(SUNDER_TES4PLUS_MESH_SOURCES
-    src/kf_tes4plus.cpp
-    src/nif_scene_tes4plus.cpp
-)
-set(SUNDER_IMAGE_SOURCES
-    src/dds_decoder.cpp
-    src/image_converter.cpp
-    src/stb_impl.cpp
-    src/tga_decoder.cpp
-)
-set(SUNDER_VIDEO_SOURCES src/bik_converter.cpp)
-
-# Compile by responsibility, while preserving the single public archive.
+# Compile by responsibility. Each group has a build-tree static component
+# archive backed by the same object files; `sunder` remains the compatibility
+# aggregate used by existing executables and the Godot extension. Keeping the
+# object targets avoids compiling a source file twice when both forms are
+# requested in one build.
 set(SUNDER_COMPONENT_TARGETS)
 set(SUNDER_COMPONENT_OBJECTS)
-foreach(_component IN ITEMS core archive mesh tes3_mesh tes4plus_mesh image video)
+foreach(_component IN ITEMS core archive)
     string(TOUPPER "${_component}" _component_upper)
     add_library(sunder_${_component}_obj OBJECT ${SUNDER_${_component_upper}_SOURCES})
     list(APPEND SUNDER_COMPONENT_TARGETS sunder_${_component}_obj)
     list(APPEND SUNDER_COMPONENT_OBJECTS $<TARGET_OBJECTS:sunder_${_component}_obj>)
+
+    add_library(sunder_${_component}_lib STATIC $<TARGET_OBJECTS:sunder_${_component}_obj>)
+    add_library(Kagrenac::sunder_${_component} ALIAS sunder_${_component}_lib)
+    string(REPLACE "_" "-" _output_component "${_component}")
+    set_target_properties(sunder_${_component}_lib PROPERTIES
+        OUTPUT_NAME "sunder-${_output_component}"
+        POSITION_INDEPENDENT_CODE ON
+    )
+    target_include_directories(sunder_${_component}_lib PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    )
+    target_link_libraries(sunder_${_component}_lib PUBLIC
+        ZLIB::ZLIB
+    )
+    if(TARGET nlohmann_json)
+        target_link_libraries(sunder_${_component}_lib PUBLIC nlohmann_json)
+    elseif(TARGET nlohmann_json::nlohmann_json)
+        target_link_libraries(sunder_${_component}_lib PUBLIC nlohmann_json::nlohmann_json)
+    endif()
+    if(TARGET tinygltf)
+        target_link_libraries(sunder_${_component}_lib PUBLIC tinygltf)
+    elseif(TARGET tinygltf::tinygltf)
+        target_link_libraries(sunder_${_component}_lib PUBLIC tinygltf::tinygltf)
+    endif()
+    if(TARGET stb)
+        target_link_libraries(sunder_${_component}_lib PUBLIC stb)
+    endif()
+    if(TARGET rapidxml)
+        target_link_libraries(sunder_${_component}_lib PUBLIC rapidxml)
+    endif()
 endforeach()
+
+add_subdirectory(sunder-mesh)
+add_subdirectory(sunder-image)
+add_subdirectory(sunder-video)
+list(APPEND SUNDER_COMPONENT_TARGETS
+    sunder_mesh_obj
+    sunder_tes3_mesh_obj
+    sunder_tes4plus_mesh_obj
+    sunder_image_obj
+    sunder_video_obj
+)
+list(APPEND SUNDER_COMPONENT_OBJECTS
+    $<TARGET_OBJECTS:sunder_mesh_obj>
+    $<TARGET_OBJECTS:sunder_tes3_mesh_obj>
+    $<TARGET_OBJECTS:sunder_tes4plus_mesh_obj>
+    $<TARGET_OBJECTS:sunder_image_obj>
+)
+list(APPEND SUNDER_COMPONENT_OBJECTS $<TARGET_OBJECTS:sunder_video_obj>)
+
 add_library(sunder STATIC ${SUNDER_COMPONENT_OBJECTS})
+
+# Component archives are useful to in-tree consumers that need one handler.
+# Preserve lower-level dependencies as transitive links while leaving the
+# aggregate archive unchanged for current downstream link lines.
+target_link_libraries(sunder_core_lib PUBLIC sunder_archive_lib)
+target_link_libraries(sunder_mesh_lib PUBLIC sunder_core_lib)
+target_link_libraries(sunder_tes3_mesh_lib PUBLIC sunder_mesh_lib sunder_core_lib)
+target_link_libraries(sunder_tes4plus_mesh_lib PUBLIC sunder_mesh_lib sunder_core_lib)
 
 target_include_directories(sunder
     PUBLIC
@@ -101,18 +133,6 @@ foreach(_component IN LISTS SUNDER_COMPONENT_TARGETS)
     target_link_libraries(${_component} PRIVATE ZLIB::ZLIB)
 endforeach()
 
-# nif.xml schema (NifTools) — current shared NIF parser uses file-version rules;
-# it does not require a game/product identifier from its callers.
-set(KAGRENAC_NIF_XML_PATH "${CMAKE_SOURCE_DIR}/third_party/nif.xml")
-if(EXISTS "${KAGRENAC_NIF_XML_PATH}")
-    # Must be a C string literal: -DKAGRENAC_NIF_XML="/abs/path/nif.xml"
-    target_compile_definitions(sunder_mesh_obj PRIVATE
-        "KAGRENAC_NIF_XML=\"${KAGRENAC_NIF_XML_PATH}\"")
-    message(STATUS "Sunder: nif.xml schema at ${KAGRENAC_NIF_XML_PATH}")
-else()
-    message(WARNING "Sunder: third_party/nif.xml missing — unknown NIF blocks cannot be schema-skipped")
-endif()
-
 # ─── Dependencies ─────────────────────────────────────────────────────────
 if(TARGET nlohmann_json)
     target_link_libraries(sunder PUBLIC nlohmann_json)
@@ -136,34 +156,8 @@ if(TARGET rapidxml)
     target_link_libraries(sunder PUBLIC rapidxml)
 endif()
 
-# ─── FFmpeg ───────────────────────────────────────────────────────────────
-# Local FFmpeg can be linked into desktop tools or bundled beside Android
-# consumers. The system executable remains an alternative
-# backend for native desktop and Termux builds.
-if(SUNDER_BUILD_VIDEO)
-    set(_SUNDER_HAVE_FFMPEG FALSE)
-    if(SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
-        target_link_libraries(sunder PUBLIC ffmpeg_static)
-        target_link_libraries(sunder_video_obj PRIVATE ffmpeg_static)
-        target_compile_definitions(sunder_video_obj PRIVATE SUNDER_EMBED_FFMPEG=1)
-        if(FFMPEG_HAS_THEORA)
-            target_compile_definitions(sunder_video_obj PRIVATE FFMPEG_HAS_THEORA=1)
-        endif()
-        set(_SUNDER_HAVE_FFMPEG TRUE)
-        message(STATUS "Sunder: using locally built FFmpeg libraries")
-    endif()
-    if(SUNDER_USE_SYSTEM_FFMPEG AND KAGRENAC_SYSTEM_FFMPEG_ALLOWED)
-        target_compile_definitions(sunder_video_obj PRIVATE SUNDER_USE_FFMPEG_EXECUTABLE=1)
-        if(FFMPEG_EXECUTABLE)
-            target_compile_definitions(sunder_video_obj PRIVATE FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
-            set(_SUNDER_HAVE_FFMPEG TRUE)
-            message(STATUS "Sunder: system ffmpeg executable: ${FFMPEG_EXECUTABLE}")
-        endif()
-    endif()
-    if(NOT _SUNDER_HAVE_FFMPEG)
-        target_compile_definitions(sunder_video_obj PRIVATE SUNDER_NO_VIDEO=1)
-        message(WARNING "Sunder: no bundled or system FFmpeg — BIK convert will fail at runtime")
-    endif()
+if(SUNDER_EMBED_FFMPEG AND TARGET ffmpeg_static)
+    target_link_libraries(sunder PUBLIC ffmpeg_static)
 endif()
 
 # ─── Thread Safety ────────────────────────────────────────────────────────
@@ -174,6 +168,13 @@ endif()
 if(NOT NXDK AND NOT EMSCRIPTEN)
     find_package(Threads REQUIRED)
     target_link_libraries(sunder PRIVATE Threads::Threads)
+    target_link_libraries(sunder_core_lib PUBLIC Threads::Threads)
+    target_link_libraries(sunder_archive_lib PUBLIC Threads::Threads)
+    target_link_libraries(sunder_mesh_lib PUBLIC Threads::Threads)
+    target_link_libraries(sunder_tes3_mesh_lib PUBLIC Threads::Threads)
+    target_link_libraries(sunder_tes4plus_mesh_lib PUBLIC Threads::Threads)
+    target_link_libraries(sunder_image_lib PUBLIC Threads::Threads)
+    target_link_libraries(sunder_video_lib PUBLIC Threads::Threads)
 endif()
 
 # PRIVATE so shared libz.so.1 is not forced into GDExtension link lines.

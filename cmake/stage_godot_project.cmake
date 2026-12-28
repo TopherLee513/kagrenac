@@ -41,9 +41,7 @@ if(DEFINED GDEXTENSION AND EXISTS "${GDEXTENSION}")
     file(COPY_FILE "${GDEXTENSION}" "${DEST}/addons/godowind/godowind.gdextension" ONLY_IF_DIFFERENT)
 endif()
 
-if(NOT EXISTS "${DEST}/export_presets.cfg")
-    file(COPY_FILE "${SHELL}/export_presets.cfg" "${DEST}/export_presets.cfg")
-endif()
+file(COPY_FILE "${SHELL}/export_presets.cfg" "${DEST}/export_presets.cfg" ONLY_IF_DIFFERENT)
 
 # Restore installed companion builds into a fresh editor project.
 foreach(_companion IN ITEMS

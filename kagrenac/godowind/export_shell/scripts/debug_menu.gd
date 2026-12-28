@@ -27,6 +27,7 @@ var _dds_dialog: FileDialog
 var _selected_video := ""
 var _selected_dds := ""
 var _bik_conversion_pending := false
+var _video_export_only := false
 
 
 func _ready() -> void:
@@ -162,6 +163,16 @@ func _build_video_page() -> void:
 	play_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_button.pressed.connect(_play_selected_video)
 	playback.add_child(play_button)
+	var export_row := HBoxContainer.new()
+	page.add_child(export_row)
+	var export_button := Button.new()
+	export_button.name = "ExportOgv"
+	export_button.text = "Export OGV to Game Data"
+	export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	export_button.custom_minimum_size.y = 56.0
+	export_button.visible = OS.get_name() == "Android"
+	export_button.pressed.connect(_export_selected_video)
+	export_row.add_child(export_button)
 	var stop_button := Button.new()
 	stop_button.text = "Stop"
 	stop_button.pressed.connect(_stop_video)
@@ -299,15 +310,21 @@ func _refresh_video_files() -> void:
 		if not DirAccess.dir_exists_absolute(directory):
 			continue
 		for filename in DirAccess.get_files_at(directory):
-			if filename.get_extension().to_lower() == "bik":
+			if filename.get_extension().to_lower() in ["bik", "ogv"]:
 				paths.append(directory.path_join(filename))
+	var exported_dir := "user://%s/data_files/video" % str(_runtime.call("get_game_id")) if is_instance_valid(_runtime) and _runtime.has_method("get_game_id") else ""
+	if not exported_dir.is_empty() and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(exported_dir)):
+		for filename in DirAccess.get_files_at(ProjectSettings.globalize_path(exported_dir)):
+			if filename.get_extension().to_lower() == "ogv":
+				paths.append(exported_dir.path_join(filename))
 	paths.sort()
 	for path in paths:
 		var item := _video_tree.create_item(root)
 		item.set_text(0, path.get_file())
 		item.set_metadata(0, path)
 		item.set_tooltip_text(0, path)
-	_video_status.text = "%d BIK video(s) found. Select a file and tap Play." % paths.size()
+	var playback_status := "Ogg/Theora playback available" if ClassDB.can_instantiate("VideoStreamTheora") else "Ogg/Theora playback unavailable in this export"
+	_video_status.text = "%d video(s) found. %s. Android exports go to %s." % [paths.size(), playback_status, exported_dir if not exported_dir.is_empty() else "user://<game_id>/data_files/video"]
 	if not paths.is_empty():
 		root.get_first_child().select(0)
 		_on_video_selected()
@@ -325,6 +342,14 @@ func _on_video_file_selected(path: String) -> void:
 
 
 func _play_selected_video() -> void:
+	_convert_or_play_selected(false)
+
+
+func _export_selected_video() -> void:
+	_convert_or_play_selected(true)
+
+
+func _convert_or_play_selected(export_only: bool) -> void:
 	if _selected_video.is_empty():
 		_on_video_selected()
 	if _selected_video.is_empty():
@@ -338,6 +363,7 @@ func _play_selected_video() -> void:
 		if _bik_conversion_pending:
 			_video_status.text = "A BIK conversion is already running."
 			return
+		_video_export_only = export_only
 		if not bool(_runtime.call("start_bik_conversion", playback_path)):
 			_video_status.text = "A BIK conversion is already running."
 			return
@@ -345,10 +371,13 @@ func _play_selected_video() -> void:
 		_video_progress.value = 0.0
 		_video_progress.indeterminate = true
 		_video_progress.visible = true
-		_video_status.text = "Converting %s in the background…" % playback_path.get_file()
+		_video_status.text = "%s %s in the background…" % ["Exporting" if export_only else "Preparing", playback_path.get_file()]
 		return
 	if playback_path.get_extension().to_lower() != "ogv":
-		_video_status.text = "Godot playback expects OGV. Select BIK to convert, or choose OGV directly."
+		_video_status.text = "Select a BIK file to export, or choose an OGV file."
+		return
+	if export_only:
+		_video_status.text = "This file is already OGV: %s" % playback_path
 		return
 	play_video_requested.emit(playback_path)
 	_video_status.text = "Playing %s" % _selected_video.get_file()
@@ -356,6 +385,7 @@ func _play_selected_video() -> void:
 
 func _stop_video() -> void:
 	_bik_conversion_pending = false
+	_video_export_only = false
 	if _video_progress != null:
 		_video_progress.visible = false
 	stop_video_requested.emit()
@@ -375,6 +405,11 @@ func _process(_delta: float) -> void:
 	var playback_path := str(status.get("path", ""))
 	if playback_path.is_empty():
 		_video_status.text = str(status.get("error", "BIK conversion failed."))
+		_video_export_only = false
+		return
+	if _video_export_only:
+		_video_status.text = "Exported OGV: %s" % playback_path
+		_video_export_only = false
 		return
 	play_video_requested.emit(playback_path)
 	_video_status.text = "Playing %s" % _selected_video.get_file()
