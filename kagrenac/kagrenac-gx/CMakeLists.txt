@@ -11,6 +11,7 @@ set(GODOWIND_SOURCES
     src/register_types.cpp
     src/runtime.cpp
     src/runtime_cache.cpp
+    src/runtime/runtime_load.cpp
     src/kagrenac_bridge.cpp
     src/esm_plugin_resource.cpp
     src/esm_record_list_resource.cpp

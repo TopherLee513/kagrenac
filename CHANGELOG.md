@@ -8,6 +8,13 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Parse selected Morrowind plugin load orders on a native worker while Godot
+  continues processing frames, then install the Keening world and mount BSAs
+  on the main thread. The launcher now uses this path for New Game and save
+  loading. Godot 4.3 against the installed GOTY plugins advanced 1,178 frames
+  during parsing and loaded 2,887 cells, 3,660 statics, and three BSAs; all 37
+  CTests and the launcher script check pass. Per-tile scene assembly can still
+  take seconds and needs incremental object construction.
 - Add in-memory per-reference TES3 container inventories to Godowind. The Inventory
   screen can take a selected stack into the player's runtime inventory; stack
   transfer uses Wraithguard's capacity-checked operation. Owned containers or

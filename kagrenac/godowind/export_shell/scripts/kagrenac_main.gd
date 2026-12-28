@@ -353,7 +353,7 @@ func _load_save_file(path: String) -> void:
 	await loading.present(runtime, "Loading %s" % str(save.get("current_cell", "saved location")))
 	runtime.set_game_id("tes3")
 	runtime.set_data_files(install_path_edit.text.strip_edges())
-	if not runtime.load_game(save_load_order):
+	if not await _load_selected_game(save_load_order):
 		loading.hide()
 		menu.status_label.text = runtime.get_last_error()
 		return
@@ -724,6 +724,21 @@ func _configured_video_names(section_name: String, key: String, comma_separated 
 
 func _selected_plugins() -> PackedStringArray:
 	return menu.selected_plugins()
+
+
+func _load_selected_game(plugins: PackedStringArray) -> bool:
+	if runtime.get_game_id() != "tes3" or not runtime.has_method("start_load_game_async"):
+		return runtime.load_game(plugins)
+	if not runtime.start_load_game_async(plugins):
+		return false
+	while runtime.is_load_game_async_running():
+		var progress: Dictionary = runtime.get_load_game_async_status()
+		if loading.visible:
+			loading.set_status(str(progress.get("phase", "Reading plugins")),
+				int(progress.get("current", 0)), int(progress.get("total", 0)),
+				str(progress.get("item", "")))
+		await get_tree().process_frame
+	return runtime.finish_load_game_async()
 
 
 func _contains_plugin_case_insensitive(plugins: PackedStringArray, wanted: String) -> bool:
@@ -1443,7 +1458,7 @@ func _new_game() -> void:
 	await loading.present(runtime, "Reading %s plugins" % _game_master_name())
 	runtime.set_game_id(game_id)
 	runtime.set_data_files(install_path_edit.text.strip_edges())
-	if not runtime.load_game(_selected_plugins()):
+	if not await _load_selected_game(_selected_plugins()):
 		loading.hide()
 		_title_menu.status.text = runtime.get_last_error()
 		menu.visible = false

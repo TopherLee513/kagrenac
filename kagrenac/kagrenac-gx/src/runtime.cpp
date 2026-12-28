@@ -264,6 +264,8 @@ godot::Ref<godot::Image> image_texture_from_bytes(const std::vector<uint8_t>& by
 GodowindRuntime::GodowindRuntime() = default;
 
 GodowindRuntime::~GodowindRuntime() {
+    if (m_world_load_thread.joinable()) m_world_load_thread.join();
+    m_world_load_running.store(false);
     finish_cell_asset_prefetch();
     stop_bik_stream();
     {
@@ -314,6 +316,14 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("load_plugin", "plugin_filename"), &GodowindRuntime::load_plugin);
     ClassDB::bind_method(D_METHOD("load_game", "selected_plugins"), &GodowindRuntime::load_game,
                          DEFVAL(godot::PackedStringArray()));
+    ClassDB::bind_method(D_METHOD("start_load_game_async", "selected_plugins"),
+        &GodowindRuntime::start_load_game_async, DEFVAL(godot::PackedStringArray()));
+    ClassDB::bind_method(D_METHOD("is_load_game_async_running"),
+        &GodowindRuntime::is_load_game_async_running);
+    ClassDB::bind_method(D_METHOD("get_load_game_async_status"),
+        &GodowindRuntime::get_load_game_async_status);
+    ClassDB::bind_method(D_METHOD("finish_load_game_async"),
+        &GodowindRuntime::finish_load_game_async);
     ClassDB::bind_method(D_METHOD("load_game_for_cell", "selected_plugins", "cell_editor_id"),
                          &GodowindRuntime::load_game_for_cell);
     ClassDB::bind_method(D_METHOD("append_save_overlay", "save_path"), &GodowindRuntime::append_save_overlay);
