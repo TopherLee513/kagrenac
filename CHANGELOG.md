@@ -12,6 +12,7 @@ and the linked game and library checklists.
 - Calculate portable TES3 inventory encumbrance from stack weights, Strength × 5 base capacity, and explicit Burden/Feather magnitudes; runtime player-state/effect hookup remains pending.
 - Resolve TES4-family CELL climate/water with WRLD fallbacks into portable Wraithguard data for Oblivion, Fallout 3, and New Vegas, retaining CELL lighting/fog, weather palettes, clouds, sounds, climate chances, water properties, and timing for future runtime environment control.
 - Decode Fallout: New Vegas's six-band WTHR NAM0 palettes and high-noon/midnight image-space links while preserving the four-band TES4/FO3 format; tests cover 160-byte and 240-byte payloads.
+- Verify the vanilla Morrowind ring-gated CharGen script against installed `Morrowind.esm` through Keening and Wraithguard; item state plus `OnPCAdd` selects its supported actions, with no proprietary script text committed.
 - Evaluate TES3 INFO response SCVR conditions in Wraithguard when the caller
   supplies the relevant global, speaker-local, function, journal, inventory,
   and death-count context. Numeric comparisons support all six operators;
