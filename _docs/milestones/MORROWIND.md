@@ -97,6 +97,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 
 - [x] Keening parses TES3 DIAL/INFO and journal/quest records, resolves INFO ordering under DIAL topics, retains embedded result-script text, and decodes INFO `SCVR` conditions with paired `INTV`/`FLTV` values while preserving raw descriptors through JSON
 - [x] Preserve unmodeled QUST/SCPT subrecords, analyze MWScript quest references (`Journal`, `SetJournalIndex`, and `GetJournalIndex`), resolve scripts that address each QUST, retain runtime journal indices, and support basic `GetJournalIndex` comparisons. Synthetic resolver/interpreter coverage passes; full condition evaluation and ESS journal restoration remain open.
+- [x] Execute MWScript `while` blocks, arithmetic `Set` expressions, and `Mod`/`Inc`/`Dec` local commands; a 1,024-iteration ceiling prevents runaway loops. Focused synthetic tests pass; engine-function evaluation and broad command/opcode semantics remain incomplete.
 - [x] Expose NPC dialogue response candidates filtered by parsed actor, race, class, faction, cell, and player-faction fields. INFO condition evaluation, response result-script execution, and live conversation UI remain open.
 - [x] Decode TES3 INFO speaker and player filters from ONAM/RNAM/CNAM/FNAM/ANAM/DNAM, keep INFO record flags distinct from DATA, and decode the full 12-byte DATA payload; preserve the typed fields in Keening JSON
 - [x] Wraithguard exposes a portable TES3 dialogue catalog for topic lookup and ordered response access
@@ -174,7 +175,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Dialogue and persuasion
 - [ ] Factions and reputation
 - [ ] Merchant and travel services
-- [ ] TES3 scripts and opcode coverage
+- [ ] TES3 scripts and opcode coverage beyond the documented basic command/condition subset
 - [ ] Quests and journal
 - [ ] Show lock levels for locked doors and containers in interaction UI
 - [ ] Resting and waiting

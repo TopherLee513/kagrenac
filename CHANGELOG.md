@@ -15,6 +15,11 @@ and the linked game and library checklists.
   mutation is not yet written to `.ess`/`.kwsave`, and NPC/creature inventory
   screens remain pending. Desktop build, 37 CTest tests, and Godot script checks
   pass.
+- Execute basic MWScript `while` blocks and arithmetic assignments, with `Mod`,
+  `Inc`, and `Dec` local-variable commands. Loops are capped at 1,024 iterations
+  so bad script state cannot hang the runtime. Focused parser/interpreter tests
+  pass; engine functions, complete opcode coverage, and retail quest execution
+  remain open.
 - Replace the launcher's install browser with one editable master-plugin path. Applying a Morrowind, Oblivion, Fallout 3, or New Vegas `.esm` checks its TES3/TES4 header, selects the matching game, derives the Data Files directory, and scans sibling plugins. Morrowind exterior tiles now build nearest-first across frames instead of constructing the full configured window in one main-thread call.
 - Move Sunder mesh/NIF/KF, image/DDS/TGA, and BIK decode/conversion sources into
   physical handler subprojects while retaining `libsunder.a` for existing

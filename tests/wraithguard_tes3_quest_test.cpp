@@ -59,5 +59,34 @@ int main() {
     assert(actions[3].item_count == 1);
     assert(actions[4].kind == wraithguard::tes3::ScriptAction::Kind::RemoveItem);
     assert(journal_state.at("main_quest") == 20);
+
+    keening::tes3::ScriptRecord loop_script;
+    loop_script.editor_id = "LoopScript";
+    loop_script.source_code = "begin LoopScript\n"
+        "short stage\n"
+        "Set stage to 0\n"
+        "while stage < 3\n"
+        "  MessageBox \"loop\"\n"
+        "  Set stage to stage + 1\n"
+        "endwhile\n"
+        "end LoopScript\n";
+    std::unordered_map<std::string, double> loop_locals;
+    const auto loop_actions = wraithguard::tes3::execute_basic_script(
+        loop_script, {}, loop_locals);
+    assert(loop_actions.size() == 3);
+    assert(loop_locals.at("stage") == 3.0);
+
+    keening::tes3::ScriptRecord arithmetic_script;
+    arithmetic_script.editor_id = "ArithmeticScript";
+    arithmetic_script.source_code = "begin ArithmeticScript\n"
+        "short value\n"
+        "Set value to 7\n"
+        "Mod value 4\n"
+        "Inc value\n"
+        "Dec value\n"
+        "end ArithmeticScript\n";
+    std::unordered_map<std::string, double> arithmetic_locals;
+    (void)wraithguard::tes3::execute_basic_script(arithmetic_script, {}, arithmetic_locals);
+    assert(arithmetic_locals.at("value") == 3.0);
     return 0;
 }

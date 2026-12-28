@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <string_view>
 #include <utility>
@@ -101,6 +102,30 @@ double value_of(std::string_view name, const ScriptContext& context,
     return end == numeric.c_str() ? 0.0 : value;
 }
 
+double expression_value(const std::vector<keening::tes3::mwscript::Token>& tokens,
+                        std::size_t begin, std::size_t end,
+                        const ScriptContext& context,
+                        const std::unordered_map<std::string, double>& locals) {
+    if (begin >= end) return 0.0;
+    double result = value_of(tokens[begin].text, context, locals);
+    for (std::size_t index = begin + 1; index < end;) {
+        const std::string op = tokens[index++].text;
+        if (index >= end) break;
+        std::string rhs_text = tokens[index++].text;
+        if ((rhs_text == "+" || rhs_text == "-") && index < end)
+            rhs_text += tokens[index++].text;
+        const double rhs = value_of(rhs_text, context, locals);
+        if (op == "+") result += rhs;
+        else if (op == "-") result -= rhs;
+        else if (op == "*") result *= rhs;
+        else if (op == "/") {
+            if (rhs == 0.0) return 0.0;
+            result /= rhs;
+        }
+    }
+    return result;
+}
+
 bool condition_value(const keening::tes3::mwscript::Statement& statement,
                      const ScriptContext& context,
                      const std::unordered_map<std::string, double>& locals,
@@ -167,11 +192,21 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             }
             continue;
         }
+        if (statement.kind == StatementKind::While) {
+            // Retail scripts are data, so cap iterations to prevent malformed
+            // or unexpectedly stateful loops from blocking the game thread.
+            constexpr std::size_t kMaxWhileIterations = 1024;
+            for (std::size_t iteration = 0; iteration < kMaxWhileIterations &&
+                    condition_value(statement, context, locals, journals); ++iteration) {
+                if (run_statements(statement.children, context, locals, journals, actions))
+                    return true;
+            }
+            continue;
+        }
         if (statement.kind == StatementKind::Assignment && statement.tokens.size() >= 4) {
             const auto& tokens = statement.tokens;
-            std::string rhs = tokens[3].text;
-            if ((rhs == "-" || rhs == "+") && tokens.size() > 4) rhs += tokens[4].text;
-            locals[lower_ascii(tokens[1].text)] = value_of(rhs, context, locals);
+            locals[lower_ascii(tokens[1].text)] = expression_value(
+                tokens, 3, tokens.size(), context, locals);
             continue;
         }
         if (statement.kind != StatementKind::Command || statement.tokens.empty()) continue;
@@ -184,6 +219,19 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         }
         const auto name = lower_ascii(tokens[name_index].text);
         if (name == "return") return true;
+        if (name == "inc" || name == "dec" || name == "mod") {
+            if (name_index + 1 >= tokens.size()) continue;
+            const auto key = lower_ascii(tokens[name_index + 1].text);
+            auto& value = locals[key];
+            if (name == "inc") value += 1.0;
+            else if (name == "dec") value -= 1.0;
+            else if (name_index + 2 < tokens.size()) {
+                const double divisor = expression_value(tokens, name_index + 2,
+                    tokens.size(), context, locals);
+                if (divisor != 0.0) value = std::fmod(value, divisor);
+            }
+            continue;
+        }
         if (name == "enablemagicmenu") {
             ScriptAction action;
             action.kind = ScriptAction::Kind::EnableMagicMenu;
