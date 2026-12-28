@@ -9,6 +9,7 @@ and the linked game and library checklists.
 ## Unreleased
 
 - Correct TES3 dialogue association: preserve INFO `INAM` as its unique response ID and attach the INFO to the preceding DIAL topic. Journal INFO IDs and parent journal topics are distinct too; Keening now builds the expected ordered topic and QUST journal indexes.
+- Calculate portable TES3 inventory encumbrance from stack weights, Strength × 5 base capacity, and explicit Burden/Feather magnitudes; runtime player-state/effect hookup remains pending.
 - Evaluate TES3 INFO response SCVR conditions in Wraithguard when the caller
   supplies the relevant global, speaker-local, function, journal, inventory,
   and death-count context. Numeric comparisons support all six operators;

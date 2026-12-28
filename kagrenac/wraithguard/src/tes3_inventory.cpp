@@ -140,6 +140,26 @@ float Inventory::total_weight(const ItemCatalog& catalog) const {
     return static_cast<float>(total);
 }
 
+EncumbranceSummary calculate_encumbrance(const Inventory& inventory,
+                                          const ItemCatalog& catalog,
+                                          std::int32_t strength,
+                                          double burden_magnitude,
+                                          double feather_magnitude) {
+    EncumbranceSummary summary;
+    summary.current_weight = inventory.total_weight(catalog);
+    const double modified_capacity = static_cast<double>(strength) * 5.0
+        + feather_magnitude - burden_magnitude;
+    summary.capacity = std::isfinite(modified_capacity)
+        ? std::max(0.0, modified_capacity) : 0.0;
+    summary.overburdened = summary.current_weight > summary.capacity;
+    if (summary.capacity > 0.0) {
+        summary.capacity_fraction = summary.current_weight / summary.capacity;
+    } else if (summary.current_weight > 0.0) {
+        summary.capacity_fraction = std::numeric_limits<double>::infinity();
+    }
+    return summary;
+}
+
 bool transfer_items(Inventory& source, Inventory& destination, std::string_view item_id,
                     std::int32_t count, const ItemCatalog& catalog,
                     float destination_capacity, std::string& error) {

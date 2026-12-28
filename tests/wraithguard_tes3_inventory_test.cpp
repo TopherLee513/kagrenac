@@ -1,5 +1,6 @@
 #include <wraithguard/core/tes3_inventory.hpp>
 
+#include <cmath>
 #include <limits>
 
 int main() {
@@ -67,6 +68,20 @@ int main() {
         || !player.add({"IRON_SWORD", 1, 75, std::nullopt, "guard"}, catalog, error)
         || !player.add({"iron_sword", 1, 60, std::nullopt, "guard"}, catalog, error)
         || player.stacks().size() != 3 || player.total_weight(catalog) != 18.5f) return 2;
+
+    const auto base_load = calculate_encumbrance(player, catalog, 3);
+    if (base_load.current_weight != 18.5 || base_load.capacity != 15.0
+        || !base_load.overburdened || base_load.capacity_fraction <= 1.0) return 8;
+    const auto feathered_load = calculate_encumbrance(player, catalog, 3, 0.0, 5.0);
+    if (feathered_load.capacity != 20.0 || feathered_load.overburdened) return 9;
+    const auto exact_capacity = calculate_encumbrance(player, catalog, 3, 0.0, 3.5);
+    if (exact_capacity.capacity != 18.5 || exact_capacity.overburdened
+        || exact_capacity.capacity_fraction != 1.0) return 10;
+    const auto burdened_load = calculate_encumbrance(player, catalog, 3, 5.0, 0.0);
+    if (burdened_load.capacity != 10.0 || !burdened_load.overburdened) return 11;
+    const auto no_capacity = calculate_encumbrance(player, catalog, 0);
+    if (no_capacity.capacity != 0.0 || !no_capacity.overburdened
+        || !std::isinf(no_capacity.capacity_fraction)) return 12;
 
     if (transfer_items(player, chest, "POTION_RESTORE_HEALTH", 2, catalog, 0.5f, error)
         || error.empty() || player.stacks().front().count != 5 || !chest.empty()) return 3;

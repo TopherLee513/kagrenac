@@ -79,6 +79,19 @@ private:
     std::vector<ItemStack> m_stacks;
 };
 
+/** Current Morrowind carry load relative to Strength and active Burden/Feather effects. */
+struct EncumbranceSummary {
+    double current_weight = 0.0;
+    double capacity = 0.0;
+    double capacity_fraction = 0.0;
+    bool overburdened = false;
+};
+
+/** Morrowind's base capacity is Strength * 5; active Feather raises it and Burden lowers it. */
+[[nodiscard]] EncumbranceSummary calculate_encumbrance(
+    const Inventory& inventory, const ItemCatalog& catalog, std::int32_t strength,
+    double burden_magnitude = 0.0, double feather_magnitude = 0.0);
+
 /** Transfer requested units atomically, rejecting invalid counts or over-capacity results. */
 bool transfer_items(Inventory& source, Inventory& destination, std::string_view item_id,
                     std::int32_t count, const ItemCatalog& catalog,
