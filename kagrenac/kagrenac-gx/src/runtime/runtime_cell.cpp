@@ -462,6 +462,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         std::string sound_open;
         std::string sound_close;
         std::vector<std::pair<std::string, int32_t>> inventory;
+        std::vector<keening::tes3::ContainerItem> container_items;
+        bool organic_container = false;
     };
     std::unordered_map<std::string, Inspection> inspections;
     const auto record_inspections = [&](const auto& records, const char* kind) {
@@ -477,6 +479,11 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if constexpr (requires { record.inventory; }) {
                 for (const auto& [item_id, count] : record.inventory)
                     target.inventory.emplace_back(item_id, count);
+            }
+            if constexpr (requires { record.items; record.organic; }) {
+                target.organic_container = record.organic != 0;
+                for (const auto& item : record.items)
+                    target.container_items.push_back(item);
             }
             if constexpr (requires { record.weight; record.value; }) {
                 target.weight = record.weight;
@@ -988,14 +995,40 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 auto inserted = m_tes3_container_inventories.try_emplace(container_key);
                 inventory_it = inserted.first;
                 if (inserted.second) {
-                    for (const auto& [item_id, count] : content_inventory) {
-                        if (count <= 0) continue;
-                        std::string error;
-                        if (!inventory_it->second.add({item_id, count, {}, {}, {}},
-                                m_tes3_item_catalog, error)) {
+                    bool template_inventory_built = false;
+                    if (info && ref.inventory.empty() && info->kind == "container") {
+                        keening::tes3::ContainerRecord container_template;
+                        container_template.organic = info->organic_container ? 1u : 0u;
+                        container_template.items = info->container_items;
+                        auto built = wraithguard::tes3::build_container_inventory(
+                            container_template, m_tes3_item_catalog);
+                        inventory_it->second = std::move(built.inventory);
+                        template_inventory_built = true;
+                        for (const auto& diagnostic : built.diagnostics)
                             godot::UtilityFunctions::push_warning(
-                                "GodowindRuntime: ignored invalid container stack "
-                                + std_to_gd(item_id) + ": " + std_to_gd(error));
+                                "GodowindRuntime: container template: " + std_to_gd(diagnostic));
+                    } else if (info && ref.inventory.empty() &&
+                               (info->kind == "actor" || info->kind == "creature")) {
+                        keening::tes3::NPCRecord actor_template;
+                        actor_template.inventory = info->inventory;
+                        std::vector<std::string> diagnostics;
+                        inventory_it->second = wraithguard::tes3::build_actor_inventory(
+                            actor_template, m_tes3_item_catalog, diagnostics);
+                        template_inventory_built = true;
+                        for (const auto& diagnostic : diagnostics)
+                            godot::UtilityFunctions::push_warning(
+                                "GodowindRuntime: actor inventory template: " + std_to_gd(diagnostic));
+                    }
+                    if (!template_inventory_built) {
+                        for (const auto& [item_id, count] : content_inventory) {
+                            if (count <= 0) continue;
+                            std::string error;
+                            if (!inventory_it->second.add({item_id, count, {}, {}, {}},
+                                    m_tes3_item_catalog, error)) {
+                                godot::UtilityFunctions::push_warning(
+                                    "GodowindRuntime: ignored invalid container stack "
+                                    + std_to_gd(item_id) + ": " + std_to_gd(error));
+                            }
                         }
                     }
                 }
@@ -1007,6 +1040,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     godot::Dictionary item;
                     item["id"] = std_to_gd(item_id);
                     item["count"] = stack.count;
+                    item["restocking"] = stack.restocking;
+                    item["organic"] = stack.organic;
                     if (const auto item_info = inspections.find(lower_copy(item_id)); item_info != inspections.end()) {
                         item["name"] = std_to_gd(item_info->second.name.empty() ? item_id : item_info->second.name);
                         item["icon_path"] = std_to_gd(item_info->second.icon_path);
@@ -1020,6 +1055,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             }
             target["inventory"] = target_inventory;
             target["has_inventory"] = !target_inventory.is_empty() || inventory_bearing;
+            target["organic_container"] = info && info->organic_container;
+            target["quick_loot"] = info && info->organic_container;
             if (has_inventory) target["container_key"] = std_to_gd(container_key);
             target["locked"] = ref.lock_level > 0;
             target["lock_level"] = ref.lock_level;

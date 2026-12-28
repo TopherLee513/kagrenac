@@ -1128,6 +1128,8 @@ godot::Array GodowindRuntime::get_tes3_container_inventory(const godot::String& 
         item["id"] = std_to_gd(stack.item_id);
         item["count"] = stack.count;
         item["owner_id"] = std_to_gd(stack.owner_id);
+        item["restocking"] = stack.restocking;
+        item["organic"] = stack.organic;
         if (const auto* definition = m_tes3_item_catalog.find(stack.item_id)) {
             item["name"] = std_to_gd(definition->name);
             item["weight"] = definition->weight;
