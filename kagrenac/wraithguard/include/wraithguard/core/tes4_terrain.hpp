@@ -16,7 +16,7 @@ inline constexpr std::size_t land_quadrant_vertex_count =
     land_quadrant_vertex_side * land_quadrant_vertex_side;
 inline constexpr std::size_t land_grid_vertex_side = 33;
 inline constexpr std::size_t land_grid_vertex_count = land_grid_vertex_side * land_grid_vertex_side;
-inline constexpr std::size_t land_max_vertex_layers = 4;
+inline constexpr std::size_t land_max_vertex_layers = 8;
 inline constexpr float land_cell_size = 4096.0f;
 inline constexpr float land_vertex_spacing = land_cell_size / 32.0f;
 
@@ -77,7 +77,7 @@ struct CellTerrain {
  *
  * VTXT positions address the LAND 33x33 vertex grid. Each 17x17 quadrant
  * shares the center-edge vertices with adjacent quadrants. When a vertex has
- * more contributors than the renderer's four texture channels, the strongest
+ * more contributors than the renderer's eight texture channels, the strongest
  * weights are retained and renormalized; truncation is reported to the caller.
  */
 TerrainQuadrantBlend resolve_land_quadrant_blend(

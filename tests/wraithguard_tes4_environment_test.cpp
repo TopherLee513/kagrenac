@@ -37,6 +37,37 @@ int main() {
     assert(terrain_blend.invalid_vertex_indices == 1);
     assert(wraithguard::tes4::resolve_land_quadrant_blend(land, 4).invalid_vertex_indices == 1);
 
+    keening::tes4::LandRecord layered_land;
+    auto& layered_base = layered_land.layers.emplace_back();
+    layered_base.texture_id = 200;
+    layered_base.quadrant = 0;
+    for (uint32_t i = 0; i < wraithguard::tes4::land_max_vertex_layers - 1; ++i) {
+        auto& overlay = layered_land.layers.emplace_back();
+        overlay.texture_id = 201 + i;
+        overlay.quadrant = 0;
+        overlay.layer = i + 1;
+        overlay.alpha = true;
+        overlay.alpha_vertices.push_back({16 * 33, 0.2f}); // quadrant 0's local vertex (0,0)
+    }
+    const auto eight_layer_blend = wraithguard::tes4::resolve_land_quadrant_blend(layered_land, 0);
+    float eight_layer_total = 0.0f;
+    for (const auto& layer : eight_layer_blend.vertices[0].layers)
+        eight_layer_total += layer.weight;
+    assert(close(eight_layer_total, 1.0f));
+    assert(eight_layer_blend.truncated_vertex_layers == 0);
+    auto& ninth_layer = layered_land.layers.emplace_back();
+    ninth_layer.texture_id = 220;
+    ninth_layer.quadrant = 0;
+    ninth_layer.layer = wraithguard::tes4::land_max_vertex_layers;
+    ninth_layer.alpha = true;
+    ninth_layer.alpha_vertices.push_back({16 * 33, 0.2f});
+    const auto nine_layer_blend = wraithguard::tes4::resolve_land_quadrant_blend(layered_land, 0);
+    float nine_layer_total = 0.0f;
+    for (const auto& layer : nine_layer_blend.vertices[0].layers)
+        nine_layer_total += layer.weight;
+    assert(close(nine_layer_total, 1.0f));
+    assert(nine_layer_blend.truncated_vertex_layers == 1);
+
     land.has_heights = true;
     land.grid_x = 1;
     land.grid_y = -2;

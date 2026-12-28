@@ -16,6 +16,8 @@ uniform float snow_slope_start = 0.45;
 
 varying vec4 v_weights;
 varying flat vec4 v_layers;
+varying vec4 v_weights_b;
+varying flat vec4 v_layers_b;
 varying vec3 v_baked;
 varying float v_world_height;
 varying vec2 v_world_xz;
@@ -44,6 +46,8 @@ float blade_shape(vec2 p, float width, float height) {
 void vertex() {
 	v_weights = CUSTOM0;
 	v_layers = CUSTOM1;
+	v_weights_b = CUSTOM2;
+	v_layers_b = CUSTOM3;
 	v_baked = COLOR.rgb;
 	vec4 world_position = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	v_world_height = world_position.y;
@@ -57,6 +61,10 @@ void fragment() {
 	color += texture(land_textures, vec3(UV, v_layers.g)).rgb * v_weights.g;
 	color += texture(land_textures, vec3(UV, v_layers.b)).rgb * v_weights.b;
 	color += texture(land_textures, vec3(UV, v_layers.a)).rgb * v_weights.a;
+	color += texture(land_textures, vec3(UV, v_layers_b.r)).rgb * v_weights_b.r;
+	color += texture(land_textures, vec3(UV, v_layers_b.g)).rgb * v_weights_b.g;
+	color += texture(land_textures, vec3(UV, v_layers_b.b)).rgb * v_weights_b.b;
+	color += texture(land_textures, vec3(UV, v_layers_b.a)).rgb * v_weights_b.a;
 	vec3 light = clamp(v_baked * 1.45, vec3(0.42), vec3(1.0));
 	color *= light;
 

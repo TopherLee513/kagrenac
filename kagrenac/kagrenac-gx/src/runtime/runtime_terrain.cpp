@@ -400,17 +400,22 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
                 static_cast<float>(z - qz) / half));
         godot::Array arrays;
         arrays.resize(godot::Mesh::ARRAY_MAX);
-        godot::PackedFloat32Array weights;
-        godot::PackedFloat32Array layer_ids;
-        weights.resize(count * 4);
-        layer_ids.resize(count * 4);
+        godot::PackedFloat32Array weights_a;
+        godot::PackedFloat32Array weights_b;
+        godot::PackedFloat32Array layer_ids_a;
+        godot::PackedFloat32Array layer_ids_b;
+        weights_a.resize(count * 4);
+        weights_b.resize(count * 4);
+        layer_ids_a.resize(count * 4);
+        layer_ids_b.resize(count * 4);
         const auto& blend = quadrant_blends[static_cast<size_t>(quadrant)];
         const int quadrant_x = qx * half;
         for (int z = 0; z < side; ++z) for (int x = 0; x < side; ++x) {
             const int vertex_index = z * side + x;
             const int local_x = x - quadrant_x;
             const int local_y = z - qz;
-            std::array<wraithguard::tes4::TerrainTextureWeight, 4> vertex_layers{};
+            std::array<wraithguard::tes4::TerrainTextureWeight,
+                wraithguard::tes4::land_max_vertex_layers> vertex_layers{};
             if (local_x >= 0 && local_x <= half && local_y >= 0 && local_y <= half) {
                 const auto local_index = static_cast<size_t>(local_y * 17 + local_x);
                 vertex_layers = blend.vertices[local_index].layers;
@@ -418,15 +423,18 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
             float total = 0.0f;
             for (const auto& layer : vertex_layers) total += layer.weight;
             if (total <= 0.0001f) {
-                weights.set(vertex_index * 4, 1.0f);
-                layer_ids.set(vertex_index * 4, 0.0f);
+                weights_a.set(vertex_index * 4, 1.0f);
+                layer_ids_a.set(vertex_index * 4, 0.0f);
                 continue;
             }
             for (size_t i = 0; i < vertex_layers.size(); ++i) {
                 const auto& layer = vertex_layers[i];
                 const auto found_slot = texture_slot.find(layer.texture_id);
-                weights.set(vertex_index * 4 + static_cast<int64_t>(i), layer.weight / total);
-                layer_ids.set(vertex_index * 4 + static_cast<int64_t>(i),
+                auto& weight_channel = i < 4 ? weights_a : weights_b;
+                auto& layer_channel = i < 4 ? layer_ids_a : layer_ids_b;
+                const auto channel_index = vertex_index * 4 + static_cast<int64_t>(i % 4);
+                weight_channel.set(channel_index, layer.weight / total);
+                layer_channel.set(channel_index,
                     found_slot == texture_slot.end() ? 0.0f : found_slot->second);
             }
         }
@@ -434,12 +442,16 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
         arrays[godot::Mesh::ARRAY_NORMAL] = normals;
         arrays[godot::Mesh::ARRAY_TEX_UV] = uvs;
         arrays[godot::Mesh::ARRAY_INDEX] = packed_indices;
-        arrays[godot::Mesh::ARRAY_CUSTOM0] = weights;
-        arrays[godot::Mesh::ARRAY_CUSTOM1] = layer_ids;
+        arrays[godot::Mesh::ARRAY_CUSTOM0] = weights_a;
+        arrays[godot::Mesh::ARRAY_CUSTOM1] = layer_ids_a;
+        arrays[godot::Mesh::ARRAY_CUSTOM2] = weights_b;
+        arrays[godot::Mesh::ARRAY_CUSTOM3] = layer_ids_b;
         if (!colors.is_empty()) arrays[godot::Mesh::ARRAY_COLOR] = colors;
         const uint64_t custom_flags =
             (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT) |
-            (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM1_SHIFT);
+            (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM1_SHIFT) |
+            (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM2_SHIFT) |
+            (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM3_SHIFT);
         mesh->add_surface_from_arrays(godot::Mesh::PRIMITIVE_TRIANGLES, arrays, {}, {},
             static_cast<godot::BitField<godot::Mesh::ArrayFormat>>(custom_flags));
         mesh->surface_set_material(quadrant, material);
