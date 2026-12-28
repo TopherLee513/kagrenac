@@ -30,6 +30,44 @@ namespace {
 constexpr uint32_t V_MW = 0x04000002u;
 constexpr size_t MAX_KEYS = 1u << 20;
 
+tinygltf::Value number_array(const std::vector<float>& values) {
+    tinygltf::Value::Array result;
+    result.reserve(values.size());
+    for (const float value : values) result.emplace_back(static_cast<double>(value));
+    return tinygltf::Value(std::move(result));
+}
+
+tinygltf::Value::Array spline_track_array(const std::vector<KFSplineTrack>& tracks,
+                                          size_t animation_index) {
+    tinygltf::Value::Array result;
+    for (const auto& track : tracks) {
+        tinygltf::Value::Object entry;
+        entry["animation_index"] = tinygltf::Value(static_cast<int>(animation_index));
+        entry["target_name"] = tinygltf::Value(track.target_name);
+        entry["interpolator_type"] = tinygltf::Value(track.interpolator_type);
+        entry["start_time"] = tinygltf::Value(static_cast<double>(track.start_time));
+        entry["stop_time"] = tinygltf::Value(static_cast<double>(track.stop_time));
+        entry["control_point_count"] = tinygltf::Value(static_cast<int>(track.control_point_count));
+        entry["translation_handle"] = tinygltf::Value(static_cast<int>(track.translation_handle));
+        entry["rotation_handle"] = tinygltf::Value(static_cast<int>(track.rotation_handle));
+        entry["scale_handle"] = tinygltf::Value(static_cast<int>(track.scale_handle));
+        entry["compact_control_points"] = tinygltf::Value(track.compact_control_points);
+        tinygltf::Value::Array translation, rotation;
+        for (const float value : track.base_translation)
+            translation.emplace_back(static_cast<double>(value));
+        for (const float value : track.base_rotation_wxyz)
+            rotation.emplace_back(static_cast<double>(value));
+        entry["base_translation"] = tinygltf::Value(std::move(translation));
+        entry["base_rotation_wxyz"] = tinygltf::Value(std::move(rotation));
+        entry["base_scale"] = tinygltf::Value(static_cast<double>(track.base_scale));
+        entry["translation_control_points"] = number_array(track.translation_control_points);
+        entry["rotation_control_points"] = number_array(track.rotation_control_points);
+        entry["scale_control_points"] = number_array(track.scale_control_points);
+        result.emplace_back(std::move(entry));
+    }
+    return result;
+}
+
 struct Block {
     std::string type;
     size_t body = 0;
@@ -428,12 +466,14 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         legacy_clip.name = info.name;
         legacy_clip.channels = info.channels;
         legacy_clip.text_keys = info.text_keys;
+        legacy_clip.spline_tracks = info.spline_tracks;
         legacy_clip.unsupported_channel_count = info.unsupported_channel_count;
         legacy_clip.unsupported_channel_reasons = info.unsupported_channel_reasons;
         legacy_clip.start_time = info.start_time;
         legacy_clip.stop_time = info.stop_time;
         animations = nullptr;
     }
+    const size_t animation_count = animations ? animations->size() : 1;
     tinygltf::Value::Object scene_extras;
     scene_extras["source_type"] = tinygltf::Value("KF");
     scene_extras["format_family"] = tinygltf::Value(info.format_family);
@@ -446,9 +486,15 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         scene_unsupported_reasons.emplace_back(entry);
     }
     scene_extras["unsupported_channel_reasons"] = tinygltf::Value(scene_unsupported_reasons);
+    tinygltf::Value::Array scene_spline_tracks;
+    for (size_t i = 0; i < animation_count; ++i) {
+        const KFAnimation& clip = animations ? (*animations)[i] : legacy_clip;
+        const auto entries = spline_track_array(clip.spline_tracks, i);
+        scene_spline_tracks.insert(scene_spline_tracks.end(), entries.begin(), entries.end());
+    }
+    scene_extras["spline_tracks"] = tinygltf::Value(scene_spline_tracks);
     m.scenes[0].extras = tinygltf::Value(scene_extras);
     std::map<std::string, int> nodes_by_target;
-    const size_t animation_count = animations ? animations->size() : 1;
     for (size_t animation_index = 0; animation_index < animation_count; ++animation_index) {
         const KFAnimation& clip = animations ? (*animations)[animation_index] : legacy_clip;
         tinygltf::Animation anim;

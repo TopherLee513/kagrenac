@@ -4,6 +4,7 @@
  * @brief Parser and glTF sidecar exporter for KF animation data.
  */
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -58,10 +59,31 @@ struct KFTextKey {
     std::string text;
 };
 
+/** Parsed B-spline transform control data. These are control points, not sampled keys. */
+struct KFSplineTrack {
+    std::string target_name;
+    std::string interpolator_type;
+    float start_time = 0.0f;
+    float stop_time = 0.0f;
+    uint32_t control_point_count = 0;
+    uint32_t translation_handle = 0xffffffffu;
+    uint32_t rotation_handle = 0xffffffffu;
+    uint32_t scale_handle = 0xffffffffu;
+    std::array<float, 3> base_translation{};
+    std::array<float, 4> base_rotation_wxyz{1.0f, 0.0f, 0.0f, 0.0f};
+    float base_scale = 1.0f;
+    bool compact_control_points = false;
+    // Flat tuples in x/y/z, w/x/y/z, and scalar order respectively.
+    std::vector<float> translation_control_points;
+    std::vector<float> rotation_control_points;
+    std::vector<float> scale_control_points;
+};
+
 struct KFAnimation {
     std::string name;
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
+    std::vector<KFSplineTrack> spline_tracks;
     uint32_t unsupported_channel_count = 0;
     std::vector<std::pair<std::string, uint32_t>> unsupported_channel_reasons;
     float start_time = 0.0f;
@@ -76,6 +98,7 @@ struct KFInfo {
     std::string format_family;
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
+    std::vector<KFSplineTrack> spline_tracks;
     /** All TES4+ NiControllerSequence clips. Legacy top-level fields mirror the first clip. */
     std::vector<KFAnimation> animations;
     uint32_t unsupported_channel_count = 0;
