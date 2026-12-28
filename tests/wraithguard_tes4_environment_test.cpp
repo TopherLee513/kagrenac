@@ -22,18 +22,26 @@ int main() {
     first_overlay.layer = 1;
     first_overlay.alpha = true;
     first_overlay.alpha_vertices.push_back({662, 0.5f}); // global grid vertex (2,20)
+    first_overlay.alpha_vertices.push_back({663, 0.25f}); // adjacent vertex, different blend
     auto& second_overlay = land.layers.emplace_back();
     second_overlay.texture_id = 103;
     second_overlay.quadrant = 0;
     second_overlay.layer = 2;
     second_overlay.alpha = true;
     second_overlay.alpha_vertices.push_back({662, 0.5f});
+    second_overlay.alpha_vertices.push_back({663, 0.75f});
     second_overlay.alpha_vertices.push_back({1089, 1.0f}); // outside the 33x33 LAND grid
     const auto terrain_blend = wraithguard::tes4::resolve_land_quadrant_blend(land, 0);
     const auto& blended_vertex = terrain_blend.vertices[4 * 17 + 2].layers;
-    assert(blended_vertex[0].texture_id == 103 && close(blended_vertex[0].weight, 0.5f));
-    assert(blended_vertex[1].texture_id == 101 && close(blended_vertex[1].weight, 0.25f));
-    assert(blended_vertex[2].texture_id == 102 && close(blended_vertex[2].weight, 0.25f));
+    assert(blended_vertex[0].texture_id == 101 && close(blended_vertex[0].weight, 0.25f));
+    assert(blended_vertex[1].texture_id == 102 && close(blended_vertex[1].weight, 0.25f));
+    assert(blended_vertex[2].texture_id == 103 && close(blended_vertex[2].weight, 0.5f));
+    const auto& adjacent_blend = terrain_blend.vertices[4 * 17 + 3].layers;
+    for (std::size_t slot = 0; slot < 3; ++slot)
+        assert(adjacent_blend[slot].texture_id == blended_vertex[slot].texture_id);
+    assert(close(adjacent_blend[0].weight, 0.1875f));
+    assert(close(adjacent_blend[1].weight, 0.0625f));
+    assert(close(adjacent_blend[2].weight, 0.75f));
     assert(terrain_blend.invalid_vertex_indices == 1);
     assert(wraithguard::tes4::resolve_land_quadrant_blend(land, 4).invalid_vertex_indices == 1);
 

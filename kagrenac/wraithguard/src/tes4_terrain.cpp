@@ -34,6 +34,15 @@ TerrainQuadrantBlend resolve_land_quadrant_blend(
     });
     const auto fallback_texture = base ? base->texture_id
         : land.textures.empty() ? keening::tes4::FormID{0} : land.textures.front();
+    std::vector<keening::tes4::FormID> texture_order;
+    if (fallback_texture != 0) texture_order.push_back(fallback_texture);
+    for (const auto* overlay : overlays) {
+        if (std::find(texture_order.begin(), texture_order.end(), overlay->texture_id) ==
+            texture_order.end())
+            texture_order.push_back(overlay->texture_id);
+    }
+    if (texture_order.size() > land_max_vertex_layers)
+        texture_order.resize(land_max_vertex_layers);
     std::vector<std::map<uint16_t, float>> opacity_by_position;
     opacity_by_position.reserve(overlays.size());
     for (const auto* overlay : overlays) {
@@ -68,24 +77,25 @@ TerrainQuadrantBlend resolve_land_quadrant_blend(
                 weights[overlay->texture_id] += opacity;
             }
 
-            std::vector<TerrainTextureWeight> contributors;
-            contributors.reserve(weights.size());
-            for (const auto& [texture_id, weight] : weights) {
-                if (weight > 0.00001f) contributors.push_back({texture_id, weight});
-            }
-            std::stable_sort(contributors.begin(), contributors.end(), [](const auto& left, const auto& right) {
-                return left.weight > right.weight;
-            });
-            if (contributors.size() > land_max_vertex_layers) {
-                result.truncated_vertex_layers += contributors.size() - land_max_vertex_layers;
-                contributors.resize(land_max_vertex_layers);
-            }
+            std::array<float, land_max_vertex_layers> stable_weights{};
             float total = 0.0f;
-            for (const auto& contributor : contributors) total += contributor.weight;
+            for (std::size_t slot = 0; slot < texture_order.size(); ++slot) {
+                const auto weight = weights.find(texture_order[slot]);
+                if (weight != weights.end() && weight->second > 0.00001f) {
+                    stable_weights[slot] = weight->second;
+                    total += weight->second;
+                }
+            }
+            for (const auto& [texture_id, weight] : weights) {
+                if (weight <= 0.00001f) continue;
+                if (std::find(texture_order.begin(), texture_order.end(), texture_id) ==
+                    texture_order.end())
+                    ++result.truncated_vertex_layers;
+            }
             if (total > 0.00001f) {
-                for (std::size_t i = 0; i < contributors.size(); ++i) {
-                    contributors[i].weight /= total;
-                    result.vertices[local_index].layers[i] = contributors[i];
+                for (std::size_t slot = 0; slot < texture_order.size(); ++slot) {
+                    result.vertices[local_index].layers[slot] = {
+                        texture_order[slot], stable_weights[slot] / total};
                 }
             }
         }
