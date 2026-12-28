@@ -60,6 +60,64 @@ int main() {
     source.related_water_ids = {0x01000045, 0x01000046, 0x01000047};
     world.waters_by_id[source.form_id] = &source;
 
+    auto& weather_source = world.weathers.emplace_back();
+    weather_source.form_id = 0x01000050;
+    weather_source.editor_id = "RainyDay";
+    weather_source.image_space_modifiers = {1, 2, 3, 4};
+    weather_source.cloud_textures = {"cloud0.dds", "cloud1.dds", "cloud2.dds", "cloud3.dds"};
+    weather_source.cloud_layer_speeds = {0, 51, 128, 255};
+    weather_source.cloud_layer_colors[2][1] = {25, 50, 75, 100};
+    weather_source.time_of_day_colors[4][2] = {125, 150, 175, 200};
+    weather_source.fog = {10.0f, 20.0f, 30.0f, 40.0f, 0.5f, 0.75f};
+    weather_source.wind_speed = 80;
+    weather_source.lower_cloud_speed = 12;
+    weather_source.upper_cloud_speed = 24;
+    weather_source.transition_delta = 32;
+    weather_source.sun_glare = 40;
+    weather_source.sun_damage = 48;
+    weather_source.precipitation_fade_in = 56;
+    weather_source.precipitation_fade_out = 64;
+    weather_source.lightning_fade_in = 72;
+    weather_source.lightning_fade_out = 80;
+    weather_source.lightning_frequency = 88;
+    weather_source.classification = 3;
+    weather_source.lightning_color = {200, 180, 160};
+    weather_source.sounds = {{0x01000051, 1}, {0x01000052, 3}};
+    world.weathers_by_id[weather_source.form_id] = &weather_source;
+
+    auto& climate_source = world.climates.emplace_back();
+    climate_source.form_id = 0x01000060;
+    climate_source.editor_id = "Temperate";
+    climate_source.weather = {{weather_source.form_id, 65, 0}, {0x01000099, 35, 0x01000098}};
+    climate_source.sun_texture = "textures/sun.dds";
+    climate_source.sun_glare_texture = "textures/glare.dds";
+    climate_source.timing = {5, 7, 18, 20, 12, 8};
+    world.climates_by_id[climate_source.form_id] = &climate_source;
+
+    const auto weather = wraithguard::tes4::resolve_weather(world, weather_source.form_id);
+    assert(weather.has_value());
+    assert(weather->form_id == weather_source.form_id && weather->editor_id == "RainyDay");
+    assert(weather->image_space_modifiers == (std::array<uint32_t, 4>{1, 2, 3, 4}));
+    assert(weather->cloud_textures == weather_source.cloud_textures);
+    assert(close(weather->cloud_layer_speeds[2], 128.0f / 2550.0f));
+    assert(close(weather->cloud_layer_colors[2][1].r, 25.0f / 255.0f));
+    assert(close(weather->cloud_layer_colors[2][1].a, 100.0f / 255.0f));
+    assert(close(weather->time_of_day_colors[4][2].b, 175.0f / 255.0f));
+    assert(weather->fog == weather_source.fog && weather->wind_speed == 80);
+    assert(weather->precipitation_fade_in == 56 && weather->lightning_frequency == 88);
+    assert(close(weather->lightning_color.g, 180.0f / 255.0f));
+    assert(weather->sounds.size() == 2 && weather->sounds[1].sound_id == 0x01000052
+        && weather->sounds[1].type == 3);
+    const auto climate = wraithguard::tes4::resolve_climate(world, climate_source.form_id);
+    assert(climate.has_value() && climate->editor_id == "Temperate");
+    assert(climate->weather.size() == 2 && climate->weather[0].resolved
+        && climate->weather[0].chance == 65 && !climate->weather[1].resolved);
+    assert(climate->sun_texture == "textures/sun.dds"
+        && climate->sun_glare_texture == "textures/glare.dds"
+        && climate->timing == (std::array<uint8_t, 6>{5, 7, 18, 20, 12, 8}));
+    assert(!wraithguard::tes4::resolve_weather(world, 0));
+    assert(!wraithguard::tes4::resolve_climate(world, 0x01000099));
+
     const auto surface = wraithguard::tes4::resolve_water_surface(world, source.form_id);
     assert(surface.has_value());
     assert(surface->form_id == source.form_id && surface->editor_id == "WastelandWater");

@@ -10,6 +10,7 @@ and the linked game and library checklists.
 
 - Correct TES3 dialogue association: preserve INFO `INAM` as its unique response ID and attach the INFO to the preceding DIAL topic. Journal INFO IDs and parent journal topics are distinct too; Keening now builds the expected ordered topic and QUST journal indexes.
 - Calculate portable TES3 inventory encumbrance from stack weights, Strength × 5 base capacity, and explicit Burden/Feather magnitudes; runtime player-state/effect hookup remains pending.
+- Resolve TES4-family climate and weather records into portable Wraithguard data for Oblivion, Fallout 3, and New Vegas, retaining weather palettes, fog, clouds, sounds, climate chances, and timing for future runtime sky control.
 - Evaluate TES3 INFO response SCVR conditions in Wraithguard when the caller
   supplies the relevant global, speaker-local, function, journal, inventory,
   and death-count context. Numeric comparisons support all six operators;
