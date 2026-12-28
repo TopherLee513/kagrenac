@@ -117,4 +117,36 @@ std::optional<WaterSurfaceDescription> resolve_water_surface(
     return result;
 }
 
+std::optional<CellEnvironmentDescription> resolve_cell_environment(
+    const keening::tes4::WorldData& world, keening::tes4::FormID cell_form_id) {
+    const auto cell_found = world.cells_by_id.find(cell_form_id);
+    if (cell_form_id == 0 || cell_found == world.cells_by_id.end() || cell_found->second == nullptr)
+        return std::nullopt;
+
+    const auto& cell = *cell_found->second;
+    CellEnvironmentDescription result;
+    result.cell_form_id = cell.form_id;
+    result.worldspace_form_id = cell.worldspace_id;
+    result.interior = cell.is_interior;
+    result.has_water = cell.has_water;
+    result.water_height = cell.water_height;
+    result.ambient_color = cell.ambient_color;
+    result.sunlight_color = cell.sunlight_color;
+    result.fog_color = cell.fog_color;
+    result.fog_near = cell.fog_near;
+    result.fog_far = cell.fog_far;
+    result.fog_power = cell.fog_power;
+
+    const keening::tes4::WorldspaceRecord* worldspace = nullptr;
+    if (const auto found = world.worldspaces_by_id.find(cell.worldspace_id);
+        found != world.worldspaces_by_id.end()) worldspace = found->second;
+    result.climate_form_id = cell.climate_id != 0 ? cell.climate_id
+        : worldspace ? worldspace->climate_id : 0;
+    result.water_form_id = cell.water_type_id != 0 ? cell.water_type_id
+        : worldspace ? worldspace->water_type_id : 0;
+    result.climate = resolve_climate(world, result.climate_form_id);
+    result.water = resolve_water_surface(world, result.water_form_id);
+    return result;
+}
+
 } // namespace wraithguard::tes4

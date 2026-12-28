@@ -89,8 +89,29 @@ struct WaterSurfaceDescription {
     std::array<uint32_t, 3> related_water_ids{};
 };
 
+/** Resolved environment selectors and CELL lighting/fog for a TES4-family cell. */
+struct CellEnvironmentDescription {
+    uint32_t cell_form_id = 0;
+    uint32_t worldspace_form_id = 0;
+    uint32_t climate_form_id = 0;
+    uint32_t water_form_id = 0;
+    bool interior = true;
+    bool has_water = false;
+    float water_height = 0.0f;
+    uint32_t ambient_color = 0;
+    uint32_t sunlight_color = 0;
+    uint32_t fog_color = 0;
+    float fog_near = 0.0f;
+    float fog_far = 0.0f;
+    float fog_power = 0.0f;
+    std::optional<ClimateDescription> climate;
+    std::optional<WaterSurfaceDescription> water;
+};
+
 /** Resolve a CELL's WATR FormID into portable visual and gameplay properties. */
 std::optional<WaterSurfaceDescription> resolve_water_surface(
     const keening::tes4::WorldData& world, keening::tes4::FormID water_form_id);
+[[nodiscard]] std::optional<CellEnvironmentDescription> resolve_cell_environment(
+    const keening::tes4::WorldData& world, keening::tes4::FormID cell_form_id);
 
 } // namespace wraithguard::tes4

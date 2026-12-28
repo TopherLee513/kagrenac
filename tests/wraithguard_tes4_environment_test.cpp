@@ -94,6 +94,25 @@ int main() {
     climate_source.timing = {5, 7, 18, 20, 12, 8};
     world.climates_by_id[climate_source.form_id] = &climate_source;
 
+    auto& worldspace = world.worldspaces.emplace_back();
+    worldspace.form_id = 0x01000070;
+    worldspace.climate_id = climate_source.form_id;
+    worldspace.water_type_id = source.form_id;
+    world.worldspaces_by_id[worldspace.form_id] = &worldspace;
+    auto& cell = world.cells.emplace_back();
+    cell.form_id = 0x01000080;
+    cell.worldspace_id = worldspace.form_id;
+    cell.is_interior = false;
+    cell.has_water = true;
+    cell.water_height = 64.0f;
+    cell.ambient_color = 0x102030;
+    cell.sunlight_color = 0x405060;
+    cell.fog_color = 0x708090;
+    cell.fog_near = 100.0f;
+    cell.fog_far = 900.0f;
+    cell.fog_power = 0.65f;
+    world.cells_by_id[cell.form_id] = &cell;
+
     const auto weather = wraithguard::tes4::resolve_weather(world, weather_source.form_id);
     assert(weather.has_value());
     assert(weather->form_id == weather_source.form_id && weather->editor_id == "RainyDay");
@@ -117,6 +136,18 @@ int main() {
         && climate->timing == (std::array<uint8_t, 6>{5, 7, 18, 20, 12, 8}));
     assert(!wraithguard::tes4::resolve_weather(world, 0));
     assert(!wraithguard::tes4::resolve_climate(world, 0x01000099));
+    const auto cell_environment = wraithguard::tes4::resolve_cell_environment(world, cell.form_id);
+    assert(cell_environment.has_value() && !cell_environment->interior);
+    assert(cell_environment->climate_form_id == climate_source.form_id
+        && cell_environment->water_form_id == source.form_id);
+    assert(cell_environment->climate.has_value() && cell_environment->water.has_value());
+    assert(cell_environment->has_water && cell_environment->water_height == 64.0f);
+    assert(cell_environment->ambient_color == 0x102030
+        && cell_environment->sunlight_color == 0x405060
+        && cell_environment->fog_color == 0x708090);
+    assert(cell_environment->fog_near == 100.0f && cell_environment->fog_far == 900.0f
+        && cell_environment->fog_power == 0.65f);
+    assert(!wraithguard::tes4::resolve_cell_environment(world, 0x01000099));
 
     const auto surface = wraithguard::tes4::resolve_water_surface(world, source.form_id);
     assert(surface.has_value());

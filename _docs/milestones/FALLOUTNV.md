@@ -15,7 +15,7 @@ below. Wraithguard asks for New Vegas when those differences must apply.
 - [x] Reuse the shared FO3/FNV Wraithguard NAVM resolver for triangle vertices, edge topology, door links, and external NAVM links. Synthetic shared-layout fixtures pass; New Vegas retail NAVM data has not yet been audited. Schema: [FNV NAVM](https://tes5edit.github.io/fopdoc/FalloutNV/Records/NAVM.html).
 - [x] Parse installed `FalloutNV.esm` CELL and LAND bodies through Keening's TES4-family parser: 30,497/30,497 CELL and 29,363/29,363 LAND records typed successfully. One retail LAND has a valid zlib/DEFLATE stream but an invalid Adler-32 trailer; Keening now retries raw DEFLATE only for FNV and verifies complete input consumption and exact declared output size.
 - [x] Audit the installed master world/terrain indexes: 14/14 WRLD and 89/89 LTEX records typed successfully. This checks typed record counts, not terrain-world joins or rendered texture coverage.
-- [x] Reuse the shared FO3/TES4 WTHR and CLMT portable Wraithguard resolver for New Vegas climate/weather records; verify the shared field adapter with synthetic data. Retail FNV weather record/value audits and runtime sky/weather behavior remain open.
+- [x] Reuse the shared TES4 CELL environment resolver for New Vegas: CELL climate/water overrides with WRLD defaults, plus portable WTHR/CLMT palette, chance, sound, and timing data. Shared synthetic tests pass; retail FNV weather value audits and runtime sky/weather behavior remain open.
 
 ## Foundation
 
