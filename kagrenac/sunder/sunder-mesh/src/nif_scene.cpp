@@ -413,6 +413,35 @@ bool Scene::parse(Document& document, std::string& error) {
                 // Havok payload as a fake NiNode. For scene objects require the
                 // semantic decoder and all object references to validate too.
                 // Then check several following blocks before trusting a boundary.
+                Scene boundary_probe;
+                boundary_probe.document_ = &document;
+                boundary_probe.nodes_.resize(n);
+                boundary_probe.integer_extra_data_.resize(n);
+                boundary_probe.next_extra_data_.resize(n, -1);
+                boundary_probe.geometry_by_block_.resize(n, -1);
+                boundary_probe.material_by_block_.resize(n, -1);
+                boundary_probe.texture_by_block_.resize(n, -1);
+                boundary_probe.skin_by_block_.resize(n, -1);
+                const auto reset_boundary_probe = [&](uint32_t candidate_index) {
+                    boundary_probe.nodes_[candidate_index] = Node{};
+                    boundary_probe.integer_extra_data_[candidate_index] = 0;
+                    boundary_probe.next_extra_data_[candidate_index] = -1;
+                    boundary_probe.geometry_by_block_[candidate_index] = -1;
+                    boundary_probe.material_by_block_[candidate_index] = -1;
+                    boundary_probe.texture_by_block_[candidate_index] = -1;
+                    boundary_probe.skin_by_block_[candidate_index] = -1;
+                    boundary_probe.diagnostics_.erase(candidate_index);
+                    boundary_probe.geometries_.clear();
+                    boundary_probe.materials_.clear();
+                    boundary_probe.textures_.clear();
+                    boundary_probe.skins_.clear();
+                    boundary_probe.controllers_.clear();
+                    boundary_probe.lights_.clear();
+                    boundary_probe.cameras_.clear();
+                    boundary_probe.base_texture_by_property_.clear();
+                    boundary_probe.alpha_by_property_.clear();
+                    boundary_probe.uv_set_by_property_.clear();
+                };
                 const auto parse_boundary_candidate = [&](uint32_t candidate_index,
                                                            const std::string& candidate_type,
                                                            size_t candidate_offset,
@@ -450,21 +479,13 @@ bool Scene::parse(Document& document, std::string& error) {
                         // are useful for opaque blocks, but can be shorter than
                         // retail Bethesda semantic layouts and leave the next
                         // block probe starting inside the current block.
-                        Scene probe;
-                        probe.document_ = &document;
-                        probe.nodes_.resize(n);
-                        probe.integer_extra_data_.resize(n);
-                        probe.next_extra_data_.resize(n, -1);
-                        probe.geometry_by_block_.resize(n, -1);
-                        probe.material_by_block_.resize(n, -1);
-                        probe.texture_by_block_.resize(n, -1);
-                        probe.skin_by_block_.resize(n, -1);
+                        reset_boundary_probe(candidate_index);
                         Reader semantic = document.reader(candidate_offset);
                         std::string semantic_error;
-                        if (probe.parse_bethesda_block(candidate_index, candidate_type,
-                                                       semantic, semantic_error)) {
+                        if (boundary_probe.parse_bethesda_block(candidate_index, candidate_type,
+                                                               semantic, semantic_error)) {
                             if (is_node_type(candidate_type) || is_geometry_type(candidate_type)) {
-                                const Node& object = probe.nodes_[candidate_index];
+                                const Node& object = boundary_probe.nodes_[candidate_index];
                                 const auto valid_reference = [n](int32_t reference) {
                                     return reference == -1 ||
                                         (reference >= 0 && static_cast<size_t>(reference) < n);

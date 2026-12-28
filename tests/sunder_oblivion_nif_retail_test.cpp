@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -47,7 +48,10 @@ int main(int argc, char** argv) {
     const auto paths = archive->list_files();
     std::vector<std::string> selected;
     const bool stratified = argc >= 4 && std::string(argv[2]) == "--stratified";
+    const bool ranged = argc >= 5 && std::string(argv[2]) == "--range";
     std::filesystem::path output_directory;
+    size_t range_first = 0;
+    size_t range_total = 0;
     if (stratified) {
         const size_t sample_count = static_cast<size_t>(std::stoul(argv[3]));
         if (argc >= 5) output_directory = argv[4];
@@ -70,6 +74,28 @@ int main(int argc, char** argv) {
         }
         std::cout << "Stratified NIF sample: " << selected.size() << '/' << nif_paths.size()
                   << " from " << argv[1] << '\n';
+    } else if (ranged) {
+        const size_t first = static_cast<size_t>(std::stoul(argv[3]));
+        const size_t count = static_cast<size_t>(std::stoul(argv[4]));
+        if (argc >= 6) output_directory = argv[5];
+        std::vector<std::string> nif_paths;
+        for (const auto& path : paths) {
+            if (path_lower(path).ends_with(".nif")) nif_paths.push_back(path);
+        }
+        std::sort(nif_paths.begin(), nif_paths.end(), [](const auto& a, const auto& b) {
+            return path_lower(a) < path_lower(b);
+        });
+        if (count == 0 || first >= nif_paths.size() || count > nif_paths.size() - first) {
+            std::cerr << "Invalid NIF range " << first << "+" << count << " for "
+                      << nif_paths.size() << " retail NIF paths.\n";
+            return 2;
+        }
+        selected.assign(nif_paths.begin() + static_cast<std::ptrdiff_t>(first),
+                        nif_paths.begin() + static_cast<std::ptrdiff_t>(first + count));
+        range_first = first;
+        range_total = nif_paths.size();
+        std::cout << "NIF range: " << first << ".." << (first + count - 1)
+                  << " of " << nif_paths.size() << " from " << argv[1] << '\n';
     } else if (argc >= 4 && std::string(argv[2]) == "--entry") {
         const std::string requested = path_lower(argv[3]);
         const auto found = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
@@ -104,6 +130,10 @@ int main(int argc, char** argv) {
     size_t failures = 0;
     size_t index = 0;
     for (const auto& path : selected) {
+        if (ranged) {
+            std::cerr << "Auditing " << (range_first + index + 1) << '/' << range_total
+                      << ": " << path << '\n' << std::flush;
+        }
         auto stream = archive->open_entry(path);
         if (!stream || !stream->good()) {
             std::cerr << "Could not read archive entry: " << path << '\n';
