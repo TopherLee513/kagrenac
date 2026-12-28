@@ -355,6 +355,92 @@ bool parse_float_interpolator(nif::Document& document, uint32_t block_index,
     return read_float_keys(data_reader, track.keys, track.interpolation, error);
 }
 
+bool parse_point3_interpolator(nif::Document& document, uint32_t block_index,
+                               std::string target_name, KFPoint3Track& track,
+                               std::string& error) {
+    const auto& block = document.blocks()[block_index];
+    track.target_name = std::move(target_name);
+    track.interpolator_type = block.type;
+    auto reader = document.reader(block.data_offset, block.data_size);
+    nif::Vector3 base;
+    int32_t data_ref = -1;
+    if (!reader.vec3(base) || !reader.i32(data_ref)) {
+        error = reader.error();
+        return false;
+    }
+    if (!std::isfinite(base.x) || !std::isfinite(base.y) || !std::isfinite(base.z)) {
+        error = "non-finite KF point-interpolator base value";
+        return false;
+    }
+    track.base_value = {base.x, base.y, base.z};
+    if (data_ref == -1) return true;
+    if (data_ref < 0 || static_cast<size_t>(data_ref) >= document.blocks().size()) {
+        error = "invalid KF point-data reference";
+        return false;
+    }
+    const auto& data_block = document.blocks()[static_cast<size_t>(data_ref)];
+    if (data_block.type != "NiPosData") {
+        error = "KF point-data reference targets " + data_block.type;
+        return false;
+    }
+    auto data_reader = document.reader(data_block.data_offset, data_block.data_size);
+    return read_vec3_keys(data_reader, track.keys, track.interpolation, error);
+}
+
+bool parse_bool_interpolator(nif::Document& document, uint32_t block_index,
+                             std::string target_name, KFBoolTrack& track,
+                             std::string& error) {
+    const auto& block = document.blocks()[block_index];
+    track.target_name = std::move(target_name);
+    track.interpolator_type = block.type;
+    auto reader = document.reader(block.data_offset, block.data_size);
+    int32_t data_ref = -1;
+    if (!reader.boolean(track.base_value, document.version() < 0x04010001u) ||
+        !reader.i32(data_ref)) {
+        error = reader.error();
+        return false;
+    }
+    if (data_ref == -1) return true;
+    if (data_ref < 0 || static_cast<size_t>(data_ref) >= document.blocks().size()) {
+        error = "invalid KF boolean-data reference";
+        return false;
+    }
+    const auto& data_block = document.blocks()[static_cast<size_t>(data_ref)];
+    if (data_block.type != "NiBoolData") {
+        error = "KF boolean-data reference targets " + data_block.type;
+        return false;
+    }
+    auto data_reader = document.reader(data_block.data_offset, data_block.data_size);
+    uint32_t count = 0;
+    if (!data_reader.u32(count) || count > MAX_KF_KEYS) {
+        error = data_reader.error().empty() ? "invalid KF boolean-key count" : data_reader.error();
+        return false;
+    }
+    if (count == 0) return true;
+    if (!data_reader.u32(track.interpolation) ||
+        (track.interpolation != 1 && track.interpolation != 5)) {
+        error = data_reader.error().empty() ? "invalid KF boolean interpolation" : data_reader.error();
+        return false;
+    }
+    track.keys.clear();
+    track.keys.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        KFBoolKey key;
+        uint8_t value = 0;
+        if (!data_reader.f32(key.time) || !data_reader.u8(value)) {
+            error = data_reader.error();
+            return false;
+        }
+        if (!std::isfinite(key.time)) {
+            error = "non-finite KF boolean-key time";
+            return false;
+        }
+        key.value = value != 0;
+        track.keys.push_back(key);
+    }
+    return true;
+}
+
 float sample_keys(const std::vector<KFKeyFloat>& keys, uint32_t interpolation, float time) {
     if (keys.empty()) return 0.0f;
     if (keys.size() == 1 || time <= keys.front().time) return keys.front().value;
@@ -677,6 +763,29 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
                     record_unsupported_channel(clip_info, "parsed_float_track_not_sampled");
                     continue;
                 }
+                if (interpolator_block.type == "NiPoint3Interpolator") {
+                    KFPoint3Track point_track;
+                    if (!parse_point3_interpolator(document, static_cast<uint32_t>(track.interpolator),
+                                                   std::move(track.target_name), point_track, error)) {
+                        error = "invalid KF point interpolator: " + error;
+                        return false;
+                    }
+                    clip_info.point3_tracks.push_back(std::move(point_track));
+                    record_unsupported_channel(clip_info, "parsed_point3_track_not_sampled");
+                    continue;
+                }
+                if (interpolator_block.type == "NiBoolInterpolator" ||
+                    interpolator_block.type == "NiBoolTimelineInterpolator") {
+                    KFBoolTrack bool_track;
+                    if (!parse_bool_interpolator(document, static_cast<uint32_t>(track.interpolator),
+                                                 std::move(track.target_name), bool_track, error)) {
+                        error = "invalid KF boolean interpolator: " + error;
+                        return false;
+                    }
+                    clip_info.bool_tracks.push_back(std::move(bool_track));
+                    record_unsupported_channel(clip_info, "parsed_boolean_track_not_sampled");
+                    continue;
+                }
                 record_unsupported_channel(clip_info,
                     "unsupported_interpolator_type:" + interpolator_block.type);
                 continue;
@@ -732,6 +841,14 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
             if (!track.keys.empty() && std::isfinite(track.keys.back().time))
                 clip_info.stop_time = std::max(clip_info.stop_time, track.keys.back().time);
         }
+        for (const auto& track : clip_info.point3_tracks) {
+            if (!track.keys.empty() && std::isfinite(track.keys.back().time))
+                clip_info.stop_time = std::max(clip_info.stop_time, track.keys.back().time);
+        }
+        for (const auto& track : clip_info.bool_tracks) {
+            if (!track.keys.empty() && std::isfinite(track.keys.back().time))
+                clip_info.stop_time = std::max(clip_info.stop_time, track.keys.back().time);
+        }
         for (const auto& key : clip_info.text_keys)
             clip_info.stop_time = std::max(clip_info.stop_time, key.time);
 
@@ -741,6 +858,8 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
         animation.text_keys = std::move(clip_info.text_keys);
         animation.spline_tracks = std::move(clip_info.spline_tracks);
         animation.float_tracks = std::move(clip_info.float_tracks);
+        animation.bool_tracks = std::move(clip_info.bool_tracks);
+        animation.point3_tracks = std::move(clip_info.point3_tracks);
         animation.unsupported_channel_count = clip_info.unsupported_channel_count;
         animation.unsupported_channel_reasons = std::move(clip_info.unsupported_channel_reasons);
         animation.start_time = clip_info.start_time;
@@ -751,6 +870,8 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
             info.text_keys = animation.text_keys;
             info.spline_tracks = animation.spline_tracks;
             info.float_tracks = animation.float_tracks;
+            info.bool_tracks = animation.bool_tracks;
+            info.point3_tracks = animation.point3_tracks;
             info.start_time = animation.start_time;
             info.stop_time = animation.stop_time;
         }

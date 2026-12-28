@@ -100,6 +100,62 @@ tinygltf::Value::Array float_track_array(const std::vector<KFFloatTrack>& tracks
     return result;
 }
 
+tinygltf::Value::Array bool_track_array(const std::vector<KFBoolTrack>& tracks,
+                                        size_t animation_index) {
+    tinygltf::Value::Array result;
+    for (const auto& track : tracks) {
+        tinygltf::Value::Object entry;
+        entry["animation_index"] = tinygltf::Value(static_cast<int>(animation_index));
+        entry["target_name"] = tinygltf::Value(track.target_name);
+        entry["interpolator_type"] = tinygltf::Value(track.interpolator_type);
+        entry["base_value"] = tinygltf::Value(track.base_value);
+        entry["interpolation"] = tinygltf::Value(static_cast<int>(track.interpolation));
+        tinygltf::Value::Array keys;
+        for (const auto& key : track.keys) {
+            tinygltf::Value::Object key_entry;
+            key_entry["time"] = tinygltf::Value(static_cast<double>(key.time));
+            key_entry["value"] = tinygltf::Value(key.value);
+            keys.emplace_back(std::move(key_entry));
+        }
+        entry["keys"] = tinygltf::Value(std::move(keys));
+        result.emplace_back(std::move(entry));
+    }
+    return result;
+}
+
+tinygltf::Value::Array point3_track_array(const std::vector<KFPoint3Track>& tracks,
+                                          size_t animation_index) {
+    tinygltf::Value::Array result;
+    for (const auto& track : tracks) {
+        tinygltf::Value::Object entry;
+        entry["animation_index"] = tinygltf::Value(static_cast<int>(animation_index));
+        entry["target_name"] = tinygltf::Value(track.target_name);
+        entry["interpolator_type"] = tinygltf::Value(track.interpolator_type);
+        entry["interpolation"] = tinygltf::Value(static_cast<int>(track.interpolation));
+        tinygltf::Value::Array base;
+        for (const float value : track.base_value) base.emplace_back(static_cast<double>(value));
+        entry["base_value"] = tinygltf::Value(std::move(base));
+        tinygltf::Value::Array keys;
+        for (const auto& key : track.keys) {
+            tinygltf::Value::Object key_entry;
+            key_entry["time"] = tinygltf::Value(static_cast<double>(key.time));
+            key_entry["value"] = tinygltf::Value(tinygltf::Value::Array{
+                tinygltf::Value(static_cast<double>(key.x)),
+                tinygltf::Value(static_cast<double>(key.y)),
+                tinygltf::Value(static_cast<double>(key.z))});
+            key_entry["forward"] = number_array({key.forward[0], key.forward[1], key.forward[2]});
+            key_entry["backward"] = number_array({key.backward[0], key.backward[1], key.backward[2]});
+            key_entry["tension"] = tinygltf::Value(static_cast<double>(key.tension));
+            key_entry["bias"] = tinygltf::Value(static_cast<double>(key.bias));
+            key_entry["continuity"] = tinygltf::Value(static_cast<double>(key.continuity));
+            keys.emplace_back(std::move(key_entry));
+        }
+        entry["keys"] = tinygltf::Value(std::move(keys));
+        result.emplace_back(std::move(entry));
+    }
+    return result;
+}
+
 struct Block {
     std::string type;
     size_t body = 0;
@@ -500,6 +556,8 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         legacy_clip.text_keys = info.text_keys;
         legacy_clip.spline_tracks = info.spline_tracks;
         legacy_clip.float_tracks = info.float_tracks;
+        legacy_clip.bool_tracks = info.bool_tracks;
+        legacy_clip.point3_tracks = info.point3_tracks;
         legacy_clip.unsupported_channel_count = info.unsupported_channel_count;
         legacy_clip.unsupported_channel_reasons = info.unsupported_channel_reasons;
         legacy_clip.start_time = info.start_time;
@@ -521,15 +579,23 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     scene_extras["unsupported_channel_reasons"] = tinygltf::Value(scene_unsupported_reasons);
     tinygltf::Value::Array scene_spline_tracks;
     tinygltf::Value::Array scene_float_tracks;
+    tinygltf::Value::Array scene_bool_tracks;
+    tinygltf::Value::Array scene_point3_tracks;
     for (size_t i = 0; i < animation_count; ++i) {
         const KFAnimation& clip = animations ? (*animations)[i] : legacy_clip;
         const auto entries = spline_track_array(clip.spline_tracks, i);
         scene_spline_tracks.insert(scene_spline_tracks.end(), entries.begin(), entries.end());
         const auto scalar_entries = float_track_array(clip.float_tracks, i);
         scene_float_tracks.insert(scene_float_tracks.end(), scalar_entries.begin(), scalar_entries.end());
+        const auto bool_entries = bool_track_array(clip.bool_tracks, i);
+        scene_bool_tracks.insert(scene_bool_tracks.end(), bool_entries.begin(), bool_entries.end());
+        const auto point3_entries = point3_track_array(clip.point3_tracks, i);
+        scene_point3_tracks.insert(scene_point3_tracks.end(), point3_entries.begin(), point3_entries.end());
     }
     scene_extras["spline_tracks"] = tinygltf::Value(scene_spline_tracks);
     scene_extras["float_tracks"] = tinygltf::Value(scene_float_tracks);
+    scene_extras["bool_tracks"] = tinygltf::Value(scene_bool_tracks);
+    scene_extras["point3_tracks"] = tinygltf::Value(scene_point3_tracks);
     m.scenes[0].extras = tinygltf::Value(scene_extras);
     std::map<std::string, int> nodes_by_target;
     for (size_t animation_index = 0; animation_index < animation_count; ++animation_index) {

@@ -33,6 +33,10 @@ Godowind owns its Godot project and UI/runtime presentation.
   node names and return clip/track/node indices to portable consumers. Missing
   targets produce diagnostics. Sunder retains the basis handles and control
   points; basis evaluation, Godot playback, and actor validation remain open.
+- [x] Keep parsed TES4+ scalar, boolean, and point-vector animation data in the
+  engine-neutral `PreparedAnimation` through its owned `sunder::KFInfo`. These
+  tracks are available to consumers but do not yet have property-specific
+  bindings or runtime playback behavior.
 - [x] Keep Wraithguard core, TES3, and TES4-family sources in separate CMake
   object/archive targets and keep the Godot adapter as an optional subproject.
   Portable family builds therefore avoid compiling Godot adapter code; a

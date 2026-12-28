@@ -92,12 +92,35 @@ struct KFFloatTrack {
     std::vector<KFKeyFloat> keys;
 };
 
+struct KFBoolKey {
+    float time = 0.0f;
+    bool value = false;
+};
+
+struct KFBoolTrack {
+    std::string target_name;
+    std::string interpolator_type;
+    bool base_value = false;
+    uint32_t interpolation = 5;
+    std::vector<KFBoolKey> keys;
+};
+
+struct KFPoint3Track {
+    std::string target_name;
+    std::string interpolator_type;
+    std::array<float, 3> base_value{};
+    uint32_t interpolation = 1;
+    std::vector<KFKeyVec3> keys;
+};
+
 struct KFAnimation {
     std::string name;
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
     std::vector<KFSplineTrack> spline_tracks;
     std::vector<KFFloatTrack> float_tracks;
+    std::vector<KFBoolTrack> bool_tracks;
+    std::vector<KFPoint3Track> point3_tracks;
     uint32_t unsupported_channel_count = 0;
     std::vector<std::pair<std::string, uint32_t>> unsupported_channel_reasons;
     float start_time = 0.0f;
@@ -114,6 +137,8 @@ struct KFInfo {
     std::vector<KFTextKey> text_keys;
     std::vector<KFSplineTrack> spline_tracks;
     std::vector<KFFloatTrack> float_tracks;
+    std::vector<KFBoolTrack> bool_tracks;
+    std::vector<KFPoint3Track> point3_tracks;
     /** All TES4+ NiControllerSequence clips. Legacy top-level fields mirror the first clip. */
     std::vector<KFAnimation> animations;
     uint32_t unsupported_channel_count = 0;
