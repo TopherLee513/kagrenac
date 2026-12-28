@@ -337,6 +337,10 @@ void GodowindRuntime::_bind_methods() {
                          &GodowindRuntime::bake_keening_world_cache, DEFVAL(String()));
     ClassDB::bind_method(D_METHOD("load_terrain_data", "selected_plugins"), &GodowindRuntime::load_terrain_data,
                          DEFVAL(godot::PackedStringArray()));
+    ClassDB::bind_method(D_METHOD("get_tes4_cell_environment", "cell_form_id"),
+        &GodowindRuntime::get_tes4_cell_environment);
+    ClassDB::bind_method(D_METHOD("get_tes4_weather_data", "weather_form_id"),
+        &GodowindRuntime::get_tes4_weather_data);
     ClassDB::bind_method(D_METHOD("open_bsa", "bsa_filename"), &GodowindRuntime::open_bsa, DEFVAL(String()));
     ClassDB::bind_method(D_METHOD("clear_bsa_archives"), &GodowindRuntime::clear_bsa_archives);
     ClassDB::bind_method(D_METHOD("mount_all_bsas"), &GodowindRuntime::mount_all_bsas);

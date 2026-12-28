@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Feed resolved TES4 CELL climate and WTHR palette data through the Wraithguard
+  Godot adapter and GX into Godowind's sky, fog, ambient, and sunlight colors.
+  Palette timing currently uses approximate fixed clock bands; precipitation,
+  weather sounds/cloud layers, and TES4 water rendering remain unimplemented.
 - Keep `godowind_project` staging independent of the optional Workshop CLI/TUI
   executables, so rebuilding the Godot app does not compile unrelated command
   line targets.

@@ -9,6 +9,7 @@ set(WRAITHGUARD_SOURCES
     src/texture_resolver.cpp
     src/asset_builder.cpp
     src/nif_sidecar_importer.cpp
+    src/tes4_environment_builder.cpp
 )
 
 # ─── Library ──────────────────────────────────────────────────────────────

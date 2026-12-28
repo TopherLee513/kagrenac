@@ -47,6 +47,59 @@ func set_morrowind_weather_ini(settings: Resource) -> void:
 		_select_weather_texture(_current_weather_id)
 
 
+func set_tes4_weather_data(weather: Dictionary, game_hour: float) -> void:
+	if _material == null:
+		return
+	if weather.is_empty():
+		_material.set_shader_parameter("use_tes4_sky_color", false)
+		return
+	var color_types: Array = weather.get("time_of_day_colors", [])
+	if color_types.is_empty():
+		_material.set_shader_parameter("use_tes4_sky_color", false)
+		return
+	var sky_colors: PackedColorArray = color_types[0]
+	var time_count := mini(int(weather.get("time_of_day_count", 4)), sky_colors.size())
+	if time_count <= 0:
+		_material.set_shader_parameter("use_tes4_sky_color", false)
+		return
+	var band := _tes4_time_band(game_hour, time_count)
+	_material.set_shader_parameter("weather_id", -1)
+	_material.set_shader_parameter("use_weather_sky", false)
+	_material.set_shader_parameter("use_ini_sky_color", false)
+	_material.set_shader_parameter("tes4_sky_color", sky_colors[band])
+	_material.set_shader_parameter("use_tes4_sky_color", true)
+
+
+func tes4_color_for_time(weather: Dictionary, color_type: int, game_hour: float) -> Color:
+	var color_types: Array = weather.get("time_of_day_colors", [])
+	if color_type < 0 or color_type >= color_types.size():
+		return Color.WHITE
+	var colors: PackedColorArray = color_types[color_type]
+	var time_count := mini(int(weather.get("time_of_day_count", 4)), colors.size())
+	if time_count <= 0:
+		return Color.WHITE
+	return colors[_tes4_time_band(game_hour, time_count)]
+
+
+func _tes4_time_band(game_hour: float, time_count: int) -> int:
+	var band := 1
+	if time_count >= 6 and game_hour >= 11.0 and game_hour < 13.0:
+		band = 4
+	elif time_count >= 6 and (game_hour >= 23.0 or game_hour < 1.0):
+		band = 5
+	elif game_hour < 6.0:
+		band = 3
+	elif game_hour < 8.0:
+		band = 0
+	elif game_hour < 17.0:
+		band = 1
+	elif game_hour < 20.0:
+		band = 2
+	else:
+		band = 3
+	return clampi(band, 0, time_count - 1)
+
+
 func set_world_state(game_id: String, weather_id: int, sun_direction: Vector3,
 		game_hour: float = 12.0, game_day: int = 1, _game_month: int = 1,
 		_game_year: int = 427) -> void:

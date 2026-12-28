@@ -20,6 +20,7 @@
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -27,6 +28,7 @@
 #include <wraithguard/asset_builder.hpp>
 #include <wraithguard/core/model_assets.hpp>
 #include <wraithguard/core/tes4_actor.hpp>
+#include <wraithguard/tes4_environment_builder.hpp>
 
 #include <keening/esm_reader.hpp>
 #include <keening/tes4/record_parser.hpp>
@@ -69,6 +71,20 @@ godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mes
 }
 
 } // namespace
+
+godot::Dictionary GodowindRuntime::get_tes4_cell_environment(int64_t cell_form_id) const {
+    if (cell_form_id <= 0 || cell_form_id > std::numeric_limits<keening::tes4::FormID>::max())
+        return {};
+    return wraithguard::godot::build_tes4_cell_environment(
+        m_tes4_world, static_cast<keening::tes4::FormID>(cell_form_id));
+}
+
+godot::Dictionary GodowindRuntime::get_tes4_weather_data(int64_t weather_form_id) const {
+    if (weather_form_id <= 0 || weather_form_id > std::numeric_limits<keening::tes4::FormID>::max())
+        return {};
+    return wraithguard::godot::build_tes4_weather(
+        m_tes4_world, static_cast<keening::tes4::FormID>(weather_form_id));
+}
 
 godot::PackedStringArray GodowindRuntime::list_terrain_worldspaces() const {
     godot::PackedStringArray result;
@@ -284,6 +300,7 @@ godot::Node3D* GodowindRuntime::load_tes4_cell_record_into(
     cell_root->set_meta("tes4_region_id", static_cast<int64_t>(cell.region_id));
     cell_root->set_meta("tes4_acoustic_space_id", static_cast<int64_t>(cell.acoustic_space_id));
     cell_root->set_meta("tes4_music_type_id", static_cast<int64_t>(cell.music_type_id));
+    cell_root->set_meta("tes4_environment", get_tes4_cell_environment(cell.form_id));
     if (parent != nullptr) parent->add_child(cell_root);
 
     godot::Ref<wraithguard::AssetBuilder> builder;

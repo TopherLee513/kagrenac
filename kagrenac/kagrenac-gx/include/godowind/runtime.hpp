@@ -141,6 +141,10 @@ public:
      * imply complete worldspace streaming or playable-game compatibility.
      */
     bool load_terrain_data(const godot::PackedStringArray& selected_plugins = {});
+    /** Return the resolved TES4-family CELL climate/water selectors and weather palette. */
+    godot::Dictionary get_tes4_cell_environment(int64_t cell_form_id) const;
+    /** Return portable TES4-family WTHR palette/timing values for Godowind environment realization. */
+    godot::Dictionary get_tes4_weather_data(int64_t weather_form_id) const;
 
     /**
      * Parse one plugin into the in-memory WorldData (Keening).

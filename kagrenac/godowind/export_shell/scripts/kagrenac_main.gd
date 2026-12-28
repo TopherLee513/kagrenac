@@ -123,6 +123,8 @@ var _debug_hud_clock := 0.0
 var _world_clock = WorldClock.new()
 var _weather_rng := RandomNumberGenerator.new()
 var _active_weather := 0
+var _active_tes4_weather_id := 0
+var _active_tes4_weather: Dictionary = {}
 var _weather_region := ""
 var _weather_day := -1
 var _clock_hud: Label
@@ -1896,6 +1898,11 @@ func _set_interior_mood(cell: Node3D) -> void:
 		sun.shadow_enabled = true
 		_update_day_night(0.0)
 		return
+	_active_tes4_weather.clear()
+	_weather_region = ""
+	_weather_day = -1
+	if _sky_controller != null:
+		_sky_controller.set_tes4_weather_data({}, game_hour)
 	weather_effects.call("set_weather", -1, false, player if _on_foot else camera)
 
 	var has_ambient: bool = (cell_data != null and cell_data.has_ambient) or has_tes4_lighting
@@ -1969,6 +1976,8 @@ func _update_day_night(_delta: float) -> void:
 	sun.light_energy = 0.035 + daylight * 1.25 * weather_sunlight
 	if uses_tes3_ini:
 		sun.light_color = morrowind_weather_ini.color_at(_active_weather, "Sun", game_hour)
+	elif game_id != "tes3" and not _active_tes4_weather.is_empty() and _sky_controller != null:
+		sun.light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 5, game_hour)
 	else:
 		var night_color := Color(0.24, 0.34, 0.58)
 		var day_color := Color(1.0, 0.96, 0.88)
@@ -1987,14 +1996,20 @@ func _update_day_night(_delta: float) -> void:
 	env.ambient_light_energy = 0.12 + daylight * 0.82 * lerpf(weather_sunlight, 1.0, 0.32)
 	if uses_tes3_ini:
 		env.ambient_light_color = morrowind_weather_ini.color_at(_active_weather, "Ambient", game_hour)
+	elif game_id != "tes3" and not _active_tes4_weather.is_empty() and _sky_controller != null:
+		env.ambient_light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 3, game_hour)
 	else:
 		env.ambient_light_color = Color(0.13, 0.17, 0.29).lerp(Color(0.62, 0.66, 0.70), daylight)
 	sun.shadow_enabled = OS.get_name() != "Android" and daylight > 0.04
 	var weather_fog := float(weather_effects.call("fog_density"))
 	env.fog_enabled = weather_fog > 0.0
 	if env.fog_enabled:
-		env.fog_light_color = morrowind_weather_ini.color_at(_active_weather, "Fog", game_hour) \
-			if uses_tes3_ini else (Color(0.42, 0.24, 0.18) if _active_weather == 7 else Color(0.48, 0.49, 0.52))
+		if uses_tes3_ini:
+			env.fog_light_color = morrowind_weather_ini.color_at(_active_weather, "Fog", game_hour)
+		elif game_id != "tes3" and not _active_tes4_weather.is_empty() and _sky_controller != null:
+			env.fog_light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 1, game_hour)
+		else:
+			env.fog_light_color = Color(0.42, 0.24, 0.18) if _active_weather == 7 else Color(0.48, 0.49, 0.52)
 		var fog_scale := 1.0
 		if uses_tes3_ini:
 			var profile: Dictionary = morrowind_weather_ini.weather_profile(_active_weather)
@@ -2005,9 +2020,29 @@ func _update_day_night(_delta: float) -> void:
 	if _sky_controller != null:
 		_sky_controller.set_world_state(game_id, _active_weather, sun.global_transform.basis.z,
 			game_hour, game_day, game_month, game_year)
+		if game_id != "tes3":
+			_sky_controller.set_tes4_weather_data(_active_tes4_weather, game_hour)
 
 
 func _apply_weather_for_cell(cell_data) -> void:
+	if game_id != "tes3":
+		var cell := _current_cell_node()
+		var environment: Dictionary = cell.get_meta("tes4_environment", {}) if cell != null else {}
+		var climate: Dictionary = environment.get("climate", {})
+		var region := str(climate.get("form_id", 0))
+		if region != _weather_region or _world_clock.elapsed_days != _weather_day:
+			_weather_region = region
+			_weather_day = _world_clock.elapsed_days
+			var choice := _choose_tes4_weather(climate.get("weather", []))
+			_active_tes4_weather_id = int(choice.get("weather_id", 0))
+			_active_tes4_weather = runtime.call("get_tes4_weather_data", _active_tes4_weather_id) \
+				if not choice.is_empty() and runtime != null \
+				and runtime.has_method("get_tes4_weather_data") else {}
+		var anchor: Node3D = player if _on_foot and is_instance_valid(player) else camera
+		weather_effects.call("set_weather", 0 if not _active_tes4_weather.is_empty() else -1,
+			true, anchor)
+		_apply_terrain_ground_cover()
+		return
 	var region := str(cell_data.region_name) if cell_data != null else ""
 	if region != _weather_region or _world_clock.elapsed_days != _weather_day:
 		_weather_region = region
@@ -2017,6 +2052,24 @@ func _apply_weather_for_cell(cell_data) -> void:
 	var anchor: Node3D = player if _on_foot and is_instance_valid(player) else camera
 	weather_effects.call("set_weather", _active_weather, true, anchor)
 	_apply_terrain_ground_cover()
+
+
+func _choose_tes4_weather(choices: Array) -> Dictionary:
+	var total_weight := 0
+	for choice in choices:
+		if not bool(choice.get("resolved", false)) or int(choice.get("global_id", 0)) != 0:
+			continue
+		total_weight += maxi(0, int(choice.get("chance", 0)))
+	if total_weight <= 0:
+		return {}
+	var roll := _weather_rng.randi_range(1, total_weight)
+	for choice in choices:
+		if not bool(choice.get("resolved", false)) or int(choice.get("global_id", 0)) != 0:
+			continue
+		roll -= maxi(0, int(choice.get("chance", 0)))
+		if roll <= 0:
+			return choice
+	return {}
 
 
 func _debug_next_weather() -> void:
