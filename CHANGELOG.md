@@ -46,6 +46,9 @@ and the linked game and library checklists.
   Region reference preparation and each tile's own mesh/reference realization
   remain synchronous; visual quality, collision review, traversal, and device
   frame-time checks remain open.
+- Route outdoor Morrowind save restoration through the existing center-first
+  per-frame terrain loader instead of building the whole save radius in one
+  native call. Save overlay and inventory restoration remain partial.
 - Replace the launcher's install browser with one editable master-plugin path. Applying a Morrowind, Oblivion, Fallout 3, or New Vegas `.esm` checks its TES3/TES4 header, selects the matching game, derives the Data Files directory, and scans sibling plugins. Morrowind exterior tiles now build nearest-first across frames instead of constructing the full configured window in one main-thread call.
 - Move Sunder mesh/NIF/KF, image/DDS/TGA, and BIK decode/conversion sources into
   physical handler subprojects while retaining `libsunder.a` for existing

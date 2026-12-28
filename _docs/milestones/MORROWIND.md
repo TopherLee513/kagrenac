@@ -134,7 +134,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [x] Define versioned Godowind `.kwsave` JSON for clock/date/weather, player transform/cell, plugin requirements, and door states
 - [x] Read OpenMW save header metadata: player/class/level, cell, in-game date, playtime, current/maximum health, dependencies, description, and JPEG thumbnail bytes (synthetic format fixture; real-save validation remains open)
 - [x] Best-effort vanilla `.ess` metadata extraction for character name, current cell, and header dependencies (synthetic format fixture; real-save validation remains open)
-- [x] Parse vanilla `.ess` player `NPC_`/`REFR`/`ACDT` state and launch into the saved cell/grid and transform; inventory restore, save writing, and end-to-end real-save validation remain open
+- [x] Parse vanilla `.ess` player `NPC_`/`REFR`/`ACDT` state and launch into the saved cell/grid and transform. Outdoor save restoration now uses the same center-first, per-frame terrain loading path as exterior transitions; inventory restore, save writing, and end-to-end real-save validation remain open.
 - [x] Show save metadata in the launcher through the shared Save Info panel, with an OpenMW thumbnail preview
 - [ ] Verify supported fields and thumbnail decoding against real `.ess` and `.omwsave` files; extend vanilla `.ess` stats where the format permits reliable decoding
 - [ ] Apply ESS/OMW save deltas over Keening plugin data and test against real saves

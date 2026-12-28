@@ -377,7 +377,7 @@ func _load_save_file(path: String) -> void:
 	else:
 		var gx := int(save.get("grid_x", center_x))
 		var gy := int(save.get("grid_y", center_y))
-		if runtime.load_terrain_region(gx, gy, clampi(radius, 0, 8), terrain) <= 0:
+		if await _load_exterior_region(gx, gy) <= 0:
 			loading.hide()
 			menu.status_label.text = runtime.get_last_error()
 			return
