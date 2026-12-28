@@ -497,7 +497,7 @@ static int convert_nif_batch_from_bsa(const fs::path& bsa,
                        const std::string& display_path,
                        const std::string& asset_key) -> bool {
         fs::path relative(display_path);
-        for (const auto component : relative) {
+        for (const auto& component : relative) {
             std::string value = component.string();
             if (value == "." || value == "..") return false;
         }

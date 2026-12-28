@@ -53,7 +53,9 @@ public:
     /** Load shared types and placed references for a batch of TES4-family CELL EDIDs in one GRUP scan. */
     bool load_types_for_cells(const std::string& file_path, const std::set<std::string>& types,
                               const std::set<std::string>& cell_editor_ids, GameId game_hint);
-    /** Load all CELL records, shared types, and placed references for selected CELL EDIDs in two scans. */
+    /** Load all CELL records, shared types, and selected placed references in one GRUP scan.
+     * References that precede their CELL record are reread directly by saved offset.
+     */
     bool load_types_for_cell_with_all_cells(const std::string& file_path,
                                             const std::set<std::string>& types,
                                             const std::string& cell_editor_id,
@@ -90,6 +92,15 @@ public:
     bool save_header_json(const std::string& output_path) const;
 
 private:
+    struct DeferredPlacedReference {
+        std::streamoff record_offset = 0;
+        uint32_t data_size = 0;
+        uint32_t parent_form_id = 0;
+        std::size_t parsed_record_index = 0;
+        std::string type;
+        std::vector<Tes4GroupHeader> group_path;
+    };
+
     std::string m_file_path;
     std::string m_plugin_name;
     HEDRData m_hedr;
@@ -107,6 +118,7 @@ private:
     std::set<std::string> m_cell_editor_id_filters;
     std::set<std::string> m_cell_filter_matched_editor_ids;
     std::set<uint32_t> m_cell_filter_form_ids;
+    std::vector<DeferredPlacedReference> m_deferred_cell_references;
     bool m_collecting_cell_filter_ids = false;
     bool m_collect_all_cell_metadata = false;
 

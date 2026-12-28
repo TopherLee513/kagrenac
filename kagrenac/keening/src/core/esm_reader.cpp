@@ -674,6 +674,13 @@ bool ESMReader::walk_tes4(std::ifstream& f, const std::set<std::string>* filter,
                     return false;
                 }
                 m_reference_parent_index[form_id] = {parent_form_id, flags};
+                if (m_collecting_cell_filter_ids && m_collect_all_cell_metadata &&
+                    filter && filter->count(t) > 0 &&
+                    !m_cell_filter_form_ids.count(parent_form_id)) {
+                    m_deferred_cell_references.push_back({
+                        static_cast<std::streamoff>(pos), rsize, parent_form_id,
+                        m_records.size(), t, group_path});
+                }
                 f.seekg(static_cast<std::streamoff>(record_header_tail - 8) + rsize, std::ios::cur);
             } else {
                 f.seekg(static_cast<std::streamoff>(record_header_tail) + rsize, std::ios::cur);
@@ -878,6 +885,92 @@ bool ESMReader::load_types_for_cells_impl(const std::string& file_path,
         m_error = "CELL-scoped TES4 load requires one or more CELL editor IDs";
         return false;
     }
+
+    if (include_all_cells) {
+        m_cell_editor_id_filters.clear();
+        for (auto cell_editor_id : cell_editor_ids) {
+            std::transform(cell_editor_id.begin(), cell_editor_id.end(), cell_editor_id.begin(),
+                [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+            m_cell_editor_id_filters.insert(std::move(cell_editor_id));
+        }
+        m_cell_filter_matched_editor_ids.clear();
+        m_cell_filter_form_ids.clear();
+        m_deferred_cell_references.clear();
+        m_collecting_cell_filter_ids = true;
+        m_collect_all_cell_metadata = true;
+
+        auto scan_types = types;
+        scan_types.insert("CELL");
+        bool loaded = load_filtered(file_path, &scan_types, game_hint);
+        m_collecting_cell_filter_ids = false;
+        m_collect_all_cell_metadata = false;
+
+        if (loaded && m_cell_filter_matched_editor_ids.size() != m_cell_editor_id_filters.size()) {
+            m_error = "One or more TES4 CELL editor IDs were not found in " + file_path;
+            loaded = false;
+        }
+
+        if (loaded && !m_deferred_cell_references.empty()) {
+            std::vector<std::pair<std::size_t, ESMRecord>> resolved_deferred;
+            resolved_deferred.reserve(m_deferred_cell_references.size());
+            std::ifstream deferred_file(file_path, std::ios::binary);
+            if (!deferred_file) {
+                m_error = "Cannot reopen for deferred TES4 CELL references: " + file_path;
+                loaded = false;
+            } else {
+                for (const auto& deferred : m_deferred_cell_references) {
+                    if (!m_cell_filter_form_ids.count(deferred.parent_form_id)) continue;
+                    deferred_file.clear();
+                    deferred_file.seekg(deferred.record_offset + 8, std::ios::beg);
+                    if (!deferred_file) {
+                        m_error = "TES4 failed to seek to deferred placed reference " + deferred.type;
+                        loaded = false;
+                        break;
+                    }
+                    ESMRecord record;
+                    record.type = deferred.type;
+                    record.group_path = deferred.group_path;
+                    if (!parse_tes4_record_body(deferred_file, record, deferred.data_size)) {
+                        loaded = false;
+                        break;
+                    }
+                    record.parent_form_id = deferred.parent_form_id;
+                    m_reference_parent_index[record.form_id] = {
+                        deferred.parent_form_id, record.flags};
+                    resolved_deferred.emplace_back(deferred.parsed_record_index,
+                        std::move(record));
+                }
+            }
+            if (loaded && !resolved_deferred.empty()) {
+                std::stable_sort(resolved_deferred.begin(), resolved_deferred.end(),
+                    [](const auto& left, const auto& right) {
+                        return left.first < right.first;
+                    });
+                std::vector<ESMRecord> ordered_records;
+                ordered_records.reserve(m_records.size() + resolved_deferred.size());
+                std::size_t deferred_index = 0;
+                for (std::size_t parsed_index = 0; parsed_index <= m_records.size(); ++parsed_index) {
+                    while (deferred_index < resolved_deferred.size() &&
+                           resolved_deferred[deferred_index].first <= parsed_index) {
+                        ordered_records.push_back(std::move(
+                            resolved_deferred[deferred_index].second));
+                        ++deferred_index;
+                    }
+                    if (parsed_index < m_records.size())
+                        ordered_records.push_back(std::move(m_records[parsed_index]));
+                }
+                m_records = std::move(ordered_records);
+                invalidate_record_index();
+            }
+        }
+
+        m_cell_editor_id_filters.clear();
+        m_cell_filter_matched_editor_ids.clear();
+        m_cell_filter_form_ids.clear();
+        m_deferred_cell_references.clear();
+        return loaded;
+    }
+
     m_cell_editor_id_filters.clear();
     for (auto cell_editor_id : cell_editor_ids) {
         std::transform(cell_editor_id.begin(), cell_editor_id.end(), cell_editor_id.begin(),

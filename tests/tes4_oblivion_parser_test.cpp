@@ -6,6 +6,7 @@
 #include "keening/core/game_reader.hpp"
 #include "keening/core/game_context.hpp"
 #include "keening/core/tes4_form_id_resolver.hpp"
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <bit>
@@ -1716,6 +1717,12 @@ int main(int argc, char** argv) {
         assert(metadata_reader.records_of_type("REFR").size() == 1);
         assert(metadata_reader.records_of_type("REFR").front()->parent_form_id == printable_cell_form_id);
         assert(metadata_reader.records_of_type("STAT").size() == 1);
+        const auto& metadata_records = metadata_reader.get_records();
+        const auto placed_position = std::find_if(metadata_records.begin(), metadata_records.end(),
+            [](const auto& record) { return record.type == "REFR"; });
+        const auto cell_position = std::find_if(metadata_records.begin(), metadata_records.end(),
+            [](const auto& record) { return record.type == "CELL"; });
+        assert(placed_position < cell_position);
         fs::remove(scoped_path);
     }
 
