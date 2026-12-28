@@ -44,6 +44,9 @@ Godowind owns its Godot project and UI/runtime presentation.
 - [x] Resolve LAND texture IDs through direct Oblivion LTEX paths or Fallout
   LTEX-to-TXST paths and return the referenced texture set with the cell
   terrain; missing links are diagnosed rather than silently replaced.
+- [x] Use Wraithguard's CELL terrain blend and LTEX/TXST resolution in the
+  TES4 runtime terrain loader, with the prior lookup kept as fallback if the
+  owning CELL is unavailable.
 - [x] Run the existing bounded MWScript executor against TES3 dialogue INFO
   `BNAM` result-script fragments, including journal, item, and message actions;
   unsupported command behavior remains explicitly limited to the basic subset

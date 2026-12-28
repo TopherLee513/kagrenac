@@ -220,6 +220,11 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
         return nullptr;
     }
     const auto& land = *found->second;
+    wraithguard::tes4::CellTerrain portable_terrain;
+    const auto cell_for_land = m_tes4_world.cells_by_id.find(land.cell_id);
+    if (cell_for_land != m_tes4_world.cells_by_id.end() && cell_for_land->second)
+        portable_terrain = wraithguard::tes4::resolve_cell_terrain(m_tes4_world, *cell_for_land->second);
+    const bool has_portable_terrain = portable_terrain.land_id == land.form_id;
     constexpr int side = keening::tes4::LAND_SIZE;
     constexpr int count = side * side;
     constexpr int half = (side - 1) / 2;
@@ -263,6 +268,12 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
     godot::Ref<godot::ArrayMesh> mesh;
     mesh.instantiate();
     const auto texture_path_for = [&](keening::tes4::FormID texture_id) {
+        if (has_portable_terrain) {
+            const auto binding = portable_terrain.terrain_textures.find(texture_id);
+            if (binding != portable_terrain.terrain_textures.end() &&
+                !binding->second.texture_paths.empty())
+                return binding->second.texture_paths.front();
+        }
         std::string texture_path;
         for (const auto& ltex : m_tes4_world.ltex) {
             if (ltex.form_id != texture_id) continue;
@@ -281,10 +292,12 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
         return texture_path;
     };
 
-    std::array<wraithguard::tes4::TerrainQuadrantBlend, 4> quadrant_blends;
+    std::array<wraithguard::tes4::TerrainQuadrantBlend, 4> quadrant_blends =
+        portable_terrain.quadrant_blends;
     std::set<keening::tes4::FormID> texture_ids;
     for (uint8_t quadrant = 0; quadrant < quadrant_blends.size(); ++quadrant) {
-        quadrant_blends[quadrant] = wraithguard::tes4::resolve_land_quadrant_blend(land, quadrant);
+        if (!has_portable_terrain)
+            quadrant_blends[quadrant] = wraithguard::tes4::resolve_land_quadrant_blend(land, quadrant);
         const auto& blend = quadrant_blends[quadrant];
         if (blend.invalid_vertex_indices != 0 || blend.truncated_vertex_layers != 0) {
             godot::UtilityFunctions::push_warning("GodowindRuntime: LAND ", std_to_gd(key),

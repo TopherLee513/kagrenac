@@ -98,6 +98,7 @@ int main() {
     terrain_world.ltex.push_back({});
     terrain_world.ltex.back().form_id = overlay_texture_id;
     terrain_world.ltex.back().editor_id = "FalloutTerrainTexture";
+    terrain_world.ltex.back().texture_path = "Textures/EditorIcons/fallout_editor.dds";
     terrain_world.ltex.back().texture_set_id = texture_set_id;
     auto& texture_set = terrain_world.texture_sets.emplace_back();
     texture_set.form_id = texture_set_id;

@@ -192,13 +192,14 @@ CellTerrain resolve_cell_terrain(const keening::tes4::WorldData& world,
         TerrainTextureBinding binding;
         binding.form_id = texture_id;
         binding.editor_id = ltex->editor_id;
-        if (!ltex->texture_path.empty()) binding.texture_paths.push_back(ltex->texture_path);
-        if (binding.texture_paths.empty() && ltex->texture_set_id != 0) {
+        if (ltex->texture_set_id != 0) {
             const auto texture_set = std::find_if(world.texture_sets.begin(), world.texture_sets.end(),
                 [&](const auto& candidate) { return candidate.form_id == ltex->texture_set_id; });
             if (texture_set != world.texture_sets.end())
                 binding.texture_paths = texture_set->texture_paths;
         }
+        if (binding.texture_paths.empty() && !ltex->texture_path.empty())
+            binding.texture_paths.push_back(ltex->texture_path);
         if (binding.texture_paths.empty())
             result.diagnostics.push_back("LTEX FormID " + std::to_string(texture_id) +
                                          " has no resolved texture paths");
