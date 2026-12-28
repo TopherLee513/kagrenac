@@ -108,14 +108,14 @@ TerrainMesh build_land_mesh(const keening::tes4::LandRecord& land) {
 
     result.vertices.reserve(land.heightmap.size());
     const float origin_x = static_cast<float>(land.grid_x) * land_cell_size;
-    const float origin_z = static_cast<float>(land.grid_y) * land_cell_size;
+    const float origin_y = static_cast<float>(land.grid_y) * land_cell_size;
     for (std::size_t row = 0; row < land_grid_vertex_side; ++row) {
         for (std::size_t column = 0; column < land_grid_vertex_side; ++column) {
             const auto height_index = row * land_grid_vertex_side + column;
             result.vertices.push_back({
                 origin_x + static_cast<float>(column) * land_vertex_spacing,
-                land.heightmap[height_index],
-                origin_z + static_cast<float>(row) * land_vertex_spacing
+                origin_y + static_cast<float>(row) * land_vertex_spacing,
+                land.heightmap[height_index]
             });
         }
     }
@@ -128,7 +128,7 @@ TerrainMesh build_land_mesh(const keening::tes4::LandRecord& land) {
             const auto b = a + 1;
             const auto c = a + static_cast<uint32_t>(land_grid_vertex_side);
             const auto d = c + 1;
-            result.triangle_indices.insert(result.triangle_indices.end(), {a, c, b, b, c, d});
+            result.triangle_indices.insert(result.triangle_indices.end(), {a, b, c, b, d, c});
         }
     }
     result.status = TerrainMeshStatus::Ready;

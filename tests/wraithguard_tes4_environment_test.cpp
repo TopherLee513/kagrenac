@@ -48,13 +48,13 @@ int main() {
     assert(terrain_mesh.vertices.size() == wraithguard::tes4::land_grid_vertex_count);
     assert(terrain_mesh.triangle_indices.size() == 32 * 32 * 6);
     assert(terrain_mesh.vertices.front().x == 4096.0f);
-    assert(terrain_mesh.vertices.front().z == -8192.0f);
+    assert(terrain_mesh.vertices.front().y == -8192.0f);
     assert(terrain_mesh.vertices.back().x == 8192.0f);
-    assert(terrain_mesh.vertices.back().z == -4096.0f);
-    assert(terrain_mesh.vertices.back().elevation == 1088.0f);
+    assert(terrain_mesh.vertices.back().y == -4096.0f);
+    assert(terrain_mesh.vertices.back().z == 1088.0f);
     assert((std::vector<uint32_t>(terrain_mesh.triangle_indices.begin(),
                                   terrain_mesh.triangle_indices.begin() + 6)
-            == std::vector<uint32_t>{0, 33, 1, 1, 33, 34}));
+            == std::vector<uint32_t>{0, 1, 33, 1, 34, 33}));
     land.heightmap.pop_back();
     assert(wraithguard::tes4::build_land_mesh(land).status
            == wraithguard::tes4::TerrainMeshStatus::InvalidHeightCount);

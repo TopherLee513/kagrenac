@@ -22,8 +22,8 @@ inline constexpr float land_vertex_spacing = land_cell_size / 32.0f;
 
 struct TerrainVertexPosition {
     float x = 0.0f;
-    float elevation = 0.0f;
-    float z = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f; // TES4 Gamebryo source-space elevation (Z-up).
 };
 
 enum class TerrainMeshStatus : uint8_t {
@@ -33,7 +33,7 @@ enum class TerrainMeshStatus : uint8_t {
     NonFiniteHeight
 };
 
-/** Engine-neutral TES4 LAND grid mesh in source-game coordinates (Y is elevation). */
+/** Engine-neutral TES4 LAND grid mesh in source-game coordinates (Z is elevation). */
 struct TerrainMesh {
     TerrainMeshStatus status = TerrainMeshStatus::MissingHeights;
     std::vector<TerrainVertexPosition> vertices;
