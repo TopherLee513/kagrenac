@@ -129,6 +129,19 @@ std::vector<float> union_times(const std::array<std::vector<KFKeyFloat>, 3>& axe
     return {time_set.begin(), time_set.end()};
 }
 
+void record_unsupported_channel(KFInfo& info, std::string reason) {
+    ++info.unsupported_channel_count;
+    const auto existing = std::find_if(info.unsupported_channel_reasons.begin(),
+        info.unsupported_channel_reasons.end(), [&](const auto& entry) {
+            return entry.first == reason;
+        });
+    if (existing != info.unsupported_channel_reasons.end()) {
+        ++existing->second;
+    } else {
+        info.unsupported_channel_reasons.emplace_back(std::move(reason), 1u);
+    }
+}
+
 float sample_keys(const std::vector<KFKeyFloat>& keys, uint32_t interpolation, float time) {
     if (keys.empty()) return 0.0f;
     if (keys.size() == 1 || time <= keys.front().time) return keys.front().value;
@@ -418,12 +431,13 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
             if (track.target_name.empty())
                 track.target_name = "bone_" + std::to_string(clip_info.channels.size());
             if (track.interpolator < 0 || static_cast<size_t>(track.interpolator) >= document.blocks().size()) {
-                ++clip_info.unsupported_channel_count;
+                record_unsupported_channel(clip_info, "invalid_interpolator_reference");
                 continue;
             }
             const auto& interpolator_block = document.blocks()[static_cast<size_t>(track.interpolator)];
             if (interpolator_block.type != "NiTransformInterpolator") {
-                ++clip_info.unsupported_channel_count;
+                record_unsupported_channel(clip_info,
+                    "unsupported_interpolator_type:" + interpolator_block.type);
                 continue;
             }
             auto interpolator = document.reader(interpolator_block.data_offset, interpolator_block.data_size);
@@ -451,7 +465,13 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
                     return false;
                 }
             } else if (data_ref >= 0) {
-                ++clip_info.unsupported_channel_count;
+                if (static_cast<size_t>(data_ref) >= document.blocks().size()) {
+                    record_unsupported_channel(clip_info, "invalid_transform_data_reference");
+                } else {
+                    const auto& data_block = document.blocks()[static_cast<size_t>(data_ref)];
+                    record_unsupported_channel(clip_info,
+                        "unsupported_transform_data_type:" + data_block.type);
+                }
                 continue;
             }
             if (!channel.translations.empty() || !channel.rotations.empty() || !channel.scales.empty())
@@ -475,6 +495,7 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
         animation.channels = std::move(clip_info.channels);
         animation.text_keys = std::move(clip_info.text_keys);
         animation.unsupported_channel_count = clip_info.unsupported_channel_count;
+        animation.unsupported_channel_reasons = std::move(clip_info.unsupported_channel_reasons);
         animation.start_time = clip_info.start_time;
         animation.stop_time = clip_info.stop_time;
         if (info.animations.empty()) {
@@ -485,6 +506,14 @@ bool parse_tes4plus_kf(const std::vector<uint8_t>& data, KFInfo& info, std::stri
             info.stop_time = animation.stop_time;
         }
         info.unsupported_channel_count += animation.unsupported_channel_count;
+            for (const auto& [reason, count] : animation.unsupported_channel_reasons) {
+                const auto existing = std::find_if(info.unsupported_channel_reasons.begin(),
+                    info.unsupported_channel_reasons.end(), [&](const auto& entry) {
+                        return entry.first == reason;
+                    });
+                if (existing != info.unsupported_channel_reasons.end()) existing->second += count;
+                else info.unsupported_channel_reasons.emplace_back(reason, count);
+            }
         info.animations.push_back(std::move(animation));
     }
     return true;

@@ -40,6 +40,7 @@ int main(int argc, char** argv) {
     std::size_t total = 0;
     std::size_t parsed_count = 0;
     std::size_t unsupported_channels = 0;
+    std::map<std::string, std::size_t> unsupported_reasons;
     std::map<std::string, std::size_t> failures;
     std::map<std::string, std::vector<std::string>> failure_samples;
     for (int archive_index = first_archive; archive_index < argc; ++archive_index) {
@@ -101,6 +102,8 @@ int main(int argc, char** argv) {
             archive_clips += info.animations.empty() ? 1 : info.animations.size();
             unsupported_channels += info.unsupported_channel_count;
             archive_unsupported += info.unsupported_channel_count;
+            for (const auto& [reason, count] : info.unsupported_channel_reasons)
+                unsupported_reasons[reason] += count;
             if (entry_filter && info.animations.size() > 1) {
                 const auto output = std::filesystem::temp_directory_path() / "kagrenac-retail-kf-audit.gltf";
                 if (!converter.to_gltf(info, output.string())) {
@@ -132,6 +135,8 @@ int main(int argc, char** argv) {
     std::cout << "TES4+ retail KF total=" << parsed_count << '/' << total
               << " unsupported_channels=" << unsupported_channels
               << " failed=" << (total - parsed_count) << '\n';
+    for (const auto& [reason, count] : unsupported_reasons)
+        std::cout << "  unsupported " << count << " x " << reason << '\n';
     for (const auto& [reason, count] : failures)
     {
         std::cout << "  " << count << " x " << reason << '\n';

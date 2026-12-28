@@ -17,7 +17,7 @@ void f32(std::vector<uint8_t>& d, float v) { uint32_t x; std::memcpy(&x, &v, siz
 void sized(std::vector<uint8_t>& d, const char* s) { const auto n = static_cast<uint32_t>(std::strlen(s)); u32(d,n); d.insert(d.end(),s,s+n); }
 void sized(std::vector<uint8_t>& d, const std::string& s) { u32(d, static_cast<uint32_t>(s.size())); d.insert(d.end(), s.begin(), s.end()); }
 
-std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false) {
+std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false, bool unsupported_interpolator = false) {
     std::vector<uint8_t> d;
     const std::string header = "Gamebryo File Format, Version 20.0.0.4\n";
     d.insert(d.end(), header.begin(), header.end());
@@ -39,7 +39,7 @@ std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false) {
 
     // One controlled bone, mapped through the sequence's string palette.
     sized(d, "Walk"); u32(d, 1); u32(d, 1);
-    i32(d, 1); i32(d, -1); d.push_back(0); i32(d, 3);
+    i32(d, unsupported_interpolator ? 3 : 1); i32(d, -1); d.push_back(0); i32(d, 3);
     u32(d, 0); u32(d, 0xffffffffu); u32(d, 0xffffffffu);
     u32(d, 0xffffffffu); u32(d, 0xffffffffu);
     f32(d, 1.0f); i32(d, 4); u32(d, 0); f32(d, 1.0f);
@@ -157,6 +157,26 @@ int main() {
     std::string constant_text((std::istreambuf_iterator<char>(constant_gltf)), {});
     std::filesystem::remove(constant_out);
     if (constant_text.find("\"interpolation\": \"STEP\"") == std::string::npos) return 10;
+
+    const auto unsupported_bytes = make_oblivion_kf(false, true);
+    sunder::KFInfo unsupported_info;
+    if (!converter.parse(unsupported_bytes, unsupported_info) ||
+        unsupported_info.unsupported_channel_count != 1 ||
+        unsupported_info.unsupported_channel_reasons.size() != 1 ||
+        unsupported_info.unsupported_channel_reasons.front().first != "unsupported_interpolator_type:NiStringPalette" ||
+        unsupported_info.unsupported_channel_reasons.front().second != 1) {
+        std::cerr << "TES4+ unsupported channel diagnostics failed: " << converter.last_error() << "\n";
+        return 11;
+    }
+    const auto unsupported_out = std::filesystem::temp_directory_path() / "kagrenac-unsupported-kf-test.anim.gltf";
+    if (!converter.to_gltf(unsupported_info, unsupported_out.string())) return 12;
+    std::ifstream unsupported_gltf(unsupported_out);
+    std::string unsupported_text((std::istreambuf_iterator<char>(unsupported_gltf)), {});
+    std::filesystem::remove(unsupported_out);
+    if (unsupported_text.find("unsupported_channel_reasons") == std::string::npos) {
+        std::cerr << "Missing unsupported KF metadata in glTF: " << unsupported_text << "\n";
+        return 13;
+    }
 
     std::cout << "KF parser/export PASS\
 ";

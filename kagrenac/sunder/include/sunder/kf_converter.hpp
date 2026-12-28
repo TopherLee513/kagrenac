@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sunder {
@@ -62,6 +63,7 @@ struct KFAnimation {
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
     uint32_t unsupported_channel_count = 0;
+    std::vector<std::pair<std::string, uint32_t>> unsupported_channel_reasons;
     float start_time = 0.0f;
     float stop_time = 0.0f;
 };
@@ -77,6 +79,7 @@ struct KFInfo {
     /** All TES4+ NiControllerSequence clips. Legacy top-level fields mirror the first clip. */
     std::vector<KFAnimation> animations;
     uint32_t unsupported_channel_count = 0;
+    std::vector<std::pair<std::string, uint32_t>> unsupported_channel_reasons;
     float start_time = 0.0f;
     float stop_time = 0.0f;
 };

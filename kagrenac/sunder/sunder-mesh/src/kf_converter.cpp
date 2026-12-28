@@ -429,10 +429,24 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         legacy_clip.channels = info.channels;
         legacy_clip.text_keys = info.text_keys;
         legacy_clip.unsupported_channel_count = info.unsupported_channel_count;
+        legacy_clip.unsupported_channel_reasons = info.unsupported_channel_reasons;
         legacy_clip.start_time = info.start_time;
         legacy_clip.stop_time = info.stop_time;
         animations = nullptr;
     }
+    tinygltf::Value::Object scene_extras;
+    scene_extras["source_type"] = tinygltf::Value("KF");
+    scene_extras["format_family"] = tinygltf::Value(info.format_family);
+    scene_extras["unsupported_channel_count"] = tinygltf::Value(static_cast<int>(info.unsupported_channel_count));
+    tinygltf::Value::Array scene_unsupported_reasons;
+    for (const auto& [reason, count] : info.unsupported_channel_reasons) {
+        tinygltf::Value::Object entry;
+        entry["reason"] = tinygltf::Value(reason);
+        entry["count"] = tinygltf::Value(static_cast<int>(count));
+        scene_unsupported_reasons.emplace_back(entry);
+    }
+    scene_extras["unsupported_channel_reasons"] = tinygltf::Value(scene_unsupported_reasons);
+    m.scenes[0].extras = tinygltf::Value(scene_extras);
     std::map<std::string, int> nodes_by_target;
     const size_t animation_count = animations ? animations->size() : 1;
     for (size_t animation_index = 0; animation_index < animation_count; ++animation_index) {
@@ -532,6 +546,14 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     extras["source_type"] = tinygltf::Value("KF");
     extras["format_family"] = tinygltf::Value(info.format_family);
     extras["unsupported_channel_count"] = tinygltf::Value(static_cast<int>(clip.unsupported_channel_count));
+    tinygltf::Value::Array unsupported_reasons;
+    for (const auto& [reason, count] : clip.unsupported_channel_reasons) {
+        tinygltf::Value::Object entry;
+        entry["reason"] = tinygltf::Value(reason);
+        entry["count"] = tinygltf::Value(static_cast<int>(count));
+        unsupported_reasons.emplace_back(entry);
+    }
+    extras["unsupported_channel_reasons"] = tinygltf::Value(unsupported_reasons);
     extras["start_time"] = tinygltf::Value(clip.start_time);
     extras["stop_time"] = tinygltf::Value(clip.stop_time);
     tinygltf::Value::Array keys;
