@@ -84,10 +84,16 @@ int main() {
         "Mod value 4\n"
         "Inc value\n"
         "Dec value\n"
+        "Set precedence to 2 + 3 * 4\n"
+        "Set parenthesized to 2 * ( 3 + 4 )\n"
+        "Set negative to -( 2 + 3 )\n"
         "end ArithmeticScript\n";
     std::unordered_map<std::string, double> arithmetic_locals;
     (void)wraithguard::tes3::execute_basic_script(arithmetic_script, {}, arithmetic_locals);
     assert(arithmetic_locals.at("value") == 3.0);
+    assert(arithmetic_locals.at("precedence") == 14.0);
+    assert(arithmetic_locals.at("parenthesized") == 14.0);
+    assert(arithmetic_locals.at("negative") == -5.0);
 
     keening::tes3::ScriptRecord global_script;
     global_script.editor_id = "GlobalScript";

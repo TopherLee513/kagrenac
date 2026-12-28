@@ -151,28 +151,76 @@ double value_of(std::string_view name, const ScriptContext& context,
     return end == numeric.c_str() ? 0.0 : value;
 }
 
+class ArithmeticExpression {
+public:
+    ArithmeticExpression(const std::vector<keening::tes3::mwscript::Token>& tokens,
+                         std::size_t begin, std::size_t end,
+                         const ScriptContext& context,
+                         const std::unordered_map<std::string, double>& locals)
+        : m_tokens(tokens), m_index(begin), m_end(end), m_context(context), m_locals(locals) {}
+
+    double evaluate() { return parse_sum(); }
+
+private:
+    double parse_sum() {
+        double value = parse_product();
+        while (m_index < m_end) {
+            const auto& op = m_tokens[m_index].text;
+            if (op != "+" && op != "-") break;
+            ++m_index;
+            const double rhs = parse_product();
+            value = op == "+" ? value + rhs : value - rhs;
+        }
+        return value;
+    }
+
+    double parse_product() {
+        double value = parse_unary();
+        while (m_index < m_end) {
+            const auto& op = m_tokens[m_index].text;
+            if (op != "*" && op != "/") break;
+            ++m_index;
+            const double rhs = parse_unary();
+            if (op == "*") value *= rhs;
+            else if (rhs == 0.0) value = 0.0;
+            else value /= rhs;
+        }
+        return value;
+    }
+
+    double parse_unary() {
+        if (m_index < m_end && (m_tokens[m_index].text == "+" || m_tokens[m_index].text == "-")) {
+            const bool negate = m_tokens[m_index++].text == "-";
+            const double value = parse_unary();
+            return negate ? -value : value;
+        }
+        return parse_primary();
+    }
+
+    double parse_primary() {
+        if (m_index >= m_end) return 0.0;
+        if (m_tokens[m_index].text == "(") {
+            ++m_index;
+            const double value = parse_sum();
+            if (m_index < m_end && m_tokens[m_index].text == ")") ++m_index;
+            return value;
+        }
+        return value_of(m_tokens[m_index++].text, m_context, m_locals);
+    }
+
+    const std::vector<keening::tes3::mwscript::Token>& m_tokens;
+    std::size_t m_index;
+    std::size_t m_end;
+    const ScriptContext& m_context;
+    const std::unordered_map<std::string, double>& m_locals;
+};
+
 double expression_value(const std::vector<keening::tes3::mwscript::Token>& tokens,
                         std::size_t begin, std::size_t end,
                         const ScriptContext& context,
                         const std::unordered_map<std::string, double>& locals) {
     if (begin >= end) return 0.0;
-    double result = value_of(tokens[begin].text, context, locals);
-    for (std::size_t index = begin + 1; index < end;) {
-        const std::string op = tokens[index++].text;
-        if (index >= end) break;
-        std::string rhs_text = tokens[index++].text;
-        if ((rhs_text == "+" || rhs_text == "-") && index < end)
-            rhs_text += tokens[index++].text;
-        const double rhs = value_of(rhs_text, context, locals);
-        if (op == "+") result += rhs;
-        else if (op == "-") result -= rhs;
-        else if (op == "*") result *= rhs;
-        else if (op == "/") {
-            if (rhs == 0.0) return 0.0;
-            result /= rhs;
-        }
-    }
-    return result;
+    return ArithmeticExpression(tokens, begin, end, context, locals).evaluate();
 }
 
 bool condition_value(const keening::tes3::mwscript::Statement& statement,
