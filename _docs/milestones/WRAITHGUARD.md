@@ -80,9 +80,11 @@ Godowind owns its Godot project and UI/runtime presentation.
   descriptions into Godot-owned dictionaries in the optional adapter; the GX
   exposes CELL climate/water selectors and WTHR values without moving record
   interpretation into the extension. Godowind applies selected palette colors
-  to sky, fog, ambient light, and sunlight. Fixed clock bands approximate
-  palette timing; CLMT timing, global-gated choices, precipitation, weather
-  sounds/cloud layers, and WATR rendering are not integrated yet.
+  to sky, fog, ambient light, and sunlight, interpolating the four shared
+  TES4/FO3 palette bands against CLMT sunrise/sunset timing. FNV's extra
+  high-noon/midnight bands still use fixed clock selection. Global-gated
+  choices, precipitation, weather sounds/cloud layers, and WATR rendering are
+  not integrated yet.
 - [x] Keep TES4+ compressed B-spline scalar tracks, their decoded control points,
   offsets, quantization values, and missing-reference state in
   `PreparedAnimation` through the owned `sunder::KFInfo`; Sunder's retail audit

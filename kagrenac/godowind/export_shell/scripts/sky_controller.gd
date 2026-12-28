@@ -47,7 +47,8 @@ func set_morrowind_weather_ini(settings: Resource) -> void:
 		_select_weather_texture(_current_weather_id)
 
 
-func set_tes4_weather_data(weather: Dictionary, game_hour: float) -> void:
+func set_tes4_weather_data(weather: Dictionary, game_hour: float,
+		climate_timing: PackedByteArray = PackedByteArray()) -> void:
 	if _material == null:
 		return
 	if weather.is_empty():
@@ -62,15 +63,16 @@ func set_tes4_weather_data(weather: Dictionary, game_hour: float) -> void:
 	if time_count <= 0:
 		_material.set_shader_parameter("use_tes4_sky_color", false)
 		return
-	var band := _tes4_time_band(game_hour, time_count)
 	_material.set_shader_parameter("weather_id", -1)
 	_material.set_shader_parameter("use_weather_sky", false)
 	_material.set_shader_parameter("use_ini_sky_color", false)
-	_material.set_shader_parameter("tes4_sky_color", sky_colors[band])
+	_material.set_shader_parameter("tes4_sky_color",
+		_tes4_palette_color(sky_colors, game_hour, time_count, climate_timing))
 	_material.set_shader_parameter("use_tes4_sky_color", true)
 
 
-func tes4_color_for_time(weather: Dictionary, color_type: int, game_hour: float) -> Color:
+func tes4_color_for_time(weather: Dictionary, color_type: int, game_hour: float,
+		climate_timing: PackedByteArray = PackedByteArray()) -> Color:
 	var color_types: Array = weather.get("time_of_day_colors", [])
 	if color_type < 0 or color_type >= color_types.size():
 		return Color.WHITE
@@ -78,7 +80,41 @@ func tes4_color_for_time(weather: Dictionary, color_type: int, game_hour: float)
 	var time_count := mini(int(weather.get("time_of_day_count", 4)), colors.size())
 	if time_count <= 0:
 		return Color.WHITE
-	return colors[_tes4_time_band(game_hour, time_count)]
+	return _tes4_palette_color(colors, game_hour, time_count, climate_timing)
+
+
+func _tes4_palette_color(colors: PackedColorArray, game_hour: float, time_count: int,
+		climate_timing: PackedByteArray) -> Color:
+	# New Vegas carries two extra palette slots (high noon and midnight); retain
+	# their explicit selection while interpolating the shared four-band format.
+	if time_count >= 6:
+		return colors[_tes4_time_band(game_hour, time_count)]
+	var anchors := PackedFloat32Array([6.0, 12.0, 18.0, 0.0])
+	if climate_timing.size() >= 4:
+		var sunrise_begin := float(climate_timing[0])
+		var sunrise_end := float(climate_timing[1])
+		var sunset_begin := float(climate_timing[2])
+		var sunset_end := float(climate_timing[3])
+		if sunrise_end > sunrise_begin and sunset_begin > sunrise_end \
+				and sunset_end > sunset_begin and sunset_end <= 24.0:
+			anchors[0] = (sunrise_begin + sunrise_end) * 0.5
+			anchors[1] = (sunrise_end + sunset_begin) * 0.5
+			anchors[2] = (sunset_begin + sunset_end) * 0.5
+			anchors[3] = fposmod((sunset_end + sunrise_begin + 24.0) * 0.5, 24.0)
+	var hour := fposmod(game_hour, 24.0)
+	for index in 4:
+		var next_index := (index + 1) % 4
+		var start_hour := anchors[index]
+		var end_hour := anchors[next_index]
+		if end_hour <= start_hour:
+			end_hour += 24.0
+		var sample_hour := hour
+		if sample_hour < start_hour:
+			sample_hour += 24.0
+		if sample_hour <= end_hour:
+			var weight := (sample_hour - start_hour) / maxf(end_hour - start_hour, 0.001)
+			return colors[index].lerp(colors[next_index], clampf(weight, 0.0, 1.0))
+	return colors[1]
 
 
 func _tes4_time_band(game_hour: float, time_count: int) -> int:

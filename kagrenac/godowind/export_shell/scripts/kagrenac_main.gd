@@ -125,6 +125,7 @@ var _weather_rng := RandomNumberGenerator.new()
 var _active_weather := 0
 var _active_tes4_weather_id := 0
 var _active_tes4_weather: Dictionary = {}
+var _active_tes4_climate: Dictionary = {}
 var _weather_region := ""
 var _weather_day := -1
 var _clock_hud: Label
@@ -1899,6 +1900,7 @@ func _set_interior_mood(cell: Node3D) -> void:
 		_update_day_night(0.0)
 		return
 	_active_tes4_weather.clear()
+	_active_tes4_climate.clear()
 	_weather_region = ""
 	_weather_day = -1
 	if _sky_controller != null:
@@ -1966,6 +1968,12 @@ func _update_day_night(_delta: float) -> void:
 	if uses_tes3_ini:
 		sunrise = morrowind_weather_ini.sunrise_time
 		sunset = morrowind_weather_ini.sunset_time
+	elif game_id != "tes3" and _active_tes4_climate.has("timing"):
+		var timing: PackedByteArray = _active_tes4_climate.get("timing", PackedByteArray())
+		if timing.size() >= 4 and timing[1] > timing[0] and timing[3] > timing[2] \
+				and timing[3] <= 24:
+			sunrise = (float(timing[0]) + float(timing[1])) * 0.5
+			sunset = (float(timing[2]) + float(timing[3])) * 0.5
 	var daylight_span := maxf(fposmod(sunset - sunrise, 24.0), 0.1)
 	var sun_phase := fposmod(game_hour - sunrise, 24.0)
 	var daylight := clampf(sin(sun_phase * PI / daylight_span), 0.0, 1.0) if sun_phase <= daylight_span else 0.0
@@ -1977,7 +1985,8 @@ func _update_day_night(_delta: float) -> void:
 	if uses_tes3_ini:
 		sun.light_color = morrowind_weather_ini.color_at(_active_weather, "Sun", game_hour)
 	elif game_id != "tes3" and not _active_tes4_weather.is_empty() and _sky_controller != null:
-		sun.light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 5, game_hour)
+		sun.light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 5,
+			game_hour, _active_tes4_climate.get("timing", PackedByteArray()))
 	else:
 		var night_color := Color(0.24, 0.34, 0.58)
 		var day_color := Color(1.0, 0.96, 0.88)
@@ -1997,7 +2006,8 @@ func _update_day_night(_delta: float) -> void:
 	if uses_tes3_ini:
 		env.ambient_light_color = morrowind_weather_ini.color_at(_active_weather, "Ambient", game_hour)
 	elif game_id != "tes3" and not _active_tes4_weather.is_empty() and _sky_controller != null:
-		env.ambient_light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 3, game_hour)
+		env.ambient_light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 3,
+			game_hour, _active_tes4_climate.get("timing", PackedByteArray()))
 	else:
 		env.ambient_light_color = Color(0.13, 0.17, 0.29).lerp(Color(0.62, 0.66, 0.70), daylight)
 	sun.shadow_enabled = OS.get_name() != "Android" and daylight > 0.04
@@ -2007,7 +2017,8 @@ func _update_day_night(_delta: float) -> void:
 		if uses_tes3_ini:
 			env.fog_light_color = morrowind_weather_ini.color_at(_active_weather, "Fog", game_hour)
 		elif game_id != "tes3" and not _active_tes4_weather.is_empty() and _sky_controller != null:
-			env.fog_light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 1, game_hour)
+			env.fog_light_color = _sky_controller.tes4_color_for_time(_active_tes4_weather, 1,
+				game_hour, _active_tes4_climate.get("timing", PackedByteArray()))
 		else:
 			env.fog_light_color = Color(0.42, 0.24, 0.18) if _active_weather == 7 else Color(0.48, 0.49, 0.52)
 		var fog_scale := 1.0
@@ -2021,7 +2032,8 @@ func _update_day_night(_delta: float) -> void:
 		_sky_controller.set_world_state(game_id, _active_weather, sun.global_transform.basis.z,
 			game_hour, game_day, game_month, game_year)
 		if game_id != "tes3":
-			_sky_controller.set_tes4_weather_data(_active_tes4_weather, game_hour)
+			_sky_controller.set_tes4_weather_data(_active_tes4_weather, game_hour,
+				_active_tes4_climate.get("timing", PackedByteArray()))
 
 
 func _apply_weather_for_cell(cell_data) -> void:
@@ -2033,6 +2045,7 @@ func _apply_weather_for_cell(cell_data) -> void:
 		if region != _weather_region or _world_clock.elapsed_days != _weather_day:
 			_weather_region = region
 			_weather_day = _world_clock.elapsed_days
+			_active_tes4_climate = climate
 			var choice := _choose_tes4_weather(climate.get("weather", []))
 			_active_tes4_weather_id = int(choice.get("weather_id", 0))
 			_active_tes4_weather = runtime.call("get_tes4_weather_data", _active_tes4_weather_id) \
