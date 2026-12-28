@@ -9,6 +9,7 @@ and the linked game and library checklists.
 ## Unreleased
 
 - Preserve up to nine overlapping TES4 LAND texture contributors per vertex through Wraithguard, Godot mesh custom channels/UV2, and the terrain shader. Retail Oblivion has three quadrants requiring a ninth contributor, and an installed Fallout 3 master scan found no vertex mixes beyond nine. Synthetic 8/9/10-layer checks, a focused extension build, and Godot 4.3 shader loading pass; higher mixes still produce a truncation diagnostic, and retail visual validation remains open.
+- Audit installed Oblivion and Fallout 3 LAND ownership and indexing: every one of 31,823 and 40,256 LAND records respectively resolves to a CELL and nonzero WRLD, with a unique indexed world/grid key. Rendering, seams, collision, and streamed traversal remain separate validation gates.
 - Feed resolved TES4 CELL climate and WTHR palette data through the Wraithguard
   Godot adapter and GX into Godowind's sky, fog, ambient, and sunlight colors.
   Interpolate the four shared TES4/FO3 bands using CLMT sunrise/sunset timing;
