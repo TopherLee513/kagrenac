@@ -93,4 +93,46 @@ TerrainQuadrantBlend resolve_land_quadrant_blend(
     return result;
 }
 
+TerrainMesh build_land_mesh(const keening::tes4::LandRecord& land) {
+    TerrainMesh result;
+    if (!land.has_heights) return result;
+    if (land.heightmap.size() != land_grid_vertex_count) {
+        result.status = TerrainMeshStatus::InvalidHeightCount;
+        return result;
+    }
+    if (!std::all_of(land.heightmap.begin(), land.heightmap.end(),
+                     [](float height) { return std::isfinite(height); })) {
+        result.status = TerrainMeshStatus::NonFiniteHeight;
+        return result;
+    }
+
+    result.vertices.reserve(land.heightmap.size());
+    const float origin_x = static_cast<float>(land.grid_x) * land_cell_size;
+    const float origin_z = static_cast<float>(land.grid_y) * land_cell_size;
+    for (std::size_t row = 0; row < land_grid_vertex_side; ++row) {
+        for (std::size_t column = 0; column < land_grid_vertex_side; ++column) {
+            const auto height_index = row * land_grid_vertex_side + column;
+            result.vertices.push_back({
+                origin_x + static_cast<float>(column) * land_vertex_spacing,
+                land.heightmap[height_index],
+                origin_z + static_cast<float>(row) * land_vertex_spacing
+            });
+        }
+    }
+
+    constexpr std::size_t quads_per_side = land_grid_vertex_side - 1;
+    result.triangle_indices.reserve(quads_per_side * quads_per_side * 6);
+    for (std::size_t row = 0; row < quads_per_side; ++row) {
+        for (std::size_t column = 0; column < quads_per_side; ++column) {
+            const auto a = static_cast<uint32_t>(row * land_grid_vertex_side + column);
+            const auto b = a + 1;
+            const auto c = a + static_cast<uint32_t>(land_grid_vertex_side);
+            const auto d = c + 1;
+            result.triangle_indices.insert(result.triangle_indices.end(), {a, c, b, b, c, d});
+        }
+    }
+    result.status = TerrainMeshStatus::Ready;
+    return result;
+}
+
 } // namespace wraithguard::tes4

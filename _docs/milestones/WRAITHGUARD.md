@@ -33,6 +33,11 @@ Godowind owns its Godot project and UI/runtime presentation.
   subset so callers can distinguish implemented commands from commands that
   are only retained for analysis (`wraithguard_tes3_object_script`). This is a
   capability marker, not an implementation of the unsupported command.
+- [x] Build a source-coordinate 33x33 TES4 LAND mesh with validated VHGT
+  samples and upward-wound triangle indices; missing, malformed, and
+  non-finite height data return explicit status (`wraithguard_tes4_environment`).
+  Texture weight resolution remains a separate operation; the Godot adapter
+  does not yet realize this mesh into a streamed/baked terrain scene.
 - [x] Provide an optional Godot adapter and pipeline to write Godot resources
   and per-cell scenes.
 - [x] Provide pipeline/build-mode smoke coverage and core content/actor/save

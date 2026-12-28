@@ -12,7 +12,31 @@ namespace wraithguard::tes4 {
 inline constexpr std::size_t land_quadrant_vertex_side = 17;
 inline constexpr std::size_t land_quadrant_vertex_count =
     land_quadrant_vertex_side * land_quadrant_vertex_side;
+inline constexpr std::size_t land_grid_vertex_side = 33;
+inline constexpr std::size_t land_grid_vertex_count = land_grid_vertex_side * land_grid_vertex_side;
 inline constexpr std::size_t land_max_vertex_layers = 4;
+inline constexpr float land_cell_size = 4096.0f;
+inline constexpr float land_vertex_spacing = land_cell_size / 32.0f;
+
+struct TerrainVertexPosition {
+    float x = 0.0f;
+    float elevation = 0.0f;
+    float z = 0.0f;
+};
+
+enum class TerrainMeshStatus : uint8_t {
+    Ready,
+    MissingHeights,
+    InvalidHeightCount,
+    NonFiniteHeight
+};
+
+/** Engine-neutral TES4 LAND grid mesh in source-game coordinates (Y is elevation). */
+struct TerrainMesh {
+    TerrainMeshStatus status = TerrainMeshStatus::MissingHeights;
+    std::vector<TerrainVertexPosition> vertices;
+    std::vector<uint32_t> triangle_indices;
+};
 
 struct TerrainTextureWeight {
     keening::tes4::FormID texture_id = 0;
@@ -38,5 +62,8 @@ struct TerrainQuadrantBlend {
  */
 TerrainQuadrantBlend resolve_land_quadrant_blend(
     const keening::tes4::LandRecord& land, uint8_t quadrant);
+
+/** Build 33x33 LAND vertices and upward-wound triangles from Keening's VHGT samples. */
+[[nodiscard]] TerrainMesh build_land_mesh(const keening::tes4::LandRecord& land);
 
 } // namespace wraithguard::tes4

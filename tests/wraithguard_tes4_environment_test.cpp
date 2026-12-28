@@ -3,6 +3,8 @@
 
 #include <cassert>
 #include <cmath>
+#include <limits>
+#include <vector>
 
 static bool close(float actual, float expected) {
     return std::abs(actual - expected) < 0.000001f;
@@ -34,6 +36,32 @@ int main() {
     assert(blended_vertex[2].texture_id == 102 && close(blended_vertex[2].weight, 0.25f));
     assert(terrain_blend.invalid_vertex_indices == 1);
     assert(wraithguard::tes4::resolve_land_quadrant_blend(land, 4).invalid_vertex_indices == 1);
+
+    land.has_heights = true;
+    land.grid_x = 1;
+    land.grid_y = -2;
+    land.heightmap.resize(wraithguard::tes4::land_grid_vertex_count);
+    for (std::size_t i = 0; i < land.heightmap.size(); ++i)
+        land.heightmap[i] = static_cast<float>(i);
+    const auto terrain_mesh = wraithguard::tes4::build_land_mesh(land);
+    assert(terrain_mesh.status == wraithguard::tes4::TerrainMeshStatus::Ready);
+    assert(terrain_mesh.vertices.size() == wraithguard::tes4::land_grid_vertex_count);
+    assert(terrain_mesh.triangle_indices.size() == 32 * 32 * 6);
+    assert(terrain_mesh.vertices.front().x == 4096.0f);
+    assert(terrain_mesh.vertices.front().z == -8192.0f);
+    assert(terrain_mesh.vertices.back().x == 8192.0f);
+    assert(terrain_mesh.vertices.back().z == -4096.0f);
+    assert(terrain_mesh.vertices.back().elevation == 1088.0f);
+    assert((std::vector<uint32_t>(terrain_mesh.triangle_indices.begin(),
+                                  terrain_mesh.triangle_indices.begin() + 6)
+            == std::vector<uint32_t>{0, 33, 1, 1, 33, 34}));
+    land.heightmap.pop_back();
+    assert(wraithguard::tes4::build_land_mesh(land).status
+           == wraithguard::tes4::TerrainMeshStatus::InvalidHeightCount);
+    land.heightmap.resize(wraithguard::tes4::land_grid_vertex_count, 0.0f);
+    land.heightmap[12] = std::numeric_limits<float>::infinity();
+    assert(wraithguard::tes4::build_land_mesh(land).status
+           == wraithguard::tes4::TerrainMeshStatus::NonFiniteHeight);
 
     keening::tes4::WorldData world;
     auto& source = world.waters.emplace_back();
