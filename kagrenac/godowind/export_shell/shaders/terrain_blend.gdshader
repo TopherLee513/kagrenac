@@ -18,6 +18,8 @@ varying vec4 v_weights;
 varying flat vec4 v_layers;
 varying vec4 v_weights_b;
 varying flat vec4 v_layers_b;
+varying float v_weight_9;
+varying flat float v_layer_9;
 varying vec3 v_baked;
 varying float v_world_height;
 varying vec2 v_world_xz;
@@ -48,6 +50,8 @@ void vertex() {
 	v_layers = CUSTOM1;
 	v_weights_b = CUSTOM2;
 	v_layers_b = CUSTOM3;
+	v_weight_9 = UV2.x;
+	v_layer_9 = UV2.y;
 	v_baked = COLOR.rgb;
 	vec4 world_position = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	v_world_height = world_position.y;
@@ -65,6 +69,7 @@ void fragment() {
 	color += texture(land_textures, vec3(UV, v_layers_b.g)).rgb * v_weights_b.g;
 	color += texture(land_textures, vec3(UV, v_layers_b.b)).rgb * v_weights_b.b;
 	color += texture(land_textures, vec3(UV, v_layers_b.a)).rgb * v_weights_b.a;
+	color += texture(land_textures, vec3(UV, v_layer_9)).rgb * v_weight_9;
 	vec3 light = clamp(v_baked * 1.45, vec3(0.42), vec3(1.0));
 	color *= light;
 

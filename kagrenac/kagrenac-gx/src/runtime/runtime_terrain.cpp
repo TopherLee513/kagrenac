@@ -404,10 +404,12 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
         godot::PackedFloat32Array weights_b;
         godot::PackedFloat32Array layer_ids_a;
         godot::PackedFloat32Array layer_ids_b;
+        godot::PackedVector2Array ninth_layer_data;
         weights_a.resize(count * 4);
         weights_b.resize(count * 4);
         layer_ids_a.resize(count * 4);
         layer_ids_b.resize(count * 4);
+        ninth_layer_data.resize(count);
         const auto& blend = quadrant_blends[static_cast<size_t>(quadrant)];
         const int quadrant_x = qx * half;
         for (int z = 0; z < side; ++z) for (int x = 0; x < side; ++x) {
@@ -425,17 +427,24 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
             if (total <= 0.0001f) {
                 weights_a.set(vertex_index * 4, 1.0f);
                 layer_ids_a.set(vertex_index * 4, 0.0f);
+                ninth_layer_data.set(vertex_index, godot::Vector2());
                 continue;
             }
             for (size_t i = 0; i < vertex_layers.size(); ++i) {
                 const auto& layer = vertex_layers[i];
                 const auto found_slot = texture_slot.find(layer.texture_id);
+                const float texture_layer =
+                    found_slot == texture_slot.end() ? 0.0f : found_slot->second;
+                if (i == 8) {
+                    ninth_layer_data.set(vertex_index,
+                        godot::Vector2(layer.weight / total, texture_layer));
+                    continue;
+                }
                 auto& weight_channel = i < 4 ? weights_a : weights_b;
                 auto& layer_channel = i < 4 ? layer_ids_a : layer_ids_b;
                 const auto channel_index = vertex_index * 4 + static_cast<int64_t>(i % 4);
                 weight_channel.set(channel_index, layer.weight / total);
-                layer_channel.set(channel_index,
-                    found_slot == texture_slot.end() ? 0.0f : found_slot->second);
+                layer_channel.set(channel_index, texture_layer);
             }
         }
         arrays[godot::Mesh::ARRAY_VERTEX] = vertices;
@@ -446,6 +455,7 @@ godot::Node3D* GodowindRuntime::load_tes4_terrain(
         arrays[godot::Mesh::ARRAY_CUSTOM1] = layer_ids_a;
         arrays[godot::Mesh::ARRAY_CUSTOM2] = weights_b;
         arrays[godot::Mesh::ARRAY_CUSTOM3] = layer_ids_b;
+        arrays[godot::Mesh::ARRAY_TEX_UV2] = ninth_layer_data;
         if (!colors.is_empty()) arrays[godot::Mesh::ARRAY_COLOR] = colors;
         const uint64_t custom_flags =
             (static_cast<uint64_t>(godot::Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << godot::Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT) |
