@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,12 @@ struct TerrainQuadrantBlend {
     std::size_t truncated_vertex_layers = 0;
 };
 
+struct TerrainTextureBinding {
+    keening::tes4::FormID form_id = 0;
+    std::string editor_id;
+    std::vector<std::string> texture_paths;
+};
+
 struct CellTerrain {
     keening::tes4::FormID cell_id = 0;
     keening::tes4::FormID land_id = 0;
@@ -62,6 +69,7 @@ struct CellTerrain {
     int32_t grid_y = 0;
     TerrainMesh mesh;
     std::array<TerrainQuadrantBlend, 4> quadrant_blends{};
+    std::map<keening::tes4::FormID, TerrainTextureBinding> terrain_textures;
     std::vector<std::string> diagnostics;
 };
 

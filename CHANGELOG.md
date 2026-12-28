@@ -26,6 +26,7 @@ and the linked game and library checklists.
 - Annotate analyzed MWScript commands with whether the current basic executor implements them; unknown commands stay visible to callers instead of being mistaken for executed behavior.
 - Build portable TES4 LAND geometry from 33×33 VHGT samples and grid coordinates, with validated upward-wound topology for adapters; Godot terrain realization and texture binding remain open.
 - Resolve TES4 CELL-to-LAND terrain with FormID/index fallback, four quadrant texture blends, and ownership mismatch diagnostics in a portable cell result.
+- Resolve TES4 terrain texture references through Oblivion LTEX direct paths and Fallout LTEX/TXST links, retaining all available texture-set paths for adapter material construction.
 - Execute the supported basic MWScript subset in TES3 dialogue INFO result-script fragments, returning journal, inventory, and message actions for the game-side caller.
 - Add a Wraithguard TES3 dialogue helper that returns the first eligible INFO in retained DIAL order; synthetic multiple-match and no-match cases pass. Retail dialogue parity and conversation UI remain open.
 - Evaluate MWScript arithmetic with standard precedence, unary signs, and parentheses in assignments and conditions; supported `GetItemCount`, `Player->GetItemCount`, and `GetJournalIndex` values can participate in comparisons. Quest-script regressions cover grouped arithmetic and live inventory conditions. Other MWScript engine functions and command semantics remain incomplete.

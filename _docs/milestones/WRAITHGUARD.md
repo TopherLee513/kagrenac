@@ -41,6 +41,9 @@ Godowind owns its Godot project and UI/runtime presentation.
 - [x] Resolve a TES4 exterior CELL to its LAND by explicit FormID, then the
   Keening CELL association, and return geometry, four quadrant texture blends,
   coordinates, and mismatch diagnostics as one portable cell-terrain value.
+- [x] Resolve LAND texture IDs through direct Oblivion LTEX paths or Fallout
+  LTEX-to-TXST paths and return the referenced texture set with the cell
+  terrain; missing links are diagnosed rather than silently replaced.
 - [x] Run the existing bounded MWScript executor against TES3 dialogue INFO
   `BNAM` result-script fragments, including journal, item, and message actions;
   unsupported command behavior remains explicitly limited to the basic subset

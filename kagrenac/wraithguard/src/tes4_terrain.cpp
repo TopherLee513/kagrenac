@@ -170,6 +170,40 @@ CellTerrain resolve_cell_terrain(const keening::tes4::WorldData& world,
         result.diagnostics.push_back("LAND geometry is unavailable or invalid");
     for (uint8_t quadrant = 0; quadrant < result.quadrant_blends.size(); ++quadrant)
         result.quadrant_blends[quadrant] = resolve_land_quadrant_blend(*land, quadrant);
+
+    std::map<keening::tes4::FormID, bool> used_texture_ids;
+    for (const auto& quadrant : result.quadrant_blends) {
+        for (const auto& vertex : quadrant.vertices) {
+            for (const auto& layer : vertex.layers) {
+                if (layer.texture_id != 0 && layer.weight > 0.0f)
+                    used_texture_ids.try_emplace(layer.texture_id, true);
+            }
+        }
+    }
+    for (const auto& [texture_id, unused] : used_texture_ids) {
+        (void)unused;
+        const auto ltex = std::find_if(world.ltex.begin(), world.ltex.end(),
+            [texture_id](const auto& candidate) { return candidate.form_id == texture_id; });
+        if (ltex == world.ltex.end()) {
+            result.diagnostics.push_back("LAND texture FormID " + std::to_string(texture_id) +
+                                         " has no LTEX record");
+            continue;
+        }
+        TerrainTextureBinding binding;
+        binding.form_id = texture_id;
+        binding.editor_id = ltex->editor_id;
+        if (!ltex->texture_path.empty()) binding.texture_paths.push_back(ltex->texture_path);
+        if (binding.texture_paths.empty() && ltex->texture_set_id != 0) {
+            const auto texture_set = std::find_if(world.texture_sets.begin(), world.texture_sets.end(),
+                [&](const auto& candidate) { return candidate.form_id == ltex->texture_set_id; });
+            if (texture_set != world.texture_sets.end())
+                binding.texture_paths = texture_set->texture_paths;
+        }
+        if (binding.texture_paths.empty())
+            result.diagnostics.push_back("LTEX FormID " + std::to_string(texture_id) +
+                                         " has no resolved texture paths");
+        result.terrain_textures.emplace(texture_id, std::move(binding));
+    }
     return result;
 }
 

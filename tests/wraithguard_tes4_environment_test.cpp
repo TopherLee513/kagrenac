@@ -79,18 +79,44 @@ int main() {
     linked_land.grid_y = terrain_cell.grid_y;
     linked_land.has_heights = true;
     linked_land.heightmap.assign(wraithguard::tes4::land_grid_vertex_count, 12.0f);
-    auto& linked_base = linked_land.layers.emplace_back();
-    linked_base.texture_id = 0x01000013;
-    linked_base.quadrant = 2;
+    constexpr keening::tes4::FormID base_texture_id = 0x01000013;
+    constexpr keening::tes4::FormID overlay_texture_id = 0x01000014;
+    linked_land.layers.push_back({});
+    linked_land.layers.back().texture_id = base_texture_id;
+    linked_land.layers.back().quadrant = 2;
+    linked_land.layers.push_back({});
+    linked_land.layers.back().texture_id = overlay_texture_id;
+    linked_land.layers.back().quadrant = 2;
+    linked_land.layers.back().layer = 1;
+    linked_land.layers.back().alpha = true;
+    linked_land.layers.back().alpha_vertices.push_back({0, 0.25f});
+    constexpr keening::tes4::FormID texture_set_id = 0x01000015;
+    terrain_world.ltex.push_back({});
+    terrain_world.ltex.back().form_id = base_texture_id;
+    terrain_world.ltex.back().editor_id = "OblivionTerrainTexture";
+    terrain_world.ltex.back().texture_path = "Textures/Landscape/oblivion_ground.dds";
+    terrain_world.ltex.push_back({});
+    terrain_world.ltex.back().form_id = overlay_texture_id;
+    terrain_world.ltex.back().editor_id = "FalloutTerrainTexture";
+    terrain_world.ltex.back().texture_set_id = texture_set_id;
+    auto& texture_set = terrain_world.texture_sets.emplace_back();
+    texture_set.form_id = texture_set_id;
+    texture_set.texture_paths = {"Textures/Landscape/fallout_ground.dds",
+                                 "Textures/Landscape/fallout_ground_n.dds"};
     terrain_world.lands_by_id[linked_land.form_id] = &linked_land;
     terrain_world.lands_by_cell_id[terrain_cell.form_id] = &linked_land;
     const auto cell_terrain = wraithguard::tes4::resolve_cell_terrain(
         terrain_world, terrain_world.cells.front());
-    assert(cell_terrain.cell_id == terrain_cell.form_id
-        && cell_terrain.land_id == linked_land.form_id
-        && cell_terrain.mesh.status == wraithguard::tes4::TerrainMeshStatus::Ready
-        && cell_terrain.quadrant_blends[2].vertices[0].layers[0].texture_id == linked_base.texture_id
-        && cell_terrain.diagnostics.empty());
+    assert(cell_terrain.cell_id == terrain_cell.form_id);
+    assert(cell_terrain.land_id == linked_land.form_id);
+    assert(cell_terrain.mesh.status == wraithguard::tes4::TerrainMeshStatus::Ready);
+    assert(cell_terrain.quadrant_blends[2].vertices[0].layers[0].texture_id == base_texture_id);
+    assert(cell_terrain.terrain_textures.size() == 2);
+    assert(cell_terrain.terrain_textures.at(base_texture_id).texture_paths.front() ==
+           terrain_world.ltex[0].texture_path);
+    assert(cell_terrain.terrain_textures.at(overlay_texture_id).texture_paths ==
+           texture_set.texture_paths);
+    assert(cell_terrain.diagnostics.empty());
     terrain_world.lands_by_id.clear();
     const auto fallback_cell_terrain = wraithguard::tes4::resolve_cell_terrain(
         terrain_world, terrain_world.cells.front());
