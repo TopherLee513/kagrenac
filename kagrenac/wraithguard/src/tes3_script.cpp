@@ -129,7 +129,8 @@ double expression_value(const std::vector<keening::tes3::mwscript::Token>& token
 bool condition_value(const keening::tes3::mwscript::Statement& statement,
                      const ScriptContext& context,
                      const std::unordered_map<std::string, double>& locals,
-                     const std::unordered_map<std::string, int32_t>& journals) {
+                     const std::unordered_map<std::string, int32_t>& journals,
+                     const std::unordered_map<std::string, int32_t>& item_counts) {
     const auto& tokens = statement.tokens;
     std::size_t index = 1;
     while (index < tokens.size() && tokens[index].text == "(") ++index;
@@ -144,13 +145,13 @@ bool condition_value(const keening::tes3::mwscript::Statement& statement,
         index += 2;
     } else if (lhs_name == "getitemcount" && index + 1 < tokens.size()) {
         const auto item_id = lower_ascii(unquote(tokens[index + 1].text));
-        if (const auto found = context.item_counts.find(item_id); found != context.item_counts.end())
+        if (const auto found = item_counts.find(item_id); found != item_counts.end())
             lhs = found->second;
         index += 2;
     } else if (index + 3 < tokens.size() && tokens[index + 1].text == "->" &&
                lower_ascii(tokens[index + 2].text) == "getitemcount") {
         const auto item_id = lower_ascii(unquote(tokens[index + 3].text));
-        if (const auto found = context.item_counts.find(item_id); found != context.item_counts.end())
+        if (const auto found = item_counts.find(item_id); found != item_counts.end())
             lhs = found->second;
         index += 4;
     } else {
@@ -177,11 +178,12 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
                     const ScriptContext& context,
                     std::unordered_map<std::string, double>& locals,
                     std::unordered_map<std::string, int32_t>& journals,
+                    std::unordered_map<std::string, int32_t>& item_counts,
                     std::vector<ScriptAction>& actions) {
     using keening::tes3::mwscript::StatementKind;
     for (const auto& statement : statements) {
         if (statement.kind == StatementKind::Script) {
-            if (run_statements(statement.children, context, locals, journals, actions)) return true;
+            if (run_statements(statement.children, context, locals, journals, item_counts, actions)) return true;
             continue;
         }
         if (statement.kind == StatementKind::If) {
@@ -190,17 +192,17 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             for (const auto& child : statement.children) {
                 if (child.kind == StatementKind::Else || child.kind == StatementKind::ElseIf) {
                     if (selected_branch == nullptr && child.kind == StatementKind::ElseIf &&
-                        condition_value(child, context, locals, journals)) selected_branch = &child;
+                        condition_value(child, context, locals, journals, item_counts)) selected_branch = &child;
                     else if (selected_branch == nullptr && child.kind == StatementKind::Else)
                         selected_branch = &child;
                 } else {
                     true_branch.push_back(child);
                 }
             }
-            if (condition_value(statement, context, locals, journals)) {
-                if (run_statements(true_branch, context, locals, journals, actions)) return true;
+            if (condition_value(statement, context, locals, journals, item_counts)) {
+                if (run_statements(true_branch, context, locals, journals, item_counts, actions)) return true;
             } else if (selected_branch != nullptr) {
-                if (run_statements(selected_branch->children, context, locals, journals, actions)) return true;
+                if (run_statements(selected_branch->children, context, locals, journals, item_counts, actions)) return true;
             }
             continue;
         }
@@ -209,8 +211,8 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             // or unexpectedly stateful loops from blocking the game thread.
             constexpr std::size_t kMaxWhileIterations = 1024;
             for (std::size_t iteration = 0; iteration < kMaxWhileIterations &&
-                    condition_value(statement, context, locals, journals); ++iteration) {
-                if (run_statements(statement.children, context, locals, journals, actions))
+                    condition_value(statement, context, locals, journals, item_counts); ++iteration) {
+                if (run_statements(statement.children, context, locals, journals, item_counts, actions))
                     return true;
             }
             continue;
@@ -282,6 +284,12 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             action.receiver = std::move(receiver);
             action.item_id = unquote(arguments[0]);
             action.item_count = static_cast<int32_t>(value_of(arguments[1], context, locals));
+            const auto item_key = lower_ascii(action.item_id);
+            if (lower_ascii(action.receiver) == "player" && action.item_count > 0) {
+                auto& held_count = item_counts[item_key];
+                if (name == "additem") held_count += action.item_count;
+                else if (held_count >= action.item_count) held_count -= action.item_count;
+            }
             actions.push_back(std::move(action));
         }
     }
@@ -307,11 +315,12 @@ std::vector<ScriptAction> execute_basic_script(const keening::tes3::ScriptRecord
     const auto parsed = script.parse_source();
     if (!parsed.ok()) return actions;
     auto journals = context.journal_indices;
+    auto item_counts = context.item_counts;
     if (journal_state) {
         for (const auto& [quest_id, index] : *journal_state)
             journals[lower_ascii(quest_id)] = index;
     }
-    run_statements(parsed.scripts, context, local_state, journals, actions);
+    run_statements(parsed.scripts, context, local_state, journals, item_counts, actions);
     if (journal_state) *journal_state = std::move(journals);
     return actions;
 }

@@ -25,6 +25,10 @@ and the linked game and library checklists.
   interpreter tests, the Godowind extension build, all 37 CTests, and Godot 4.3
   headless script/startup checks pass. Other engine query functions and full
   event semantics remain unimplemented.
+- Keep a per-execution inventory view while interpreting MWScript, so later
+  `GetItemCount` conditions see earlier successful `Player->AddItem` and
+  `Player->RemoveItem` commands in the same source script. Sequential action
+  ordering is covered by the TES3 quest interpreter test.
 - Replace the launcher's install browser with one editable master-plugin path. Applying a Morrowind, Oblivion, Fallout 3, or New Vegas `.esm` checks its TES3/TES4 header, selects the matching game, derives the Data Files directory, and scans sibling plugins. Morrowind exterior tiles now build nearest-first across frames instead of constructing the full configured window in one main-thread call.
 - Move Sunder mesh/NIF/KF, image/DDS/TGA, and BIK decode/conversion sources into
   physical handler subprojects while retaining `libsunder.a` for existing

@@ -107,5 +107,26 @@ int main() {
     assert(item_actions.size() == 2);
     assert(item_actions[0].kind == wraithguard::tes3::ScriptAction::Kind::MessageBox);
     assert(item_actions[1].kind == wraithguard::tes3::ScriptAction::Kind::EnableMagicMenu);
+
+    keening::tes3::ScriptRecord sequential_inventory_script;
+    sequential_inventory_script.editor_id = "SequentialInventoryScript";
+    sequential_inventory_script.source_code = "begin SequentialInventoryScript\n"
+        "Player->AddItem ring_keley 1\n"
+        "if ( GetItemCount ring_keley == 1 )\n"
+        "  MessageBox \"Ring added\"\n"
+        "endif\n"
+        "Player->RemoveItem ring_keley 1\n"
+        "if ( Player->GetItemCount ring_keley == 0 )\n"
+        "  MessageBox \"Ring removed\"\n"
+        "endif\n"
+        "end SequentialInventoryScript\n";
+    std::unordered_map<std::string, double> sequential_locals;
+    const auto sequential_actions = wraithguard::tes3::execute_basic_script(
+        sequential_inventory_script, {}, sequential_locals);
+    assert(sequential_actions.size() == 4);
+    assert(sequential_actions[0].kind == wraithguard::tes3::ScriptAction::Kind::AddItem);
+    assert(sequential_actions[1].text == "Ring added");
+    assert(sequential_actions[2].kind == wraithguard::tes3::ScriptAction::Kind::RemoveItem);
+    assert(sequential_actions[3].text == "Ring removed");
     return 0;
 }
