@@ -29,6 +29,7 @@ struct ScriptAnalysis {
 struct ScriptContext {
     std::string event;
     std::unordered_map<std::string, double> globals;
+    std::unordered_map<std::string, int32_t> item_counts;
     std::unordered_map<std::string, int32_t> journal_indices;
     bool menu_mode = false;
     bool xbox = false;

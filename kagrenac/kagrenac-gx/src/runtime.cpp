@@ -949,6 +949,8 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
     context.event = gd_to_std(event);
     context.menu_mode = menu_mode;
     context.xbox = xbox;
+    for (const auto& stack : m_tes3_player_inventory.stacks())
+        context.item_counts[lower_copy(stack.item_id)] += stack.count;
     for (const auto& global : m_world.globals) {
         double value = global.value;
         if (global.type == 's') value = global.short_value;

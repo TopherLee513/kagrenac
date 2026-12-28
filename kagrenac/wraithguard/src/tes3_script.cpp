@@ -134,17 +134,29 @@ bool condition_value(const keening::tes3::mwscript::Statement& statement,
     std::size_t index = 1;
     while (index < tokens.size() && tokens[index].text == "(") ++index;
     if (index >= tokens.size()) return false;
-    const auto lhs_name = lower_ascii(tokens[index].text);
     double lhs = 0.0;
+    const auto lhs_name = lower_ascii(tokens[index].text);
     if (lhs_name == "getjournalindex" && index + 1 < tokens.size()) {
         const auto quest_id = lower_ascii(unquote(tokens[index + 1].text));
         const auto current = journals.find(quest_id);
         const int32_t current_index = current == journals.end() ? 0 : current->second;
         lhs = current_index;
         index += 2;
+    } else if (lhs_name == "getitemcount" && index + 1 < tokens.size()) {
+        const auto item_id = lower_ascii(unquote(tokens[index + 1].text));
+        if (const auto found = context.item_counts.find(item_id); found != context.item_counts.end())
+            lhs = found->second;
+        index += 2;
+    } else if (index + 3 < tokens.size() && tokens[index + 1].text == "->" &&
+               lower_ascii(tokens[index + 2].text) == "getitemcount") {
+        const auto item_id = lower_ascii(unquote(tokens[index + 3].text));
+        if (const auto found = context.item_counts.find(item_id); found != context.item_counts.end())
+            lhs = found->second;
+        index += 4;
     } else {
         lhs = value_of(tokens[index++].text, context, locals);
     }
+    while (index < tokens.size() && tokens[index].text == ")") ++index;
     if (index >= tokens.size()) return lhs != 0.0;
     const std::string op = tokens[index++].text;
     if (index >= tokens.size()) return false;

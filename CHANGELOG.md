@@ -20,6 +20,11 @@ and the linked game and library checklists.
   so bad script state cannot hang the runtime. Focused parser/interpreter tests
   pass; engine functions, complete opcode coverage, and retail quest execution
   remain open.
+- Evaluate MWScript `GetItemCount` conditions against the live Morrowind player
+  inventory for both free-function and `Player->GetItemCount` forms. Focused
+  interpreter tests, the Godowind extension build, all 37 CTests, and Godot 4.3
+  headless script/startup checks pass. Other engine query functions and full
+  event semantics remain unimplemented.
 - Replace the launcher's install browser with one editable master-plugin path. Applying a Morrowind, Oblivion, Fallout 3, or New Vegas `.esm` checks its TES3/TES4 header, selects the matching game, derives the Data Files directory, and scans sibling plugins. Morrowind exterior tiles now build nearest-first across frames instead of constructing the full configured window in one main-thread call.
 - Move Sunder mesh/NIF/KF, image/DDS/TGA, and BIK decode/conversion sources into
   physical handler subprojects while retaining `libsunder.a` for existing

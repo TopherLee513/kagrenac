@@ -88,5 +88,24 @@ int main() {
     std::unordered_map<std::string, double> arithmetic_locals;
     (void)wraithguard::tes3::execute_basic_script(arithmetic_script, {}, arithmetic_locals);
     assert(arithmetic_locals.at("value") == 3.0);
+
+    keening::tes3::ScriptRecord item_condition_script;
+    item_condition_script.editor_id = "ItemConditionScript";
+    item_condition_script.source_code = "begin ItemConditionScript\n"
+        "if ( GetItemCount \"ring_keley\" >= 1 )\n"
+        "  MessageBox \"The ring is in your inventory.\"\n"
+        "endif\n"
+        "if ( Player->GetItemCount \"ring_keley\" > 1 )\n"
+        "  EnableMagicMenu\n"
+        "endif\n"
+        "end ItemConditionScript\n";
+    wraithguard::tes3::ScriptContext item_context;
+    item_context.item_counts["ring_keley"] = 2;
+    std::unordered_map<std::string, double> item_locals;
+    const auto item_actions = wraithguard::tes3::execute_basic_script(
+        item_condition_script, item_context, item_locals);
+    assert(item_actions.size() == 2);
+    assert(item_actions[0].kind == wraithguard::tes3::ScriptAction::Kind::MessageBox);
+    assert(item_actions[1].kind == wraithguard::tes3::ScriptAction::Kind::EnableMagicMenu);
     return 0;
 }
