@@ -6,6 +6,7 @@
 // TES3 domain parser (split from record_parser.cpp)
 #include "keening/tes3/record_parser.hpp"
 #include <cstring>
+#include <cstdint>
 
 namespace keening::tes3 {
 
@@ -140,7 +141,10 @@ void RecordParser::parse_container_items(const ESMRecord& rec,
         ContainerItem item;
         int32_t count = 0;
         std::memcpy(&count, sub.data.data(), 4);
-        item.count = static_cast<uint32_t>(count < 0 ? -count : count);
+        item.restocking = count < 0;
+        const auto magnitude = count < 0 ? -static_cast<int64_t>(count)
+                                         : static_cast<int64_t>(count);
+        item.count = static_cast<uint32_t>(magnitude);
         std::string id(reinterpret_cast<const char*>(sub.data.data() + 4),
                        sub.data.size() - 4);
         item.item_id = id.c_str();

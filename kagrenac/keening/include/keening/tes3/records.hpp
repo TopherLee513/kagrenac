@@ -220,6 +220,7 @@ struct StaticRecord {
 struct ContainerItem {
     EditorID item_id;                   // NPCO - item reference
     uint32_t count = 1;                 // NPCO - count
+    bool restocking = false;             // Negative NPCO count means restock this item
     bool is_organic = false;            // Organic flag
 };
 

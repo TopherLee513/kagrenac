@@ -117,6 +117,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 ## Inventory
 
 - [x] Keening parses CONT definitions and NPC/CREA inventory fields
+- [x] Preserve negative TES3 CONT `NPCO` counts as a positive stack count plus a `restocking` semantic flag, including in Keening JSON exports; a synthetic TES3 parser test covers the signed count. Runtime restocking remains open.
 - [x] Spawn/query placed TES3 container references as mutable per-reference runtime inventories seeded from the resolved reference/base inventory; runtime smoke is still needed against retail containers
 - [ ] NPC and creature inventory screens and actor-specific transfer rules
 - [x] Wraithguard item-definition catalog and mutable inventory stack model; Godowind runtime exposes player inventory and item metadata

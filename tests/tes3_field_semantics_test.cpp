@@ -129,6 +129,14 @@ int main() {
     clothing.subrecords.push_back({"BNAM", {'c','l','o','t','h','.','n','i','f',0}});
     records.push_back(std::move(clothing));
 
+    ESMRecord container{"CONT"};
+    container.subrecords.push_back({"NAME", {'r','e','s','t','o','c','k','_','c','h','e','s','t',0}});
+    auto restocking_item = sub("NPCO", 36);
+    put<int32_t>(restocking_item.data, 0, -5);
+    std::memcpy(restocking_item.data.data() + 4, "misc_test", 9);
+    container.subrecords.push_back(std::move(restocking_item));
+    records.push_back(std::move(container));
+
     ESMRecord scripted_npc{"NPC_"};
     scripted_npc.subrecords.push_back({"NAME", {'n', 'p', 'c', 0}});
     scripted_npc.subrecords.push_back({"SCRI", {'n', 'p', 'c', '_', 's', 0}});
@@ -247,6 +255,12 @@ int main() {
     const auto& cloth = world.clothings.at(0);
     if (cloth.clothing_type != 4 || cloth.value != 35.0f || cloth.enchantment != 12
         || cloth.body_parts.size() != 1 || cloth.body_parts[0].male_model != "cloth.nif") return 10;
+    const auto& chest = world.containers.at(0);
+    if (chest.items.size() != 1 || chest.items[0].item_id != "misc_test" ||
+        chest.items[0].count != 5 || !chest.items[0].restocking) return 22;
+    const auto chest_json = RecordSerializer::to_json(chest);
+    if (chest_json["items"][0]["count"] != 5 ||
+        chest_json["items"][0]["restocking"] != true) return 23;
     const auto& sc = world.scripts.at(0);
     if (sc.editor_id != "typed_script" || sc.num_shorts != 1 || sc.num_longs != 1
         || sc.num_floats != 1 || sc.script_data_size != 24 || sc.local_variable_size != 12

@@ -706,7 +706,8 @@ json RecordSerializer::container_to_json(const tes3::ContainerRecord& r) {
     j["script_id"] = r.script_id;
     json items = json::array();
     for (const auto& it : r.items) {
-        items.push_back({{"item_id", it.item_id}, {"count", it.count}, {"is_organic", it.is_organic}});
+        items.push_back({{"item_id", it.item_id}, {"count", it.count},
+                         {"restocking", it.restocking}, {"is_organic", it.is_organic}});
     }
     j["items"] = std::move(items);
     return j;
