@@ -17,7 +17,8 @@ void f32(std::vector<uint8_t>& d, float v) { uint32_t x; std::memcpy(&x, &v, siz
 void sized(std::vector<uint8_t>& d, const char* s) { const auto n = static_cast<uint32_t>(std::strlen(s)); u32(d,n); d.insert(d.end(),s,s+n); }
 void sized(std::vector<uint8_t>& d, const std::string& s) { u32(d, static_cast<uint32_t>(s.size())); d.insert(d.end(), s.begin(), s.end()); }
 
-std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false, bool unsupported_interpolator = false) {
+std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false, bool unsupported_interpolator = false,
+                                      bool float_interpolator = false) {
     std::vector<uint8_t> d;
     const std::string header = "Gamebryo File Format, Version 20.0.0.4\n";
     d.insert(d.end(), header.begin(), header.end());
@@ -31,7 +32,9 @@ std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false, bool unsupport
     };
     export_string("test-author"); export_string("test-process"); export_string("test-export");
     u16(d, 5);
-    const char* types[] = {"NiControllerSequence", "NiTransformInterpolator", "NiTransformData",
+    const char* types[] = {"NiControllerSequence",
+                           float_interpolator ? "NiFloatInterpolator" : "NiTransformInterpolator",
+                           float_interpolator ? "NiFloatData" : "NiTransformData",
                            "NiStringPalette", "NiTextKeyExtraData"};
     for (const char* type : types) sized(d, type);
     for (uint16_t i = 0; i < 5; ++i) u16(d, i);
@@ -45,21 +48,27 @@ std::vector<uint8_t> make_oblivion_kf(bool constant_keys = false, bool unsupport
     f32(d, 1.0f); i32(d, 4); u32(d, 0); f32(d, 1.0f);
     f32(d, 0.0f); f32(d, 1.0f); i32(d, -1); sized(d, ""); i32(d, 3);
 
-    // Pose transform plus NiTransformData reference.
-    f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
-    f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
-    f32(d, 1.0f); i32(d, 2);
+    if (float_interpolator) {
+        f32(d, 0.5f); i32(d, 2);
+        u32(d, 2); u32(d, 1);
+        f32(d, 0.0f); f32(d, 0.25f); f32(d, 1.0f); f32(d, 0.75f);
+    } else {
+        // Pose transform plus NiTransformData reference.
+        f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
+        f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
+        f32(d, 1.0f); i32(d, 2);
 
-    // One quaternion, translation, and scale key.
-    u32(d, 1); u32(d, constant_keys ? 5u : 1u); f32(d, 0.0f);
-    f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
-    u32(d, 1); u32(d, constant_keys ? 5u : 2u); f32(d, 0.0f); f32(d, 1.0f); f32(d, 2.0f); f32(d, 3.0f);
-    if (!constant_keys) {
-        f32(d, 4.0f); f32(d, 5.0f); f32(d, 6.0f);
-        f32(d, -4.0f); f32(d, -5.0f); f32(d, -6.0f);
+        // One quaternion, translation, and scale key.
+        u32(d, 1); u32(d, constant_keys ? 5u : 1u); f32(d, 0.0f);
+        f32(d, 1.0f); f32(d, 0.0f); f32(d, 0.0f); f32(d, 0.0f);
+        u32(d, 1); u32(d, constant_keys ? 5u : 2u); f32(d, 0.0f); f32(d, 1.0f); f32(d, 2.0f); f32(d, 3.0f);
+        if (!constant_keys) {
+            f32(d, 4.0f); f32(d, 5.0f); f32(d, 6.0f);
+            f32(d, -4.0f); f32(d, -5.0f); f32(d, -6.0f);
+        }
+        u32(d, 1); u32(d, 3); f32(d, 0.0f); f32(d, 1.0f);
+        f32(d, 0.25f); f32(d, -0.5f); f32(d, 0.75f);
     }
-    u32(d, 1); u32(d, 3); f32(d, 0.0f); f32(d, 1.0f);
-    f32(d, 0.25f); f32(d, -0.5f); f32(d, 0.75f);
 
     sized(d, std::string("Bip01\0", 6)); u32(d, 6);
     sized(d, "Text Keys"); u32(d, 1); f32(d, 0.5f); sized(d, "FootDown");
@@ -157,6 +166,57 @@ int main() {
     std::string constant_text((std::istreambuf_iterator<char>(constant_gltf)), {});
     std::filesystem::remove(constant_out);
     if (constant_text.find("\"interpolation\": \"STEP\"") == std::string::npos) return 10;
+
+    const auto float_bytes = make_oblivion_kf(false, false, true);
+    sunder::KFInfo float_info;
+    if (!converter.parse(float_bytes, float_info) || float_info.float_tracks.size() != 1 ||
+        float_info.float_tracks.front().target_name != "Bip01" ||
+        float_info.float_tracks.front().base_value != 0.5f ||
+        float_info.float_tracks.front().keys.size() != 2 ||
+        float_info.float_tracks.front().keys.back().time != 1.0f ||
+        float_info.float_tracks.front().keys.back().value != 0.75f ||
+        float_info.unsupported_channel_reasons.size() != 1 ||
+        float_info.unsupported_channel_reasons.front().first != "parsed_float_track_not_sampled") {
+        std::cerr << "TES4+ float-interpolator decode failed: " << converter.last_error() << "\n";
+        return 14;
+    }
+    const auto float_out = std::filesystem::temp_directory_path() / "kagrenac-float-kf-test.anim.gltf";
+    if (!converter.to_gltf(float_info, float_out.string())) return 15;
+    std::ifstream float_gltf(float_out);
+    std::string float_text((std::istreambuf_iterator<char>(float_gltf)), {});
+    std::filesystem::remove(float_out);
+    if (float_text.find("\"float_tracks\"") == std::string::npos ||
+        float_text.find("\"base_value\": 0.5") == std::string::npos ||
+        float_text.find("\"value\": 0.75") == std::string::npos) return 16;
+
+    sunder::KFInfo spline_info;
+    spline_info.format_family = "TES4+ Gamebryo";
+    sunder::KFAnimation spline_clip;
+    spline_clip.name = "Spline";
+    sunder::KFSplineTrack spline_track;
+    spline_track.target_name = "Bip01";
+    spline_track.interpolator_type = "NiBSplineCompTransformInterpolator";
+    spline_track.spline_data_block = 2;
+    spline_track.missing_basis_data_reference = true;
+    spline_track.compact_control_points = true;
+    spline_track.translation_control_points = {1.0f, 2.0f, 3.0f};
+    spline_clip.spline_tracks.push_back(spline_track);
+    spline_info.animations.push_back(spline_clip);
+    const auto spline_out = std::filesystem::temp_directory_path() / "kagrenac-spline-kf-test.anim.gltf";
+    if (!converter.to_gltf(spline_info, spline_out.string())) return 17;
+    std::ifstream spline_gltf(spline_out);
+    std::string spline_text((std::istreambuf_iterator<char>(spline_gltf)), {});
+    std::filesystem::remove(spline_out);
+    const auto spline_points_position = spline_text.find("\"translation_control_points\"");
+    const std::string spline_points = spline_points_position == std::string::npos
+        ? std::string{} : spline_text.substr(spline_points_position, 128);
+    if (spline_text.find("\"spline_data_block\": 2") == std::string::npos ||
+        spline_text.find("\"missing_basis_data_reference\": true") == std::string::npos ||
+        spline_points.find("1.0") == std::string::npos || spline_points.find("2.0") == std::string::npos ||
+        spline_points.find("3.0") == std::string::npos) {
+        std::cerr << "KF spline extras missing expected metadata: " << spline_text << '\n';
+        return 18;
+    }
 
     const auto unsupported_bytes = make_oblivion_kf(false, true);
     sunder::KFInfo unsupported_info;

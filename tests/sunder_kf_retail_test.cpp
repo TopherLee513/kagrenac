@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
     std::size_t parsed_count = 0;
     std::size_t unsupported_channels = 0;
     std::size_t parsed_spline_tracks = 0;
+    std::size_t parsed_float_tracks = 0;
     std::map<std::string, std::size_t> unsupported_reasons;
     std::map<std::string, std::size_t> failures;
     std::map<std::string, std::vector<std::string>> failure_samples;
@@ -57,6 +58,7 @@ int main(int argc, char** argv) {
         std::size_t archive_clips = 0;
         std::size_t archive_unsupported = 0;
         std::size_t archive_spline_tracks = 0;
+        std::size_t archive_float_tracks = 0;
         for (const auto& path : paths) {
             if (!lower(path).ends_with(".kf")) continue;
             if (entry_filter && lower(path) != wanted_entry) continue;
@@ -107,16 +109,20 @@ int main(int argc, char** argv) {
             for (const auto& animation : info.animations) {
                 parsed_spline_tracks += animation.spline_tracks.size();
                 archive_spline_tracks += animation.spline_tracks.size();
+                parsed_float_tracks += animation.float_tracks.size();
+                archive_float_tracks += animation.float_tracks.size();
             }
             if (info.animations.empty()) {
                 parsed_spline_tracks += info.spline_tracks.size();
                 archive_spline_tracks += info.spline_tracks.size();
+                parsed_float_tracks += info.float_tracks.size();
+                archive_float_tracks += info.float_tracks.size();
             }
             for (const auto& [reason, count] : info.unsupported_channel_reasons)
                 unsupported_reasons[reason] += count;
-            if (entry_filter && (!info.spline_tracks.empty() ||
+            if (entry_filter && (!info.spline_tracks.empty() || !info.float_tracks.empty() ||
                 std::any_of(info.animations.begin(), info.animations.end(), [](const auto& animation) {
-                    return !animation.spline_tracks.empty();
+                    return !animation.spline_tracks.empty() || !animation.float_tracks.empty();
                 }))) {
                 const auto output = std::filesystem::temp_directory_path() / "kagrenac-retail-kf-audit.gltf";
                 if (!converter.to_gltf(info, output.string())) {
@@ -128,11 +134,13 @@ int main(int argc, char** argv) {
                 const std::string json((std::istreambuf_iterator<char>(exported)), {});
                 std::filesystem::remove(output);
                 if (json.find("\"spline_tracks\"") == std::string::npos ||
-                    json.find("\"translation_control_points\"") == std::string::npos) {
-                    std::cerr << "B-spline control data missing from glTF extras for " << path << '\n';
+                    (parsed_spline_tracks != 0 &&
+                     json.find("\"translation_control_points\"") == std::string::npos) ||
+                    (parsed_float_tracks != 0 && json.find("\"float_tracks\"") == std::string::npos)) {
+                    std::cerr << "KF auxiliary track data missing from glTF extras for " << path << '\n';
                     return 5;
                 }
-                std::cout << "B-spline extras verified: " << path << '\n';
+                std::cout << "KF auxiliary track extras verified: " << path << '\n';
             }
             if (entry_filter && info.animations.size() > 1) {
                 const auto output = std::filesystem::temp_directory_path() / "kagrenac-retail-kf-audit.gltf";
@@ -160,12 +168,14 @@ int main(int argc, char** argv) {
         std::cout << archive_path << ": parsed=" << archive_parsed << '/' << archive_total
                   << " clips=" << archive_clips
                   << " spline_tracks=" << archive_spline_tracks
+                  << " float_tracks=" << archive_float_tracks
                   << " unsupported_channels=" << archive_unsupported << '\n';
     }
 
     std::cout << "TES4+ retail KF total=" << parsed_count << '/' << total
               << " unsupported_channels=" << unsupported_channels
               << " parsed_spline_tracks=" << parsed_spline_tracks
+              << " parsed_float_tracks=" << parsed_float_tracks
               << " failed=" << (total - parsed_count) << '\n';
     for (const auto& [reason, count] : unsupported_reasons)
         std::cout << "  unsupported " << count << " x " << reason << '\n';

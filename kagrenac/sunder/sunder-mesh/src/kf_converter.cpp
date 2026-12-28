@@ -48,6 +48,10 @@ tinygltf::Value::Array spline_track_array(const std::vector<KFSplineTrack>& trac
         entry["start_time"] = tinygltf::Value(static_cast<double>(track.start_time));
         entry["stop_time"] = tinygltf::Value(static_cast<double>(track.stop_time));
         entry["control_point_count"] = tinygltf::Value(static_cast<int>(track.control_point_count));
+        entry["spline_data_block"] = tinygltf::Value(track.spline_data_block);
+        entry["basis_data_block"] = tinygltf::Value(track.basis_data_block);
+        entry["missing_spline_data_reference"] = tinygltf::Value(track.missing_spline_data_reference);
+        entry["missing_basis_data_reference"] = tinygltf::Value(track.missing_basis_data_reference);
         entry["translation_handle"] = tinygltf::Value(static_cast<int>(track.translation_handle));
         entry["rotation_handle"] = tinygltf::Value(static_cast<int>(track.rotation_handle));
         entry["scale_handle"] = tinygltf::Value(static_cast<int>(track.scale_handle));
@@ -63,6 +67,34 @@ tinygltf::Value::Array spline_track_array(const std::vector<KFSplineTrack>& trac
         entry["translation_control_points"] = number_array(track.translation_control_points);
         entry["rotation_control_points"] = number_array(track.rotation_control_points);
         entry["scale_control_points"] = number_array(track.scale_control_points);
+        result.emplace_back(std::move(entry));
+    }
+    return result;
+}
+
+tinygltf::Value::Array float_track_array(const std::vector<KFFloatTrack>& tracks,
+                                         size_t animation_index) {
+    tinygltf::Value::Array result;
+    for (const auto& track : tracks) {
+        tinygltf::Value::Object entry;
+        entry["animation_index"] = tinygltf::Value(static_cast<int>(animation_index));
+        entry["target_name"] = tinygltf::Value(track.target_name);
+        entry["interpolator_type"] = tinygltf::Value(track.interpolator_type);
+        entry["base_value"] = tinygltf::Value(static_cast<double>(track.base_value));
+        entry["interpolation"] = tinygltf::Value(static_cast<int>(track.interpolation));
+        tinygltf::Value::Array keys;
+        for (const auto& key : track.keys) {
+            tinygltf::Value::Object key_entry;
+            key_entry["time"] = tinygltf::Value(static_cast<double>(key.time));
+            key_entry["value"] = tinygltf::Value(static_cast<double>(key.value));
+            key_entry["forward"] = tinygltf::Value(static_cast<double>(key.forward));
+            key_entry["backward"] = tinygltf::Value(static_cast<double>(key.backward));
+            key_entry["tension"] = tinygltf::Value(static_cast<double>(key.tension));
+            key_entry["bias"] = tinygltf::Value(static_cast<double>(key.bias));
+            key_entry["continuity"] = tinygltf::Value(static_cast<double>(key.continuity));
+            keys.emplace_back(std::move(key_entry));
+        }
+        entry["keys"] = tinygltf::Value(std::move(keys));
         result.emplace_back(std::move(entry));
     }
     return result;
@@ -467,6 +499,7 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
         legacy_clip.channels = info.channels;
         legacy_clip.text_keys = info.text_keys;
         legacy_clip.spline_tracks = info.spline_tracks;
+        legacy_clip.float_tracks = info.float_tracks;
         legacy_clip.unsupported_channel_count = info.unsupported_channel_count;
         legacy_clip.unsupported_channel_reasons = info.unsupported_channel_reasons;
         legacy_clip.start_time = info.start_time;
@@ -487,12 +520,16 @@ bool KFConverter::to_gltf(const KFInfo& info, const std::string& output_path) {
     }
     scene_extras["unsupported_channel_reasons"] = tinygltf::Value(scene_unsupported_reasons);
     tinygltf::Value::Array scene_spline_tracks;
+    tinygltf::Value::Array scene_float_tracks;
     for (size_t i = 0; i < animation_count; ++i) {
         const KFAnimation& clip = animations ? (*animations)[i] : legacy_clip;
         const auto entries = spline_track_array(clip.spline_tracks, i);
         scene_spline_tracks.insert(scene_spline_tracks.end(), entries.begin(), entries.end());
+        const auto scalar_entries = float_track_array(clip.float_tracks, i);
+        scene_float_tracks.insert(scene_float_tracks.end(), scalar_entries.begin(), scalar_entries.end());
     }
     scene_extras["spline_tracks"] = tinygltf::Value(scene_spline_tracks);
+    scene_extras["float_tracks"] = tinygltf::Value(scene_float_tracks);
     m.scenes[0].extras = tinygltf::Value(scene_extras);
     std::map<std::string, int> nodes_by_target;
     for (size_t animation_index = 0; animation_index < animation_count; ++animation_index) {

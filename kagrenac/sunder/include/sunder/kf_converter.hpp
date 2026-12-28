@@ -66,6 +66,10 @@ struct KFSplineTrack {
     float start_time = 0.0f;
     float stop_time = 0.0f;
     uint32_t control_point_count = 0;
+    int32_t spline_data_block = -1;
+    int32_t basis_data_block = -1;
+    bool missing_spline_data_reference = false;
+    bool missing_basis_data_reference = false;
     uint32_t translation_handle = 0xffffffffu;
     uint32_t rotation_handle = 0xffffffffu;
     uint32_t scale_handle = 0xffffffffu;
@@ -79,11 +83,21 @@ struct KFSplineTrack {
     std::vector<float> scale_control_points;
 };
 
+/** Parsed scalar interpolator data. Keys are preserved, not bound to a Godot property. */
+struct KFFloatTrack {
+    std::string target_name;
+    std::string interpolator_type;
+    float base_value = 0.0f;
+    uint32_t interpolation = 1;
+    std::vector<KFKeyFloat> keys;
+};
+
 struct KFAnimation {
     std::string name;
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
     std::vector<KFSplineTrack> spline_tracks;
+    std::vector<KFFloatTrack> float_tracks;
     uint32_t unsupported_channel_count = 0;
     std::vector<std::pair<std::string, uint32_t>> unsupported_channel_reasons;
     float start_time = 0.0f;
@@ -99,6 +113,7 @@ struct KFInfo {
     std::vector<KFChannel> channels;
     std::vector<KFTextKey> text_keys;
     std::vector<KFSplineTrack> spline_tracks;
+    std::vector<KFFloatTrack> float_tracks;
     /** All TES4+ NiControllerSequence clips. Legacy top-level fields mirror the first clip. */
     std::vector<KFAnimation> animations;
     uint32_t unsupported_channel_count = 0;
