@@ -74,6 +74,8 @@ int cmd_export_exterior (const CommandArgs& args);
 int cmd_convert         (const CommandArgs& args);
 /** @brief Export plugin to JSON — one file per record type. */
 int cmd_plugin_json     (const CommandArgs& args);
+/** @brief Export BOOK and SCPT source text to UTF-8 .txt files. */
+int cmd_plugin_text     (const CommandArgs& args);
 /** @brief Export plugin record groups as Godot .tres stubs. */
 int cmd_plugin_godot    (const CommandArgs& args);
 int cmd_convert_nif     (const CommandArgs& args);

@@ -16,6 +16,7 @@ set(KEENING_CORE_SOURCES
     src/core/save_game.cpp
     src/core/record_api.cpp
     src/core/stream.cpp
+    src/core/text_exporter.cpp
     src/core/tes4_form_id_resolver.cpp
 )
 

@@ -26,6 +26,7 @@
 #include <keening/tes3/world_data.hpp>
 #include <keening/tes4/record_parser.hpp>
 #include <keening/tes4/records.hpp>
+#include <keening/text_exporter.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -507,6 +508,36 @@ int cmd_plugin_json(const CommandArgs& args) {
     std::cout << "Index: " << (out_dir / "_index.json") << " (semantic)\n";
     std::cout << "Records exported: " << total << "\n";
     return 0;
+}
+
+int cmd_plugin_text(const CommandArgs& args) {
+    std::string error;
+    const fs::path plugin = plugin_from_args(args, 0, &error);
+    if (plugin.empty()) {
+        std::cerr << (error.empty()
+            ? "Usage: plugin-text [plugin] [--out DIR]\n"
+            : error + "\n");
+        return 1;
+    }
+
+    fs::path output_directory = plugin_export_dir(plugin) / "text";
+    for (size_t i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] == "--out") output_directory = args[i + 1];
+    }
+
+    keening::ESMReader reader;
+    if (!reader.load(plugin.string())) {
+        std::cerr << "Error loading plugin: " << reader.last_error() << "\n";
+        return 1;
+    }
+    const auto result = keening::TextExporter::export_books_and_scripts(
+        reader, output_directory.string());
+    for (const auto& item_error : result.errors)
+        std::cerr << "Export error: " << item_error << "\n";
+    std::cout << "Exported " << result.books_written << " BOOK and "
+              << result.scripts_written << " SCPT text files to "
+              << output_directory << "\n";
+    return result.errors.empty() ? 0 : 1;
 }
 
 int cmd_plugin_godot(const CommandArgs& args) {

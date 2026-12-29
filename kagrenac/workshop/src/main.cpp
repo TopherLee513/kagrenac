@@ -38,6 +38,7 @@ static CommandMap build_command_map() {
         {"find",                    vivec::cmd_find},
         {"convert",                 vivec::cmd_convert},
         {"plugin_json",             vivec::cmd_plugin_json},
+        {"plugin_text",             vivec::cmd_plugin_text},
         {"plugin_godot",            vivec::cmd_plugin_godot},
         {"stats",                   vivec::cmd_stats},
         {"audit",                   vivec::cmd_audit},
@@ -134,7 +135,7 @@ Workspace:
 Keening (required):
   info / masters / load-order / dump / stats / audit / find / validate
   audit <plugin> [--type TYPE] [--game ID]  Parse records with explicit TES4-family identity
-  plugin-json / plugin-godot / export-bin / export-plugin / export-all-plugins / convert / clean / patch
+  plugin-json / plugin-text / plugin-godot / export-bin / export-plugin / export-all-plugins / convert / clean / patch
   validate / manifest           Validate/export plugin metadata
 
 Sunder (required):

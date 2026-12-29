@@ -41,3 +41,4 @@
 #include "keening/tes3/validator.hpp"
 #include "keening/core/manipulator.hpp"
 #include "keening/core/records_api.hpp"
+#include "keening/text_exporter.hpp"

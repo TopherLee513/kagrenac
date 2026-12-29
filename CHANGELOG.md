@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add Keening BOOK/SCPT text export as one UTF-8 `.txt` file per record, with
+  Morrowind `TEXT`/`SCTX` and TES4-family `DESC`/`SCTX` payloads, stable record
+  filenames, and `vivec plugin-text` output.
+
 - Make resolved TES3 CELL content own its identity, references, and linked light/sound records so live and baked consumers can safely retain portable results. The full desktop build completed and all 39 registered CTest cases passed.
 
 - Route live TES3 streaming and baked scene generation through the same Wraithguard effective-record and model-resolution path.

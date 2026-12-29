@@ -20,6 +20,14 @@ Consumers should pass the parsed world and load-order information to
 Wraithguard. Sunder is not called by Keening: the caller coordinates both
 libraries and keeps their inputs/load order aligned.
 
+Keening can also export readable BOOK and SCPT payloads with
+`TextExporter::export_books_and_scripts()`. It writes one UTF-8 `.txt` file per
+record under `BOOK/` and `SCPT/`, preserving book text and script source when
+the plugin contains those fields. `vivec plugin-text [plugin] [--out DIR]`
+exposes the same exporter in the CLI; its default destination is the plugin's
+`text/` export folder. Compiled-only scripts receive a text stub that says
+source text is absent rather than dumping binary bytecode.
+
 ## Data flow
 
 ```text

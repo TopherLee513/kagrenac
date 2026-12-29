@@ -33,6 +33,7 @@ convert <plugin>                             Plugin conversion helper
 export-bin [plugin] [--merged]              Plugin → .km/.kp; merged load order → Kagrenac.km
 validate <plugin>                            Validate plugin structure
 manifest <plugin>                            Write plugin manifest
+plugin-text [plugin] [--out DIR]             Export BOOK and SCPT text as UTF-8 .txt files
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 SUNDER (BSA / assets)
