@@ -2775,6 +2775,7 @@ func _build_gameplay_screens() -> void:
 	_gameplay_screens.name = "GameplayScreens"
 	_gameplay_screens.closed.connect(_close_gameplay_screen)
 	_gameplay_screens.inventory_transfer_requested.connect(_transfer_inventory_item)
+	_gameplay_screens.inventory_equipment_requested.connect(_set_inventory_equipped)
 	add_child(_gameplay_screens)
 
 
@@ -2815,6 +2816,8 @@ func _open_gameplay_screen(page: String) -> void:
 		"attributes": player.attributes if player != null else {},
 		"skills": player.skills if player != null else {},
 		"inventory": inventory_items,
+		"equipment": runtime.call("get_tes3_equipment") if game_id == "tes3" \
+			and is_instance_valid(runtime) and runtime.has_method("get_tes3_equipment") else [],
 		"inventory_owner": _opened_inventory_owner,
 		"inventory_key": _opened_inventory_key,
 		"inventory_owned_by_other": _opened_inventory_owned_by_other,
@@ -2873,6 +2876,21 @@ func _transfer_inventory_item(item_id: String, count: int, take_from_container: 
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _set_inventory_equipped(item_id: String, equipped: bool) -> void:
+	if not is_instance_valid(runtime) or not runtime.has_method("set_tes3_item_equipped"):
+		_gameplay_screens.update_inventory(_opened_inventory, "Equipment is unavailable in this runtime.")
+		return
+	var result: Dictionary = runtime.call("set_tes3_item_equipped", item_id, equipped)
+	if not bool(result.get("ok", false)):
+		_gameplay_screens.update_inventory(runtime.call("get_tes3_player_inventory"),
+			str(result.get("error", "Equipment change failed.")))
+		return
+	_opened_inventory = result.get("player_inventory", runtime.call("get_tes3_player_inventory"))
+	_gameplay_screens.update_inventory(_opened_inventory,
+		"Equipped." if equipped else "Unequipped.")
+	_gameplay_screens.update_equipment(result.get("equipment", runtime.call("get_tes3_equipment")))
 
 
 func _quick_loot_container(detail: Dictionary) -> void:

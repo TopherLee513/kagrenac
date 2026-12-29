@@ -10,7 +10,11 @@ and the linked game and library checklists.
 
 - Build rigged TES3 NPC body-part meshes with Godot Skeleton3D/Skin data, attach
   matching text-keyed KF clips from `meshes/xbase_anim.kf`, and open resolved
-  actor inventory through the shared inventory screen. Runtime build in progress.
+  actor inventory through the shared inventory screen. Add player Equip/Unequip
+  state for weapons, armor, and clothing, with armor/clothing slot conflicts
+  resolved and a Player screen equipment summary. The Godowind runtime and
+  `vivec` targets compiled and linked; live install appearance/playback and
+  equipped player body rendering checks remain outstanding.
 
 - Add Keening BOOK/SCPT text export as one UTF-8 `.txt` file per record, with
   Morrowind `TEXT`/`SCTX` and TES4-family `DESC`/`SCTX` payloads, stable record

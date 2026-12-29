@@ -74,6 +74,7 @@ bool GodowindRuntime::start_load_game_async(const godot::PackedStringArray& sele
     m_model_index = {};
     m_tes3_item_catalog = {};
     m_tes3_player_inventory = {};
+    m_tes3_equipped_items.clear();
     m_tes3_container_inventories.clear();
     m_tes3_container_organic.clear();
     m_tes3_removed_world_items.clear();

@@ -112,6 +112,8 @@ public:
     godot::Array get_tes3_dialogue_responses(const godot::String& topic_id,
         const godot::Dictionary& speaker_context = {}) const;
     godot::Array get_tes3_player_inventory() const;
+    godot::Array get_tes3_equipment() const;
+    godot::Dictionary set_tes3_item_equipped(const godot::String& item_id, bool equipped);
     godot::Array get_tes3_container_inventory(const godot::String& container_key) const;
     godot::Dictionary take_tes3_world_item(const godot::String& reference_key,
         const godot::String& item_id);
@@ -335,6 +337,7 @@ private:
     wraithguard::tes3::ItemCatalog m_tes3_item_catalog;
     wraithguard::tes3::DialogueCatalog m_tes3_dialogue_catalog;
     wraithguard::tes3::Inventory m_tes3_player_inventory;
+    std::vector<std::string> m_tes3_equipped_items;
     std::unordered_map<std::string, wraithguard::tes3::Inventory> m_tes3_container_inventories;
     std::unordered_map<std::string, bool> m_tes3_container_organic;
     std::set<std::string> m_tes3_removed_world_items;

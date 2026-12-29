@@ -3,6 +3,7 @@ class_name GodowindGameplayScreens
 
 signal closed
 signal inventory_transfer_requested(item_id: String, count: int, take_from_container: bool)
+signal inventory_equipment_requested(item_id: String, equipped: bool)
 
 const SCREEN_DEFS := [
 	{"name": "Inventory", "icon": preload("res://icons/touch_inventory.svg")},
@@ -22,6 +23,7 @@ var _item_name: Label
 var _item_stats: Label
 var _inventory_status: Label
 var _take_stack_button: Button
+var _equip_item_button: Button
 var _item_preview_note: Label
 var _player_page: Control
 var _attributes_list: VBoxContainer
@@ -175,6 +177,12 @@ func _build_inventory_page() -> Control:
 	_take_stack_button.custom_minimum_size = Vector2(140, 48)
 	_take_stack_button.pressed.connect(_request_inventory_transfer.bind(true))
 	detail.add_child(_take_stack_button)
+	_equip_item_button = Button.new()
+	_equip_item_button.text = "Equip"
+	_equip_item_button.visible = false
+	_equip_item_button.custom_minimum_size = Vector2(140, 44)
+	_equip_item_button.pressed.connect(_request_equipment_toggle)
+	detail.add_child(_equip_item_button)
 	_inventory_status = Label.new()
 	_inventory_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inventory_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -305,6 +313,13 @@ func _populate_profile() -> void:
 		(_player_page.get_node("Summary/" + stat) as Label).text = "%s  %s" % [stat, str(_profile.get(stat.to_lower(), 0))]
 	_fill_stat_list(_attributes_list, _profile.get("attributes", {}))
 	_fill_stat_list(_skills_list, _profile.get("skills", {}))
+	var equipped: Array = _profile.get("equipment", [])
+	var equipment_names: Array[String] = []
+	for item in equipped:
+		if item is Dictionary:
+			equipment_names.append(str(item.get("name", item.get("id", "Item"))))
+	(_player_page.get_node("Summary/EquipmentNote") as Label).text = "Equipped: " \
+		+ (", ".join(equipment_names) if not equipment_names.is_empty() else "nothing")
 
 
 func _fill_stat_list(parent: VBoxContainer, values: Dictionary) -> void:
@@ -325,6 +340,7 @@ func _fill_stat_list(parent: VBoxContainer, values: Dictionary) -> void:
 
 func _populate_inventory(items: Array) -> void:
 	_inventory_items = items
+	_equip_item_button.visible = false
 	_inventory_tree.clear()
 	var root := _inventory_tree.create_item()
 	for item_value in _inventory_items:
@@ -363,6 +379,11 @@ func _on_inventory_selected() -> void:
 	var stolen_if_taken := _inventory_owned_by_other or (not item_owner.is_empty()
 		and item_owner.to_lower() != "player")
 	_take_stack_button.disabled = int(item.get("count", 0)) <= 0 or stolen_if_taken
+	var item_kind := int(item.get("kind", -1))
+	var can_equip := item_kind in [0, 1, 2] and str(_profile.get("inventory_owner", "")).is_empty()
+	_equip_item_button.visible = can_equip
+	_equip_item_button.disabled = not can_equip
+	_equip_item_button.text = "Unequip" if bool(item.get("equipped", false)) else "Equip"
 	_item_name.text = str(item.get("name", item.get("id", "Unknown item")))
 	_item_name.add_theme_color_override("font_color", Color("#d85d58") if stolen_if_taken else Color("#e7dfce"))
 	var stats := ["Weight %.2f" % float(item.get("weight", 0.0)),
@@ -387,6 +408,13 @@ func _on_inventory_selected() -> void:
 		_item_icon.texture = ITEM_FALLBACK_ICON
 
 
+func _request_equipment_toggle() -> void:
+	var selected := _inventory_tree.get_selected()
+	if selected == null: return
+	var item: Dictionary = selected.get_metadata(0)
+	inventory_equipment_requested.emit(str(item.get("id", "")), not bool(item.get("equipped", false)))
+
+
 func _request_inventory_transfer(take_from_container: bool) -> void:
 	var selected := _inventory_tree.get_selected()
 	if selected == null:
@@ -405,6 +433,11 @@ func update_inventory(items: Array, status: String = "") -> void:
 	_profile["inventory"] = items
 	_populate_inventory(items)
 	_inventory_status.text = status
+
+
+func update_equipment(items: Array) -> void:
+	_profile["equipment"] = items
+	_populate_profile()
 
 
 func _select_page(page_name: String) -> void:
