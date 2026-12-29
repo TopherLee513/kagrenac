@@ -10,6 +10,8 @@ and the linked game and library checklists.
 
 - Make resolved TES3 CELL content own its identity, references, and linked light/sound records so live and baked consumers can safely retain portable results. The full desktop build completed and all 39 registered CTest cases passed.
 
+- Route live TES3 streaming and baked scene generation through the same Wraithguard effective-record and model-resolution path.
+
 - Mark Morrowind lock-level inspection complete; the cell manager provides lock metadata and the interaction HUD displays it for locked targets.
 
 - Record the `GodowindRuntime` load-to-resource ownership trace and identify the first portable TES3 cell-content migration seam for v0.1.5.

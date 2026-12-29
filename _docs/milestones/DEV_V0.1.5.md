@@ -233,8 +233,9 @@ verified-subset output. Books, basic inventory, and then more complex combat,
 magic, VFX/SFX, and quest progression follow. This is delivery order, not a
 reduction in the requirement to keep parsing work complete and auditable.
 
-- [ ] Consolidate effective-record and record-to-asset resolution used by
-  streaming and baking.
+- [x] Consolidate effective-record and record-to-asset resolution used by
+  streaming and baking. The live TES3 runtime and the bake scene builder both
+  use `ModelIndex` and `resolve_cell_content` in Wraithguard core.
 - [x] Prepare portable interior/exterior CELL content with stable references,
   transforms, source plugin identity, and missing/deleted-reference handling.
   `resolve_cell_content` now returns an owning snapshot; a regression mutates
