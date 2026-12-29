@@ -185,7 +185,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Merchant and travel services
 - [ ] TES3 scripts and opcode coverage beyond the documented basic command/condition subset; only supported commands execute, and general object event dispatch remains pending
 - [ ] Quests and journal
-- [ ] Show lock levels for locked doors and containers in interaction UI
+- [x] Show lock levels for locked doors and containers in interaction UI (`cell_manager.gd` supplies `lock_level`; `inspection_hud.gd` displays it for locked targets)
 - [ ] Resting and waiting
 - [ ] Save/load and persistent world state
 
