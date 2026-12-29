@@ -13,9 +13,10 @@ and the linked game and library checklists.
   actor inventory through the shared inventory screen. Add player Equip/Unequip
   state for weapons, armor, and clothing, with armor/clothing slot conflicts
   resolved, equipped gear protected from inventory transfers, and a Player
-  screen equipment summary. The Godowind runtime and
-  `vivec` targets compiled and linked; live install appearance/playback and
-  equipped player body rendering checks remain outstanding.
+  screen equipment summary. The Godowind runtime and `vivec` targets compiled
+  and linked, and the staged project started under headless Godot 4.3 with the
+  extension initialized. Live install appearance/playback and equipped player
+  body rendering checks remain outstanding.
 
 - Add Keening BOOK/SCPT text export as one UTF-8 `.txt` file per record, with
   Morrowind `TEXT`/`SCTX` and TES4-family `DESC`/`SCTX` payloads, stable record
