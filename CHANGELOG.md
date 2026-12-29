@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Build rigged TES3 NPC body-part meshes with Godot Skeleton3D/Skin data, attach
+  matching text-keyed KF clips from `meshes/xbase_anim.kf`, and open resolved
+  actor inventory through the shared inventory screen. Runtime build in progress.
+
 - Add Keening BOOK/SCPT text export as one UTF-8 `.txt` file per record, with
   Morrowind `TEXT`/`SCTX` and TES4-family `DESC`/`SCTX` payloads, stable record
   filenames, and `vivec plugin-text` output.

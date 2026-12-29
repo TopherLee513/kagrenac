@@ -7,6 +7,7 @@
 
 #include "wraithguard/asset_input.hpp"
 #include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <string>
@@ -32,6 +33,15 @@ public:
         const godot::PackedByteArray& bytes,
         const godot::String& name,
         const std::function<std::vector<uint8_t>(const std::string&)>& texture_loader);
+    /** Build a skinned NIF as a node containing its Skeleton3D and MeshInstance3D. */
+    godot::Node3D* build_rigged_nif_bytes_with_textures(
+        const godot::PackedByteArray& bytes,
+        const godot::String& name,
+        const std::function<std::vector<uint8_t>(const std::string&)>& texture_loader);
+    /** Attach supported TES3 KF text-key clips to a realized rig. */
+    bool add_kf_animations(godot::Node3D* rigged_model,
+                           const godot::PackedByteArray& bytes,
+                           const godot::String& autoplay_clip = "Idle");
     godot::Ref<godot::ArrayMesh> build_scene_json(const godot::String& json_text);
     godot::Ref<godot::ArrayMesh> build_scene_json_file(const godot::String& path);
     godot::String last_error() const;

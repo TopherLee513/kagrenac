@@ -1788,7 +1788,8 @@ func _try_use() -> void:
 	elif detail.get("kind") == "container" and bool(detail.get("quick_loot", false)) \
 			and not bool(detail.get("owned_by_other", false)):
 		_quick_loot_container(detail)
-	elif detail.get("kind") in ["container", "activator"] and bool(detail.get("has_inventory", false)):
+	elif detail.get("kind") in ["container", "activator", "actor"] \
+			and bool(detail.get("has_inventory", false)):
 		_opened_inventory = detail.get("inventory", [])
 		_opened_inventory_owner = str(detail.get("name", "Container"))
 		_opened_inventory_key = str(detail.get("container_key", ""))

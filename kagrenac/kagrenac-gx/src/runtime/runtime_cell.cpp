@@ -410,6 +410,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
     int center_count = 0;
     godot::Ref<wraithguard::AssetBuilder> builder;
     builder.instantiate();
+    std::vector<uint8_t> actor_animation_bytes;
+    bool actor_animation_loaded = false;
     std::vector<godot::AudioStreamPlayer3D*> pending_emitters;
     const auto portable_cell = wraithguard::tes3::resolve_cell_content(m_world, m_model_index, *cell);
     std::unordered_map<std::string, std::string> failed_meshes;
@@ -449,6 +451,29 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         }
         failed_meshes.emplace(key, std::move(failure));
         return {};
+    };
+    const auto load_rigged_model = [&](const std::string& path, const std::string& object_id)
+        -> godot::Node3D* {
+        if (!builder.is_valid()) return nullptr;
+        auto bytes = take_prefetched_asset_bytes(path);
+        if (bytes.empty()) {
+            auto stream = open_asset_stream(path);
+            if (stream && stream->good()) bytes = stream->read_all();
+        }
+        if (bytes.empty()) return nullptr;
+        godot::PackedByteArray gd_bytes;
+        gd_bytes.resize(static_cast<int64_t>(bytes.size()));
+        std::memcpy(gd_bytes.ptrw(), bytes.data(), bytes.size());
+        return builder->build_rigged_nif_bytes_with_textures(gd_bytes, std_to_gd(path),
+            [&](const std::string& texture_path) {
+                auto prefetched = take_prefetched_asset_bytes(texture_path);
+                if (!prefetched.empty()) return prefetched;
+                auto stream = open_asset_stream(texture_path);
+                if (stream && stream->good()) return stream->read_all();
+                add_missing_asset("Texture " + texture_path + " (skinned mesh " + path +
+                                  ", object " + object_id + ")");
+                return std::vector<uint8_t>{};
+            });
     };
     struct Inspection {
         std::string name;
@@ -719,6 +744,43 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         if (actor_uses_body_parts) {
             godot::PackedStringArray loaded_parts;
             for (const auto& body_part : resolved_reference.actor_body_parts) {
+                auto* rigged_part = load_rigged_model(body_part.model_path,
+                    ref.object_id + ":" + body_part.record_id);
+                if (rigged_part) {
+                    if (!actor_animation_loaded) {
+                        actor_animation_loaded = true;
+                        auto animation_stream = open_asset_stream("meshes/xbase_anim.kf");
+                        if (animation_stream && animation_stream->good())
+                            actor_animation_bytes = animation_stream->read_all();
+                    }
+                    if (!actor_animation_bytes.empty()) {
+                        godot::PackedByteArray animation_data;
+                        animation_data.resize(static_cast<int64_t>(actor_animation_bytes.size()));
+                        std::memcpy(animation_data.ptrw(), actor_animation_bytes.data(), actor_animation_bytes.size());
+                        builder->add_kf_animations(rigged_part, animation_data, "Idle");
+                    }
+                    rigged_part->set_name(std_to_gd("BodyPart_" + sanitize_node_name(body_part.record_id)));
+                    rigged_part->set_meta("tes3_body_part_id", std_to_gd(body_part.record_id));
+                    rigged_part->set_meta("modl", std_to_gd(body_part.model_path));
+                    rigged_part->set_meta("nif_decoded", true);
+                    rigged_part->set_meta("asset_streamed_in_memory", true);
+                    auto* rigged_mesh = godot::Object::cast_to<godot::MeshInstance3D>(
+                        rigged_part->get_node_or_null("SkinnedMesh"));
+                    if (rigged_mesh) {
+                        const auto part_bounds = rigged_mesh->get_aabb();
+                        if (!has_actor_body_bounds) {
+                            actor_body_bounds = part_bounds;
+                            has_actor_body_bounds = true;
+                        } else {
+                            actor_body_bounds = actor_body_bounds.merge(part_bounds);
+                        }
+                    }
+                    mi->add_child(rigged_part);
+                    loaded_parts.push_back(std_to_gd(body_part.record_id));
+                    actor_body_loaded = true;
+                    ++streamed;
+                    continue;
+                }
                 auto part_mesh = load_mesh(body_part.model_path, ref.object_id + ":" + body_part.record_id);
                 if (!part_mesh.is_valid() || part_mesh->get_surface_count() == 0) {
                     add_missing_asset("NPC body part " + body_part.record_id + " (" + body_part.model_path + ")");
