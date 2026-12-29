@@ -84,7 +84,6 @@ and move Godot resource realization behind the adapter. Keep transition
 scheduling, player state, HUD, and input in Godowind. Preserve current runtime
 method names until an adapter-backed replacement has parity evidence.
 
-The owning snapshot change was built with the desktop `godowind` target and
-verified by `wraithguard_content` (1/1). A full CTest invocation found that the
-other 38 registered test executables are absent from this build tree, so those
-tests did not run; this is not a full-suite pass.
+The owning snapshot change was built as part of the complete desktop
+`godot-desktop` tree. All 39 registered CTest cases passed, including
+`wraithguard_content` and the Wraithguard pipeline smoke test.

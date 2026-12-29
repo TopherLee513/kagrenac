@@ -8,7 +8,7 @@ and the linked game and library checklists.
 
 ## Unreleased
 
-- Make resolved TES3 CELL content own its identity, references, and linked light/sound records so live and baked consumers can safely retain portable results. The desktop Godowind target built and the focused Wraithguard content test passed; the other registered CTest executables were not present in this build tree.
+- Make resolved TES3 CELL content own its identity, references, and linked light/sound records so live and baked consumers can safely retain portable results. The full desktop build completed and all 39 registered CTest cases passed.
 
 - Mark Morrowind lock-level inspection complete; the cell manager provides lock metadata and the interaction HUD displays it for locked targets.
 
