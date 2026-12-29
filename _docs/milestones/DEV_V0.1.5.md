@@ -249,7 +249,9 @@ reduction in the requirement to keep parsing work complete and auditable.
   remain to move behind the adapter.
 - [ ] Resolve sound records and assets into portable source/provenance/trigger
   descriptions. Leave playback, attenuation, and spatial audio nodes to the
-  target integration.
+  target integration. TES3 CELL content now carries the selected sound ID,
+  asset path, trigger source, distance limits, and volume. Shared asset
+  provider resolution and source provenance remain open.
 - [ ] Build portable actor, body-part, equipment, inventory/container, spell,
   dialogue/quest, and script attachments as their Keening/Sunder inputs become
   reliable. Do not claim a subsystem complete merely because its data model

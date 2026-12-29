@@ -14,6 +14,8 @@ and the linked game and library checklists.
 
 - Centralize TES3 editor-marker fallback model selection in Wraithguard so streaming and baking share the same paths. The complete desktop build succeeded and all 39 CTest cases passed.
 
+- Add portable TES3 sound intents for reference, light, and activator triggers; keep Godot audio playback in the runtime. The full desktop build and all 39 CTest cases pass.
+
 - Mark Morrowind lock-level inspection complete; the cell manager provides lock metadata and the interaction HUD displays it for locked targets.
 
 - Record the `GodowindRuntime` load-to-resource ownership trace and identify the first portable TES3 cell-content migration seam for v0.1.5.

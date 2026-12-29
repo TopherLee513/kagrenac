@@ -186,6 +186,9 @@ int main(int argc, char** argv) {
     auto& sound_record = world.sounds.emplace_back();
     sound_record.editor_id = "ExampleLoop";
     sound_record.sound_path = "test.wav";
+    sound_record.min_distance = 17;
+    sound_record.max_distance = 222;
+    sound_record.volume = 0.5f;
 
     wraithguard::tes3::ModelIndex index;
     index.rebuild(world);
@@ -209,7 +212,11 @@ int main(int argc, char** argv) {
         || !resolved_cell.references.front().light
         || resolved_cell.references.front().light->editor_id != light_record.editor_id
         || !resolved_cell.references.front().sound
-        || resolved_cell.references.front().sound->sound_path != sound_record.sound_path
+        || resolved_cell.references.front().sound->asset_path != sound_record.sound_path
+        || resolved_cell.references.front().sound->trigger != wraithguard::tes3::SoundTrigger::Light
+        || resolved_cell.references.front().sound->min_distance != 17
+        || resolved_cell.references.front().sound->max_distance != 222
+        || resolved_cell.references.front().sound->volume != 0.5f
         || !resolved_cell.references.front().has_transition) return 22;
     auto other_world = world;
     other_world.statics.back().model_path = "Other.nif";
@@ -220,7 +227,7 @@ int main(int argc, char** argv) {
         !other_cell.references.front().light ||
         other_cell.references.front().light->editor_id != other_world.lights.front().editor_id ||
         !other_cell.references.front().sound ||
-        other_cell.references.front().sound->sound_path != other_world.sounds.front().sound_path) return 27;
+        other_cell.references.front().sound->asset_path != other_world.sounds.front().sound_path) return 27;
     auto changing_world = world;
     wraithguard::tes3::ModelIndex changing_index;
     changing_index.rebuild(changing_world);
@@ -233,7 +240,7 @@ int main(int argc, char** argv) {
     if (stable_cell.cell_editor_id != "Fixture" || stable_cell.references.size() != 1
         || stable_cell.references.front().reference.object_id != "eXample_64"
         || !stable_cell.references.front().sound
-        || stable_cell.references.front().sound->sound_path != "test.wav") {
+        || stable_cell.references.front().sound->asset_path != "test.wav") {
         std::cerr << "Owned cell snapshot changed with its source world\n";
         return 28;
     }
@@ -261,6 +268,28 @@ int main(int argc, char** argv) {
         || !marker_content.references[3].model_path.empty()
         || marker_content.references[0].marker_purpose != keening::tes3::EditorMarkerPurpose::Door
         || marker_content.references[3].marker_purpose != keening::tes3::EditorMarkerPurpose::Sound) return 30;
+    auto direct_sound_world = world;
+    direct_sound_world.cells.front().references.front().sound_id = "ExampleLoop";
+    wraithguard::tes3::ModelIndex direct_sound_index;
+    direct_sound_index.rebuild(direct_sound_world);
+    const auto direct_sound_cell = wraithguard::tes3::resolve_cell_content(
+        direct_sound_world, direct_sound_index, direct_sound_world.cells.front());
+    if (!direct_sound_cell.references.front().sound
+        || direct_sound_cell.references.front().sound->trigger != wraithguard::tes3::SoundTrigger::Reference)
+        return 31;
+    auto activator_sound_world = world;
+    auto& activator = activator_sound_world.activators.emplace_back();
+    activator.editor_id = "SoundActivator";
+    activator.sound_id = "ExampleLoop";
+    activator_sound_world.cells.front().references.front().object_id = "SoundActivator";
+    activator_sound_world.lights.clear();
+    wraithguard::tes3::ModelIndex activator_sound_index;
+    activator_sound_index.rebuild(activator_sound_world);
+    const auto activator_sound_cell = wraithguard::tes3::resolve_cell_content(
+        activator_sound_world, activator_sound_index, activator_sound_world.cells.front());
+    if (!activator_sound_cell.references.front().sound
+        || activator_sound_cell.references.front().sound->trigger != wraithguard::tes3::SoundTrigger::Activator)
+        return 32;
     auto transform = wraithguard::tes3::placement(reference);
     if (transform.scale != 1 || transform.translation.x != -1 || transform.rotation.z != 1) return 8;
     reference.has_scale = true;

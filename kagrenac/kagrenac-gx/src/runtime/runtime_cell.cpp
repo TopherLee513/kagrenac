@@ -1088,8 +1088,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 godot::Color(1.0, 0.85, 0.2), "light", m_debug_mode, {}));
         }
 
-        const auto* sound_record = resolved_reference.sound ? &*resolved_reference.sound : nullptr;
-        if (sound_record) {
+        const auto* sound_intent = resolved_reference.sound ? &*resolved_reference.sound : nullptr;
+        if (sound_intent) {
             if (!marker && !sound_emitter_placeholder) {
                 auto* sound_marker = make_debug_marker(n + "_SoundMarker", xf,
                     godot::Color(1.0f, 0.16f, 0.12f), "sound", m_debug_mode,
@@ -1098,34 +1098,34 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 sound_marker->set_layer_mask(1u << 19);
                 root->add_child(sound_marker);
             }
-            const std::string& sound_id = sound_record->editor_id;
-            auto stream = open_asset_stream(sound_record->sound_path);
+            const std::string& sound_id = sound_intent->sound_id;
+            auto stream = open_asset_stream(sound_intent->asset_path);
             if (stream && stream->good()) {
                 const auto bytes = stream->read_all();
-                const bool loop_sound = resolved_reference.light.has_value() && ref.sound_id.empty();
-                godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound_record->sound_path, loop_sound);
+                const bool loop_sound = sound_intent->trigger == wraithguard::tes3::SoundTrigger::Light;
+                godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound_intent->asset_path, loop_sound);
                 if (audio.is_valid()) {
                     auto* emitter = memnew(godot::AudioStreamPlayer3D);
                     emitter->set_name(std_to_gd(n + "_SoundEmitter"));
                     emitter->set_stream(audio);
                     emitter->set_transform(xf);
-                    if (sound_record->max_distance > 0)
-                        emitter->set_max_distance(wraithguard::to_godot(static_cast<float>(sound_record->max_distance)));
-                    if (sound_record->min_distance > 0)
-                        emitter->set_unit_size(std::max(0.1f, wraithguard::to_godot(static_cast<float>(sound_record->min_distance))));
-                    if (sound_record->volume < 1.0f)
-                        emitter->set_volume_db(20.0f * std::log10(std::max(sound_record->volume, 0.0001f)));
+                    if (sound_intent->max_distance > 0)
+                        emitter->set_max_distance(wraithguard::to_godot(static_cast<float>(sound_intent->max_distance)));
+                    if (sound_intent->min_distance > 0)
+                        emitter->set_unit_size(std::max(0.1f, wraithguard::to_godot(static_cast<float>(sound_intent->min_distance))));
+                    if (sound_intent->volume < 1.0f)
+                        emitter->set_volume_db(20.0f * std::log10(std::max(sound_intent->volume, 0.0001f)));
                     emitter->set_meta("tes3_sound_id", std_to_gd(sound_id));
-                    emitter->set_meta("tes3_sound_path", std_to_gd(sound_record->sound_path));
+                    emitter->set_meta("tes3_sound_path", std_to_gd(sound_intent->asset_path));
                     emitter->set_meta("tes3_sound_loop", loop_sound);
                     root->add_child(emitter);
                     if (loop_sound) pending_emitters.push_back(emitter);
                 } else {
-                    add_missing_asset("Unsupported audio " + sound_record->sound_path +
+                    add_missing_asset("Unsupported audio " + sound_intent->asset_path +
                                       " (sound " + sound_id + ", object " + ref.object_id + ")");
                 }
             } else {
-                add_missing_asset("Audio " + sound_record->sound_path +
+                add_missing_asset("Audio " + sound_intent->asset_path +
                                   " (sound " + sound_id + ", object " + ref.object_id + ")");
             }
         } else if (!ref.sound_id.empty() || (light_record && !light_record->sound_id.empty())) {

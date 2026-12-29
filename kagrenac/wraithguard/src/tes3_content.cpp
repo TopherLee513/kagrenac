@@ -284,19 +284,35 @@ CellContent resolve_cell_content(const keening::tes3::WorldData& world,
             : find_light(world, reference.object_id);
         content.has_transition = wraithguard::tes3::has_transition(reference);
         std::string_view sound_id = reference.sound_id;
-        if (sound_id.empty() && light) sound_id = light->sound_id;
+        SoundTrigger trigger = SoundTrigger::Reference;
+        if (sound_id.empty() && light) {
+            sound_id = light->sound_id;
+            trigger = SoundTrigger::Light;
+        }
         if (sound_id.empty() && !light) {
             const auto* activator = model_index.indexes_records()
                 ? model_index.find_activator(reference.object_id)
                 : find_record(world.activators, reference.object_id);
-            if (activator) sound_id = activator->sound_id;
+            if (activator) {
+                sound_id = activator->sound_id;
+                trigger = SoundTrigger::Activator;
+            }
         }
         if (light) content.light = *light;
         if (!sound_id.empty()) {
             const auto* sound = model_index.indexes_records()
                 ? model_index.find_sound(sound_id)
                 : find_sound(world, sound_id);
-            if (sound) content.sound = *sound;
+            if (sound) {
+                content.sound = SoundIntent{
+                    sound->editor_id,
+                    sound->sound_path,
+                    trigger,
+                    sound->min_distance,
+                    sound->max_distance,
+                    sound->volume
+                };
+            }
         }
         result.references.push_back(std::move(content));
     }

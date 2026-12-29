@@ -6,6 +6,7 @@
 #include <keening/tes3/world_data.hpp>
 
 #include <unordered_map>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -19,6 +20,18 @@ struct Placement {
     types::Vector3 translation;
     types::EulerAngles rotation;
     float scale;
+};
+
+enum class SoundTrigger : uint8_t { Reference, Light, Activator };
+
+/** Portable sound playback intent selected from a reference or its base record. */
+struct SoundIntent {
+    std::string sound_id;
+    std::string asset_path;
+    SoundTrigger trigger = SoundTrigger::Reference;
+    uint32_t min_distance = 0;
+    uint32_t max_distance = 0;
+    float volume = 1.0f;
 };
 
 /**
@@ -36,7 +49,7 @@ struct CellReferenceContent {
     std::vector<ActorBodyPart> actor_body_parts;
     float model_scale = 1.0f;
     std::optional<keening::tes3::LightRecord> light;
-    std::optional<keening::tes3::SoundRecord> sound;
+    std::optional<SoundIntent> sound;
     bool has_transition = false;
 };
 
