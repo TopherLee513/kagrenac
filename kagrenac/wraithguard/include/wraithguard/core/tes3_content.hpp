@@ -53,6 +53,7 @@ struct CellContent {
 
 Placement placement(const keening::tes3::CellReference& reference);
 bool has_transition(const keening::tes3::CellReference& reference);
+std::string_view marker_model_path(keening::tes3::EditorMarkerPurpose purpose) noexcept;
 std::pair<int, int> exterior_grid(const keening::tes3::Vector3& position);
 
 /**

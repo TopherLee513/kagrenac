@@ -237,6 +237,30 @@ int main(int argc, char** argv) {
         std::cerr << "Owned cell snapshot changed with its source world\n";
         return 28;
     }
+    if (wraithguard::tes3::marker_model_path(keening::tes3::EditorMarkerPurpose::Door)
+            != "meshes\\marker_arrow.nif"
+        || !wraithguard::tes3::marker_model_path(keening::tes3::EditorMarkerPurpose::Sound).empty()) return 29;
+    keening::tes3::WorldData marker_world;
+    auto& custom_door_marker = marker_world.statics.emplace_back();
+    custom_door_marker.editor_id = "DoorMarker";
+    custom_door_marker.model_path = "Meshes\\CustomDoorMarker.nif";
+    auto& marker_cell = marker_world.cells.emplace_back();
+    marker_cell.editor_id = "Markers";
+    for (const auto* id : {"DoorMarker", "XMarker", "COCMarker", "SoundMarker"}) {
+        auto& marker_reference = marker_cell.references.emplace_back();
+        marker_reference.object_id = id;
+    }
+    wraithguard::tes3::ModelIndex marker_index;
+    marker_index.rebuild(marker_world);
+    const auto marker_content = wraithguard::tes3::resolve_cell_content(
+        marker_world, marker_index, marker_cell);
+    if (marker_content.references.size() != 4
+        || marker_content.references[0].model_path != "Meshes\\CustomDoorMarker.nif"
+        || marker_content.references[1].model_path != "meshes\\editormarker.nif"
+        || marker_content.references[2].model_path != "meshes\\editormarker.nif"
+        || !marker_content.references[3].model_path.empty()
+        || marker_content.references[0].marker_purpose != keening::tes3::EditorMarkerPurpose::Door
+        || marker_content.references[3].marker_purpose != keening::tes3::EditorMarkerPurpose::Sound) return 30;
     auto transform = wraithguard::tes3::placement(reference);
     if (transform.scale != 1 || transform.translation.x != -1 || transform.rotation.z != 1) return 8;
     reference.has_scale = true;

@@ -244,6 +244,9 @@ reduction in the requirement to keep parsing work complete and auditable.
   keep vertex/resource construction policy target-specific where needed.
 - [ ] Resolve editor markers separately from rendered models and describe their
   purpose, debug/editor visibility, destination, and associated sound intent.
+  Marker purpose and built-in fallback model selection now come from Wraithguard
+  for both streaming and baking; runtime debug visibility and Godot realization
+  remain to move behind the adapter.
 - [ ] Resolve sound records and assets into portable source/provenance/trigger
   descriptions. Leave playback, attenuation, and spatial audio nodes to the
   target integration.

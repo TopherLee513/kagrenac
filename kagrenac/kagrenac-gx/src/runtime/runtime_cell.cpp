@@ -629,21 +629,6 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         reference_data["owner_disposition"] = ref.owner_disposition;
         mi->set_meta("tes3_reference_data", reference_data);
         std::string modl = resolved_reference.model_path;
-        if (marker) {
-            switch (marker_purpose) {
-                case keening::tes3::EditorMarkerPurpose::Door: modl = "meshes/marker_arrow.nif"; break;
-                case keening::tes3::EditorMarkerPurpose::Sound: modl.clear(); break;
-                case keening::tes3::EditorMarkerPurpose::North: modl = "meshes/marker_north.nif"; break;
-                case keening::tes3::EditorMarkerPurpose::Prison: modl = "meshes/marker_prison.nif"; break;
-                case keening::tes3::EditorMarkerPurpose::Divine: modl = "meshes/marker_divine.nif"; break;
-                case keening::tes3::EditorMarkerPurpose::Temple: modl = "meshes/marker_temple.nif"; break;
-                case keening::tes3::EditorMarkerPurpose::Travel: modl = "meshes/marker_travel.nif"; break;
-                case keening::tes3::EditorMarkerPurpose::Generic:
-                case keening::tes3::EditorMarkerPurpose::X:
-                case keening::tes3::EditorMarkerPurpose::Coc: modl = "meshes/editormarker.nif"; break;
-                case keening::tes3::EditorMarkerPurpose::None: break;
-            }
-        }
         const bool point_light_marker = wraithguard::normalize_asset_path(modl) == "meshes/marker_light.nif";
         if (point_light_marker) modl.clear();
         const std::string object_key = lower_copy(ref.object_id);

@@ -37,6 +37,24 @@ bool has_transition(const keening::tes3::CellReference& reference) {
         || reference.has_destination_grid;
 }
 
+std::string_view marker_model_path(keening::tes3::EditorMarkerPurpose purpose) noexcept {
+    using Purpose = keening::tes3::EditorMarkerPurpose;
+    switch (purpose) {
+        case Purpose::Generic:
+        case Purpose::X:
+        case Purpose::Coc: return "meshes\\editormarker.nif";
+        case Purpose::Door: return "meshes\\marker_arrow.nif";
+        case Purpose::North: return "meshes\\marker_north.nif";
+        case Purpose::Prison: return "meshes\\marker_prison.nif";
+        case Purpose::Divine: return "meshes\\marker_divine.nif";
+        case Purpose::Temple: return "meshes\\marker_temple.nif";
+        case Purpose::Travel: return "meshes\\marker_travel.nif";
+        case Purpose::None:
+        case Purpose::Sound: return {};
+    }
+    return {};
+}
+
 std::pair<int, int> exterior_grid(const keening::tes3::Vector3& position) {
     return {static_cast<int>(std::floor(position.x / sunder::tes3_cell_size)),
             static_cast<int>(std::floor(position.y / sunder::tes3_cell_size))};
@@ -99,22 +117,25 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
     add(world.npcs);
     add(world.creatures);
 
-    // Construction Set fallbacks for the built-in location markers. A plugin's
-    // own model path always wins; these are only used when a marker record has
-    // no MODL definition in the selected load order.
-    constexpr std::pair<std::string_view, std::string_view> marker_models[] = {
-        {"DoorMarker", "meshes\\marker_arrow.nif"},
-        {"NorthMarker", "meshes\\marker_north.nif"},
-        {"PrisonMarker", "meshes\\marker_prison.nif"},
-        {"DivineMarker", "meshes\\marker_divine.nif"},
-        {"TempleMarker", "meshes\\marker_temple.nif"},
-        {"TravelMarker", "meshes\\marker_travel.nif"},
+    // Construction Set fallbacks for built-in location markers. A plugin's
+    // own model path always wins over this portable default.
+    constexpr std::pair<std::string_view, keening::tes3::EditorMarkerPurpose> marker_models[] = {
+        {"Marker", keening::tes3::EditorMarkerPurpose::Generic},
+        {"DoorMarker", keening::tes3::EditorMarkerPurpose::Door},
+        {"XMarker", keening::tes3::EditorMarkerPurpose::X},
+        {"COCMarker", keening::tes3::EditorMarkerPurpose::Coc},
+        {"NorthMarker", keening::tes3::EditorMarkerPurpose::North},
+        {"PrisonMarker", keening::tes3::EditorMarkerPurpose::Prison},
+        {"DivineMarker", keening::tes3::EditorMarkerPurpose::Divine},
+        {"TempleMarker", keening::tes3::EditorMarkerPurpose::Temple},
+        {"TravelMarker", keening::tes3::EditorMarkerPurpose::Travel},
     };
-    for (const auto& [id, path] : marker_models) {
+    for (const auto& [id, purpose] : marker_models) {
         auto& entry = m_models[fold_id(id)];
         if (entry.fallback.empty()) {
+            const auto path = marker_model_path(purpose);
             entry.exact_paths[std::string(id)] = std::string(path);
-            entry.fallback = std::string(path);
+            entry.fallback = path;
         }
     }
 
