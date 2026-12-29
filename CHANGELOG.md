@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Avoid a Godot 4.3 script-analysis hang in TES4 color conversion by constructing normalized Color channels directly.
+
+- Install cached Godot C++ bindings and their generated headers into the Linux and Android SDK prefixes. Include the TES3 world map API in Wraithguard SDK installs.
+
 - Keep TES4 terrain texture-array indices stable across every vertex in a quadrant. The shader passes layer IDs as flat varyings, so weight-sorted per-vertex IDs could pair a triangle's interpolated weights with a different vertex's texture IDs. Wraithguard now uses a deterministic per-quadrant texture order and retains per-vertex weights; adjacent-vertex regression coverage and all 39 CTest cases pass.
 - Preserve up to nine overlapping TES4 LAND texture contributors per vertex through Wraithguard, Godot mesh custom channels/UV2, and the terrain shader. Audits across every installed Oblivion and Fallout 3 master/DLC plugin cover 31,927 and 47,519 LAND records respectively, with no truncation at nine. Synthetic 8/9/10-layer checks, a focused extension build, and Godot 4.3 shader loading pass; higher mixes still produce a truncation diagnostic, and retail visual validation remains open.
 - Audit installed Oblivion and Fallout 3 LAND ownership and indexing: every one of 31,823 and 40,256 LAND records respectively resolves to a CELL and nonzero WRLD, with a unique indexed world/grid key. Rendering, seams, collision, and streamed traversal remain separate validation gates.

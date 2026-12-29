@@ -179,6 +179,40 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         }
         return true;
     }
+    if (document_->version() == 0x14000004u &&
+        (type == "NiPSysPlanarCollider" || type == "NiPSysSphericalCollider")) {
+        // Oblivion 20.0.0.4 particle colliders omit the later
+        // NiPSysCollider::Collider Object reference. Keeping that reference
+        // here consumes the first four bytes of the following un-sized block,
+        // which can desynchronize the rest of a particle-heavy NIF.
+        float bounce = 0.0f;
+        bool spawn_on_collide = false;
+        bool die_on_collide = false;
+        int32_t spawn_modifier = -1;
+        int32_t parent = -1;
+        int32_t next_collider = -1;
+        if (!r.f32(bounce) || !r.boolean(spawn_on_collide, false) ||
+            !r.boolean(die_on_collide, false) || !read_ref(r, spawn_modifier) ||
+            !read_ref(r, parent) || !read_ref(r, next_collider)) {
+            error = r.error().empty() ? "invalid Oblivion particle collider base" : r.error();
+            return false;
+        }
+        if (type == "NiPSysPlanarCollider") {
+            float width = 0.0f, height = 0.0f;
+            Vector3 x_axis{}, y_axis{};
+            if (!r.f32(width) || !r.f32(height) || !r.vec3(x_axis) || !r.vec3(y_axis)) {
+                error = r.error().empty() ? "invalid Oblivion planar particle collider" : r.error();
+                return false;
+            }
+        } else {
+            float radius = 0.0f;
+            if (!r.f32(radius)) {
+                error = r.error().empty() ? "invalid Oblivion spherical particle collider" : r.error();
+                return false;
+            }
+        }
+        return true;
+    }
     if(is_node_type(type)) return parse_node(index,type,r,error,old);
     if(is_geometry_type(type)) return parse_geometry(index,type,r,error,old);
     if(is_geometry_data_type(type)) return parse_geometry_data(index,type,r,error,old);
@@ -249,13 +283,14 @@ bool Scene::parse_bethesda_block(uint32_t index, const std::string& type, Reader
         return false;
     }
     if (is_controller_type(type)) {
-        // Only these two Bethesda-era controller bodies share the compact
+        // These Bethesda-era controller bodies share the compact
         // NiTimeController + data-ref layout decoded above. ControllerManager,
         // ControllerSequence, MultiTargetTransformController, and the many
         // other controller subclasses append different fields. Treating every
         // name containing "Controller" as that layout silently left bytes in
         // the stream and shifted every following un-sized block.
-        if (type == "NiKeyframeController" || type == "NiTransformController")
+        if (type == "NiKeyframeController" || type == "NiTransformController" ||
+            type == "NiFlipController")
             return parse_controller(index, type, r, error, false);
         std::string schema_error;
         if (nif::NifSchema::instance().skip_block(r, type, document_->version(), schema_error,

@@ -1955,7 +1955,7 @@ func _set_interior_mood(cell: Node3D) -> void:
 
 func _tes4_color(raw_value: Variant) -> Color:
 	var raw := int(raw_value)
-	return Color8(raw & 255, (raw >> 8) & 255, (raw >> 16) & 255)
+	return Color(float(raw & 255) / 255.0, float((raw >> 8) & 255) / 255.0, float((raw >> 16) & 255) / 255.0)
 
 
 func _update_day_night(_delta: float) -> void:

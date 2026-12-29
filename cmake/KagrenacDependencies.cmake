@@ -171,6 +171,9 @@ if(EMSCRIPTEN)
     # Emscripten's port injects its target archive through USE_ZLIB; a Unix
     # `-lz` would instead ask wasm-ld for a standalone library it cannot find.
     add_library(ZLIB::ZLIB ALIAS kagrenac_emscripten_zlib)
+    if(KAGRENAC_INSTALL_LIBRARIES)
+        install(TARGETS kagrenac_emscripten_zlib EXPORT KagrenacTargets)
+    endif()
 elseif(NXDK)
     find_file(NXDK_ZLIB_ARCHIVE libzlib.lib PATHS "${NXDK_DIR}/lib"
         NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
@@ -422,16 +425,17 @@ if(ENABLE_GODOT)
             POSITION_INDEPENDENT_CODE ON
             FOLDER "dependencies/godot-cpp")
     endif()
-    if(NOT _godot_cpp_imported AND KAGRENAC_INSTALL_LIBRARIES AND
+    if(KAGRENAC_INSTALL_LIBRARIES AND
        KAGRENAC_TARGET_PLATFORM MATCHES "^(linux-x86_64|android-armv8)$")
         install(FILES "$<TARGET_FILE:${KAGRENAC_GODOT_CPP_TARGET}>" DESTINATION lib RENAME libgodot-cpp.a)
-        get_target_property(_godot_headers ${KAGRENAC_GODOT_CPP_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
-        foreach(_header_dir IN LISTS _godot_headers)
-            if(IS_ABSOLUTE "${_header_dir}")
-                install(DIRECTORY "${_header_dir}/" DESTINATION include
-                    FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.inc")
-            endif()
-        endforeach()
+        if(_godot_cpp_imported)
+            set(_generated_include "${_godot_cpp_root}/gen/include")
+        else()
+            set(_generated_include "${_godot_cpp_build_dir}/gen/include")
+        endif()
+        install(DIRECTORY "${GODOT_CPP_PATH}/include/" "${_generated_include}/"
+            DESTINATION include FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h" PATTERN "*.inc")
+        install(FILES "${GODOT_CPP_PATH}/gdextension/gdextension_interface.h" DESTINATION include)
     endif()
 endif()
 
@@ -490,7 +494,8 @@ if(SUNDER_BUILD_VIDEO AND SUNDER_EMBED_FFMPEG AND _KAGRENAC_ANDROID)
         message(FATAL_ERROR "Android FFmpeg headers not found under ${_ffmpeg_include}")
     endif()
     add_library(ffmpeg_static INTERFACE)
-    target_include_directories(ffmpeg_static INTERFACE "${_ffmpeg_include}")
+    target_include_directories(ffmpeg_static INTERFACE
+        "$<BUILD_INTERFACE:${_ffmpeg_include}>" "$<INSTALL_INTERFACE:include>")
     target_link_libraries(ffmpeg_static INTERFACE
         "$<BUILD_INTERFACE:${_ffmpeg_library}>"
         "$<INSTALL_INTERFACE:ffmpeg>")

@@ -110,6 +110,7 @@ if(KAGRENAC_INSTALL_LIBRARIES)
                       include/wraithguard/core/tes3_dialogue.hpp
                       include/wraithguard/core/tes3_save.hpp
                       include/wraithguard/core/tes3_navigation.hpp
+                      include/wraithguard/core/tes3_world_map.hpp
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/wraithguard/core
         )
     endif()

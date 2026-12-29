@@ -1,7 +1,7 @@
 [gd_scene load_steps=8 format=3 uid="uid://da8og3pdsp71x"]
 
 [ext_resource type="Script" path="res://scripts/launcher.gd" id="1_launcher"]
-[ext_resource type="Texture2D" uid="uid://cxb5ec3s6tge4" path="res://splash.png" id="2_splash"]
+[ext_resource type="Texture2D" path="res://splash.png" id="2_splash"]
 [ext_resource type="Theme" uid="uid://b4ssd6u5w7l4" path="res://themes/launcher_theme.tres" id="3_theme"]
 [ext_resource type="StyleBox" path="res://themes/menu_panel.tres" id="4_panel"]
 [ext_resource type="FontFile" uid="uid://dm3rkcuiyw15c" path="res://fonts/DejaVuLGCSansMono.ttf" id="5_mono"]

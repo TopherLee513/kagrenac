@@ -7,6 +7,8 @@ portable reconstruction contracts, and the responsibility move remain
 underway. No architecture checkbox below is complete until its implementation
 and verification exist.
 
+See the [closeout audit and documentation inventory](../audits/V015_CLOSEOUT.md) for the dev-v0.1.6-alpha checkout.
+
 ## Goal
 
 Make Wraithguard the authoritative reconstruction layer between parsed game

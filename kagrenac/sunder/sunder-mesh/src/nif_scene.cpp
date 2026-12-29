@@ -391,24 +391,13 @@ bool Scene::parse(Document& document, std::string& error) {
             // start while still recovering when the next block also needs a
             // separate correction.
             if (!ok && oblivion_nif_stream && n > i + 1) {
-                constexpr size_t kMaxBoundaryCorrection = 256;
+                constexpr size_t kMaxBoundaryCorrection = 512;
                 size_t recovered_offset = 0;
                 size_t recovered_end = 0;
                 const size_t lower = absolute_start > document.body_offset() + kMaxBoundaryCorrection
                     ? absolute_start - kMaxBoundaryCorrection : document.body_offset();
                 const size_t upper = std::min(document.data().size(), absolute_start + kMaxBoundaryCorrection);
                 bool previous_boundary_verified = false;
-                if (i > 0) {
-                    const auto& previous_block = document.blocks()[i - 1];
-                    Reader previous_schema = document.reader(previous_block.data_offset);
-                    std::string previous_schema_error;
-                    if (schema.skip_block(previous_schema, previous_block.type, document.version(),
-                                          previous_schema_error, document.user_version(),
-                                          document.user_version_2())) {
-                        previous_boundary_verified =
-                            previous_block.data_offset + previous_schema.tell() == absolute_start;
-                    }
-                }
                 // A schema-only match can accept a float/count sequence inside
                 // Havok payload as a fake NiNode. For scene objects require the
                 // semantic decoder and all object references to validate too.
@@ -442,10 +431,64 @@ bool Scene::parse(Document& document, std::string& error) {
                     boundary_probe.alpha_by_property_.clear();
                     boundary_probe.uv_set_by_property_.clear();
                 };
+                const auto has_valid_particle_modifier_header = [&](const std::string& type,
+                                                                     size_t candidate_offset) {
+                    const bool particle_modifier =
+                        (type.rfind("NiPSys", 0) == 0 && type.find("Modifier") != std::string::npos) ||
+                        type == "BSParentVelocityModifier" || type == "BSWindModifier";
+                    if (!particle_modifier) return true;
+
+                    // All TES4 particle modifiers inherit this compact base:
+                    // name, order, target, active. Schema-only probes can
+                    // otherwise mistake arbitrary floats in the particle data
+                    // for a valid string/count sequence and select a false
+                    // boundary that strands the following node blocks.
+                    Reader header = document.reader(candidate_offset);
+                    std::string name;
+                    std::string header_error;
+                    uint32_t order = 0;
+                    int32_t target = -1;
+                    uint8_t active = 0;
+                    static constexpr std::array<uint32_t, 13> valid_orders{
+                        0, 1, 1000, 2000, 2500, 3000, 4000,
+                        5000, 6000, 6500, 6600, 7000, 8000};
+                    if (!document.read_string(header, name, header_error) ||
+                        !is_plausible_object_name(name) || name.size() > 256 ||
+                        !header.u32(order) ||
+                        std::find(valid_orders.begin(), valid_orders.end(), order) == valid_orders.end() ||
+                        !header.i32(target) ||
+                        (target != -1 && (target < 0 || static_cast<size_t>(target) >= n)) ||
+                        !header.u8(active) || active > 1) {
+                        return false;
+                    }
+                    return true;
+                };
+                if (i > 0) {
+                    const auto& previous_block = document.blocks()[i - 1];
+                    const auto previous_diagnostic = diagnostics_.find(previous_block.index);
+                    const bool previous_was_schema_only = previous_diagnostic != diagnostics_.end() &&
+                        previous_diagnostic->second == "schema-skipped unsupported block";
+                    const bool previous_boundary_was_recovered =
+                        previous_diagnostic != diagnostics_.end() &&
+                        previous_diagnostic->second.rfind("recovered un-sized block boundary", 0) == 0;
+                    Reader previous_schema = document.reader(previous_block.data_offset);
+                    std::string previous_schema_error;
+                    if (!previous_was_schema_only && !previous_boundary_was_recovered &&
+                        has_valid_particle_modifier_header(previous_block.type,
+                                                           previous_block.data_offset) &&
+                        schema.skip_block(previous_schema, previous_block.type, document.version(),
+                                          previous_schema_error, document.user_version(),
+                                          document.user_version_2())) {
+                        previous_boundary_verified =
+                            previous_block.data_offset + previous_schema.tell() == absolute_start;
+                    }
+                }
                 const auto parse_boundary_candidate = [&](uint32_t candidate_index,
                                                            const std::string& candidate_type,
                                                            size_t candidate_offset,
                                                            Reader& candidate) {
+                    if (!has_valid_particle_modifier_header(candidate_type, candidate_offset))
+                        return false;
                     if (is_node_type(candidate_type) || is_geometry_type(candidate_type)) {
                         Reader object_net = document.reader(candidate_offset);
                         std::string object_name;
@@ -472,7 +515,8 @@ bool Scene::parse(Document& document, std::string& error) {
                     }
                     const bool semantic_boundary_type = is_node_type(candidate_type) ||
                         is_geometry_type(candidate_type) || is_material_type(candidate_type) ||
-                        is_texturing_type(candidate_type);
+                        is_texturing_type(candidate_type) || is_texture_type(candidate_type) ||
+                        candidate_type == "NiFlipController";
                     if (semantic_boundary_type) {
                         // Prefer the engine-neutral decoder's consumed boundary
                         // when it understands this block. Schema skip layouts
@@ -1190,7 +1234,27 @@ bool Scene::skip_property(const std::string& type, Reader& r, std::string& error
     // All Ni*Property types derive from NiObjectNET
     if (!parse_object_net(r, nullptr, error)) return false;
     if(type=="NiZBufferProperty"){uint16_t flags=0;if(!r.u16(flags)){error=r.error();return false;}if(document_->version()>=0x0401000Cu){uint32_t func=0;if(!r.u32(func)){error=r.error();return false;}}return true;}
-    if(type=="NiVertexColorProperty"){uint16_t flags=0;uint32_t source=0,lighting=0;if(!r.u16(flags)||!r.u32(source)||!r.u32(lighting)){error=r.error();return false;}return true;}
+    if (type == "NiVertexColorProperty") {
+        // Oblivion 20.0.0.4 stores this deprecated property as a single
+        // 8-bit enabled flag. The vertex and lighting mode fields used by
+        // older NIF versions are absent; reading them here consumes the
+        // beginning of the next block and desynchronizes particle-heavy NIFs.
+        if (document_->version() == 0x14000004u) {
+            bool enabled = false;
+            if (!r.boolean(enabled, false)) {
+                error = r.error();
+                return false;
+            }
+            return true;
+        }
+        uint16_t flags = 0;
+        uint32_t source = 0, lighting = 0;
+        if (!r.u16(flags) || !r.u32(source) || !r.u32(lighting)) {
+            error = r.error();
+            return false;
+        }
+        return true;
+    }
     if(type=="NiShadeProperty"||type=="NiSpecularProperty"||type=="NiWireframeProperty"||type=="NiDitherProperty"){uint16_t flags=0;return r.u16(flags);}
     if(type=="NiStencilProperty"){
         const uint32_t version = document_->version();
