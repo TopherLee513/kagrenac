@@ -1264,13 +1264,20 @@ godot::Dictionary GodowindRuntime::transfer_tes3_container_item(
         result["error"] = "That container is no longer loaded.";
         return result;
     }
+    const std::string transfer_id = lower_copy(gd_to_std(item_id));
+    if (!take_from_container
+        && std::find(m_tes3_equipped_items.begin(), m_tes3_equipped_items.end(), transfer_id)
+            != m_tes3_equipped_items.end()) {
+        result["error"] = "Unequip the item before moving it out of the player inventory.";
+        return result;
+    }
     std::string error;
     const bool transferred = take_from_container
         ? wraithguard::tes3::transfer_items(found->second, m_tes3_player_inventory,
-            gd_to_std(item_id), count, m_tes3_item_catalog,
+            transfer_id, count, m_tes3_item_catalog,
             std::numeric_limits<float>::infinity(), error)
         : wraithguard::tes3::transfer_items(m_tes3_player_inventory, found->second,
-            gd_to_std(item_id), count, m_tes3_item_catalog,
+            transfer_id, count, m_tes3_item_catalog,
             std::numeric_limits<float>::infinity(), error);
     result["ok"] = transferred;
     if (!transferred) result["error"] = std_to_gd(error);

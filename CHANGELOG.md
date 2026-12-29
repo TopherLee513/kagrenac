@@ -12,7 +12,8 @@ and the linked game and library checklists.
   matching text-keyed KF clips from `meshes/xbase_anim.kf`, and open resolved
   actor inventory through the shared inventory screen. Add player Equip/Unequip
   state for weapons, armor, and clothing, with armor/clothing slot conflicts
-  resolved and a Player screen equipment summary. The Godowind runtime and
+  resolved, equipped gear protected from inventory transfers, and a Player
+  screen equipment summary. The Godowind runtime and
   `vivec` targets compiled and linked; live install appearance/playback and
   equipped player body rendering checks remain outstanding.
 
