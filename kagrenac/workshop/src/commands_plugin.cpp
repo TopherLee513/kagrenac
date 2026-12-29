@@ -520,10 +520,8 @@ int cmd_plugin_text(const CommandArgs& args) {
         return 1;
     }
 
-    fs::path output_directory = plugin_export_dir(plugin) / "text";
-    for (size_t i = 0; i + 1 < args.size(); ++i) {
-        if (args[i] == "--out") output_directory = args[i + 1];
-    }
+    const fs::path output_directory = args.get_value(
+        "--out", (plugin_export_dir(plugin) / "text").string());
 
     keening::ESMReader reader;
     if (!reader.load(plugin.string())) {
