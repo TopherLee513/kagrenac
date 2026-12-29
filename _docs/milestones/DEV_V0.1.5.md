@@ -193,12 +193,13 @@ paths; existing caches or worker reads do not count as completion by themselves.
 
 - [x] Record the current CMake target graph and which builds require Godot in
   [`audits/BETA_REFACTOR_UI_AUDIT.md`](../audits/BETA_REFACTOR_UI_AUDIT.md).
-- [ ] Trace `GodowindRuntime` calls from plugin load through asset resolution,
-  cell/terrain reconstruction, resource creation, cache management, and errors.
+- [x] Trace `GodowindRuntime` calls from plugin load through asset resolution,
+  cell/terrain reconstruction, resource creation, cache management, and errors
+  in [`audits/V015_CLOSEOUT.md`](../audits/V015_CLOSEOUT.md#runtime-ownership-trace).
 - [ ] Identify duplicated asset precedence, record-to-model mapping, terrain
   construction, marker policy, audio selection, and stream/bake behavior.
-- [ ] Record public API ownership, lifetimes, thread assumptions, output formats,
-  and build/test status before moving code.
+- [x] Record current public API ownership, lifetimes, thread assumptions, output
+  formats, and build/test status before moving code in the closeout audit.
 - [ ] Separate reusable content rules from Godot object realization and
   Godowind-specific runtime presentation. Do not move code based on file size
   alone.

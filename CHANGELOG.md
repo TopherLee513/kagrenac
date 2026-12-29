@@ -8,6 +8,8 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Record the `GodowindRuntime` load-to-resource ownership trace and identify the first portable TES3 cell-content migration seam for v0.1.5.
+
 - Avoid a Godot 4.3 script-analysis hang in TES4 color conversion by constructing normalized Color channels directly.
 
 - Install cached Godot C++ bindings and their generated headers into the Linux and Android SDK prefixes. Include the TES3 world map API in Wraithguard SDK installs.
