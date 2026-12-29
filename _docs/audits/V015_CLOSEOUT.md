@@ -72,14 +72,19 @@ implementation or streamed/baked parity.
 | Runtime creation and user flow | `kagrenac_main.gd` creates `GodowindRuntime`, connects load progress, builds player/UI, and coordinates new game, door transitions, and streamed terrain. `tes4/world_session.gd` handles TES4-family exploration starts and frame-yielding terrain scheduling. | Godowind owns presentation and high-level flow, while its main controller still coordinates data loads and world reconstruction. |
 | Plugin setup | Script passes selected plugin names to `load_game` or the TES4 `load_game_for_cell` path. `runtime_load.cpp` and related `GodowindRuntime` methods read and parse plugin records into Keening world data, apply the selected order, build runtime indexes, and report failures/progress. | Parsing and selected-load-order state are behind a Godot-facing GDExtension API, rather than an explicit portable Wraithguard input snapshot. |
 | Asset resolution and decoding | `GodowindRuntime` mounts Sunder archives, resolves loose/archive assets, and uses Sunder NIF/image/audio decoders. `wraithguard::prepare_model` also resolves and decodes a model through `sunder::AssetResolver`, preserving source provenance. | There are portable and live paths, but the current runtime still owns asset preparation and cache coordination. Resolver lifetime is synchronous in `prepare_model`; returned scene/provenance is owning. |
-| TES3 cell reconstruction | Runtime code uses Wraithguard `tes3::ModelIndex` and `resolve_cell_content` in some paths, but also performs placement/model selection and creates Godot mesh, collision, light, sound, marker, and door nodes in the GDExtension. | `CellContent` and its reference/record pointers borrow from `WorldData`; callers must keep the world unchanged for the full view lifetime. The Godot realization path is not yet a single adapter handoff. |
+| TES3 cell reconstruction | Runtime code and the bake scene builder use Wraithguard `tes3::ModelIndex` and `resolve_cell_content`; runtime still creates Godot mesh, collision, light, sound, marker, and door nodes in the GDExtension. | `CellContent` now owns copied cell identity, references, and linked light/sound records, so a resolved result survives source-world mutation. A regression covers that lifetime. The Godot realization path is not yet a single adapter handoff. |
 | Terrain and TES4-family reconstruction | Wraithguard core has portable TES3/TES4 terrain data builders. `GodowindRuntime` still creates live Godot meshes/collision; `tes4/world_session.gd` chooses center-first tiles and distance LOD. The baked `wraithguard::Pipeline` has its own ordered conversion stages. | Portable terrain descriptions exist, but live and bake orchestration/realization are separate paths and have no recorded output comparison. |
 | Cache and worker behavior | `runtime_cache.hpp/.cpp` stores live runtime assets. TES3 plugin parsing and cell asset prefetch expose start/status/finish APIs; workers read/decode portable data while Godot node/resource creation occurs on the main thread. | Prefetch completion is joined by the caller before cell loading. Existing work is not yet a general cancellable, generation-tagged prepared-content API; no bounded realization budget is exposed. |
 | Failures and script API | `GodowindRuntime` exposes `get_last_error`, load status dictionaries, and progress signals. Godowind presents errors in launcher/loading flow or warnings. Existing registered methods are compatibility-sensitive script-facing APIs. | Errors are mainly strings/dictionaries at this boundary; structured portable content diagnostics exist in Wraithguard model preparation but are not consistently surfaced through the runtime. |
 
-The first migration seam should be portable TES3 cell content: provide an
-explicit immutable world/load-order snapshot and asset provider to Wraithguard,
-return owning prepared cell/model/marker/audio descriptions with diagnostics,
-and let the Godot adapter realize those descriptions. Keep transition scheduling,
-player state, HUD, and input in Godowind. Preserve current runtime method names
-until an adapter-backed replacement has parity evidence.
+The first migration seam is now an owning TES3 cell-content result. Remaining
+work on that seam is to provide an explicit immutable world/load-order snapshot
+and asset provider to Wraithguard, attach complete missing-asset diagnostics,
+and move Godot resource realization behind the adapter. Keep transition
+scheduling, player state, HUD, and input in Godowind. Preserve current runtime
+method names until an adapter-backed replacement has parity evidence.
+
+The owning snapshot change was built with the desktop `godowind` target and
+verified by `wraithguard_content` (1/1). A full CTest invocation found that the
+other 38 registered test executables are absent from this build tree, so those
+tests did not run; this is not a full-suite pass.

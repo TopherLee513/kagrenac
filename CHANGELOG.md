@@ -8,6 +8,8 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Make resolved TES3 CELL content own its identity, references, and linked light/sound records so live and baked consumers can safely retain portable results. The desktop Godowind target built and the focused Wraithguard content test passed; the other registered CTest executables were not present in this build tree.
+
 - Mark Morrowind lock-level inspection complete; the cell manager provides lock metadata and the interaction HUD displays it for locked targets.
 
 - Record the `GodowindRuntime` load-to-resource ownership trace and identify the first portable TES3 cell-content migration seam for v0.1.5.

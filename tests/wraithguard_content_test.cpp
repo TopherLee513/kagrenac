@@ -199,13 +199,17 @@ int main(int argc, char** argv) {
         return 26;
     if (!wraithguard::tes3::has_transition(reference)) return 7;
     const auto resolved_cell = wraithguard::tes3::resolve_cell_content(world, index, cell);
-    if (resolved_cell.cell != &cell || resolved_cell.references.size() != 1
-        || resolved_cell.references.front().reference != &reference
+    if (resolved_cell.cell_editor_id != cell.editor_id || resolved_cell.is_interior != cell.is_interior
+        || resolved_cell.grid_x != cell.grid_x || resolved_cell.grid_y != cell.grid_y
+        || resolved_cell.references.size() != 1
+        || resolved_cell.references.front().reference.object_id != reference.object_id
         || resolved_cell.references.front().model_path != "Example.NIF"
         || resolved_cell.references.front().object_placement.scale != 1.0f
         || resolved_cell.references.front().object_placement.translation.x != -1.0f
-        || resolved_cell.references.front().light != &light_record
-        || resolved_cell.references.front().sound != &sound_record
+        || !resolved_cell.references.front().light
+        || resolved_cell.references.front().light->editor_id != light_record.editor_id
+        || !resolved_cell.references.front().sound
+        || resolved_cell.references.front().sound->sound_path != sound_record.sound_path
         || !resolved_cell.references.front().has_transition) return 22;
     auto other_world = world;
     other_world.statics.back().model_path = "Other.nif";
@@ -213,8 +217,26 @@ int main(int argc, char** argv) {
         other_world, index, other_world.cells.front());
     if (other_cell.references.size() != 1 ||
         other_cell.references.front().model_path != "Other.nif" ||
-        other_cell.references.front().light != &other_world.lights.front() ||
-        other_cell.references.front().sound != &other_world.sounds.front()) return 27;
+        !other_cell.references.front().light ||
+        other_cell.references.front().light->editor_id != other_world.lights.front().editor_id ||
+        !other_cell.references.front().sound ||
+        other_cell.references.front().sound->sound_path != other_world.sounds.front().sound_path) return 27;
+    auto changing_world = world;
+    wraithguard::tes3::ModelIndex changing_index;
+    changing_index.rebuild(changing_world);
+    auto stable_cell = wraithguard::tes3::resolve_cell_content(
+        changing_world, changing_index, changing_world.cells.front());
+    changing_world.cells.front().editor_id = "replaced cell";
+    changing_world.cells.front().references.front().object_id = "replaced object";
+    changing_world.lights.front().sound_id = "replaced sound";
+    changing_world.sounds.front().sound_path = "replaced.wav";
+    if (stable_cell.cell_editor_id != "Fixture" || stable_cell.references.size() != 1
+        || stable_cell.references.front().reference.object_id != "eXample_64"
+        || !stable_cell.references.front().sound
+        || stable_cell.references.front().sound->sound_path != "test.wav") {
+        std::cerr << "Owned cell snapshot changed with its source world\n";
+        return 28;
+    }
     auto transform = wraithguard::tes3::placement(reference);
     if (transform.scale != 1 || transform.translation.x != -1 || transform.rotation.z != 1) return 8;
     reference.has_scale = true;

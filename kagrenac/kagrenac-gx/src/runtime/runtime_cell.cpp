@@ -537,7 +537,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
 
     int reference_index = 0;
     for (const auto& resolved_reference : portable_cell.references) {
-        const auto& ref = *resolved_reference.reference;
+        const auto& ref = resolved_reference.reference;
         ++reference_index;
         std::string progress_item = ref.object_id;
         if (!resolved_reference.model_path.empty())
@@ -785,7 +785,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             const std::string diagnostic = modl + ": " + (failure == failed_meshes.end()
                 ? "Model loader unavailable" : failure->second);
             mi->set_meta("nif_decode_error", std_to_gd(diagnostic));
-            const bool sound_emitter_ref = resolved_reference.sound != nullptr;
+            const bool sound_emitter_ref = resolved_reference.sound.has_value();
             if (!sound_emitter_ref) {
                 mi->set_meta("kagrenac_missing_mesh", true);
                 add_missing_asset("Mesh " + ref.object_id + " (" + diagnostic + ")");
@@ -822,7 +822,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const bool door = info && info->kind == "door";
         const bool activator = info && info->kind == "activator";
         const bool selectable = !marker && !collision_marker && !sound_emitter_placeholder
-            && (teleports || door || (activator && resolved_reference.sound == nullptr) || !effective_script.empty()
+            && (teleports || door || (activator && !resolved_reference.sound) || !effective_script.empty()
             || (info && !info->kind.empty() && (mesh.is_valid() || actor_body_loaded || info->kind == "item")));
         const bool has_nif_collision = mi->has_meta("kagrenac_collision");
         const bool solid = !marker && !sound_emitter_placeholder
@@ -1074,7 +1074,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             hit_target->set_meta("kagrenac_inspection", target);
         }
 
-        const auto* light_record = resolved_reference.light;
+        const auto* light_record = resolved_reference.light ? &*resolved_reference.light : nullptr;
         if (light_record && light_record->radius > 0.0f) {
             constexpr uint32_t animated_light_flags = 0x08u | 0x40u | 0x80u | 0x100u;
             auto* node = memnew(godot::OmniLight3D);
@@ -1103,7 +1103,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 godot::Color(1.0, 0.85, 0.2), "light", m_debug_mode, {}));
         }
 
-        const auto* sound_record = resolved_reference.sound;
+        const auto* sound_record = resolved_reference.sound ? &*resolved_reference.sound : nullptr;
         if (sound_record) {
             if (!marker && !sound_emitter_placeholder) {
                 auto* sound_marker = make_debug_marker(n + "_SoundMarker", xf,
@@ -1117,7 +1117,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             auto stream = open_asset_stream(sound_record->sound_path);
             if (stream && stream->good()) {
                 const auto bytes = stream->read_all();
-                const bool loop_sound = resolved_reference.light != nullptr && ref.sound_id.empty();
+                const bool loop_sound = resolved_reference.light.has_value() && ref.sound_id.empty();
                 godot::Ref<godot::AudioStream> audio = decode_audio_stream(bytes, sound_record->sound_path, loop_sound);
                 if (audio.is_valid()) {
                     auto* emitter = memnew(godot::AudioStreamPlayer3D);

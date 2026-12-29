@@ -240,12 +240,15 @@ CellContent resolve_cell_content(const keening::tes3::WorldData& world,
         return resolve_cell_content(world, matching_index, cell);
     }
     CellContent result;
-    result.cell = &cell;
+    result.cell_editor_id = cell.editor_id;
+    result.is_interior = cell.is_interior;
+    result.grid_x = cell.grid_x;
+    result.grid_y = cell.grid_y;
     result.references.reserve(cell.references.size());
     for (const auto& reference : cell.references) {
         if (reference.deleted) continue;
         CellReferenceContent content;
-        content.reference = &reference;
+        content.reference = reference;
         content.object_placement = placement(reference);
         content.model_path = model_index.model_path(reference.object_id);
         content.marker_purpose = keening::tes3::editor_marker_purpose(reference.object_id);
@@ -255,22 +258,24 @@ CellContent resolve_cell_content(const keening::tes3::WorldData& world,
             ? model_index.find_creature(reference.object_id)
             : find_record(world.creatures, reference.object_id);
         if (creature && creature->has_scale) content.model_scale = creature->scale;
-        content.light = model_index.indexes_records()
+        const auto* light = model_index.indexes_records()
             ? model_index.find_light(reference.object_id)
             : find_light(world, reference.object_id);
         content.has_transition = wraithguard::tes3::has_transition(reference);
         std::string_view sound_id = reference.sound_id;
-        if (sound_id.empty() && content.light) sound_id = content.light->sound_id;
-        if (sound_id.empty() && !content.light) {
+        if (sound_id.empty() && light) sound_id = light->sound_id;
+        if (sound_id.empty() && !light) {
             const auto* activator = model_index.indexes_records()
                 ? model_index.find_activator(reference.object_id)
                 : find_record(world.activators, reference.object_id);
             if (activator) sound_id = activator->sound_id;
         }
+        if (light) content.light = *light;
         if (!sound_id.empty()) {
-            content.sound = model_index.indexes_records()
+            const auto* sound = model_index.indexes_records()
                 ? model_index.find_sound(sound_id)
                 : find_sound(world, sound_id);
+            if (sound) content.sound = *sound;
         }
         result.references.push_back(std::move(content));
     }

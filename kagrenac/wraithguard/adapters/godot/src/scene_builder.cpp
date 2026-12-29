@@ -323,8 +323,7 @@ bool SceneBuilder::build(const keening::tes3::WorldData& world,
             const auto portable_cell = tes3::resolve_cell_content(world, model_index, cell);
             size_t ref_i = 0;
             for (const auto& content : portable_cell.references) {
-                if (!content.reference) continue;
-                const auto& ref = *content.reference;
+                const auto& ref = content.reference;
                 std::string child = "ref_" + std::to_string(ref_i++);
                 std::string label = ref.object_id.empty() ? child : std::string(ref.object_id);
                 for (char& c : label) if (c == '/' || c == '\\' || c == '"' || c == '%' || c == ':') c = '_';

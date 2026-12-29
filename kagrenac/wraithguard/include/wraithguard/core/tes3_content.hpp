@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <optional>
 
 namespace wraithguard::tes3 {
 
@@ -21,29 +22,32 @@ struct Placement {
 };
 
 /**
- * Portable interpretation of one placed object in a TES3 cell.
- * The record pointers borrow from WorldData and remain valid until its vectors
- * are modified. `model_path` is the record's requested mesh; when empty the
- * target adapter should use the engine-neutral missing-mesh fallback.
+ * Owning portable interpretation of one placed object in a TES3 cell.
+ * The copied Keening records and strings remain valid independently of the
+ * source WorldData. `model_path` is the requested mesh; when empty the target
+ * adapter should use the engine-neutral missing-mesh fallback.
  */
 struct CellReferenceContent {
-    const keening::tes3::CellReference* reference = nullptr;
+    keening::tes3::CellReference reference;
     Placement object_placement;
     std::string model_path;
     keening::tes3::EditorMarkerPurpose marker_purpose = keening::tes3::EditorMarkerPurpose::None;
     bool editor_marker = false;
     std::vector<ActorBodyPart> actor_body_parts;
     float model_scale = 1.0f;
-    const keening::tes3::LightRecord* light = nullptr;
-    const keening::tes3::SoundRecord* sound = nullptr;
+    std::optional<keening::tes3::LightRecord> light;
+    std::optional<keening::tes3::SoundRecord> sound;
     bool has_transition = false;
 };
 
 inline constexpr std::string_view kMissingMeshFallbackPath = "meshes\\marker_error.nif";
 
-/** Portable cell view; its references borrow from the supplied WorldData. */
+/** Owning cell content snapshot; safe to retain after the source world changes. */
 struct CellContent {
-    const keening::tes3::CellRecord* cell = nullptr;
+    std::string cell_editor_id;
+    bool is_interior = true;
+    int32_t grid_x = 0;
+    int32_t grid_y = 0;
     std::vector<CellReferenceContent> references;
 };
 
@@ -104,8 +108,9 @@ const keening::tes3::SoundRecord* find_sound(const keening::tes3::WorldData& wor
                                             std::string_view id);
 
 /** Resolve record-to-model/light/sound associations without creating engine objects.
- * The world and cell must outlive the returned view. Rebuild an index after
- * modifying its world; a supplied index for another world is ignored.
+ * The returned content owns its cell/reference/light/sound data and can outlive
+ * the source world. Rebuild an index after modifying its world; a supplied index
+ * for another world is ignored.
  */
 CellContent resolve_cell_content(const keening::tes3::WorldData& world,
                                  const ModelIndex& model_index,
