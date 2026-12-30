@@ -284,6 +284,22 @@ int main() {
         != R"(meshes\better_bodies\bb_darkelf_head.nif)")
         return 11;
 
+    // An optional total-conversion mod may point multiple BODY slots at one
+    // complete skinned body. The effective load-order override should replace
+    // vanilla per-slot meshes, then instantiate that full body exactly once.
+    better_bodies_head.model_path = R"(meshes\better_bodies\bb_skin_f.nif)";
+    auto& better_bodies_chest = world.body_parts.emplace_back();
+    better_bodies_chest.editor_id = "b_n_dark_elf_f_chest_01";
+    better_bodies_chest.race_name = "Dark Elf";
+    better_bodies_chest.part = 4;
+    better_bodies_chest.part_type = 0;
+    better_bodies_chest.model_path = R"(meshes\better_bodies\bb_skin_f.nif)";
+    catalog.rebuild(world);
+    const auto full_skin_parts = catalog.npc_body_parts("FIXTURE_NPC");
+    if (full_skin_parts.size() != 1
+        || full_skin_parts[0].model_path != R"(meshes\better_bodies\bb_skin_f.nif)")
+        return 14;
+
     const auto player = catalog.player_profile("dark_elf", "WARRIOR", "the_warrior", true);
     if (!player || !player->female || player->race_name != "Dark Elf"
         || player->class_name != "Warrior" || player->birthsign_name != "The Warrior"

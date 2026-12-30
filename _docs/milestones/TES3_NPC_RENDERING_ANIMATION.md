@@ -57,7 +57,7 @@ replace visual inspection of vanilla Morrowind or Better Bodies actors.
 ### 1. Resolve placed NPC content portably
 
 - [ ] Resolve effective NPC references from the selected plugin/load order and loaded CELL, honoring overrides, deletions, enable state, transforms, and stable reference identity.
-- [x] Inspect the local Better Bodies.esp BODY override scheme and correct the shared-full-skin duplicate instancing. The remaining gate is to implement and verify slot-aware mesh visibility/equipment composition against the sidecar's rig data.
+- [x] Inspect the local Better Bodies.esp BODY override scheme and collapse repeated references to its shared full-skin NIF to one actor instance. Vanilla race/gender body parts remain the baseline; optional plugin overrides apply by load order. A synthetic Wraithguard regression now covers vanilla distinct parts and a shared full-skin override. Retail visual checks and complete equipment-slot composition remain open.
 - [ ] Resolve `NPC_`, `RACE`, body-part, head, hair, and relevant inventory/equipment records through Keening and Wraithguard without re-parsing plugin bytes in Godowind; verify the full body/equipment appearance against representative local NPCs.
 - [ ] Build a Wraithguard actor composition containing source record identity, transform, body-part asset dependencies, skeleton/skin references, material/texture dependencies, and diagnostics.
 - [ ] Preserve plugin/record/asset provenance and report missing or unsupported body parts rather than silently dropping the actor.
