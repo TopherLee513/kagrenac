@@ -27,6 +27,7 @@ and the linked game and library checklists.
 
 - Start the staged Morrowind CharGen flow, search Greeting 0–9 in order for NPC activation text and voice, and use NPC AI Hello distances for proximity voice lines. Add desktop/touch sneak controls and a state badge; NPC hidden/seen perception remains unsupported.
 - Add enter-volume dispatch for script-bearing TES3 collision markers and trigger-named references. Retail lighthouse bounds, event timing, and the complete ring quest chain still need local-game verification.
+- Separate prompt targeting from NIF physical collision for solid scripted scenery and containers. Keep the authored movement collider while aiming the HUD interaction ray at render-mesh bounds; the hollow treestump needs an in-game aiming check.
 
 - Build rigged TES3 NPC body-part meshes with Godot Skeleton3D/Skin data, attach
   matching text-keyed KF clips from `meshes/xbase_anim.kf`, and open resolved

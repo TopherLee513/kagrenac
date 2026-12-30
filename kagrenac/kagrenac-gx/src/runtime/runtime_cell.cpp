@@ -1232,7 +1232,16 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             }
         }
 
-        if (selectable && !hit_target) {
+        // Keep the interaction target separate from NIF physical collision.
+        // TES3 meshes often contain collision geometry whose bounds are offset
+        // from the visible mesh (notably irregular containers and scripted
+        // scenery). Using that StaticBody for the HUD ray makes the prompt
+        // appear beside the object even though movement collision is correct.
+        // A render-bounds Area3D gives activation a stable target while the
+        // physical body remains on layer 1.
+        const bool needs_render_interaction_target = selectable && solid && !actor
+            && !door && !teleports;
+        if (selectable && (!hit_target || needs_render_interaction_target)) {
             auto* area = memnew(godot::Area3D);
             area->set_name(std_to_gd(n + "_Target"));
             area->set_transform(actor ? godot::Transform3D() : xf);
