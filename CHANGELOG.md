@@ -8,6 +8,15 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add a separate beta launcher scene based on the supplied Godowind design. It uses signals for game, path, plugin, and launch events and calls Godowind GX to scan plugin headers and asynchronously load selected plugin data. The existing launcher remains active.
+- Run TES4-family starting-cell plugin parsing and archive indexing on a worker
+  so the loading screen continues to update after skipping the intro. Limit
+  starting-cell archive mounts to the base game and selected plugin archives,
+  omit voice archives until gameplay needs them, read plugin dependency headers
+  without parsing entire masters first, and load Oblivion's loading illustrations
+  directly from its texture BSA. Prefetch the requested cell's mesh bytes while
+  the loading screen reports progress. Verification is in progress.
+
 - Build rigged TES3 NPC body-part meshes with Godot Skeleton3D/Skin data, attach
   matching text-keyed KF clips from `meshes/xbase_anim.kf`, and open resolved
   actor inventory through the shared inventory screen. Add player Equip/Unequip

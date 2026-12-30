@@ -3,6 +3,7 @@ extends Node
 signal loading_cell(cell_id: String)
 signal cell_loaded(cell: Node3D, spawn: Vector3, yaw: float, marker: String)
 signal loading_failed(message: String)
+signal loading_progress(phase: String, current: int, total: int, item: String)
 signal terrain_progress(current: int, total: int, grid_id: String)
 
 
@@ -24,9 +25,34 @@ func load_exploration_start(runtime: Node, game_id: String, plugins: PackedStrin
 		loading_failed.emit("No exploration start is configured for %s." % game_id)
 		return
 	loading_cell.emit(cell_id)
-	if not runtime.load_game_for_cell(plugins, cell_id):
+	if runtime.has_method("start_load_game_for_cell_async"):
+		if not runtime.start_load_game_for_cell_async(plugins, cell_id):
+			loading_failed.emit(runtime.get_last_error())
+			return
+		while runtime.is_load_game_for_cell_async_running():
+			var status: Dictionary = runtime.get_load_game_for_cell_async_status()
+			loading_progress.emit(str(status.get("phase", "Reading starting-cell plugins")),
+				int(status.get("current", 0)), int(status.get("total", 0)),
+				str(status.get("item", "")))
+			await get_tree().process_frame
+		if not runtime.finish_load_game_for_cell_async():
+			loading_failed.emit(runtime.get_last_error())
+			return
+	elif not runtime.load_game_for_cell(plugins, cell_id):
 		loading_failed.emit(runtime.get_last_error())
 		return
+	if runtime.has_method("start_cell_asset_prefetch"):
+		if runtime.start_cell_asset_prefetch(cell_id, false):
+			while runtime.is_cell_asset_prefetch_running():
+				var prefetch: Dictionary = runtime.get_cell_asset_prefetch_status()
+				loading_progress.emit("Preparing %s assets" % cell_id,
+					int(prefetch.get("current", 0)), int(prefetch.get("total", 0)),
+					str(prefetch.get("item", "")))
+				await get_tree().process_frame
+			runtime.finish_cell_asset_prefetch()
+			var prefetch_error := str(runtime.get_cell_asset_prefetch_status().get("error", ""))
+			if not prefetch_error.is_empty():
+				push_warning("Asset prefetch for %s encountered an error: %s" % [cell_id, prefetch_error])
 	runtime.unload_cells()
 	runtime.unload_terrain()
 	var cell := runtime.load_cell_into(cell_id, cells_parent) as Node3D

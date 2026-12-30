@@ -130,6 +130,12 @@ public:
     bool finish_load_game_async();
     /** Load a TES4-family test CELL and its placed references without parsing unrelated placements. */
     bool load_game_for_cell(const godot::PackedStringArray& selected_plugins, const godot::String& cell_editor_id);
+    /** Start TES4-family starting-cell plugin loading without blocking Godot's main thread. */
+    bool start_load_game_for_cell_async(const godot::PackedStringArray& selected_plugins,
+                                        const godot::String& cell_editor_id);
+    bool is_load_game_for_cell_async_running() const;
+    godot::Dictionary get_load_game_for_cell_async_status() const;
+    bool finish_load_game_for_cell_async();
     /** Append a TES3 ESS as the final world-data layer after selected plugins. */
     bool append_save_overlay(const godot::String& save_path);
 
@@ -314,6 +320,10 @@ protected:
                            const std::string& cell_editor_id = {});
 
 private:
+    bool mount_game_bsas(bool include_all_archives);
+    bool load_tes4_plugins_prepared(const std::string& cell_editor_id,
+                                    std::string& error, bool& semantic_ok, int& loaded);
+
     struct TES3LoadResult {
         keening::tes3::WorldData world;
         std::vector<std::string> plugin_load_order;
@@ -321,6 +331,13 @@ private:
         std::string error;
         int loaded_plugins = 0;
         bool from_baked_cache = false;
+    };
+
+    struct TES4CellLoadResult {
+        bool success = false;
+        bool semantic_ok = true;
+        int loaded_plugins = 0;
+        std::string error;
     };
 
     std::string m_data_files;
@@ -358,6 +375,13 @@ private:
     mutable std::mutex m_world_load_mutex;
     std::string m_world_load_item;
     std::unique_ptr<TES3LoadResult> m_world_load_result;
+    std::thread m_tes4_cell_load_thread;
+    std::atomic<bool> m_tes4_cell_load_running{false};
+    std::atomic<int> m_tes4_cell_load_current{0};
+    std::atomic<int> m_tes4_cell_load_total{0};
+    mutable std::mutex m_tes4_cell_load_mutex;
+    std::string m_tes4_cell_load_item;
+    std::unique_ptr<TES4CellLoadResult> m_tes4_cell_load_result;
     godot::Ref<godot::Shader> m_land_shader;
     godot::AudioStreamPlayer* m_music_player = nullptr;
     std::thread m_cell_prefetch_thread;

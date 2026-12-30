@@ -224,4 +224,119 @@ bool GodowindRuntime::finish_load_game_async() {
     return true;
 }
 
+bool GodowindRuntime::start_load_game_for_cell_async(
+        const godot::PackedStringArray& selected_plugins, const godot::String& cell_editor_id) {
+    if (m_game_id != "tes4" && m_game_id != "fo3" && m_game_id != "fnv") {
+        m_last_error = "Asynchronous starting-cell loading requires tes4, fo3, or fnv game id.";
+        return false;
+    }
+    if (m_tes4_cell_load_running.load()) {
+        m_last_error = "A TES4-family starting-cell load is already running.";
+        return false;
+    }
+    if (m_tes4_cell_load_thread.joinable()) m_tes4_cell_load_thread.join();
+    if (!prepare_load_order(selected_plugins)) return false;
+
+    finish_cell_asset_prefetch();
+    m_last_error.clear();
+    m_world_loaded = false;
+    m_bsas.clear();
+    m_bsa_path.clear();
+    m_land_texture_cache.clear();
+    m_item_icon_cache.clear();
+    m_nif_mesh_cache.clear();
+    m_sound_stream_cache.clear();
+    m_footstep_sound_cursor = 0;
+    m_prefetched_asset_bytes.clear();
+    m_tes4_world = keening::tes4::WorldData{};
+    m_loaded_tes4_reference_cells.clear();
+    m_model_index = {};
+
+    {
+        const std::lock_guard<std::mutex> lock(m_tes4_cell_load_mutex);
+        m_tes4_cell_load_result.reset();
+        m_tes4_cell_load_item = "Preparing selected plugins";
+    }
+    m_tes4_cell_load_current.store(0);
+    m_tes4_cell_load_total.store(static_cast<int>(m_plugin_load_order.size()));
+    const std::string cell_id = cell_editor_id.utf8().get_data();
+    try {
+        m_tes4_cell_load_running.store(true);
+        m_tes4_cell_load_thread = std::thread([this, cell_id]() {
+            auto result = std::make_unique<TES4CellLoadResult>();
+            try {
+                result->success = load_tes4_plugins_prepared(
+                    cell_id, result->error, result->semantic_ok, result->loaded_plugins);
+            } catch (const std::exception& error) {
+                result->error = std::string("TES4-family worker failed: ") + error.what();
+            } catch (...) {
+                result->error = "Unknown failure while loading TES4-family plugins.";
+            }
+            {
+                const std::lock_guard<std::mutex> lock(m_tes4_cell_load_mutex);
+                m_tes4_cell_load_result = std::move(result);
+            }
+            m_tes4_cell_load_running.store(false);
+        });
+    } catch (const std::exception& error) {
+        m_tes4_cell_load_running.store(false);
+        m_last_error = std::string("Could not start TES4-family plugin worker: ") + error.what();
+        return false;
+    }
+    return true;
+}
+
+bool GodowindRuntime::is_load_game_for_cell_async_running() const {
+    return m_tes4_cell_load_running.load();
+}
+
+godot::Dictionary GodowindRuntime::get_load_game_for_cell_async_status() const {
+    godot::Dictionary status;
+    status["running"] = m_tes4_cell_load_running.load();
+    status["current"] = m_tes4_cell_load_current.load();
+    status["total"] = m_tes4_cell_load_total.load();
+    status["phase"] = "Reading starting-cell plugins";
+    {
+        const std::lock_guard<std::mutex> lock(m_tes4_cell_load_mutex);
+        status["item"] = godot::String::utf8(m_tes4_cell_load_item.c_str());
+        if (m_tes4_cell_load_result && !m_tes4_cell_load_result->error.empty())
+            status["error"] = godot::String::utf8(m_tes4_cell_load_result->error.c_str());
+    }
+    return status;
+}
+
+bool GodowindRuntime::finish_load_game_for_cell_async() {
+    if (m_tes4_cell_load_running.load()) {
+        m_last_error = "TES4-family starting-cell loading is still running.";
+        return false;
+    }
+    if (m_tes4_cell_load_thread.joinable()) m_tes4_cell_load_thread.join();
+    std::unique_ptr<TES4CellLoadResult> result;
+    {
+        const std::lock_guard<std::mutex> lock(m_tes4_cell_load_mutex);
+        result = std::move(m_tes4_cell_load_result);
+    }
+    if (!result) {
+        m_last_error = "No asynchronous TES4-family load result is available.";
+        return false;
+    }
+    if (!result->success) {
+        m_world_loaded = false;
+        m_last_error = result->error.empty()
+            ? "The TES4-family starting-cell load failed." : result->error;
+        return false;
+    }
+
+    m_world_loaded = true;
+    m_last_error.clear();
+    if (!result->semantic_ok)
+        godot::UtilityFunctions::push_warning("Godowind: some non-startup TES4-family records had unsupported or malformed semantic fields; parsed cells remain available for test loading.");
+    godot::UtilityFunctions::print("GodowindRuntime: loaded TES4-family plugins=", result->loaded_plugins,
+        " cells=", static_cast<int64_t>(m_tes4_world.cells.size()),
+        " statics=", static_cast<int64_t>(m_tes4_world.statics.size() + m_tes4_world.movable_statics.size()),
+        " doors=", static_cast<int64_t>(m_tes4_world.doors.size()),
+        " archives=", static_cast<int64_t>(m_bsas.size()));
+    return true;
+}
+
 } // namespace godowind

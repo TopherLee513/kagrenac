@@ -11,6 +11,7 @@
 #include "godowind/runtime.hpp"
 #include "godowind/kagrenac_bridge.hpp"
 #include "godowind/runtime_cache.hpp"
+#include <keening/core/esm_reader.hpp>
 #include <keening/core/save_game.hpp>
 #include <godot_cpp/core/memory.hpp>
 
@@ -62,7 +63,6 @@
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <keening/esm_reader.hpp>
-#include <keening/plugin.hpp>
 #include <keening/tes3/record_parser.hpp>
 #include <keening/tes4/record_parser.hpp>
 #include <keening/tes3/morrowind_ini.hpp>
@@ -264,6 +264,8 @@ godot::Ref<godot::Image> image_texture_from_bytes(const std::vector<uint8_t>& by
 GodowindRuntime::GodowindRuntime() = default;
 
 GodowindRuntime::~GodowindRuntime() {
+    if (m_tes4_cell_load_thread.joinable()) m_tes4_cell_load_thread.join();
+    m_tes4_cell_load_running.store(false);
     if (m_world_load_thread.joinable()) m_world_load_thread.join();
     m_world_load_running.store(false);
     finish_cell_asset_prefetch();
@@ -336,6 +338,14 @@ void GodowindRuntime::_bind_methods() {
         &GodowindRuntime::finish_load_game_async);
     ClassDB::bind_method(D_METHOD("load_game_for_cell", "selected_plugins", "cell_editor_id"),
                          &GodowindRuntime::load_game_for_cell);
+    ClassDB::bind_method(D_METHOD("start_load_game_for_cell_async", "selected_plugins", "cell_editor_id"),
+                         &GodowindRuntime::start_load_game_for_cell_async);
+    ClassDB::bind_method(D_METHOD("is_load_game_for_cell_async_running"),
+                         &GodowindRuntime::is_load_game_for_cell_async_running);
+    ClassDB::bind_method(D_METHOD("get_load_game_for_cell_async_status"),
+                         &GodowindRuntime::get_load_game_for_cell_async_status);
+    ClassDB::bind_method(D_METHOD("finish_load_game_for_cell_async"),
+                         &GodowindRuntime::finish_load_game_for_cell_async);
     ClassDB::bind_method(D_METHOD("append_save_overlay", "save_path"), &GodowindRuntime::append_save_overlay);
     ClassDB::bind_method(D_METHOD("bake_keening_world_cache", "output_path"),
                          &GodowindRuntime::bake_keening_world_cache, DEFVAL(String()));
@@ -797,15 +807,18 @@ bool GodowindRuntime::prepare_load_order(const godot::PackedStringArray& selecte
     std::vector<std::string> ordered;
     std::set<std::string> emitted;
     std::set<std::string> visiting;
+    const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
+        : m_game_id == "fo3" ? keening::GameId::Fo3
+        : m_game_id == "fnv" ? keening::GameId::Fnv : keening::GameId::Tes3;
     std::function<void(const std::string&)> append_with_masters = [&](const std::string& name) {
         const std::string key = lower_copy(name);
         if (emitted.count(key)) return;
         if (visiting.count(key)) return; // malformed circular dependency; keep deterministic order.
         visiting.insert(key);
         const fs::path path = fs::path(m_data_files) / name;
-        keening::PluginDocument doc;
-        if (doc.load(path.string())) {
-            for (const auto& master : doc.header().masters) {
+        keening::ESMReader header_reader;
+        if (header_reader.load_header_only(path.string(), game)) {
+            for (const auto& master : header_reader.get_hedr().masters) {
                 const std::string master_name = fs::path(master.name).filename().string();
                 for (int i = 0; i < plugins.size(); ++i) {
                     const std::string available = gd_to_std(plugins[i]);
@@ -854,6 +867,28 @@ bool GodowindRuntime::load_tes4_plugins(const godot::PackedStringArray& selected
         return false;
     }
     if (!prepare_load_order(selected_plugins)) return false;
+    std::string error;
+    bool semantic_ok = true;
+    int loaded = 0;
+    if (!load_tes4_plugins_prepared(cell_editor_id, error, semantic_ok, loaded)) {
+        m_world_loaded = false;
+        m_last_error = std::move(error);
+        return false;
+    }
+    m_world_loaded = true;
+    if (!semantic_ok)
+        godot::UtilityFunctions::push_warning("Godowind: some non-startup TES4-family records had unsupported or malformed semantic fields; parsed cells remain available for test loading.");
+    godot::UtilityFunctions::print("GodowindRuntime: loaded TES4-family plugins=", loaded,
+        " cells=", static_cast<int64_t>(m_tes4_world.cells.size()),
+        " statics=", static_cast<int64_t>(m_tes4_world.statics.size() + m_tes4_world.movable_statics.size()),
+        " doors=", static_cast<int64_t>(m_tes4_world.doors.size()),
+        " archives=", static_cast<int64_t>(m_bsas.size()));
+    m_last_error.clear();
+    return true;
+}
+
+bool GodowindRuntime::load_tes4_plugins_prepared(const std::string& cell_editor_id,
+        std::string& error, bool& semantic_ok, int& loaded) {
     // Keep dialogue, quest, script, navigation, and unrelated game-system
     // records out of this world pass; Keening still exposes them to audits and
     // later gameplay loaders.
@@ -865,14 +900,19 @@ bool GodowindRuntime::load_tes4_plugins(const godot::PackedStringArray& selected
         "LTEX", "REFR", "ACHR", "ACRE"
     };
     keening::tes4::RecordParser tes4_parser;
-    int loaded = 0;
-    bool semantic_ok = true;
+    loaded = 0;
+    semantic_ok = true;
     const auto game = m_game_id == "tes4" ? keening::GameId::Tes4
         : m_game_id == "fo3" ? keening::GameId::Fo3 : keening::GameId::Fnv;
     // The CELL-scoped reader returns global CELL metadata and references for
     // the requested CELL together. This keeps XTEL destination lookups intact
     // while avoiding a separate full-plugin CELL scan.
     for (const auto& name : m_plugin_load_order) {
+        m_tes4_cell_load_current.store(loaded);
+        {
+            const std::lock_guard<std::mutex> lock(m_tes4_cell_load_mutex);
+            m_tes4_cell_load_item = name;
+        }
         const fs::path path = fs::path(m_data_files) / name;
         keening::ESMReader reader;
         const bool parsed = cell_editor_id.empty()
@@ -880,17 +920,21 @@ bool GodowindRuntime::load_tes4_plugins(const godot::PackedStringArray& selected
             : reader.load_types_for_cell_with_all_cells(
                 path.string(), runtime_record_types, cell_editor_id, game);
         if (!parsed) {
-            m_last_error = "Failed to load plugin " + name + ": " + reader.last_error();
+            error = "Failed to load plugin " + name + ": " + reader.last_error();
             return false;
         }
         semantic_ok = tes4_parser.parse_layer(reader, m_tes4_world) && semantic_ok;
         ++loaded;
+        m_tes4_cell_load_current.store(loaded);
+    }
+    {
+        const std::lock_guard<std::mutex> lock(m_tes4_cell_load_mutex);
+        m_tes4_cell_load_item = "Indexing records and mounting game assets";
     }
     keening::tes4::RecordParser::build_indexes(m_tes4_world);
-    mount_all_bsas();
-    m_world_loaded = loaded > 0 && !m_tes4_world.cells.empty();
-    if (!m_world_loaded) {
-        m_last_error = "Selected TES4-family plugins did not provide parsed CELL records.";
+    mount_game_bsas(cell_editor_id.empty());
+    if (loaded <= 0 || m_tes4_world.cells.empty()) {
+        error = "Selected TES4-family plugins did not provide parsed CELL records.";
         return false;
     }
     if (!cell_editor_id.empty() && !std::any_of(
@@ -905,18 +949,10 @@ bool GodowindRuntime::load_tes4_plugins(const godot::PackedStringArray& selected
                 });
                 return id == wanted;
             })) {
-        m_world_loaded = false;
-        m_last_error = "CELL not found in selected TES4-family plugins: " + cell_editor_id;
+        error = "CELL not found in selected TES4-family plugins: " + cell_editor_id;
         return false;
     }
-    if (!semantic_ok)
-        godot::UtilityFunctions::push_warning("Godowind: some non-startup TES4-family records had unsupported or malformed semantic fields; parsed cells remain available for test loading.");
-    godot::UtilityFunctions::print("GodowindRuntime: loaded TES4-family plugins=", loaded,
-        " cells=", static_cast<int64_t>(m_tes4_world.cells.size()),
-        " statics=", static_cast<int64_t>(m_tes4_world.statics.size() + m_tes4_world.movable_statics.size()),
-        " doors=", static_cast<int64_t>(m_tes4_world.doors.size()),
-        " archives=", static_cast<int64_t>(m_bsas.size()));
-    m_last_error.clear();
+    m_tes4_cell_load_current.store(loaded);
     return true;
 }
 
@@ -1699,6 +1735,10 @@ godot::Ref<godot::Image> GodowindRuntime::load_asset_image(const godot::String& 
 }
 
 bool GodowindRuntime::mount_all_bsas() {
+    return mount_game_bsas(true);
+}
+
+bool GodowindRuntime::mount_game_bsas(bool include_all_archives) {
     if (m_data_files.empty() || !fs::is_directory(m_data_files)) return false;
     m_bsas.clear();
     m_bsa_path.clear();
@@ -1723,11 +1763,22 @@ bool GodowindRuntime::mount_all_bsas() {
     };
 
     // TES3 pairs plugins and BSAs. Later games use a game-wide archive set
-    // (for example Fallout - Meshes.bsa), so mount all available archives in
-    // stable filename order and let Sunder resolve the requested asset path.
+    // (for example Fallout - Meshes.bsa). Starting-cell loads can skip
+    // unrelated DLC and voice archives, while full loads retain every archive.
     if (m_game_id != "tes3") {
+        std::set<std::string> selected_archive_names;
+        for (const auto& plugin : m_plugin_load_order) {
+            const std::string stem = lower_copy(fs::path(plugin).stem().string());
+            selected_archive_names.insert(stem + ".bsa");
+        }
+        const std::string base_prefix = m_game_id == "tes4" ? "oblivion - " : "fallout - ";
         for (const auto& [key, path] : available) {
-            (void)key;
+            if (!include_all_archives) {
+                const bool base_archive = key.rfind(base_prefix, 0) == 0;
+                const bool selected_plugin_archive = selected_archive_names.count(key) != 0;
+                const bool voice_archive = key.find("voice") != std::string::npos;
+                if ((!base_archive && !selected_plugin_archive) || voice_archive) continue;
+            }
             mount(path);
         }
         return !m_bsas.empty();
@@ -2558,38 +2609,60 @@ godot::Ref<godot::Image> GodowindRuntime::load_menu_background() {
 
 godot::PackedStringArray GodowindRuntime::list_splash_images() const {
     godot::PackedStringArray out;
-    if (m_data_files.empty()) return out;
-    const fs::path data(m_data_files);
-    const fs::path dirs[] = {
-        data / "Splash",
-        data / "splash",
-        data.parent_path() / "Splash",
-        data.parent_path() / "splash",
-    };
-    for (const fs::path& dir : dirs) {
-        std::error_code ec;
-        if (!fs::is_directory(dir, ec)) continue;
-        for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
-            if (!it->is_regular_file(ec)) continue;
-            const std::string ext = lower_copy(it->path().extension().string());
-            if (ext != ".tga" && ext != ".bmp" && ext != ".dds" && ext != ".png") continue;
-            out.append(std_to_gd(it->path().string()));
+    if (!m_data_files.empty()) {
+        const fs::path data(m_data_files);
+        const fs::path dirs[] = {
+            data / "Splash",
+            data / "splash",
+            data.parent_path() / "Splash",
+            data.parent_path() / "splash",
+        };
+        for (const fs::path& dir : dirs) {
+            std::error_code ec;
+            if (!fs::is_directory(dir, ec)) continue;
+            for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec)) {
+                if (!it->is_regular_file(ec)) continue;
+                const std::string ext = lower_copy(it->path().extension().string());
+                if (ext != ".tga" && ext != ".bmp" && ext != ".dds" && ext != ".png") continue;
+                out.append(std_to_gd(it->path().string()));
+            }
+            if (!out.is_empty()) break;
         }
-        if (!out.is_empty()) break;
     }
+
+    // Oblivion and the Fallout games keep their loading artwork in BSA files.
+    // The title menu has already mounted its game archives before New Game;
+    // expose only actual loading illustrations, not frame/UI textures.
+    std::vector<std::string> archived;
+    for (const auto& archive : m_bsas) {
+        if (!archive || !archive->is_open()) continue;
+        for (std::string path : archive->list_files()) {
+            std::replace(path.begin(), path.end(), '\\', '/');
+            const std::string key = lower_copy(path);
+            const auto loading_dir = key.find("textures/menus/loading/");
+            const auto extension = key.find_last_of('.');
+            if (loading_dir == std::string::npos || key.find("/load_", loading_dir) == std::string::npos ||
+                extension == std::string::npos || key.substr(extension) != ".dds")
+                continue;
+            archived.push_back(std::move(path));
+        }
+    }
+    std::sort(archived.begin(), archived.end());
+    archived.erase(std::unique(archived.begin(), archived.end()), archived.end());
+    for (const auto& path : archived) out.append(std_to_gd(path));
     return out;
 }
 
 godot::Ref<godot::Image> GodowindRuntime::load_splash_image(const godot::String& path) {
     m_last_error.clear();
-    const fs::path file(gd_to_std(path));
-    std::ifstream input(file, std::ios::binary);
-    if (!input) {
+    const std::string asset_path = gd_to_std(path);
+    auto stream = open_asset_stream(asset_path);
+    if (!stream || !stream->good()) {
         m_last_error = "Splash image was not found";
         return {};
     }
-    const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    godot::Ref<godot::Image> image = image_texture_from_bytes(bytes, file.string());
+    const std::vector<uint8_t> bytes = stream->read_all();
+    godot::Ref<godot::Image> image = image_texture_from_bytes(bytes, asset_path);
     if (!image.is_valid() || image->is_empty()) {
         m_last_error = "Splash image could not be decoded";
         return {};

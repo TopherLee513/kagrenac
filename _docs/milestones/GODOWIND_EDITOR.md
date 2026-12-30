@@ -15,6 +15,18 @@ three-way Godowind split in the
 
 All items are initially unchecked. Mark complete only with implementation and verification evidence.
 
+## Beta launcher prototype
+
+`kagrenac/godowind/export_shell/scenes/launcher_beta.tscn` is an isolated
+prototype based on the supplied Godowind launcher design. It remains separate
+from the default `launcher.tscn` until UI and real-install gameplay checks pass.
+Its root emits game, master-path, plugin-scan, selection, launch-request, and
+completion signals. It can receive the game's runtime with `set_runtime()` or
+create a local `GodowindRuntime` for standalone preview. Plugin discovery and
+header inspection use GX, and selected plugins load through the TES3 or
+TES4-family asynchronous GX APIs where available. The button currently verifies
+plugin loading; scene and gameplay handoff remain the main controller's job.
+
 ## Dock
 
 - [x] Resizable scrollable tabbed dock (Godot's dock sizing plus a scrollable Game & Load Order tab)

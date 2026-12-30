@@ -203,6 +203,7 @@ func _ready() -> void:
 	game_choice.item_selected.connect(_on_game_selected)
 	_tes4_world_session.cell_loaded.connect(_on_tes4_cell_loaded)
 	_tes4_world_session.loading_failed.connect(_on_tes4_cell_load_failed)
+	_tes4_world_session.loading_progress.connect(_on_tes4_cell_loading_progress)
 	_tes4_world_session.terrain_progress.connect(_on_terrain_region_progress)
 	_tes3_script_runtime.message_box_requested.connect(_on_mwscript_message_box_requested)
 	_tes3_script_runtime.quest_journal_update_requested.connect(_on_quest_journal_update_requested)
@@ -876,6 +877,8 @@ func _mount_game_menu_archives() -> void:
 		var lower_name := str(filename).to_lower()
 		if not lower_name.ends_with(".bsa"):
 			continue
+		if lower_name.contains("voice"):
+			continue
 		if game_id == "tes4" and not lower_name.begins_with("oblivion"):
 			continue
 		if (game_id == "fo3" or game_id == "fnv") and not lower_name.begins_with("fallout -"):
@@ -938,6 +941,11 @@ func _on_tes4_cell_load_failed(message: String) -> void:
 func _on_terrain_region_progress(current: int, total: int, grid_id: String) -> void:
 	if loading.visible:
 		loading.set_status("Building exterior cells", current, total, grid_id)
+
+
+func _on_tes4_cell_loading_progress(phase: String, current: int, total: int, item: String) -> void:
+	if loading.visible:
+		loading.set_status(phase, current, total, item)
 
 
 func _open_title_menu_after_logo() -> void:
