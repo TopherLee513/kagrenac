@@ -69,9 +69,11 @@ in `dev-v0.1.5`; these target responsibilities are not all implemented yet.
   BSGN/SKIL records through `CharacterCatalog`. The catalog borrows records
   from `WorldData`; rebuild it after changing that data. Godowind currently
   renders placed NPC body parts and creature models when their assets resolve.
-  Full actor spawning, player gender/birthsign selection, derived gameplay
-  formulas, encumbrance, and complete equipment/head/hair model assembly remain
-  open work.
+  NPC initial loadouts are ranked portably from class/race skills, owned
+  equipment, condition, ammunition, enchantment charge, and available magicka;
+  selected armor/clothing feeds the actor body-part composition. Full actor
+  gameplay spawning, weapon presentation, spell use, player gender/birthsign
+  selection, and derived gameplay formulas remain open work.
 - `wraithguard/core/model_assets.hpp` prepares Sunder model results and keeps
   selected/alternate asset provenance and structured diagnostics. It does not
   construct engine objects. KF bindings preserve the clip index and resolve

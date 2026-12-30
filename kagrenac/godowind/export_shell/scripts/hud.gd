@@ -1,6 +1,8 @@
 extends CanvasLayer
 class_name GodowindHUD
 
+signal sneak_toggle_requested
+
 @onready var location_card: PanelContainer = %LocationCard
 @onready var location_icon: TextureRect = %LocationIcon
 @onready var location_label: Label = %LocationLabel
@@ -15,6 +17,9 @@ class_name GodowindHUD
 @onready var weather_label: Label = %WeatherLabel
 @onready var debug_label: Label = %DebugHud
 @onready var minimap: GodowindMiniMap = %Minimap
+@onready var _magic_effect_row: HBoxContainer = %MagicEffectRow
+@onready var _sneak_button: Button = %SneakButton
+@onready var _sneak_status: Label = %SneakStatus
 var _location_notice_remaining := 0.0
 var _location_layout_revision := 0
 var _notifications: Array[Dictionary] = []
@@ -22,6 +27,17 @@ func _ready() -> void:
 	location_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	location_card.hide()
 	notification_card.hide()
+	_sneak_button.icon = preload("res://icons/touch_sneak.svg")
+	_sneak_button.text = ""
+	_sneak_button.tooltip_text = "Toggle sneak (Ctrl)"
+	_sneak_button.pressed.connect(sneak_toggle_requested.emit)
+	set_sneak_state(false)
+
+
+func set_sneak_state(enabled: bool) -> void:
+	_sneak_status.text = "SNEAK ON · AWARENESS N/A" if enabled else "SNEAK OFF"
+	_sneak_status.visible = true
+	_sneak_button.button_pressed = enabled
 
 
 func _process(delta: float) -> void:
@@ -72,6 +88,36 @@ func notify_quest_update(title: String, detail: String = "") -> void:
 
 func notify_health_update(current: float, maximum: float) -> void:
 	show_notification("Health: %d / %d" % [roundi(current), roundi(maximum)], 4.0)
+
+
+func set_magic_icons(entries: Array, runtime: Node) -> void:
+	for child in _magic_effect_row.get_children():
+		child.queue_free()
+	for entry_value in entries:
+		if not entry_value is Dictionary:
+			continue
+		var entry: Dictionary = entry_value
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(22.0, 22.0)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.texture = preload("res://icons/touch_spells.svg")
+		var icon_path := str(entry.get("icon_path", ""))
+		if runtime != null and not icon_path.is_empty() and runtime.has_method("load_asset_image"):
+			var image: Image = runtime.call("load_asset_image", icon_path)
+			if image != null and not image.is_empty():
+				var icon_image := image.duplicate()
+				var scale := 22.0 / float(maxi(icon_image.get_width(), icon_image.get_height()))
+				icon_image.resize(maxi(1, roundi(icon_image.get_width() * scale)),
+					maxi(1, roundi(icon_image.get_height() * scale)), Image.INTERPOLATE_LANCZOS)
+				icon.texture = ImageTexture.create_from_image(icon_image)
+		var label := str(entry.get("name", entry.get("id", "Magic effect")))
+		var duration := float(entry.get("duration", -1.0))
+		if duration >= 0.0:
+			label += " · %ds" % ceili(duration)
+		icon.tooltip_text = label
+		_magic_effect_row.add_child(icon)
 
 
 func _fit_location_card() -> void:

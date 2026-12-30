@@ -1,0 +1,58 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/chargen_birthsign_screen.gd" id="1"]
+
+[node name="BirthsignScreen" type="PanelContainer"]
+custom_minimum_size = Vector2(760, 540)
+offset_left = -380.0
+offset_top = -270.0
+offset_right = 380.0
+offset_bottom = 270.0
+script = ExtResource("1")
+
+[node name="Content" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Eyebrow" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "CHARACTER CREATION · 03"
+horizontal_alignment = 1
+
+[node name="Title" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"PanelHeading"
+text = "Choose your birthsign"
+horizontal_alignment = 1
+
+[node name="BirthsignChoice" type="OptionButton" parent="Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+
+[node name="BirthsignDescription" type="Label" parent="Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 78)
+layout_mode = 2
+theme_type_variation = &"SupportingText"
+autowrap_mode = 2
+vertical_alignment = 1
+
+[node name="EffectCard" type="PanelContainer" parent="Content"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BirthsignEffects" type="Label" parent="Content/EffectCard"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+autowrap_mode = 2
+vertical_alignment = 1
+
+[node name="ContinueButton" type="Button" parent="Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Continue to Class"

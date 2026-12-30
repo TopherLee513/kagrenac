@@ -3,6 +3,11 @@ class_name TES3Player
 
 const kJumpBufferSeconds := 0.18
 const kCoyoteTimeSeconds := 0.12
+const TES3_SKILL_NAMES := ["Block", "Armorer", "Medium Armor", "Heavy Armor", "Blunt Weapon",
+	"Long Blade", "Axe", "Spear", "Athletics", "Enchant", "Destruction", "Alteration",
+	"Illusion", "Conjuration", "Mysticism", "Restoration", "Alchemy", "Unarmored", "Security",
+	"Sneak", "Acrobatics", "Light Armor", "Short Blade", "Marksman", "Mercantile", "Speechcraft",
+	"Hand-to-hand"]
 
 signal footstep_requested(position: Vector3)
 signal attack_requested
@@ -79,6 +84,16 @@ func apply_character_profile(profile: Dictionary) -> void:
 	var profile_skills: Dictionary = profile.get("skills", {})
 	for name in profile_skills:
 		skills[str(name)] = 5 + int(profile_skills[name])
+	for skill_id in profile.get("major_skills", []):
+		var index := int(skill_id)
+		if index >= 0 and index < TES3_SKILL_NAMES.size():
+			var skill_name: String = TES3_SKILL_NAMES[index]
+			skills[skill_name] = 30 + int(profile_skills.get(skill_name, 0))
+	for skill_id in profile.get("minor_skills", []):
+		var index := int(skill_id)
+		if index >= 0 and index < TES3_SKILL_NAMES.size():
+			var skill_name: String = TES3_SKILL_NAMES[index]
+			skills[skill_name] = 15 + int(profile_skills.get(skill_name, 0))
 	set_meta("character_race", str(profile.get("race_id", "")))
 	set_meta("character_race_name", str(profile.get("race_name", "")))
 	set_meta("character_class", str(profile.get("class_id", "")))
@@ -86,6 +101,16 @@ func apply_character_profile(profile: Dictionary) -> void:
 	set_meta("character_birthsign", str(profile.get("birthsign_id", "")))
 	set_meta("character_birthsign_name", str(profile.get("birthsign_name", "")))
 	set_meta("character_female", bool(profile.get("female", false)))
+	set_meta("character_head", str(profile.get("head_id", "")))
+	set_meta("character_hair", str(profile.get("hair_id", "")))
+	var power_ids: Array = profile.get("race_powers", []).duplicate()
+	for power_id in profile.get("powers", []):
+		if not power_ids.has(power_id):
+			power_ids.append(power_id)
+	for spell_id in profile.get("spells", []):
+		if not power_ids.has(spell_id):
+			power_ids.append(spell_id)
+	set_meta("character_power_ids", power_ids)
 
 
 func configure(runtime: Node, camera: Camera3D) -> void:

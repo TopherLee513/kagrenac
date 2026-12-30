@@ -3,7 +3,7 @@ extends Node3D
 const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
 
 signal activator_used(object_id: String, script_id: String)
-signal actor_interacted(object_id: String, actor_kind: String)
+signal actor_interacted(actor: Dictionary)
 
 const LoadingScreen = preload("res://scripts/loading_screen.gd")
 const InspectionHud = preload("res://scripts/inspection_hud.gd")
@@ -22,6 +22,7 @@ const RuntimeBaker = preload("res://addons/godowind/runtime_baker.gd")
 const CellManager = preload("res://addons/godowind/tes3/cell_manager.gd")
 const PlayerController = preload("res://addons/godowind/tes3/player.gd")
 const CharacterCreation = preload("res://addons/godowind/tes3/character_creation.gd")
+const CharacterCreationSystem = preload("res://scenes/chargen_system.tscn")
 const ActorGrounding = preload("res://addons/godowind/tes3/actor_grounding.gd")
 const TouchControls = preload("res://addons/godowind/tes3/touch_controls.gd")
 const TouchHudScene = preload("res://scenes/touch_hud.tscn")
@@ -77,6 +78,8 @@ var _pitch := -0.3
 var _fly_speed := 20.0
 var _flying := false
 var _free_camera_enabled := false
+var _third_person_view := false
+var _player_character_model: Node3D
 var _touch_move := Vector2.ZERO
 var _touch_free_vertical := 0.0
 var _hud_enabled := true
@@ -171,6 +174,8 @@ var _touch_hud: GodowindTouchHUD
 var _options_from_pause := false
 var _paused_was_on_foot := false
 var _android_storage_granted := false
+var _greeted_actor_ids: Dictionary = {}
+var _actor_greeting_scan_remaining := 0.0
 
 
 func set_launcher_menu(value: Node) -> void:
@@ -178,6 +183,9 @@ func set_launcher_menu(value: Node) -> void:
 
 
 func _ready() -> void:
+	_mwscript_dialog.theme = preload("res://themes/launcher_theme.tres")
+	_mwscript_dialog.min_size = Vector2i(440, 220)
+	_mwscript_dialog.title = "Morrowind"
 	_nif_schema_loader = NifSchemaLoader.new()
 	_nif_schema_loader.name = "NifSchemaLoader"
 	add_child(_nif_schema_loader)
@@ -209,6 +217,7 @@ func _ready() -> void:
 	_tes3_script_runtime.quest_journal_update_requested.connect(_on_quest_journal_update_requested)
 	_tes3_script_runtime.magic_menu_enabled_changed.connect(_on_mwscript_magic_menu_changed)
 	_tes3_script_runtime.script_error.connect(_on_mwscript_error)
+	actor_interacted.connect(_on_actor_interacted)
 	menu.browse_button.pressed.connect(_paste_install_path)
 	menu.apply_path_button.pressed.connect(_apply_current_install_path)
 	menu.grant_file_access_button.pressed.connect(_request_android_storage_access)
@@ -1478,17 +1487,6 @@ func _new_game() -> void:
 	loading.hide()
 	if _sky_controller != null:
 		_sky_controller.load_game_sky_assets()
-	if runtime.has_method("get_character_creation_catalog"):
-		var catalog: Dictionary = runtime.call("get_character_creation_catalog")
-		var races: Array[Dictionary] = []
-		var classes: Array[Dictionary] = []
-		var birthsigns: Array[Dictionary] = []
-		for entry in catalog.get("races", []): races.append(entry)
-		for entry in catalog.get("classes", []): classes.append(entry)
-		for entry in catalog.get("birthsigns", []): birthsigns.append(entry)
-		_character_creation = CharacterCreation.new()
-		_character_creation.set_catalog(races, classes, birthsigns)
-		player.apply_character_profile(_character_creation.confirm())
 	menu_player.stop()
 	runtime.stop_background_music()
 	title_layer.visible = false
@@ -1510,12 +1508,24 @@ func _new_game() -> void:
 			continue
 		prepared_videos.append(playback_source)
 	if prepared_videos.is_empty():
-		_load_prison()
+		_begin_new_game_chargen()
 		return
-	_play_videos(prepared_videos, _load_prison)
+	_play_videos(prepared_videos, _begin_new_game_chargen)
+
+
+func _begin_new_game_chargen() -> void:
+	if runtime.has_method("get_character_creation_catalog"):
+		var catalog: Dictionary = runtime.call("get_character_creation_catalog")
+		var chargen := CharacterCreationSystem.instantiate()
+		add_child(chargen)
+		chargen.begin(catalog, runtime, {"character_name": "Player"})
+		var created_profile: Dictionary = await chargen.profile_completed
+		player.apply_character_profile(created_profile)
+	_load_prison()
 
 
 func _load_prison() -> void:
+	_greeted_actor_ids.clear()
 	title_layer.visible = false
 	_hide_hud_message()
 	_tes3_script_runtime.reset_world()
@@ -1573,6 +1583,7 @@ func _show_start_error(message: String) -> void:
 
 
 func _enter_door(body: Object) -> void:
+	_greeted_actor_ids.clear()
 	var cell_name := str(body.get_meta("kagrenac_dest_cell"))
 	var pos: Vector3 = body.get_meta("kagrenac_dest_pos")
 	var interior := bool(body.get_meta("kagrenac_dest_interior"))
@@ -1756,6 +1767,7 @@ func _physics_process(_delta: float) -> void:
 		action = "E  Take" if game_id == "tes3" else "E  Inspect"
 	elif detail.get("kind") == "container":
 		var can_quick_loot := bool(detail.get("quick_loot", false)) \
+				and bool(_settings.get("flora_autoloot", false)) \
 				and not bool(detail.get("owned_by_other", false))
 		action = "E  Take all" if can_quick_loot else "E  Open"
 	elif detail.get("kind") == "activator" and bool(detail.get("has_inventory", false)):
@@ -1771,6 +1783,8 @@ func _physics_process(_delta: float) -> void:
 
 func _try_use() -> void:
 	if not _on_foot:
+		return
+	if _mwscript_dialog.visible:
 		return
 	var target := _look_target()
 	if target == null or not target.has_meta("kagrenac_inspection"):
@@ -1794,9 +1808,12 @@ func _try_use() -> void:
 	elif detail.get("kind") == "item" and game_id == "tes3":
 		_take_world_item(target, detail)
 	elif detail.get("kind") == "container" and bool(detail.get("quick_loot", false)) \
+			and bool(_settings.get("flora_autoloot", false)) \
 			and not bool(detail.get("owned_by_other", false)):
 		_quick_loot_container(detail)
-	elif detail.get("kind") in ["container", "activator", "actor"] \
+	elif detail.get("kind") in ["actor", "creature"]:
+		actor_interacted.emit(detail)
+	elif detail.get("kind") in ["container", "activator"] \
 			and bool(detail.get("has_inventory", false)):
 		_opened_inventory = detail.get("inventory", [])
 		_opened_inventory_owner = str(detail.get("name", "Container"))
@@ -1805,14 +1822,89 @@ func _try_use() -> void:
 		_open_gameplay_screen("Inventory")
 	elif detail.get("kind") == "activator":
 		activator_used.emit(str(detail["id"]), str(detail["script"]))
-	elif detail.get("kind") in ["actor", "creature"]:
-		actor_interacted.emit(str(detail["id"]), str(detail["kind"]))
 
 
 func _on_mwscript_message_box_requested(text: String, buttons: PackedStringArray) -> void:
 	_mwscript_dialog.dialog_text = text
 	_mwscript_dialog.ok_button_text = str(buttons[0]) if not buttons.is_empty() else "Ok"
 	_mwscript_dialog.popup_centered()
+
+
+func _on_actor_interacted(actor: Dictionary) -> void:
+	if str(actor.get("kind", "")) != "actor" or runtime == null \
+			or not runtime.has_method("get_tes3_dialogue_responses"):
+		return
+	var speaker := actor.duplicate()
+	speaker["actor_id"] = str(actor.get("id", ""))
+	speaker["player_race_id"] = str(player.get_meta("character_race", "")) if player != null else ""
+	speaker["player_class_id"] = str(player.get_meta("character_class", "")) if player != null else ""
+	var current_cell := _current_cell_node()
+	speaker["player_cell_id"] = str(current_cell.get_meta("kagrenac_cell", "")) \
+		if current_cell != null else ""
+	var responses: Array = runtime.call("get_tes3_dialogue_responses", "Greeting", speaker)
+	var response_text := ""
+	var voice_path := ""
+	for entry in responses:
+		if not entry is Dictionary:
+			continue
+		if response_text.is_empty():
+			response_text = str(entry.get("response_text", ""))
+		if voice_path.is_empty():
+			voice_path = str(entry.get("sound", ""))
+		if not response_text.is_empty() and not voice_path.is_empty():
+			break
+	if response_text.is_empty():
+		response_text = "%s has nothing to say right now." % str(actor.get("name", "The NPC"))
+	_mwscript_dialog.dialog_text = response_text
+	_mwscript_dialog.ok_button_text = "Goodbye"
+	_mwscript_dialog.popup_centered()
+	if not voice_path.is_empty() and runtime.has_method("play_tes3_dialogue_voice"):
+		runtime.call("play_tes3_dialogue_voice", voice_path, player.global_position)
+
+
+func _update_actor_greetings(delta: float) -> void:
+	_actor_greeting_scan_remaining -= delta
+	if _actor_greeting_scan_remaining > 0.0:
+		return
+	_actor_greeting_scan_remaining = 0.25
+	if game_id != "tes3" or not _on_foot or player == null or runtime == null \
+			or not runtime.has_method("get_tes3_dialogue_responses") \
+			or not runtime.has_method("play_tes3_dialogue_voice"):
+		return
+	var cell := _current_cell_node()
+	if cell == null:
+		return
+	var greet_multiplier := float(runtime.call("get_gmst_float", "iGreetDistanceMultiplier", 7.0)) \
+		if runtime.has_method("get_gmst_float") else 7.0
+	for candidate in cell.find_children("*", "Node3D", true, false):
+		var target := candidate as Node3D
+		if not target.has_meta("kagrenac_inspection"):
+			continue
+		var detail: Dictionary = target.get_meta("kagrenac_inspection")
+		if str(detail.get("kind", "")) != "actor":
+			continue
+		var actor_id := str(detail.get("id", ""))
+		var hello_value := int(detail.get("ai_hello", 0))
+		if actor_id.is_empty() or hello_value <= 0:
+			continue
+		var hello_distance := clampf(float(hello_value) * greet_multiplier \
+			/ TES3_WORLD_UNITS_PER_METER, 0.1, 100.0)
+		if player.global_position.distance_to(target.global_position) > hello_distance:
+			_greeted_actor_ids.erase(actor_id)
+			continue
+		if _greeted_actor_ids.has(actor_id):
+			continue
+		_greeted_actor_ids[actor_id] = true
+		var speaker := detail.duplicate()
+		speaker["actor_id"] = actor_id
+		speaker["player_race_id"] = str(player.get_meta("character_race", ""))
+		speaker["player_class_id"] = str(player.get_meta("character_class", ""))
+		speaker["player_cell_id"] = str(cell.get_meta("kagrenac_cell", ""))
+		var responses: Array = runtime.call("get_tes3_dialogue_responses", "Greeting", speaker)
+		for entry in responses:
+			if entry is Dictionary and not str(entry.get("sound", "")).is_empty():
+				runtime.call("play_tes3_dialogue_voice", str(entry["sound"]), target.global_position)
+				break
 
 
 func _on_quest_journal_update_requested(quest_id: String, journal_index: int,
@@ -2270,6 +2362,9 @@ func _begin_walk(pos: Vector3, yaw: float = _yaw, ground_snap_depth: float = 2.0
 	player.velocity = Vector3.ZERO
 	player.global_position = pos + Vector3.UP * vertical_spawn_offset
 	player.rotation = Vector3(0, yaw, 0)
+	_refresh_player_character_model()
+	_apply_view_mode()
+	_update_magic_effect_icons()
 	if ground_snap_depth > 0.0:
 		call_deferred("_snap_player_to_ground", ground_snap_depth)
 	else:
@@ -2311,6 +2406,49 @@ func _snap_loaded_actors_to_ground() -> void:
 			actors.append(node)
 	ActorGrounding.snap_nodes_to_ground(
 		actors, get_world_3d().direct_space_state, excluded, 16.0, 2.5)
+
+
+func _toggle_view_mode() -> void:
+	_third_person_view = not _third_person_view
+	_apply_view_mode()
+	if is_instance_valid(_hud_root):
+		_hud_root.show_notification("Third-person view." if _third_person_view else "First-person view.")
+
+
+func _apply_view_mode() -> void:
+	if camera == null or not _on_foot or _free_camera_enabled:
+		return
+	camera.position = Vector3(0.0, 1.45, 3.0) if _third_person_view else Vector3(0.0, 1.45, 0.0)
+	camera.rotation = Vector3(-0.18 if _third_person_view else _pitch, 0.0, 0.0)
+	if is_instance_valid(_player_character_model):
+		_player_character_model.visible = _third_person_view
+
+
+func _set_sneaking(enabled: bool) -> void:
+	if player == null:
+		return
+	player.sneaking = enabled
+	if is_instance_valid(_hud_root):
+		_hud_root.set_sneak_state(enabled)
+	if is_instance_valid(_touch_hud):
+		_touch_hud.set_sneak_state(enabled)
+
+
+func _refresh_player_character_model() -> void:
+	if is_instance_valid(_player_character_model):
+		_player_character_model.queue_free()
+		_player_character_model = null
+	if game_id != "tes3" or player == null or runtime == null \
+			or not runtime.has_method("build_tes3_player_preview"):
+		return
+	var race_id := str(player.get_meta("character_race", ""))
+	if race_id.is_empty():
+		return
+	_player_character_model = runtime.call("build_tes3_player_preview", race_id,
+		bool(player.get_meta("character_female", false))) as Node3D
+	if _player_character_model != null:
+		player.add_child(_player_character_model)
+		_apply_view_mode()
 
 
 func _contains_cell_case_insensitive(cells: PackedStringArray, wanted: String) -> bool:
@@ -2519,6 +2657,11 @@ func _build_touch_controls() -> void:
 	_touch_hud.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
 	_touch_hud.player_requested.connect(func(): _open_gameplay_screen("Player"))
 	_touch_hud.spells_requested.connect(func(): _open_gameplay_screen("Spells"))
+	_touch_hud.view_mode_requested.connect(_toggle_view_mode)
+	_touch_hud.sneak_toggle_requested.connect(func() -> void:
+		if _on_foot and not _free_camera_enabled:
+			_set_sneaking(not player.sneaking)
+	)
 	add_child(_touch_hud)
 
 
@@ -2535,6 +2678,10 @@ func _build_hud() -> void:
 		push_error("Could not instantiate the HUD scene.")
 		return
 	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_hud_root.sneak_toggle_requested.connect(func() -> void:
+		if _on_foot and not _free_camera_enabled:
+			_set_sneaking(not player.sneaking)
+	)
 	add_child(_hud_root)
 	_minimap = _hud_root.minimap
 	_minimap.map_requested.connect(_toggle_world_map)
@@ -2548,6 +2695,18 @@ func _build_hud() -> void:
 	add_child(_world_map)
 	_world_map.close_requested.connect(_close_world_map)
 	_build_gameplay_screens()
+	_update_magic_effect_icons()
+
+
+func _update_magic_effect_icons() -> void:
+	if not is_instance_valid(_hud_root) or player == null or runtime == null \
+			or not runtime.has_method("get_tes3_spell_icons"):
+		return
+	var power_ids: PackedStringArray = []
+	for power_id in player.get_meta("character_power_ids", []):
+		power_ids.append(str(power_id))
+	_hud_root.set_magic_icons(runtime.call("get_tes3_spell_icons", power_ids), runtime)
+	_hud_root.set_sneak_state(player.sneaking)
 	hud = _hud_root.location_label
 	hud.visible = false
 	hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2824,6 +2983,8 @@ func _open_gameplay_screen(page: String) -> void:
 		inventory_items = runtime.call("get_tes3_container_inventory", _opened_inventory_key)
 	var profile := {
 		"character_name": str(player.get_meta("character_name", "Player")) if player != null else "Player",
+		"race_id": str(player.get_meta("character_race", "")) if player != null else "",
+		"female": bool(player.get_meta("character_female", false)) if player != null else false,
 		"race_name": str(player.get_meta("character_race_name", "")) if player != null else "",
 		"class_name": str(player.get_meta("character_class_name", "")) if player != null else "",
 		"birthsign_name": str(player.get_meta("character_birthsign_name", "")) if player != null else "",
@@ -2892,6 +3053,10 @@ func _transfer_inventory_item(item_id: String, count: int, take_from_container: 
 			str(result.get("error", "Item transfer failed.")))
 		return
 	_opened_inventory = result.get("container_inventory", current_inventory)
+	if take_from_container:
+		var item_script_id := str(result.get("item_script_id", ""))
+		if not item_script_id.is_empty():
+			_dispatch_inventory_item_script(item_script_id, item_id)
 	_gameplay_screens.update_inventory(_opened_inventory,
 		"Moved %d × %s." % [count, item_id])
 	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
@@ -2913,6 +3078,7 @@ func _set_inventory_equipped(item_id: String, equipped: bool) -> void:
 	_gameplay_screens.update_inventory(_opened_inventory,
 		"Equipped." if equipped else "Unequipped.")
 	_gameplay_screens.update_equipment(result.get("equipment", runtime.call("get_tes3_equipment")))
+	_refresh_player_character_model()
 
 
 func _quick_loot_container(detail: Dictionary) -> void:
@@ -2925,11 +3091,25 @@ func _quick_loot_container(detail: Dictionary) -> void:
 		push_warning("Quick loot failed: %s" % str(result.get("error", "Unknown error")))
 		return
 	var count := int(result.get("transferred_count", 0))
+	for item_script_value in result.get("item_scripts", []):
+		if not item_script_value is Dictionary:
+			continue
+		var item_script: Dictionary = item_script_value
+		_dispatch_inventory_item_script(str(item_script.get("script_id", "")),
+			str(item_script.get("item_id", "")))
 	if is_instance_valid(_hud_root):
 		if count == 0:
 			_hud_root.show_notification("Nothing to take.")
 		else:
 			_hud_root.show_notification("Took %d item%s." % [count, "" if count == 1 else "s"])
+
+
+func _dispatch_inventory_item_script(script_id: String, item_id: String) -> void:
+	if script_id.is_empty() or item_id.is_empty():
+		return
+	_tes3_script_runtime.dispatch(runtime, script_id, "OnPCAdd",
+		"player_inventory::" + item_id.to_lower(),
+		_gameplay_screens != null and _gameplay_screens.visible)
 
 
 func _take_world_item(target: CollisionObject3D, detail: Dictionary) -> void:
@@ -3012,7 +3192,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _on_foot and not _free_camera_enabled and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_CTRL:
-		player.sneaking = not player.sneaking
+		_set_sneaking(not player.sneaking)
 		get_viewport().set_input_as_handled()
 		return
 	if _on_foot and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -3071,6 +3251,7 @@ func _process(delta: float) -> void:
 	_update_controller_look(delta)
 	_update_light_effects(delta)
 	_update_cell_hud()
+	_update_actor_greetings(delta)
 	if not _in_interior and _on_foot:
 		var grid := _current_exterior_grid()
 		var grid_x := grid.x
@@ -3322,8 +3503,7 @@ func _set_free_camera(enabled: bool) -> void:
 	else:
 		player.rotation = Vector3(0.0, _yaw, 0.0)
 		camera.reparent(player)
-		camera.position = Vector3(0.0, 1.45, 0.0)
-		camera.rotation = Vector3(_pitch, 0.0, 0.0)
+		_apply_view_mode()
 		player.active = true
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_streamed_grid = Vector2i(2147483647, 2147483647)

@@ -11,6 +11,8 @@
 
 namespace wraithguard::tes3 {
 
+struct ActorDefinition;
+
 struct ItemBodyPartModel {
     std::uint32_t body_part_index = 0;
     std::string male_model;
@@ -93,6 +95,25 @@ public:
 private:
     std::vector<std::string> m_item_ids;
 };
+
+/** Deterministic, record-derived initial choices for an NPC loadout. */
+struct NpcLoadoutPlan {
+    std::vector<std::string> equipped_item_ids;
+    std::vector<std::string> affordable_spell_ids;
+    std::vector<std::string> reasons;
+    std::vector<std::string> diagnostics;
+};
+
+/**
+ * Rank an NPC's carried equipment using class major/minor skills, item
+ * condition, protection/damage, available ammunition and enchantment charge.
+ * Spells are retained as affordable candidates based on current magicka.
+ */
+[[nodiscard]] NpcLoadoutPlan plan_npc_loadout(
+    const ActorDefinition& actor, const keening::tes3::ClassRecord* class_record,
+    const keening::tes3::RaceRecord* race_record,
+    const Inventory& inventory, const ItemCatalog& catalog,
+    const std::vector<keening::tes3::SpellRecord>& spells);
 
 /** Parsed TES3 container contents plus container-level organic behavior. */
 struct ContainerInventoryTemplate {

@@ -114,7 +114,14 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Verify dialogue condition selection against representative in-game topics and mod plugins
 - [ ] Supply live actor/player/global/quest values to dialogue selection and verify first-match response ordering against retail topics and mod plugins
 - [ ] Execute INFO result scripts and connect dialogue to the MWScript runtime; basic script fragments parse and item-count conditions can read player inventory, but result actions are not yet dispatched from dialogue
-- [ ] Build the runtime conversation, persuasion, journal, and quest UI/behavior
+- [ ] Build the full runtime conversation, persuasion, journal, and quest UI/behavior. Current in-progress slice: NPC activation displays the first filtered Greeting line, while AIDT Hello range (scaled by `iGreetDistanceMultiplier`) can trigger its authored local voice. Godot startup and changed-script parse checks pass; retail voice-path coverage remains unverified. INFO result scripts, topic menus, persuasion, and complete live filter context remain open.
+
+## Cell area triggers
+
+- [ ] Identify the TES3 representation used by placed invisible trigger volumes (including the Seyda Neen lighthouse ring trigger) from local CELL/ACTI/STAT references and scripts; preserve trigger identity, bounds, attached script, plugin provenance, and activation semantics.
+- [ ] Build enter/exit events from authored trigger bounds, filter player entry, and prevent repeated firing while the player remains inside. Support any script-driven one-shot/cooldown behavior from the attached MWScript instead of treating every scripted reference as a trigger.
+- [ ] Dispatch the supported MWScript event at the correct entry/exit timing and verify the Fargoth ring path from barrel item OnPCAdd through lighthouse trigger and door script.
+- [ ] Audit new-game and intro script timing so each CharGen screen appears at its authored story event; current coordinator starts after the intro video but still runs the full sequence together.
 
 ## Inventory
 
@@ -154,7 +161,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [x] Gamepad movement/look, button actions, and fixed radial deadzone handling (configurable deadzones and hardware verification remain open)
 - [x] Android touch input groundwork: virtual move stick, drag-look, Jump, Use, and Pause controls (host smoke and Android APK export verified; touch ergonomics/device rendering remain unverified)
 - [ ] First/third-person camera
-- [x] HUD and interaction prompts for current target types; actor actions are signals pending dialogue and actor systems
+- [x] HUD and interaction prompts for current target types; touch/desktop sneak toggle and state badge added. Hidden/seen awareness still needs NPC perception and line-of-sight logic.
 - [x] Pause menu with Escape/controller Start, Resume, New Game, Save, Load, Main Menu, Launcher, Options, Debug, and Quit actions; Save/Load writing and restoration remain unimplemented
 - [x] Debug panel exposes runtime status and latest error; F3 marker toggle and debug `U` unlock remain available
 - [x] PlayerScreen displays available attribute and skill dictionaries plus known character name/race/class/birthsign fields (calculated game-rule values remain open)
@@ -162,6 +169,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [x] Resolve NPC and player base body-part records by effective race, gender, and part slot; assembled BODY records take precedence over the NPC's generic MODL, latest BODY records override earlier records by slot, and repeated model paths are instantiated once for full-body replacers. Fallback actor capsule sizing now uses decoded body-part mesh bounds; skinning, equipment-driven submesh swaps, and retail collision/animation validation remain open
 - [ ] Diseases, buffs and debuffs
 - [ ] Two-inventory transfer screen
+- [ ] Ten-slot Quick-Select menu for inventory items and spells, opened only after the inventory/equipment workflow is stable; support ready-to-equip and ready-to-consume assignment/actions.
 - [x] TES3 exterior minimap with loaded cells and player heading
 - [ ] Local map
 - [x] TES3 exterior world map as an independent screen, populated from parsed CELL map colors/grid and door destinations; includes touch minimap access, Close control, explored-cell fog, and an optional paper-map scan with zoom, pan, and a cell grid. Godowind downloads the 300 dpi scan into `user://data_files/tes3/Morrowind-300.jpg` when that file is missing. Android device verification and real-install map coverage remain pending.

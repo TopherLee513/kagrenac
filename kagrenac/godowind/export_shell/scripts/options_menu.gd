@@ -20,6 +20,7 @@ var _enhanced_clouds_toggle: CheckButton
 var _god_rays_toggle: CheckButton
 var _terrain_effects_toggle: CheckButton
 var _ground_coverage_toggle: CheckButton
+var _flora_autoloot_toggle: CheckButton
 var _options_status: Label
 var _cell_radius: SpinBox
 
@@ -170,6 +171,11 @@ func _ready() -> void:
 	_ground_coverage_toggle.tooltip_text = "Paints a lightweight procedural grass and dandelion coverage test onto suitable flat terrain. Independent of water, fire, rain, and cel shading."
 	_ground_coverage_toggle.toggled.connect(_preview_shader_settings)
 	box.add_child(_ground_coverage_toggle)
+	_flora_autoloot_toggle = CheckButton.new()
+	_flora_autoloot_toggle.name = "FloraAutoLootToggle"
+	_flora_autoloot_toggle.text = "Automatically harvest flowers and mushrooms"
+	_flora_autoloot_toggle.tooltip_text = "Take all items from organic flora containers on interaction without opening the inventory screen."
+	box.add_child(_flora_autoloot_toggle)
 	var terrain_heading := Label.new()
 	terrain_heading.text = "World loading"
 	terrain_heading.theme_type_variation = &"SectionLabel"
@@ -232,6 +238,7 @@ func open(settings: Dictionary) -> void:
 	_god_rays_toggle.button_pressed = bool(settings.get("god_rays", false))
 	_terrain_effects_toggle.button_pressed = bool(settings.get("terrain_effects", false))
 	_ground_coverage_toggle.button_pressed = bool(settings.get("ground_coverage", false))
+	_flora_autoloot_toggle.button_pressed = bool(settings.get("flora_autoloot", false))
 	_update_render_distance_label(_render_distance_slider.value)
 	_update_saturation_label(_saturation_slider.value)
 	_update_brightness_label(_brightness_slider.value)
@@ -260,6 +267,7 @@ func _collect_settings() -> Dictionary:
 		"god_rays": _god_rays_toggle.button_pressed,
 		"terrain_effects": _terrain_effects_toggle.button_pressed,
 		"ground_coverage": _ground_coverage_toggle.button_pressed,
+		"flora_autoloot": _flora_autoloot_toggle.button_pressed,
 		"radius": int(_cell_radius.value),
 	}
 

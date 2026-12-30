@@ -13,6 +13,11 @@ var birthsigns: Array[Dictionary] = []
 var selected_race := ""
 var selected_class := ""
 var selected_birthsign := ""
+var selected_head := ""
+var selected_hair := ""
+var selected_class_name := ""
+var selected_major_skills: Array = []
+var selected_minor_skills: Array = []
 var female := false
 var character_name := "Player"
 var _profile: Dictionary = {}
@@ -26,6 +31,10 @@ func set_catalog(race_entries: Array[Dictionary], class_entries: Array[Dictionar
 	selected_race = _first_id(races)
 	selected_class = _first_id(classes)
 	selected_birthsign = _first_id(birthsigns)
+	var default_class := _find_id(classes, selected_class)
+	selected_class_name = str(default_class.get("name", ""))
+	selected_major_skills = default_class.get("major_skills", []).duplicate()
+	selected_minor_skills = default_class.get("minor_skills", []).duplicate()
 	_rebuild_profile()
 
 
@@ -36,6 +45,28 @@ func select(race_id: String, class_id: String, birthsign_id: String, is_female: 
 	female = is_female
 	_rebuild_profile()
 	return _profile.duplicate(true)
+
+
+func select_race_gender(race_id: String, is_female: bool, head_id: String, hair_id: String) -> void:
+	selected_race = race_id
+	female = is_female
+	selected_head = head_id
+	selected_hair = hair_id
+	_rebuild_profile()
+
+
+func select_birthsign(birthsign_id: String) -> void:
+	selected_birthsign = birthsign_id
+	_rebuild_profile()
+
+
+func select_class(class_id: String, class_label: String, major_skills: Array,
+		minor_skills: Array) -> void:
+	selected_class = class_id
+	selected_class_name = class_label
+	selected_major_skills = major_skills.duplicate()
+	selected_minor_skills = minor_skills.duplicate()
+	_rebuild_profile()
 
 
 func set_character_name(value: String) -> void:
@@ -63,14 +94,19 @@ func _rebuild_profile() -> void:
 	_profile = {
 		"character_name": character_name,
 		"race_id": selected_race,
+		"head_id": selected_head,
+		"hair_id": selected_hair,
 		"race_name": str(race.get("name", "")),
 		"class_id": selected_class,
-		"class_name": str(character_class.get("name", "")),
+		"class_name": selected_class_name if not selected_class_name.is_empty() else str(character_class.get("name", "")),
+		"major_skills": selected_major_skills.duplicate(),
+		"minor_skills": selected_minor_skills.duplicate(),
 		"birthsign_id": selected_birthsign,
 		"birthsign_name": str(birthsign.get("name", "")),
 		"female": female,
 		"attributes": race.get("female_attributes" if female else "male_attributes", {}).duplicate(true),
 		"skills": race.get("skills", {}).duplicate(true),
+		"race_powers": race.get("powers", []).duplicate(),
 		"powers": birthsign.get("powers", []).duplicate(),
 		"spells": birthsign.get("spells", []).duplicate(),
 	}

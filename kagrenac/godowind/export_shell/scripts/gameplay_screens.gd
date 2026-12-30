@@ -11,6 +11,7 @@ const SCREEN_DEFS := [
 	{"name": "Spells", "icon": preload("res://icons/touch_spells.svg")},
 ]
 const ITEM_FALLBACK_ICON = preload("res://icons/touch_inventory.svg")
+const ITEM_ICON_SIZE := 32
 
 var _panel: PanelContainer
 var _heading: Label
@@ -25,6 +26,10 @@ var _inventory_status: Label
 var _take_stack_button: Button
 var _equip_item_button: Button
 var _item_preview_note: Label
+var _player_preview_viewport: SubViewport
+var _player_preview_root: Node3D
+var _item_model_viewport: SubViewport
+var _item_model_root: Node3D
 var _player_page: Control
 var _attributes_list: VBoxContainer
 var _skills_list: VBoxContainer
@@ -134,7 +139,8 @@ func _build_inventory_page() -> Control:
 	_inventory_tree.set_column_expand(2, false)
 	_inventory_tree.set_column_expand(3, false)
 	_inventory_tree.set_column_expand(4, false)
-	_inventory_tree.set_column_custom_minimum_width(0, 42)
+	_inventory_tree.set_column_custom_minimum_width(0, 36)
+	_inventory_tree.add_theme_constant_override("item_height", 38)
 	_inventory_tree.set_column_custom_minimum_width(2, 86)
 	_inventory_tree.set_column_custom_minimum_width(3, 80)
 	_inventory_tree.set_column_custom_minimum_width(4, 68)
@@ -148,6 +154,40 @@ func _build_inventory_page() -> Control:
 	_empty_inventory.add_theme_font_size_override("font_size", 16)
 	_empty_inventory.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list_panel.add_child(_empty_inventory)
+	var preview_panel := PanelContainer.new()
+	preview_panel.custom_minimum_size.x = 250
+	preview_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var preview_frame := SubViewportContainer.new()
+	preview_frame.stretch = true
+	preview_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_panel.add_child(preview_frame)
+	_player_preview_viewport = SubViewport.new()
+	_player_preview_viewport.name = "PlayerPreviewViewport"
+	_player_preview_viewport.size = Vector2i(360, 520)
+	_player_preview_viewport.own_world_3d = true
+	_player_preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	preview_frame.add_child(_player_preview_viewport)
+	var preview_environment := Environment.new()
+	preview_environment.background_mode = Environment.BG_COLOR
+	preview_environment.background_color = Color.BLACK
+	var preview_world := World3D.new()
+	preview_world.environment = preview_environment
+	_player_preview_viewport.world_3d = preview_world
+	var preview_camera := Camera3D.new()
+	preview_camera.position = Vector3(0.0, 0.95, 3.0)
+	preview_camera.rotation.x = 0.01
+	preview_camera.current = true
+	_player_preview_viewport.add_child(preview_camera)
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees = Vector3(-25.0, -20.0, 0.0)
+	key_light.light_energy = 1.15
+	_player_preview_viewport.add_child(key_light)
+	var fill_light := DirectionalLight3D.new()
+	fill_light.rotation_degrees = Vector3(-15.0, 155.0, 0.0)
+	fill_light.light_energy = 0.45
+	_player_preview_viewport.add_child(fill_light)
+	page.add_child(preview_panel)
 	var detail_panel := PanelContainer.new()
 	detail_panel.custom_minimum_size.x = 250
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -172,6 +212,35 @@ func _build_inventory_page() -> Control:
 	_item_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_item_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.add_child(_item_stats)
+	var item_model_panel := PanelContainer.new()
+	item_model_panel.add_theme_stylebox_override("panel", _black_preview_style())
+	item_model_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_model_panel.custom_minimum_size.y = 150.0
+	var item_model_frame := SubViewportContainer.new()
+	item_model_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_model_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	item_model_frame.stretch = true
+	item_model_panel.add_child(item_model_frame)
+	_item_model_viewport = SubViewport.new()
+	_item_model_viewport.size = Vector2i(360, 220)
+	_item_model_viewport.own_world_3d = true
+	_item_model_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var item_world := World3D.new()
+	var item_environment := Environment.new()
+	item_environment.background_mode = Environment.BG_COLOR
+	item_environment.background_color = Color.BLACK
+	item_world.environment = item_environment
+	_item_model_viewport.world_3d = item_world
+	item_model_frame.add_child(_item_model_viewport)
+	var item_camera := Camera3D.new()
+	item_camera.position = Vector3(0.0, 0.0, 1.5)
+	item_camera.current = true
+	_item_model_viewport.add_child(item_camera)
+	var item_light := DirectionalLight3D.new()
+	item_light.rotation_degrees = Vector3(-35.0, -25.0, 0.0)
+	item_light.light_energy = 1.4
+	_item_model_viewport.add_child(item_light)
+	detail.add_child(item_model_panel)
 	_take_stack_button = Button.new()
 	_take_stack_button.text = "Take stack"
 	_take_stack_button.custom_minimum_size = Vector2(140, 48)
@@ -285,6 +354,7 @@ func _build_spells_page() -> Control:
 func open(page_name: String, profile: Dictionary, runtime: Node = null) -> void:
 	_profile = profile
 	_runtime = runtime
+	_refresh_player_preview()
 	_populate_profile()
 	_populate_inventory(profile.get("inventory", []))
 	_empty_inventory.text = "No items in %s." % str(profile.get("inventory_owner", "this container")) \
@@ -364,11 +434,23 @@ func _populate_inventory(items: Array) -> void:
 			image = _runtime.load_asset_image(icon_path)
 		if (icon == null or image == null or image.is_empty()) and _runtime != null and _runtime.has_method("load_item_icon"):
 			image = _runtime.load_item_icon(str(item.get("id", "")))
-			if image != null and not image.is_empty():
-				icon = ImageTexture.create_from_image(image)
+		if image != null and not image.is_empty():
+			icon = _make_item_icon(image)
+		if icon == null:
+			icon = ITEM_FALLBACK_ICON
 		if icon != null: row.set_icon(0, icon)
 	_empty_inventory.visible = _inventory_items.is_empty()
 	_inventory_tree.visible = not _inventory_items.is_empty()
+
+
+func _make_item_icon(source: Image) -> Texture2D:
+	var image := source.duplicate()
+	var largest := maxi(image.get_width(), image.get_height())
+	if largest > ITEM_ICON_SIZE:
+		var scale := float(ITEM_ICON_SIZE) / float(largest)
+		image.resize(maxi(1, roundi(image.get_width() * scale)),
+			maxi(1, roundi(image.get_height() * scale)), Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(image)
 
 
 func _on_inventory_selected() -> void:
@@ -396,16 +478,42 @@ func _on_inventory_selected() -> void:
 	if int(item.get("armor_type", -1)) >= 0:
 		stats.append("Armor %d" % int(item.get("armor_rating", 0)))
 	_item_stats.text = "     ".join(stats)
+	_refresh_item_model_preview(item)
 	var item_id := str(item.get("id", ""))
 	if item_id == _last_icon_id: return
 	_last_icon_id = item_id
 	var image: Image
+	var icon_path := str(item.get("icon_path", ""))
+	if _runtime != null and not icon_path.is_empty() and _runtime.has_method("load_asset_image"):
+		image = _runtime.load_asset_image(icon_path)
 	if _runtime != null and _runtime.has_method("load_item_icon"):
-		image = _runtime.load_item_icon(item_id)
+		if image == null or image.is_empty():
+			image = _runtime.load_item_icon(item_id)
 	if image != null and not image.is_empty():
-		_item_icon.texture = ImageTexture.create_from_image(image)
+		_item_icon.texture = _make_item_icon(image)
 	else:
 		_item_icon.texture = ITEM_FALLBACK_ICON
+
+
+func _refresh_item_model_preview(item: Dictionary) -> void:
+	if _item_model_viewport == null:
+		return
+	if is_instance_valid(_item_model_root):
+		_item_model_root.queue_free()
+		_item_model_root = null
+	if _runtime == null or not _runtime.has_method("build_tes3_item_preview"):
+		return
+	_item_model_root = _runtime.call("build_tes3_item_preview", str(item.get("id", ""))) as Node3D
+	if _item_model_root != null:
+		_item_model_viewport.add_child(_item_model_root)
+
+
+func _black_preview_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color.BLACK
+	style.border_color = Color("#4c3c27")
+	style.set_border_width_all(1)
+	return style
 
 
 func _request_equipment_toggle() -> void:
@@ -438,6 +546,24 @@ func update_inventory(items: Array, status: String = "") -> void:
 func update_equipment(items: Array) -> void:
 	_profile["equipment"] = items
 	_populate_profile()
+	_refresh_player_preview()
+
+
+func _refresh_player_preview() -> void:
+	if _player_preview_viewport == null:
+		return
+	if is_instance_valid(_player_preview_root):
+		_player_preview_root.queue_free()
+		_player_preview_root = null
+	if _runtime == null or not _runtime.has_method("build_tes3_player_preview"):
+		return
+	var race_id := str(_profile.get("race_id", ""))
+	if race_id.is_empty():
+		return
+	_player_preview_root = _runtime.call("build_tes3_player_preview", race_id,
+		bool(_profile.get("female", false))) as Node3D
+	if _player_preview_root != null:
+		_player_preview_viewport.add_child(_player_preview_root)
 
 
 func _select_page(page_name: String) -> void:

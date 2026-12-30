@@ -113,6 +113,10 @@ public:
         const godot::Dictionary& speaker_context = {}) const;
     godot::Array get_tes3_player_inventory() const;
     godot::Array get_tes3_equipment() const;
+    godot::Node3D* build_tes3_player_preview(const godot::String& race_id, bool female,
+        const godot::String& head_id = {}, const godot::String& hair_id = {});
+    godot::Node3D* build_tes3_item_preview(const godot::String& item_id);
+    godot::Array get_tes3_spell_icons(const godot::PackedStringArray& spell_ids) const;
     godot::Dictionary set_tes3_item_equipped(const godot::String& item_id, bool equipped);
     godot::Array get_tes3_container_inventory(const godot::String& container_key) const;
     godot::Dictionary take_tes3_world_item(const godot::String& reference_key,
@@ -193,6 +197,7 @@ public:
     void stop_background_music();
     /** Play one TES3 sound record at a world position. */
     bool play_sound_effect(const godot::String& sound_id, const godot::Vector3& position);
+    bool play_tes3_dialogue_voice(const godot::String& asset_path, const godot::Vector3& position);
     /** Play the next alternating TES3 bare-footstep sound record. */
     bool play_footstep(const godot::Vector3& position);
 

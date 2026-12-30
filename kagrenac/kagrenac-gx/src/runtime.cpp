@@ -315,6 +315,13 @@ void GodowindRuntime::_bind_methods() {
         &GodowindRuntime::get_tes3_player_inventory);
     ClassDB::bind_method(D_METHOD("get_tes3_equipment"),
         &GodowindRuntime::get_tes3_equipment);
+    ClassDB::bind_method(D_METHOD("build_tes3_player_preview", "race_id", "female", "head_id", "hair_id"),
+        &GodowindRuntime::build_tes3_player_preview, DEFVAL(godot::String()),
+        DEFVAL(godot::String()));
+    ClassDB::bind_method(D_METHOD("build_tes3_item_preview", "item_id"),
+        &GodowindRuntime::build_tes3_item_preview);
+    ClassDB::bind_method(D_METHOD("get_tes3_spell_icons", "spell_ids"),
+        &GodowindRuntime::get_tes3_spell_icons);
     ClassDB::bind_method(D_METHOD("set_tes3_item_equipped", "item_id", "equipped"),
         &GodowindRuntime::set_tes3_item_equipped);
     ClassDB::bind_method(D_METHOD("get_tes3_container_inventory", "container_key"),
@@ -371,6 +378,8 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("play_background_music", "asset_path"), &GodowindRuntime::play_background_music);
     ClassDB::bind_method(D_METHOD("stop_background_music"), &GodowindRuntime::stop_background_music);
     ClassDB::bind_method(D_METHOD("play_sound_effect", "sound_id", "position"), &GodowindRuntime::play_sound_effect);
+    ClassDB::bind_method(D_METHOD("play_tes3_dialogue_voice", "asset_path", "position"),
+        &GodowindRuntime::play_tes3_dialogue_voice);
     ClassDB::bind_method(D_METHOD("play_footstep", "position"), &GodowindRuntime::play_footstep);
 
     ClassDB::bind_method(D_METHOD("list_interior_cells"), &GodowindRuntime::list_interior_cells);
@@ -642,6 +651,33 @@ godot::Dictionary GodowindRuntime::get_character_creation_catalog() const {
         }
         item["male_attributes"] = male_attributes;
         item["female_attributes"] = female_attributes;
+        godot::PackedStringArray powers;
+        for (const auto& power : race.powers) powers.push_back(std_to_gd(power));
+        item["powers"] = powers;
+        godot::Array heads;
+        godot::Array hairs;
+        const auto race_key = lower_copy(race.editor_id);
+        const auto race_name_key = lower_copy(race.display_name);
+        for (const auto& body_part : m_world.body_parts) {
+            if (body_part.part_type != 0 || body_part.vampire != 0
+                    || body_part.model_path.empty() || body_part.part > 1) continue;
+            const auto body_race = lower_copy(body_part.race_name);
+            const auto body_id = lower_copy(body_part.editor_id);
+            if (!((!body_race.empty() && (body_race == race_key || body_race == race_name_key))
+                    || (!race_key.empty() && body_id.find(race_key) != std::string::npos))) continue;
+            const bool male = body_id.find("_m_") != std::string::npos;
+            const bool female = body_id.find("_f_") != std::string::npos;
+            if (!male && !female) continue;
+            godot::Dictionary option;
+            option["id"] = std_to_gd(body_part.editor_id);
+            option["name"] = std_to_gd(body_part.editor_id);
+            option["model_path"] = std_to_gd(body_part.model_path);
+            option["female"] = female;
+            if (body_part.part == 0) heads.push_back(option);
+            else hairs.push_back(option);
+        }
+        item["head_options"] = heads;
+        item["hair_options"] = hairs;
         constexpr const char* skill_names[] = {"Block", "Armorer", "Medium Armor", "Heavy Armor",
             "Blunt Weapon", "Long Blade", "Axe", "Spear", "Athletics", "Enchant", "Destruction",
             "Alteration", "Illusion", "Conjuration", "Mysticism", "Restoration", "Alchemy",
@@ -682,10 +718,48 @@ godot::Dictionary GodowindRuntime::get_character_creation_catalog() const {
         item["spells"] = spells;
         birthsigns.push_back(item);
     }
+    godot::Array skills;
+    for (const auto& skill : m_world.skills) {
+        godot::Dictionary item;
+        item["id"] = skill.index;
+        item["name"] = std_to_gd(skill.editor_id);
+        skills.push_back(item);
+    }
     catalog["races"] = races;
     catalog["classes"] = classes;
     catalog["birthsigns"] = birthsigns;
+    catalog["skills"] = skills;
     return catalog;
+}
+
+godot::Array GodowindRuntime::get_tes3_spell_icons(
+        const godot::PackedStringArray& spell_ids) const {
+    godot::Array result;
+    std::set<std::string> emitted;
+    for (int64_t index = 0; index < spell_ids.size(); ++index) {
+        const auto wanted = lower_copy(gd_to_std(spell_ids[index]));
+        if (wanted.empty() || !emitted.insert(wanted).second) continue;
+        const auto spell = std::find_if(m_world.spells.begin(), m_world.spells.end(),
+            [&](const auto& candidate) { return lower_copy(candidate.editor_id) == wanted; });
+        if (spell == m_world.spells.end()) continue;
+        godot::Dictionary icon;
+        icon["id"] = std_to_gd(spell->editor_id);
+        icon["name"] = std_to_gd(spell->display_name.empty()
+            ? spell->editor_id : spell->display_name);
+        for (const auto& effect : spell->effects) {
+            const auto magic_effect = std::find_if(m_world.magic_effects.begin(),
+                m_world.magic_effects.end(), [&](const auto& candidate) {
+                    return candidate.index == effect.effect_id;
+                });
+            if (magic_effect != m_world.magic_effects.end()
+                    && !magic_effect->icon_path.empty()) {
+                icon["icon_path"] = std_to_gd(magic_effect->icon_path);
+                break;
+            }
+        }
+        result.push_back(icon);
+    }
+    return result;
 }
 
 bool GodowindRuntime::load_plugin(const godot::String& plugin_filename) {
@@ -1036,6 +1110,11 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
             case wraithguard::tes3::ScriptAction::Kind::MessageBox:
                 item["kind"] = "message_box";
                 item["text"] = std_to_gd(action.text);
+                {
+                    godot::PackedStringArray buttons;
+                    for (const auto& button : action.buttons) buttons.push_back(std_to_gd(button));
+                    item["buttons"] = buttons;
+                }
                 break;
             case wraithguard::tes3::ScriptAction::Kind::EnableMagicMenu:
                 item["kind"] = "enable_magic_menu";
@@ -1281,6 +1360,12 @@ godot::Dictionary GodowindRuntime::transfer_tes3_container_item(
     if (!transferred) result["error"] = std_to_gd(error);
     result["player_inventory"] = get_tes3_player_inventory();
     result["container_inventory"] = get_tes3_container_inventory(container_key);
+    if (transferred && take_from_container) {
+        if (const auto* definition = m_tes3_item_catalog.find(transfer_id)) {
+            result["item_id"] = std_to_gd(definition->id);
+            result["item_script_id"] = std_to_gd(definition->script_id);
+        }
+    }
     return result;
 }
 
@@ -1307,6 +1392,7 @@ godot::Dictionary GodowindRuntime::quick_loot_tes3_container(
     auto container_inventory = found->second;
     auto player_inventory = m_tes3_player_inventory;
     std::int64_t transferred_count = 0;
+    godot::Array item_scripts;
     while (!container_inventory.empty()) {
         const auto& next_stack = container_inventory.stacks().front();
         const std::string item_id = next_stack.item_id;
@@ -1319,12 +1405,20 @@ godot::Dictionary GodowindRuntime::quick_loot_tes3_container(
             return result;
         }
         transferred_count += count;
+        if (const auto* definition = m_tes3_item_catalog.find(item_id);
+                definition && !definition->script_id.empty()) {
+            godot::Dictionary item_script;
+            item_script["item_id"] = std_to_gd(definition->id);
+            item_script["script_id"] = std_to_gd(definition->script_id);
+            item_scripts.push_back(item_script);
+        }
     }
 
     found->second = std::move(container_inventory);
     m_tes3_player_inventory = std::move(player_inventory);
     result["ok"] = true;
     result["transferred_count"] = transferred_count;
+    result["item_scripts"] = item_scripts;
     result["player_inventory"] = get_tes3_player_inventory();
     result["container_inventory"] = get_tes3_container_inventory(container_key);
     return result;
@@ -1863,6 +1957,38 @@ bool GodowindRuntime::play_sound_effect(const godot::String& sound_id_value,
     player->connect("finished", godot::Callable(player, "queue_free"));
     player->play();
     m_last_error.clear();
+    return true;
+}
+
+bool GodowindRuntime::play_tes3_dialogue_voice(const godot::String& asset_path_value,
+                                               const godot::Vector3& position) {
+    m_last_error.clear();
+    const std::string asset_path = gd_to_std(asset_path_value);
+    if (m_game_id != "tes3" || asset_path.empty()) return false;
+    const std::string cache_key = wraithguard::normalize_asset_path(asset_path);
+    godot::Ref<godot::AudioStream> audio;
+    const auto cached = m_sound_stream_cache.find(cache_key);
+    if (cached != m_sound_stream_cache.end()) {
+        audio = cached->second;
+    } else {
+        auto stream = open_asset_stream(asset_path);
+        if (!stream || !stream->good()) {
+            // Some content writes SNAM as a SOUN record ID rather than a file path.
+            return play_sound_effect(asset_path_value, position);
+        }
+        audio = decode_audio_stream(stream->read_all(), asset_path, false);
+        if (!audio.is_valid()) return false;
+        m_sound_stream_cache.emplace(cache_key, audio);
+    }
+    auto* player = memnew(godot::AudioStreamPlayer3D);
+    player->set_name(std_to_gd("DialogueVoice_" + sanitize_node_name(asset_path)));
+    player->set_stream(audio);
+    player->set_max_distance(35.0f);
+    player->set_unit_size(8.0f);
+    add_child(player);
+    player->set_global_position(position);
+    player->connect("finished", godot::Callable(player, "queue_free"));
+    player->play();
     return true;
 }
 

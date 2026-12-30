@@ -144,7 +144,14 @@ void ModelIndex::rebuild(const keening::tes3::WorldData& world) {
     ItemCatalog items;
     items.rebuild(world);
     for (const auto& npc : world.npcs) {
-        auto parts = characters.npc_body_parts(npc.editor_id, &items);
+        std::vector<std::string> inventory_diagnostics;
+        const auto inventory = build_actor_inventory(npc, items, inventory_diagnostics);
+        const auto definition = actor_definition(npc);
+        const auto loadout = plan_npc_loadout(definition, characters.find_class(npc.class_id),
+                                              characters.find_race(npc.race_id), inventory,
+                                              items, world.spells);
+        auto parts = characters.npc_body_parts(npc.editor_id, &items,
+                                               &loadout.equipped_item_ids);
         if (!parts.empty()) m_actor_body_parts[fold_id(npc.editor_id)] = std::move(parts);
     }
 

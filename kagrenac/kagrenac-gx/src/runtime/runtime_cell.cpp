@@ -317,6 +317,175 @@ godot::PackedVector3Array collision_faces_for(const godot::Ref<godot::Mesh>& mes
 
 } // namespace
 
+godot::Node3D* GodowindRuntime::build_tes3_player_preview(const godot::String& race_id,
+                                                           bool female,
+                                                           const godot::String& head_id,
+                                                           const godot::String& hair_id) {
+    if (m_game_id != "tes3" || !m_world_loaded) return nullptr;
+    wraithguard::tes3::CharacterCatalog characters;
+    characters.rebuild(m_world);
+    std::map<std::uint8_t, wraithguard::tes3::ActorBodyPart> selected;
+    for (auto& part : characters.player_body_parts(gd_to_std(race_id), female))
+        selected[part.part] = std::move(part);
+    const auto apply_head_or_hair = [&](const godot::String& requested_id, std::uint8_t slot) {
+        const auto wanted = lower_copy(gd_to_std(requested_id));
+        if (wanted.empty()) return;
+        const auto found = std::find_if(m_world.body_parts.begin(), m_world.body_parts.end(),
+            [&](const auto& part) {
+                return lower_copy(part.editor_id) == wanted && part.part == slot
+                    && part.part_type == 0 && part.vampire == 0;
+            });
+        if (found == m_world.body_parts.end() || found->model_path.empty()) return;
+        const auto base = selected.find(slot);
+        const auto attachment = base == selected.end()
+            ? std::string{} : base->second.attachment_bone;
+        selected[slot] = {slot, found->editor_id, found->model_path, attachment};
+    };
+    apply_head_or_hair(head_id, 0);
+    apply_head_or_hair(hair_id, 1);
+    for (const auto& item_id : m_tes3_equipment.item_ids()) {
+        const auto* item = m_tes3_item_catalog.find(item_id);
+        if (!item || (item->kind != wraithguard::tes3::ItemKind::Armor
+                && item->kind != wraithguard::tes3::ItemKind::Clothing)) continue;
+        for (const auto& body_part : item->equipped_body_parts) {
+            if (body_part.body_part_index > std::numeric_limits<std::uint8_t>::max()) continue;
+            const auto slot = static_cast<std::uint8_t>(body_part.body_part_index);
+            const auto base = selected.find(slot);
+            const auto model = female ? body_part.female_model : body_part.male_model;
+            if (model.empty()) continue;
+            selected[slot] = {slot, item->id + "_preview_" + std::to_string(slot), model,
+                base == selected.end() ? std::string{} : base->second.attachment_bone};
+        }
+    }
+
+    auto* root = memnew(godot::Node3D);
+    root->set_name("TES3PlayerPreview");
+    godot::Ref<wraithguard::AssetBuilder> builder;
+    builder.instantiate();
+    godot::Skeleton3D* skeleton = nullptr;
+    std::unordered_map<std::string, godot::BoneAttachment3D*> attachments;
+    std::vector<uint8_t> animation_bytes;
+    bool animation_loaded = false;
+    const auto load_animation = [&]() {
+        if (animation_loaded) return;
+        animation_loaded = true;
+        auto stream = open_asset_stream("meshes/xbase_anim.kf");
+        if (stream && stream->good()) animation_bytes = stream->read_all();
+    };
+    const auto texture_resolver = [&](const std::string& texture_path) {
+        auto stream = open_asset_stream(texture_path);
+        return stream && stream->good() ? stream->read_all() : std::vector<uint8_t>{};
+    };
+    for (const auto& [slot, part] : selected) {
+        (void)slot;
+        auto stream = open_asset_stream(part.model_path);
+        if (!stream || !stream->good()) continue;
+        const auto bytes = stream->read_all();
+        if (bytes.empty()) continue;
+        godot::PackedByteArray packed;
+        packed.resize(static_cast<int64_t>(bytes.size()));
+        std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
+        std::string failure;
+        auto* rig = builder->build_rigged_nif_bytes_with_textures(packed,
+            std_to_gd(part.model_path), texture_resolver);
+        if (rig) {
+            load_animation();
+            if (!animation_bytes.empty()) {
+                godot::PackedByteArray animation;
+                animation.resize(static_cast<int64_t>(animation_bytes.size()));
+                std::memcpy(animation.ptrw(), animation_bytes.data(), animation_bytes.size());
+                builder->add_kf_animations(rig, animation, "Idle");
+            }
+            root->add_child(rig);
+            continue;
+        }
+        failure = gd_to_std(builder->last_error());
+        if (!failure.empty() && failure != "NIF contains no skin instances") continue;
+        auto mesh = builder->build_nif_bytes_with_textures(packed,
+            std_to_gd(part.model_path), texture_resolver);
+        if (!mesh.is_valid() || mesh->get_surface_count() == 0) continue;
+        godot::Node3D* parent = root;
+        if (!part.attachment_bone.empty()) {
+            if (!skeleton) {
+                auto skeleton_stream = open_asset_stream("meshes/xbase_anim.nif");
+                if (skeleton_stream && skeleton_stream->good()) {
+                    const auto skeleton_bytes = skeleton_stream->read_all();
+                    godot::PackedByteArray skeleton_data;
+                    skeleton_data.resize(static_cast<int64_t>(skeleton_bytes.size()));
+                    std::memcpy(skeleton_data.ptrw(), skeleton_bytes.data(), skeleton_bytes.size());
+                    auto* skeleton_root = builder->build_skeleton_nif_bytes(
+                        skeleton_data, "TES3PlayerPreviewSkeleton");
+                    skeleton = skeleton_root
+                        ? godot::Object::cast_to<godot::Skeleton3D>(
+                            skeleton_root->get_node_or_null("Skeleton3D")) : nullptr;
+                    if (skeleton) {
+                        root->add_child(skeleton_root);
+                        load_animation();
+                        if (!animation_bytes.empty()) {
+                            godot::PackedByteArray animation;
+                            animation.resize(static_cast<int64_t>(animation_bytes.size()));
+                            std::memcpy(animation.ptrw(), animation_bytes.data(), animation_bytes.size());
+                            builder->add_kf_animations(skeleton_root, animation, "Idle");
+                        }
+                    }
+                }
+            }
+            if (skeleton) {
+                auto found = attachments.find(part.attachment_bone);
+                if (found == attachments.end()
+                        && skeleton->find_bone(std_to_gd(part.attachment_bone)) >= 0) {
+                    auto* attachment = memnew(godot::BoneAttachment3D);
+                    attachment->set_bone_name(std_to_gd(part.attachment_bone));
+                    skeleton->add_child(attachment);
+                    found = attachments.emplace(part.attachment_bone, attachment).first;
+                }
+                if (found != attachments.end()) parent = found->second;
+            }
+        }
+        auto* instance = memnew(godot::MeshInstance3D);
+        instance->set_name(std_to_gd("Preview_" + part.record_id));
+        instance->set_mesh(mesh);
+        parent->add_child(instance);
+    }
+    return root;
+}
+
+godot::Node3D* GodowindRuntime::build_tes3_item_preview(const godot::String& item_id) {
+    if (m_game_id != "tes3" || !m_world_loaded) return nullptr;
+    const auto* item = m_tes3_item_catalog.find(gd_to_std(item_id));
+    if (!item || item->model_path.empty()) return nullptr;
+    auto stream = open_asset_stream(item->model_path);
+    if (!stream || !stream->good()) return nullptr;
+    const auto bytes = stream->read_all();
+    if (bytes.empty()) return nullptr;
+    godot::PackedByteArray packed;
+    packed.resize(static_cast<int64_t>(bytes.size()));
+    std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
+    godot::Ref<wraithguard::AssetBuilder> builder;
+    builder.instantiate();
+    auto mesh = builder->build_nif_bytes_with_textures(packed, std_to_gd(item->model_path),
+        [&](const std::string& texture_path) {
+            auto texture_stream = open_asset_stream(texture_path);
+            return texture_stream && texture_stream->good()
+                ? texture_stream->read_all() : std::vector<uint8_t>{};
+        });
+    if (!mesh.is_valid() || mesh->get_surface_count() == 0) return nullptr;
+    const godot::AABB bounds = mesh->get_aabb();
+    const auto dimensions = bounds.get_size();
+    const double largest = std::max({std::abs(dimensions.x), std::abs(dimensions.y),
+                                     std::abs(dimensions.z)});
+    if (!std::isfinite(largest) || largest <= 0.0001) return nullptr;
+    auto* root = memnew(godot::Node3D);
+    root->set_name("TES3ItemPreview");
+    root->set_scale(godot::Vector3(static_cast<real_t>(0.82 / largest),
+        static_cast<real_t>(0.82 / largest), static_cast<real_t>(0.82 / largest)));
+    auto* instance = memnew(godot::MeshInstance3D);
+    instance->set_mesh(mesh);
+    instance->set_position(-bounds.get_center());
+    root->add_child(instance);
+    return root;
+}
+
 godot::Node3D* GodowindRuntime::load_tes4_cell_into(
     const godot::String& cell_id, godot::Node3D* parent) {
     const std::string requested = gd_to_std(cell_id);
@@ -505,6 +674,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         bool has_item_stats = false;
         std::string sound_open;
         std::string sound_close;
+        std::uint16_t ai_hello = 0;
+        std::string race_id;
+        std::string class_id;
+        std::string faction_id;
+        std::int32_t disposition = -1;
+        std::int32_t faction_rank = -1;
+        std::int32_t gender = -1;
         std::vector<std::pair<std::string, int32_t>> inventory;
         std::vector<keening::tes3::ContainerItem> container_items;
         bool organic_container = false;
@@ -537,6 +713,16 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             if constexpr (requires { record.sound_open; record.sound_close; }) {
                 target.sound_open = record.sound_open;
                 target.sound_close = record.sound_close;
+            }
+            if constexpr (requires { record.ai_hello; }) target.ai_hello = record.ai_hello;
+            if constexpr (requires { record.race_id; record.class_id; record.faction_id;
+                                     record.attributes.disposition; record.faction_rank; record.female; }) {
+                target.race_id = record.race_id;
+                target.class_id = record.class_id;
+                target.faction_id = record.faction_id;
+                target.disposition = record.attributes.disposition;
+                target.faction_rank = record.faction_rank;
+                target.gender = record.female ? 1 : 0;
             }
         }
     };
@@ -1091,6 +1277,15 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             target["id"] = std_to_gd(ref.object_id);
             target["reference_key"] = std_to_gd(reference_key);
             target["script"] = std_to_gd(effective_script);
+            if (info && info->kind == "actor") {
+                target["ai_hello"] = info->ai_hello;
+                target["race_id"] = std_to_gd(info->race_id);
+                target["class_id"] = std_to_gd(info->class_id);
+                target["faction_id"] = std_to_gd(info->faction_id);
+                target["disposition"] = info->disposition;
+                target["actor_rank"] = info->faction_rank;
+                target["actor_gender"] = info->gender;
+            }
             target["icon_path"] = info ? std_to_gd(info->icon_path) : godot::String();
             if (info && !info->book_text.empty()) target["book_text"] = std_to_gd(info->book_text);
             const std::string owner = !ref.owner.empty() ? ref.owner : ref.owner_faction;

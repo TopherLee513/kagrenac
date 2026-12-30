@@ -23,6 +23,46 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="MagicEffectRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 6
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -48.0
+offset_right = 280.0
+offset_bottom = -16.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="SneakStatusRow" type="HBoxContainer" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 0.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -92.0
+offset_right = 286.0
+offset_bottom = -54.0
+grow_vertical = 0
+theme_override_constants/separation = 8
+
+[node name="SneakButton" type="Button" parent="SneakStatusRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(38, 38)
+layout_mode = 2
+toggle_mode = true
+
+[node name="SneakStatus" type="Label" parent="SneakStatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.82, 0.77, 0.63, 1)
+theme_override_font_sizes/font_size = 10
+text = "SNEAKING"
+vertical_alignment = 1
+
 [node name="Minimap" parent="HUDWidgets" instance=ExtResource("4_minimap")]
 unique_name_in_owner = true
 layout_mode = 1

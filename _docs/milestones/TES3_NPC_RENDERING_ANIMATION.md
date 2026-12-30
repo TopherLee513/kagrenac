@@ -27,7 +27,7 @@ This milestone covers NPC presentation and basic locomotion animation. It does n
 - Wraithguard can decode KF clips through the mounted asset resolver and match animation channels to NIF nodes case-insensitively, reporting missing targets. The Godot adapter builds Skeleton3D/Skin nodes and attaches KF clips. The latest user screenshots show vanilla pieces piled around the ground and a few floating, while Better Bodies' full body appears above the head. Correctly locating vanilla pieces on the TES3 attachment skeleton and aligning Better Bodies' per-shape bind spaces are still being implemented and need a visual rerun.
 - `CharacterCatalog` resolves NPC definitions, race/gender body-part choices, and player chargen profiles from parsed records. End-to-end actor composition and runtime presentation remain open.
 - Wraithguard's portable actor definition now preserves NPC inventory, spells, script/death-item links, disposition, gold, AI services and thresholds, and parsed AI package values instead of dropping those record fields. Runtime behavior remains open.
-- Player equipment validation and overlapping armor/clothing body-slot resolution now live in Wraithguard's portable TES3 `Equipment` state. NPC loadouts are a separate requirement: choose wearable armor/clothing and weapons from each actor's inventory using class/race preferences, relevant skills and item condition, and resource availability (matching ammunition, spell/magicka or enchantment resources). Keep that decision deterministic and portable; combat execution can follow later.
+- Player equipment validation and overlapping armor/clothing body-slot resolution now live in Wraithguard's portable TES3 `Equipment` state. `plan_npc_loadout` deterministically ranks carried weapons and wearable gear using actor skills, class major/minor skills, race skill bonuses, condition, damage/protection, ammunition quantity, and known enchantment charge. It returns affordable spell IDs and diagnostics; selected armor/clothing now feeds NPC body composition. Actual weapon attachment and spell casting remain runtime work.
 - NPC gameplay spawning and skeletal animation are not verified as a complete runtime path.
 
 ### Latest visual regression
@@ -36,13 +36,11 @@ On 2026-12-30 the user reported that most NPC meshes were piled on the ground
 and a couple of parts floated, then supplied screenshots confirming the same
 problem and showing Better Bodies' full body over the head. Earlier headless
 checks counted nodes and bounds but did not validate where the rendered body
-parts landed. The runtime currently treats vanilla body meshes as unrelated
-children at actor origin; retail `xbase_anim.nif` provides named attachment
-bones, and the body-part categories need to expand to their left/right slots.
-The adapter also merged distinct skin binds by bone node, which can lose
-per-shape skin offsets. The current working changes add bilateral vanilla
-attachment selection and preserve skin-space binds for each shape. Neither
-path is visually verified yet. Failed skin builds still report a missing-asset
+parts landed. Retail `xbase_anim.nif` provides named attachment bones. The
+current implementation adds bilateral vanilla attachment selection, preserves
+skin-space binds for each shape, and supplies initially selected armor/clothing
+to body composition. Placement and appearance are not visually verified yet.
+Failed skin builds still report a missing-asset
 diagnostic instead of drawing misplaced static geometry.
 Unmarked inventory items are not drawn as worn gear. Earlier headless runtime
 checks against the local retail install streamed the Census and Excise Office
@@ -86,7 +84,7 @@ produce a second NPC count; the earlier completed run remains the BB evidence.
 - [x] Inspect the local Better Bodies.esp BODY override scheme and collapse repeated references to its shared full-skin NIF to one actor instance. Vanilla race/gender body parts remain the baseline; optional plugin overrides apply by load order.
 - [ ] Attach vanilla BODY pieces to the correct `xbase_anim.nif` bones, including both left/right instances for paired body categories; keep repeated full-body mod NIFs as one rigged actor mesh.
 - [ ] Resolve `NPC_`, `RACE`, body-part, head, hair, and relevant inventory/equipment records through Keening and Wraithguard without re-parsing plugin bytes in Godowind; verify the full body/equipment appearance against representative local NPCs.
-- [ ] Plan deterministic NPC initial equipment from actor preferences and owned resources: rank weapons and wearable gear using skills/class/race, require suitable ammunition for ranged weapons, account for available spells/magicka and item condition/charges, and return selected item IDs plus reasons/diagnostics.
+- [x] Plan deterministic NPC initial equipment from actor preferences and owned resources: rank weapons and wearable gear using skills/class/race, require suitable ammunition for ranged weapons, account for available spells/magicka and item condition/charges, and return selected item IDs plus reasons/diagnostics. Selected wearable IDs feed the precomputed NPC body-part composition. Weapon presentation and spell use remain open.
 - [ ] Build a Wraithguard actor composition containing source record identity, transform, body-part asset dependencies, skeleton/skin references, material/texture dependencies, and diagnostics.
 - [ ] Preserve plugin/record/asset provenance and report missing or unsupported body parts rather than silently dropping the actor.
 - [ ] Keep engine-neutral actor composition and queries independent of Godot types.
