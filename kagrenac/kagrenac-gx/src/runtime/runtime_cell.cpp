@@ -12,6 +12,8 @@
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/bone_attachment3d.hpp>
+#include <godot_cpp/classes/skeleton3d.hpp>
 #include <godot_cpp/classes/static_body3d.hpp>
 #include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/concave_polygon_shape3d.hpp>
@@ -485,6 +487,13 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         if (!rig) failure = gd_to_std(builder->last_error());
         return rig;
     };
+    const auto load_actor_animation = [&]() {
+        if (actor_animation_loaded) return;
+        actor_animation_loaded = true;
+        auto animation_stream = open_asset_stream("meshes/xbase_anim.kf");
+        if (animation_stream && animation_stream->good())
+            actor_animation_bytes = animation_stream->read_all();
+    };
     struct Inspection {
         std::string name;
         std::string script;
@@ -730,6 +739,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         bool actor_body_loaded = false;
         godot::AABB actor_body_bounds;
         bool has_actor_body_bounds = false;
+        godot::Node3D* actor_skeleton_root = nullptr;
+        godot::Skeleton3D* actor_skeleton = nullptr;
+        std::unordered_map<std::string, godot::BoneAttachment3D*> actor_attachments;
         const bool actor_uses_body_parts = actor && info->kind == "actor"
             && !resolved_reference.actor_body_parts.empty();
         if (!modl.empty()) {
@@ -758,12 +770,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 auto* rigged_part = load_rigged_model(body_part.model_path,
                     ref.object_id + ":" + body_part.record_id, rig_failure);
                 if (rigged_part) {
-                    if (!actor_animation_loaded) {
-                        actor_animation_loaded = true;
-                        auto animation_stream = open_asset_stream("meshes/xbase_anim.kf");
-                        if (animation_stream && animation_stream->good())
-                            actor_animation_bytes = animation_stream->read_all();
-                    }
+                    load_actor_animation();
                     if (!actor_animation_bytes.empty()) {
                         godot::PackedByteArray animation_data;
                         animation_data.resize(static_cast<int64_t>(actor_animation_bytes.size()));
@@ -813,7 +820,50 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 part_instance->set_meta("modl", std_to_gd(body_part.model_path));
                 part_instance->set_meta("nif_decoded", true);
                 part_instance->set_meta("asset_streamed_in_memory", true);
-                mi->add_child(part_instance);
+                godot::Node3D* part_parent = mi;
+                if (!body_part.attachment_bone.empty()) {
+                    if (!actor_skeleton_root) {
+                        auto skeleton_stream = open_asset_stream("meshes/xbase_anim.nif");
+                        if (skeleton_stream && skeleton_stream->good()) {
+                            const auto skeleton_bytes = skeleton_stream->read_all();
+                            godot::PackedByteArray packed_skeleton;
+                            packed_skeleton.resize(static_cast<int64_t>(skeleton_bytes.size()));
+                            if (!skeleton_bytes.empty())
+                                std::memcpy(packed_skeleton.ptrw(), skeleton_bytes.data(), skeleton_bytes.size());
+                            actor_skeleton_root = builder->build_skeleton_nif_bytes(
+                                packed_skeleton, std_to_gd(ref.object_id + ":ActorSkeleton"));
+                            if (actor_skeleton_root) {
+                                actor_skeleton = godot::Object::cast_to<godot::Skeleton3D>(
+                                    actor_skeleton_root->get_node_or_null("Skeleton3D"));
+                                if (actor_skeleton) {
+                                    mi->add_child(actor_skeleton_root);
+                                    load_actor_animation();
+                                    if (!actor_animation_bytes.empty()) {
+                                        godot::PackedByteArray animation_data;
+                                        animation_data.resize(static_cast<int64_t>(actor_animation_bytes.size()));
+                                        std::memcpy(animation_data.ptrw(), actor_animation_bytes.data(), actor_animation_bytes.size());
+                                        builder->add_kf_animations(actor_skeleton_root, animation_data, "Idle");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (actor_skeleton) {
+                        auto attachment_it = actor_attachments.find(body_part.attachment_bone);
+                        if (attachment_it == actor_attachments.end()) {
+                            const godot::String bone_name = std_to_gd(body_part.attachment_bone);
+                            if (actor_skeleton->find_bone(bone_name) >= 0) {
+                                auto* attachment = memnew(godot::BoneAttachment3D);
+                                attachment->set_name(std_to_gd("Attach_" + sanitize_node_name(body_part.attachment_bone)));
+                                attachment->set_bone_name(bone_name);
+                                actor_skeleton->add_child(attachment);
+                                attachment_it = actor_attachments.emplace(body_part.attachment_bone, attachment).first;
+                            }
+                        }
+                        if (attachment_it != actor_attachments.end()) part_parent = attachment_it->second;
+                    }
+                }
+                part_parent->add_child(part_instance);
                 const auto part_bounds = part_mesh->get_aabb();
                 if (!has_actor_body_bounds) {
                     actor_body_bounds = part_bounds;

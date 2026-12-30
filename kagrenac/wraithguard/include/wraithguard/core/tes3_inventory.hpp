@@ -81,6 +81,19 @@ private:
     std::vector<ItemStack> m_stacks;
 };
 
+/** Player equipment state with TES3 item-type and body-slot conflict rules. */
+class Equipment {
+public:
+    [[nodiscard]] const std::vector<std::string>& item_ids() const noexcept { return m_item_ids; }
+    [[nodiscard]] bool is_equipped(std::string_view item_id) const;
+    void clear() noexcept { m_item_ids.clear(); }
+    bool set_item_equipped(std::string_view item_id, bool equipped,
+                           const Inventory& inventory, const ItemCatalog& catalog,
+                           std::string& error);
+private:
+    std::vector<std::string> m_item_ids;
+};
+
 /** Parsed TES3 container contents plus container-level organic behavior. */
 struct ContainerInventoryTemplate {
     Inventory inventory;

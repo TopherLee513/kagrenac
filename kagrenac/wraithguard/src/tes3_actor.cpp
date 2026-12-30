@@ -1,6 +1,7 @@
 #include <wraithguard/core/tes3_actor.hpp>
 #include <wraithguard/core/tes3_inventory.hpp>
 
+#include <algorithm>
 #include <limits>
 #include <map>
 
@@ -42,6 +43,27 @@ bool has_gender_token(std::string_view id, bool female) {
     const auto value = folded(id);
     const std::string token = female ? "_f_" : "_m_";
     return value.find(token) != std::string::npos;
+}
+
+std::vector<std::string_view> body_attachment_bones(std::uint8_t part) {
+    switch (part) {
+        case 0: return {"Head"};
+        case 1: return {"Head"};
+        case 2: return {"Neck"};
+        case 3: return {"Chest"};
+        case 4: return {"Groin"};
+        case 5: return {"Left Hand", "Right Hand"};
+        case 6: return {"Left Wrist", "Right Wrist"};
+        case 7: return {"Left Forearm", "Right Forearm"};
+        case 8: return {"Left Upper Arm", "Right Upper Arm"};
+        case 9: return {"Left Foot", "Right Foot"};
+        case 10: return {"Left Ankle", "Right Ankle"};
+        case 11: return {"Left Knee", "Right Knee"};
+        case 12: return {"Left Upper Leg", "Right Upper Leg"};
+        case 13: return {"Left Clavicle", "Right Clavicle"};
+        case 14: return {"Tail"};
+        default: return {};
+    }
 }
 
 template <typename Record>
@@ -164,7 +186,7 @@ void CharacterCatalog::rebuild(const keening::tes3::WorldData& world) {
             const std::string part_id = compact(body->editor_id);
             if (!((!part_race.empty() && (part_race == race_id || part_race == race_name))
                 || (!race_id.empty() && part_id.find(race_id) != std::string::npos))) continue;
-            const ActorBodyPart selected{body->part, body->editor_id, body->model_path};
+            const ActorBodyPart selected{body->part, body->editor_id, body->model_path, {}};
             if (has_gender_token(body->editor_id, false)) {
                 male[body->part] = selected;
                 male_by_name[body->part] = selected;
@@ -231,7 +253,7 @@ std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id,
         if (found == m_body_parts_by_id.end()) return;
         const auto* body = found->second;
         if (body->part_type != 0 || body->vampire != 0 || body->model_path.empty()) return;
-        selected[body->part] = {body->part, body->editor_id, body->model_path};
+        selected[body->part] = {body->part, body->editor_id, body->model_path, {}};
     };
 
     // NPC_ BNAM and KNAM point at the specific head and hair BODY records.
@@ -254,25 +276,49 @@ std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id,
                     ? body_part.female_model : body_part.male_model;
                 if (model.empty()) continue;
                 const auto slot = static_cast<std::uint8_t>(body_part.body_part_index);
-                selected[slot] = {slot, item->id + "_slot_" + std::to_string(slot), model};
+                selected[slot] = {slot, item->id + "_slot_" + std::to_string(slot), model, {}};
             }
         };
         for (const auto& item_id : *equipped_item_ids) apply_item(item_id);
     }
 
-    std::vector<ActorBodyPart> result;
-    std::map<std::string, bool> emitted_models;
-    result.reserve(selected.size());
-    for (auto& [slot, part] : selected) {
+    std::map<std::string, std::size_t> model_use_count;
+    for (const auto& [slot, part] : selected) {
         (void)slot;
-        // Total-conversion body replacers such as Better Bodies assign the
-        // same complete, rigged skin NIF to every BODY slot. Keep one copy of
-        // that asset; instancing it once per slot produces a stack of
-        // coincident full-body meshes. Vanilla part NIFs remain distinct.
+        std::string key = folded(part.model_path);
+        for (char& c : key) if (c == '\\') c = '/';
+        ++model_use_count[key];
+    }
+
+    std::vector<ActorBodyPart> result;
+    result.reserve(selected.size() * 2);
+    for (auto& [slot, part] : selected) {
         std::string model_key = folded(part.model_path);
         for (char& c : model_key) if (c == '\\') c = '/';
-        if (!emitted_models.emplace(std::move(model_key), true).second) continue;
-        result.push_back(std::move(part));
+        // Total-conversion body replacers such as Better Bodies assign the
+        // same complete skin NIF to many BODY categories. Keep one instance
+        // when a model is repeated across several categories. Ordinary
+        // vanilla pieces stay distinct and are instanced at each side's
+        // matching skeleton attachment.
+        if (model_use_count[model_key] >= 2) {
+            const auto first = std::find_if(selected.begin(), selected.end(), [&](const auto& entry) {
+                std::string first_key = folded(entry.second.model_path);
+                for (char& c : first_key) if (c == '\\') c = '/';
+                return first_key == model_key;
+            });
+            if (first != selected.find(slot)) continue;
+        }
+        const auto bones = body_attachment_bones(slot);
+        if (bones.empty()) {
+            result.push_back(std::move(part));
+            continue;
+        }
+        for (const auto bone : bones) {
+            auto instance = part;
+            instance.attachment_bone = bone;
+            if (bones.size() > 1) instance.record_id += "@" + std::string(bone);
+            result.push_back(std::move(instance));
+        }
     }
     return result;
 }
@@ -301,7 +347,7 @@ std::vector<ActorBodyPart> CharacterCatalog::player_body_parts(std::string_view 
             const bool race_matches = (!part_race.empty() && (part_race == race_id || part_race == race_name))
                 || (!race_id.empty() && part_id.find(race_id) != std::string::npos);
             if (!race_matches) continue;
-            selected[body->part] = {body->part, body->editor_id, body->model_path};
+            selected[body->part] = {body->part, body->editor_id, body->model_path, {}};
         }
     }
 

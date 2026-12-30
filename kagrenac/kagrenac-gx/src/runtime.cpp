@@ -1116,8 +1116,7 @@ godot::Array GodowindRuntime::get_tes3_player_inventory() const {
         godot::Dictionary item;
         item["id"] = std_to_gd(stack.item_id);
         item["count"] = stack.count;
-        item["equipped"] = std::find(m_tes3_equipped_items.begin(), m_tes3_equipped_items.end(),
-            lower_copy(stack.item_id)) != m_tes3_equipped_items.end();
+        item["equipped"] = m_tes3_equipment.is_equipped(stack.item_id);
         if (const auto* definition = m_tes3_item_catalog.find(stack.item_id)) {
             item["name"] = std_to_gd(definition->name);
             item["weight"] = definition->weight;
@@ -1157,7 +1156,7 @@ godot::Array GodowindRuntime::get_tes3_player_inventory() const {
 
 godot::Array GodowindRuntime::get_tes3_equipment() const {
     godot::Array result;
-    for (const auto& id : m_tes3_equipped_items) {
+    for (const auto& id : m_tes3_equipment.item_ids()) {
         godot::Dictionary entry;
         entry["id"] = std_to_gd(id);
         if (const auto* definition = m_tes3_item_catalog.find(id)) {
@@ -1173,48 +1172,12 @@ godot::Dictionary GodowindRuntime::set_tes3_item_equipped(const godot::String& i
                                                             bool equipped) {
     godot::Dictionary result;
     const std::string id = lower_copy(gd_to_std(item_id));
-    const auto* definition = m_tes3_item_catalog.find(id);
-    if (id.empty() || !definition || !m_tes3_item_catalog.size()) {
+    std::string error;
+    if (!m_tes3_equipment.set_item_equipped(id, equipped, m_tes3_player_inventory,
+            m_tes3_item_catalog, error)) {
         result["ok"] = false;
-        result["error"] = "That item is not present in the loaded Morrowind catalog.";
+        result["error"] = std_to_gd(error);
         return result;
-    }
-    const bool owned = std::any_of(m_tes3_player_inventory.stacks().begin(),
-        m_tes3_player_inventory.stacks().end(), [&](const auto& stack) {
-            return lower_copy(stack.item_id) == id && stack.count > 0;
-        });
-    if (equipped && !owned) {
-        result["ok"] = false;
-        result["error"] = "Only items in the player inventory can be equipped.";
-        return result;
-    }
-    if (equipped && definition->kind != wraithguard::tes3::ItemKind::Armor
-        && definition->kind != wraithguard::tes3::ItemKind::Clothing
-        && definition->kind != wraithguard::tes3::ItemKind::Weapon) {
-        result["ok"] = false;
-        result["error"] = "Only weapons, armor, and clothing can be equipped.";
-        return result;
-    }
-    auto found = std::find(m_tes3_equipped_items.begin(), m_tes3_equipped_items.end(), id);
-    if (!equipped) {
-        if (found != m_tes3_equipped_items.end()) m_tes3_equipped_items.erase(found);
-    } else if (found == m_tes3_equipped_items.end()) {
-        if (definition->kind == wraithguard::tes3::ItemKind::Armor
-            || definition->kind == wraithguard::tes3::ItemKind::Clothing) {
-            std::erase_if(m_tes3_equipped_items, [&](const std::string& current_id) {
-                const auto* current = m_tes3_item_catalog.find(current_id);
-                if (!current || (current->kind != wraithguard::tes3::ItemKind::Armor
-                    && current->kind != wraithguard::tes3::ItemKind::Clothing)) return false;
-                return std::any_of(definition->equipped_body_parts.begin(),
-                    definition->equipped_body_parts.end(), [&](const auto& slot) {
-                        return std::any_of(current->equipped_body_parts.begin(),
-                            current->equipped_body_parts.end(), [&](const auto& current_slot) {
-                                return current_slot.body_part_index == slot.body_part_index;
-                            });
-                    });
-            });
-        }
-        m_tes3_equipped_items.push_back(id);
     }
     result["ok"] = true;
     result["equipped"] = equipped;
@@ -1302,8 +1265,7 @@ godot::Dictionary GodowindRuntime::transfer_tes3_container_item(
     }
     const std::string transfer_id = lower_copy(gd_to_std(item_id));
     if (!take_from_container
-        && std::find(m_tes3_equipped_items.begin(), m_tes3_equipped_items.end(), transfer_id)
-            != m_tes3_equipped_items.end()) {
+        && m_tes3_equipment.is_equipped(transfer_id)) {
         result["error"] = "Unequip the item before moving it out of the player inventory.";
         return result;
     }

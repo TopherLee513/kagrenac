@@ -82,6 +82,7 @@ struct ActorBodyPart {
     std::uint8_t part = 0;
     std::string record_id;
     std::string model_path;
+    std::string attachment_bone;
 };
 
 /**

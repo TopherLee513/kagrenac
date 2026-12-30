@@ -40,6 +40,9 @@ public:
         const godot::PackedByteArray& bytes,
         const godot::String& name,
         const std::function<std::vector<uint8_t>(const std::string&)>& texture_loader);
+    /** Build a Skeleton3D from a skeleton-only NIF such as TES3 xbase_anim.nif. */
+    godot::Node3D* build_skeleton_nif_bytes(const godot::PackedByteArray& bytes,
+                                             const godot::String& name);
     /** Build a rigged Godot scene from the adapter's portable scene JSON. */
     godot::Node3D* build_rigged_scene_json(const godot::String& json_text);
     /** Attach supported TES3 KF text-key clips to a realized rig. */

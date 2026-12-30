@@ -14,6 +14,8 @@ and the linked game and library checklists.
 - Avoid rebuilding effective TES3 indexes a second time after asynchronous load workers finish; the loading phase now reports its final index pass explicitly.
 - Allow intro videos to be skipped by touch press, mouse click, Enter, Escape, or controller Start; route these inputs through the same video-queue advance path.
 - Index TES3 dialogue INFO records by topic once before constructing the dialogue catalog, removing the per-topic full INFO scan when parsed DIAL records have no linked INFO list.
+- Move player equip validation and body-slot conflict resolution into portable Wraithguard TES3 equipment state; NPC automatic loadout selection remains a separate open task.
+- Preserve per-shape TES3 skin bind offsets and add the vanilla NPC skeleton attachment path for bilateral body parts; retail visual verification is still pending.
 - Run TES4-family starting-cell plugin parsing and archive indexing on a worker
   so the loading screen continues to update after skipping the intro. Limit
   starting-cell archive mounts to the base game and selected plugin archives,

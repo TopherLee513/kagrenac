@@ -183,6 +183,64 @@ float Inventory::total_weight(const ItemCatalog& catalog) const {
     return static_cast<float>(total);
 }
 
+bool Equipment::is_equipped(std::string_view item_id) const {
+    const auto key = folded(item_id);
+    return std::find(m_item_ids.begin(), m_item_ids.end(), key) != m_item_ids.end();
+}
+
+bool Equipment::set_item_equipped(std::string_view item_id, bool equipped,
+                                  const Inventory& inventory, const ItemCatalog& catalog,
+                                  std::string& error) {
+    error.clear();
+    const auto key = folded(item_id);
+    const auto* definition = catalog.find(key);
+    if (key.empty() || definition == nullptr) {
+        error = "That item is not present in the loaded Morrowind catalog.";
+        return false;
+    }
+
+    const auto current = std::find(m_item_ids.begin(), m_item_ids.end(), key);
+    if (!equipped) {
+        if (current != m_item_ids.end()) m_item_ids.erase(current);
+        return true;
+    }
+
+    const bool owned = std::any_of(inventory.stacks().begin(), inventory.stacks().end(),
+        [&](const ItemStack& stack) {
+            return stack.count > 0 && folded(stack.item_id) == key;
+        });
+    if (!owned) {
+        error = "Only items in the player inventory can be equipped.";
+        return false;
+    }
+    const bool wearable = definition->kind == ItemKind::Armor
+        || definition->kind == ItemKind::Clothing || definition->kind == ItemKind::Weapon;
+    if (!wearable) {
+        error = "Only weapons, armor, and clothing can be equipped.";
+        return false;
+    }
+    if (current != m_item_ids.end()) return true;
+
+    if (definition->kind == ItemKind::Armor || definition->kind == ItemKind::Clothing) {
+        std::erase_if(m_item_ids, [&](const std::string& current_id) {
+            const auto* current_definition = catalog.find(current_id);
+            if (current_definition == nullptr
+                || (current_definition->kind != ItemKind::Armor
+                    && current_definition->kind != ItemKind::Clothing)) return false;
+            return std::any_of(definition->equipped_body_parts.begin(),
+                definition->equipped_body_parts.end(), [&](const ItemBodyPartModel& slot) {
+                    return std::any_of(current_definition->equipped_body_parts.begin(),
+                        current_definition->equipped_body_parts.end(),
+                        [&](const ItemBodyPartModel& current_slot) {
+                            return current_slot.body_part_index == slot.body_part_index;
+                        });
+                });
+        });
+    }
+    m_item_ids.push_back(key);
+    return true;
+}
+
 EncumbranceSummary calculate_encumbrance(const Inventory& inventory,
                                           const ItemCatalog& catalog,
                                           std::int32_t strength,

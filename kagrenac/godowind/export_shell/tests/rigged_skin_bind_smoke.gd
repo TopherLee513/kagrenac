@@ -23,8 +23,8 @@ func _run() -> void:
 			_mesh_data("PartB", 1),
 		],
 		"skins": [
-			_skin_data(1),
-			_skin_data(1),
+			_skin_data(1, -1.0, -1.0),
+			_skin_data(1, -3.0, 1.0),
 		],
 		"materials": [],
 	}
@@ -39,13 +39,14 @@ func _run() -> void:
 		rig.free()
 		return
 	var skin := mesh_instance.get_skin()
-	if skin == null or skin.get_bind_count() != 1 or skin.get_bind_bone(0) != 1:
-		_fail("Per-shape skins were not merged onto their shared skeleton bone")
+	if skin == null or skin.get_bind_count() != 2 or skin.get_bind_bone(0) != 1 or skin.get_bind_bone(1) != 1:
+		_fail("Per-shape skin binds were not kept on their shared skeleton bone")
 		rig.free()
 		return
-	var bind_at_rest := skeleton.get_bone_global_rest(1) * skin.get_bind_pose(0)
-	if not bind_at_rest.is_equal_approx(Transform3D.IDENTITY):
-		_fail("Skin inverse bind does not cancel the baked model-root bone rest")
+	for bind_index in range(skin.get_bind_count()):
+		var bind_at_rest := skeleton.get_bone_global_rest(1) * skin.get_bind_pose(bind_index)
+		if not bind_at_rest.is_equal_approx(Transform3D.IDENTITY):
+			_fail("Per-shape skin inverse bind does not preserve the baked model-root rest pose")
 		rig.free()
 		return
 	var mesh := mesh_instance.get_mesh()
@@ -59,9 +60,10 @@ func _run() -> void:
 		_fail("Expected two triangles worth of four-weight skin indices")
 		rig.free()
 		return
-	for bone_index in bones:
-		if bone_index != 0:
-			_fail("A source skin influence was not remapped to the merged bind")
+	for i in range(bones.size()):
+		var expected_bind := 0 if i < 12 else 1
+		if bones[i] != expected_bind:
+			_fail("A source skin influence was not remapped to its shape bind")
 			rig.free()
 			return
 	var static_data: Dictionary = scene_data.duplicate(true)
@@ -95,10 +97,11 @@ func _mesh_data(mesh_name: String, skin_index: int) -> Dictionary:
 	}
 
 
-func _skin_data(bone_node: int) -> Dictionary:
+func _skin_data(bone_node: int, bind_y: float, skin_y: float) -> Dictionary:
 	return {
 		"skeleton_root": 0,
-		"bones": [{"node": bone_node}],
+		"transform": {"translation": [0.0, skin_y, 0.0]},
+		"bones": [{"node": bone_node, "bind_transform": {"translation": [0.0, bind_y, 0.0]}}],
 	}
 
 

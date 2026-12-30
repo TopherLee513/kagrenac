@@ -132,8 +132,10 @@ int main() {
     const auto body_parts = catalog.npc_body_parts("FIXTURE_NPC");
     if (body_parts.size() != 2 || body_parts[0].part != 1
         || body_parts[0].model_path != "meshes\\b_n_dark_elf_f_head_01.nif"
+        || body_parts[0].attachment_bone != "Head"
         || body_parts[1].part != 4
-        || body_parts[1].model_path != "meshes\\b_n_dark_elf_f_chest_01.nif")
+        || body_parts[1].model_path != "meshes\\b_n_dark_elf_f_chest_01.nif"
+        || body_parts[1].attachment_bone != "Groin")
         return 6;
     const auto player_body_parts = catalog.player_body_parts("DARK_ELF", true);
     const auto male_body_parts = catalog.player_body_parts("dark_elf", false);
@@ -243,11 +245,14 @@ int main() {
     const std::vector<std::string> explicitly_equipped{"fixture_robe"};
     const auto explicit_equipment_body = parsed_catalog.npc_body_parts(
         "fixture", &parsed_items, &explicitly_equipped);
-    if (explicit_equipment_body.size() != 4
+    if (explicit_equipment_body.size() != 5
         || explicit_equipment_body[0].model_path != R"(meshes\b_n_imperial_f_specific_head.nif)"
         || explicit_equipment_body[1].model_path != R"(meshes\b_n_imperial_f_specific_hair.nif)"
         || explicit_equipment_body[2].model_path != R"(meshes\b_n_imperial_f_skins.nif)"
-        || explicit_equipment_body[3].model_path != "meshes\\robe_female.nif")
+        || explicit_equipment_body[3].model_path != "meshes\\robe_female.nif"
+        || explicit_equipment_body[3].attachment_bone != "Left Hand"
+        || explicit_equipment_body[4].model_path != "meshes\\robe_female.nif"
+        || explicit_equipment_body[4].attachment_bone != "Right Hand")
         return 13;
 
     auto& creature = world.creatures.emplace_back();

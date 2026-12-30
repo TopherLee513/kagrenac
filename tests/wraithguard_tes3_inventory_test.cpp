@@ -39,6 +39,9 @@ int main() {
     cuirass.armor_type = 1;
     cuirass.armor_value = 18;
     cuirass.body_parts.push_back({3, "meshes/b/iron_cuirass_m.nif", "meshes/b/iron_cuirass_f.nif"});
+    auto& shirt = world.clothings.emplace_back();
+    shirt.editor_id = "linen_shirt";
+    shirt.body_parts.push_back({3, "meshes/b/linen_shirt_m.nif", "meshes/b/linen_shirt_f.nif"});
 
     ItemCatalog catalog;
     catalog.rebuild(world);
@@ -100,6 +103,26 @@ int main() {
     const auto actor_inventory = build_actor_inventory(actor, catalog, actor_diagnostics);
     if (actor_inventory.stacks().size() != 1 || actor_inventory.stacks().front().count != 2
         || actor_diagnostics.size() != 2) return 13;
+
+    Inventory equipment_inventory;
+    if (!equipment_inventory.add({"iron_cuirass", 1}, catalog, error)
+        || !equipment_inventory.add({"linen_shirt", 1}, catalog, error)
+        || !equipment_inventory.add({"iron_sword", 1}, catalog, error)
+        || !equipment_inventory.add({"potion_restore_health", 1}, catalog, error)) return 16;
+    Equipment equipment;
+    if (!equipment.set_item_equipped("IRON_CUIRASS", true, equipment_inventory, catalog, error)
+        || !equipment.is_equipped("iron_cuirass")) return 17;
+    if (!equipment.set_item_equipped("linen_shirt", true, equipment_inventory, catalog, error)
+        || equipment.is_equipped("iron_cuirass") || !equipment.is_equipped("linen_shirt")) return 18;
+    if (!equipment.set_item_equipped("iron_sword", true, equipment_inventory, catalog, error)
+        || !equipment.is_equipped("iron_sword")) return 19;
+    if (equipment.set_item_equipped("potion_restore_health", true,
+            equipment_inventory, catalog, error) || error.empty()) return 20;
+    Inventory empty_inventory;
+    if (equipment.set_item_equipped("iron_cuirass", true, empty_inventory, catalog, error)
+        || error.empty()) return 21;
+    if (!equipment.set_item_equipped("linen_shirt", false, equipment_inventory, catalog, error)
+        || equipment.is_equipped("linen_shirt") || !equipment.is_equipped("iron_sword")) return 22;
 
     keening::tes3::ContainerRecord container;
     container.organic = 1;
