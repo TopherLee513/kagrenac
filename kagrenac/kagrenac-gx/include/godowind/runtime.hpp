@@ -198,6 +198,8 @@ public:
     /** Play one TES3 sound record at a world position. */
     bool play_sound_effect(const godot::String& sound_id, const godot::Vector3& position);
     bool play_tes3_dialogue_voice(const godot::String& asset_path, const godot::Vector3& position);
+    void on_tes3_trigger_body_entered(godot::Node3D* body,
+        const godot::String& object_id, const godot::String& script_id);
     /** Play the next alternating TES3 bare-footstep sound record. */
     bool play_footstep(const godot::Vector3& position);
 

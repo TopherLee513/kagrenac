@@ -114,12 +114,12 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Verify dialogue condition selection against representative in-game topics and mod plugins
 - [ ] Supply live actor/player/global/quest values to dialogue selection and verify first-match response ordering against retail topics and mod plugins
 - [ ] Execute INFO result scripts and connect dialogue to the MWScript runtime; basic script fragments parse and item-count conditions can read player inventory, but result actions are not yet dispatched from dialogue
-- [ ] Build the full runtime conversation, persuasion, journal, and quest UI/behavior. Current in-progress slice: NPC activation displays the first filtered Greeting line, while AIDT Hello range (scaled by `iGreetDistanceMultiplier`) can trigger its authored local voice. Godot startup and changed-script parse checks pass; retail voice-path coverage remains unverified. INFO result scripts, topic menus, persuasion, and complete live filter context remain open.
+- [ ] Build the full runtime conversation, persuasion, journal, and quest UI/behavior. Current in-progress slice: NPC activation searches Greeting 0–9 in order for the first filtered text/voice, while AIDT Hello range (scaled by `iGreetDistanceMultiplier`) can trigger authored local voice. Godot startup and changed-script parse checks pass; retail voice-path coverage remains unverified. INFO result scripts, topic menus, persuasion, and complete live filter context remain open.
 
 ## Cell area triggers
 
 - [ ] Identify the TES3 representation used by placed invisible trigger volumes (including the Seyda Neen lighthouse ring trigger) from local CELL/ACTI/STAT references and scripts; preserve trigger identity, bounds, attached script, plugin provenance, and activation semantics.
-- [ ] Build enter/exit events from authored trigger bounds, filter player entry, and prevent repeated firing while the player remains inside. Support any script-driven one-shot/cooldown behavior from the attached MWScript instead of treating every scripted reference as a trigger.
+- [ ] Build enter/exit events from authored trigger bounds, filter player entry, and prevent repeated firing while the player remains inside. Prototype enter dispatch now covers script-bearing collision-marker and trigger-named references; exact retail bounds, idempotence, and attached MWScript timing still need verification.
 - [ ] Dispatch the supported MWScript event at the correct entry/exit timing and verify the Fargoth ring path from barrel item OnPCAdd through lighthouse trigger and door script.
 - [ ] Audit new-game and intro script timing so each CharGen screen appears at its authored story event; current coordinator starts after the intro video but still runs the full sequence together.
 

@@ -380,6 +380,12 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("play_sound_effect", "sound_id", "position"), &GodowindRuntime::play_sound_effect);
     ClassDB::bind_method(D_METHOD("play_tes3_dialogue_voice", "asset_path", "position"),
         &GodowindRuntime::play_tes3_dialogue_voice);
+    ClassDB::bind_method(D_METHOD("_on_tes3_trigger_body_entered", "body", "object_id", "script_id"),
+        &GodowindRuntime::on_tes3_trigger_body_entered);
+    ADD_SIGNAL(godot::MethodInfo("tes3_area_triggered",
+        godot::PropertyInfo(godot::Variant::OBJECT, "body", godot::PROPERTY_HINT_NODE_TYPE, "Node3D"),
+        godot::PropertyInfo(godot::Variant::STRING, "object_id"),
+        godot::PropertyInfo(godot::Variant::STRING, "script_id")));
     ClassDB::bind_method(D_METHOD("play_footstep", "position"), &GodowindRuntime::play_footstep);
 
     ClassDB::bind_method(D_METHOD("list_interior_cells"), &GodowindRuntime::list_interior_cells);
@@ -1990,6 +1996,11 @@ bool GodowindRuntime::play_tes3_dialogue_voice(const godot::String& asset_path_v
     player->connect("finished", godot::Callable(player, "queue_free"));
     player->play();
     return true;
+}
+
+void GodowindRuntime::on_tes3_trigger_body_entered(godot::Node3D* body,
+        const godot::String& object_id, const godot::String& script_id) {
+    if (body) emit_signal("tes3_area_triggered", body, object_id, script_id);
 }
 
 bool GodowindRuntime::play_footstep(const godot::Vector3& position) {

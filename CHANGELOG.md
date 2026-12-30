@@ -25,7 +25,8 @@ and the linked game and library checklists.
   directly from its texture BSA. Prefetch the requested cell's mesh bytes while
   the loading screen reports progress. Verification is in progress.
 
-- Start the staged Morrowind CharGen flow, open authored Greeting text when an NPC is activated, play available local Greeting voice assets, and use NPC AI Hello distances for proximity voice lines. Add desktop/touch sneak controls and a state badge; NPC hidden/seen perception remains unsupported.
+- Start the staged Morrowind CharGen flow, search Greeting 0–9 in order for NPC activation text and voice, and use NPC AI Hello distances for proximity voice lines. Add desktop/touch sneak controls and a state badge; NPC hidden/seen perception remains unsupported.
+- Add enter-volume dispatch for script-bearing TES3 collision markers and trigger-named references. Retail lighthouse bounds, event timing, and the complete ring quest chain still need local-game verification.
 
 - Build rigged TES3 NPC body-part meshes with Godot Skeleton3D/Skin data, attach
   matching text-keyed KF clips from `meshes/xbase_anim.kf`, and open resolved

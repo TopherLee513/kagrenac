@@ -262,6 +262,8 @@ func _ready() -> void:
 	runtime.name = "GodowindRuntime"
 	runtime.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(runtime)
+	if runtime.has_signal("tes3_area_triggered"):
+		runtime.connect("tes3_area_triggered", _on_tes3_area_triggered)
 	if OS.get_name() == "Android" and not runtime.configure_nif_schema_path(_nif_schema_loader.schema_path()):
 		push_error("Godowind could not configure the Sunder NIF schema path: %s" % runtime.get_last_error())
 	menu.set_runtime(runtime)
@@ -1841,7 +1843,7 @@ func _on_actor_interacted(actor: Dictionary) -> void:
 	var current_cell := _current_cell_node()
 	speaker["player_cell_id"] = str(current_cell.get_meta("kagrenac_cell", "")) \
 		if current_cell != null else ""
-	var responses: Array = runtime.call("get_tes3_dialogue_responses", "Greeting", speaker)
+	var responses := _tes3_greeting_responses(speaker)
 	var response_text := ""
 	var voice_path := ""
 	for entry in responses:
@@ -1860,6 +1862,22 @@ func _on_actor_interacted(actor: Dictionary) -> void:
 	_mwscript_dialog.popup_centered()
 	if not voice_path.is_empty() and runtime.has_method("play_tes3_dialogue_voice"):
 		runtime.call("play_tes3_dialogue_voice", voice_path, player.global_position)
+
+
+func _on_tes3_area_triggered(body: Node3D, object_id: String, script_id: String) -> void:
+	if body != player or not _on_foot or script_id.is_empty():
+		return
+	_tes3_script_runtime.dispatch(runtime, script_id, "OnActivate", object_id,
+		_gameplay_screens != null and _gameplay_screens.visible)
+
+
+func _tes3_greeting_responses(speaker: Dictionary) -> Array:
+	for index in range(10):
+		var topic_id := "Greeting %d" % index
+		var responses: Array = runtime.call("get_tes3_dialogue_responses", topic_id, speaker)
+		if not responses.is_empty():
+			return responses
+	return []
 
 
 func _update_actor_greetings(delta: float) -> void:
@@ -1900,7 +1918,7 @@ func _update_actor_greetings(delta: float) -> void:
 		speaker["player_race_id"] = str(player.get_meta("character_race", ""))
 		speaker["player_class_id"] = str(player.get_meta("character_class", ""))
 		speaker["player_cell_id"] = str(cell.get_meta("kagrenac_cell", ""))
-		var responses: Array = runtime.call("get_tes3_dialogue_responses", "Greeting", speaker)
+		var responses := _tes3_greeting_responses(speaker)
 		for entry in responses:
 			if entry is Dictionary and not str(entry.get("sound", "")).is_empty():
 				runtime.call("play_tes3_dialogue_voice", str(entry["sound"]), target.global_position)

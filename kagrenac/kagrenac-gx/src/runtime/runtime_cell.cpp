@@ -1261,6 +1261,39 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             else root->add_child(area);
             hit_target = area;
         }
+        const bool script_trigger_volume = !effective_script.empty()
+            && (collision_marker || object_key.find("trigger") != std::string::npos);
+        if (script_trigger_volume) {
+            auto* trigger = memnew(godot::Area3D);
+            trigger->set_name(std_to_gd(n + "_ScriptTrigger"));
+            trigger->set_transform(xf);
+            trigger->set_collision_layer(0);
+            trigger->set_collision_mask(1);
+            trigger->set_monitoring(true);
+            trigger->set_meta("kagrenac_script_trigger", true);
+            trigger->set_meta("kagrenac_object_id", std_to_gd(ref.object_id));
+            trigger->set_meta("kagrenac_script_id", std_to_gd(effective_script));
+            auto* trigger_shape = memnew(godot::CollisionShape3D);
+            trigger_shape->set_meta("kagrenac_debug_collision", true);
+            trigger_shape->set_visible(m_debug_mode);
+            godot::Ref<godot::BoxShape3D> shape;
+            shape.instantiate();
+            const godot::AABB bounds = mi->get_aabb();
+            if (!bounds.size.is_zero_approx()) {
+                shape->set_size(godot::Vector3(std::max(0.2f, bounds.size.x),
+                    std::max(0.2f, bounds.size.y), std::max(0.2f, bounds.size.z)));
+                trigger_shape->set_position(bounds.get_center());
+            } else {
+                shape->set_size(godot::Vector3(1.0f, 1.0f, 1.0f));
+                trigger_shape->set_position(godot::Vector3(0.0f, 0.5f, 0.0f));
+            }
+            trigger_shape->set_shape(shape);
+            trigger->add_child(trigger_shape);
+            trigger->connect("body_entered",
+                godot::Callable(this, "_on_tes3_trigger_body_entered").bind(
+                    std_to_gd(ref.object_id), std_to_gd(effective_script)));
+            root->add_child(trigger);
+        }
         if (selectable && hit_target) {
             // Layer 2 is reserved for deliberate HUD/crosshair targets. Keep
             // ordinary scenery, collision proxies, and editor markers on the
