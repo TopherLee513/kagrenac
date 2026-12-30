@@ -37,18 +37,21 @@ instances. The adapter rejected multiple skin instances and silently fell back
 to unskinned static geometry, which left skin-space vertices in the wrong pose.
 The adapter now merges those binds, maps every source skin's influence indices
 into one Godot Skin, and derives inverse binds in model-root space to match the
-baked vertices. Vanilla NIFs without skin binds retain the static body-part
-path. Unmarked inventory items are not drawn as worn gear. This is a
-source-level correction; vanilla and Better Bodies retail re-tests are still
-required before marking realization complete.
+baked vertices. Only NIFs explicitly classified as having no skin instances
+can use the static body-part path; failed skin builds now emit an actionable
+missing-asset diagnostic instead of drawing misplaced static geometry.
+Unmarked inventory items are not drawn as worn gear. This is a source-level
+correction; vanilla and Better Bodies retail re-tests are still required
+before marking realization complete.
 
 ### Synthetic adapter verification
 
 `export_shell/tests/rigged_skin_bind_smoke.gd` constructs two skinned shapes
 with separate source skin instances and one shared bone. It verifies that the
 adapter merges them to one Godot bind, remaps both shapes' vertex indices, and
-that the model-root bind pose remains identity. It passed on Godot 4.3 headless
-after the adapter rebuild. The `wraithguard_actor` and
+that the model-root bind pose remains identity. It also verifies that an
+unskinned fixture is explicitly identified as static. It passed on Godot 4.3
+headless after the adapter rebuild. The `wraithguard_actor` and
 `keening_tes3_load_order` CTest cases passed. This synthetic check does not
 replace visual inspection of vanilla Morrowind or Better Bodies actors.
 

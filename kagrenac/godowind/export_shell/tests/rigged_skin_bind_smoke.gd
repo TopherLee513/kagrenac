@@ -64,6 +64,17 @@ func _run() -> void:
 			_fail("A source skin influence was not remapped to the merged bind")
 			rig.free()
 			return
+	var static_data: Dictionary = scene_data.duplicate(true)
+	static_data["skins"] = []
+	for mesh_data in static_data["meshes"]:
+		mesh_data["skin"] = -1
+	var static_rig := builder.call("build_rigged_scene_json", JSON.stringify(static_data)) as Node3D
+	if static_rig != null or str(builder.call("last_error")) != "NIF contains no skin instances":
+		_fail("Unskinned vanilla BODY mesh was not distinguished from rig failure")
+		if static_rig != null:
+			static_rig.free()
+		rig.free()
+		return
 	print("Wraithguard Godot adapter merged per-shape skin binds and preserved bind pose")
 	rig.free()
 	quit(0)

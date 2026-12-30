@@ -482,7 +482,11 @@ godot::Node3D* AssetBuilder::build_rigged_scene(
     godot::Ref<godot::Skin> skin;
     auto mesh = build_mesh(scene, m_last_error, texture_loader, &skin);
     if (!mesh.is_valid() || !skin.is_valid()) {
-        if (m_last_error.empty()) m_last_error = "NIF has no supported skin instance";
+        if (m_last_error.empty()) m_last_error = "NIF rig construction failed";
+        return nullptr;
+    }
+    if (scene.skins.empty()) {
+        m_last_error = "NIF contains no skin instances";
         return nullptr;
     }
     if (skin->get_bind_count() == 0) {

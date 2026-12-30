@@ -452,19 +452,27 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         failed_meshes.emplace(key, std::move(failure));
         return {};
     };
-    const auto load_rigged_model = [&](const std::string& path, const std::string& object_id)
+    const auto load_rigged_model = [&](const std::string& path, const std::string& object_id,
+                                       std::string& failure)
         -> godot::Node3D* {
-        if (!builder.is_valid()) return nullptr;
+        failure.clear();
+        if (!builder.is_valid()) {
+            failure = "Wraithguard Godot adapter unavailable";
+            return nullptr;
+        }
         auto bytes = take_prefetched_asset_bytes(path);
         if (bytes.empty()) {
             auto stream = open_asset_stream(path);
             if (stream && stream->good()) bytes = stream->read_all();
         }
-        if (bytes.empty()) return nullptr;
+        if (bytes.empty()) {
+            failure = "Asset missing or unreadable";
+            return nullptr;
+        }
         godot::PackedByteArray gd_bytes;
         gd_bytes.resize(static_cast<int64_t>(bytes.size()));
         std::memcpy(gd_bytes.ptrw(), bytes.data(), bytes.size());
-        return builder->build_rigged_nif_bytes_with_textures(gd_bytes, std_to_gd(path),
+        auto* rig = builder->build_rigged_nif_bytes_with_textures(gd_bytes, std_to_gd(path),
             [&](const std::string& texture_path) {
                 auto prefetched = take_prefetched_asset_bytes(texture_path);
                 if (!prefetched.empty()) return prefetched;
@@ -474,6 +482,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                                   ", object " + object_id + ")");
                 return std::vector<uint8_t>{};
             });
+        if (!rig) failure = gd_to_std(builder->last_error());
+        return rig;
     };
     struct Inspection {
         std::string name;
@@ -744,8 +754,9 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         if (actor_uses_body_parts) {
             godot::PackedStringArray loaded_parts;
             for (const auto& body_part : resolved_reference.actor_body_parts) {
+                std::string rig_failure;
                 auto* rigged_part = load_rigged_model(body_part.model_path,
-                    ref.object_id + ":" + body_part.record_id);
+                    ref.object_id + ":" + body_part.record_id, rig_failure);
                 if (rigged_part) {
                     if (!actor_animation_loaded) {
                         actor_animation_loaded = true;
@@ -779,6 +790,15 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                     loaded_parts.push_back(std_to_gd(body_part.record_id));
                     actor_body_loaded = true;
                     ++streamed;
+                    continue;
+                }
+                // Static BODY meshes are valid for vanilla assets with no
+                // skin instances. A failed rigged NIF must never fall through
+                // to static rendering, which draws skin-space vertices in the
+                // wrong pose and recreates the ground-pile regression.
+                if (!rig_failure.empty() && rig_failure != "NIF contains no skin instances") {
+                    add_missing_asset("Rigged NPC body part " + body_part.record_id + " ("
+                        + body_part.model_path + ", " + rig_failure + ")");
                     continue;
                 }
                 auto part_mesh = load_mesh(body_part.model_path, ref.object_id + ":" + body_part.record_id);
