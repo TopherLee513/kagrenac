@@ -147,8 +147,16 @@ v0.1.5 rather than guessing from total load time:
   cache hits, and frame stalls where available.
 - [x] Build effective TES3 load-order indexes once after applying plugin layers;
   `RecordParser::parse_layer()` supports deferred indexing, and the TES3 parser
-  and GX load-order paths build indexes after the final plugin. The complete
-  `godot-desktop` target graph built successfully on 2026-12-30.
+  and GX load-order paths build indexes after the final plugin. Async load
+  results carry an index-ready flag so main-thread finish does not repeat the
+  worker's full-world pass; index construction is shown as its own loading
+  phase. TES3 dialogue fallback responses are also grouped by topic in one
+  INFO pass. On the local Morrowind install, the dialogue catalog then built
+  in 0.34 seconds; the full three-plugin load order completed in 125.6 seconds
+  and the tested interior cell in 162.5 seconds in this local `-O0` build.
+  This is a single headless retail-data run, not the full cold/warm desktop and
+  Android profiling requested below. The complete `godot-desktop` target graph
+  built successfully on 2026-12-30.
 - [ ] Parse each unique NIF once into Sunder's portable scene result, then reuse
   that result for visible mesh generation, collision, and later actor/resource
   work. Key cache entries by game, normalized asset path, source provenance or

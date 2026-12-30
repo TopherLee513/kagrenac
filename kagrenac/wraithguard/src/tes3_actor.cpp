@@ -135,12 +135,45 @@ void CharacterCatalog::rebuild(const keening::tes3::WorldData& world) {
     index_records(world.birthsigns, m_birthsigns);
     m_body_parts.clear();
     m_body_parts_by_id.clear();
+    m_male_body_parts_by_race.clear();
+    m_female_body_parts_by_race.clear();
     m_body_parts.reserve(world.body_parts.size());
     m_body_parts_by_id.reserve(world.body_parts.size());
+    m_male_body_parts_by_race.reserve(world.races.size() * 2);
+    m_female_body_parts_by_race.reserve(world.races.size() * 2);
     for (const auto& body_part : world.body_parts) {
         m_body_parts.push_back(&body_part);
         if (!body_part.editor_id.empty())
             m_body_parts_by_id[folded(body_part.editor_id)] = &body_part;
+    }
+
+    // Body-part selection is queried once for every placed NPC. Precompute
+    // each race/gender's latest BODY record per slot so load-order resolution
+    // does not rescan every BODY record for every actor.
+    for (const auto& race : world.races) {
+        const std::string race_id = compact(race.editor_id);
+        const std::string race_name = compact(race.display_name);
+        if (race_id.empty() && race_name.empty()) continue;
+        auto& male = m_male_body_parts_by_race[race_id];
+        auto& female = m_female_body_parts_by_race[race_id];
+        auto& male_by_name = m_male_body_parts_by_race[race_name];
+        auto& female_by_name = m_female_body_parts_by_race[race_name];
+        for (const auto* body : m_body_parts) {
+            if (!body || body->part_type != 0 || body->vampire != 0 || body->model_path.empty()) continue;
+            const std::string part_race = compact(body->race_name);
+            const std::string part_id = compact(body->editor_id);
+            if (!((!part_race.empty() && (part_race == race_id || part_race == race_name))
+                || (!race_id.empty() && part_id.find(race_id) != std::string::npos))) continue;
+            const ActorBodyPart selected{body->part, body->editor_id, body->model_path};
+            if (has_gender_token(body->editor_id, false)) {
+                male[body->part] = selected;
+                male_by_name[body->part] = selected;
+            }
+            if (has_gender_token(body->editor_id, true)) {
+                female[body->part] = selected;
+                female_by_name[body->part] = selected;
+            }
+        }
     }
     m_skills.clear();
     for (const auto& skill : world.skills) m_skills[skill.index] = &skill;
@@ -252,19 +285,24 @@ std::vector<ActorBodyPart> CharacterCatalog::player_body_parts(std::string_view 
     if (race_id.empty() && race_name.empty()) return {};
 
     std::map<std::uint8_t, ActorBodyPart> selected;
-    for (const auto* body : m_body_parts) {
-        if (!body || body->part_type != 0 || body->vampire != 0 || body->model_path.empty()) continue;
-        if (!has_gender_token(body->editor_id, female)) continue;
+    if (race) {
+        const auto& index = female ? m_female_body_parts_by_race : m_male_body_parts_by_race;
+        const auto found = index.find(race_id);
+        if (found != index.end()) selected = found->second;
+    } else {
+        // Preserve the previous fallback for callers that provide a race token
+        // not represented by an effective RACE record.
+        for (const auto* body : m_body_parts) {
+            if (!body || body->part_type != 0 || body->vampire != 0 || body->model_path.empty()) continue;
+            if (!has_gender_token(body->editor_id, female)) continue;
 
-        const std::string part_race = compact(body->race_name);
-        const std::string part_id = compact(body->editor_id);
-        const bool race_matches = (!part_race.empty() && (part_race == race_id || part_race == race_name))
-            || (!race_id.empty() && part_id.find(race_id) != std::string::npos);
-        if (!race_matches) continue;
-
-        // Later plugin layers are appended after masters, so assigning by part
-        // keeps the effective, latest matching model for each body slot.
-        selected[body->part] = {body->part, body->editor_id, body->model_path};
+            const std::string part_race = compact(body->race_name);
+            const std::string part_id = compact(body->editor_id);
+            const bool race_matches = (!part_race.empty() && (part_race == race_id || part_race == race_name))
+                || (!race_id.empty() && part_id.find(race_id) != std::string::npos);
+            if (!race_matches) continue;
+            selected[body->part] = {body->part, body->editor_id, body->model_path};
+        }
     }
 
     std::vector<ActorBodyPart> result;

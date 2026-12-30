@@ -10,6 +10,7 @@
 #include "keening/core/types.hpp"
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace keening::tes3 {
@@ -138,16 +139,16 @@ struct WorldData {
     std::vector<SoundGeneratorRecord> sound_generators;
     
     // Lookup maps
-    std::map<std::string, LandRecord*> lands_by_grid;
-    std::map<std::string, CellRecord*> cells_by_name;
-    std::map<std::string, StaticRecord*> statics_by_id;
-    std::map<std::string, NPCRecord*> npcs_by_id;
-    std::map<std::string, WeaponRecord*> weapons_by_id;
-    std::map<std::string, ArmorRecord*> armors_by_id;
-    std::map<std::string, CreatureRecord*> creatures_by_id;
-    std::map<std::string, ContainerRecord*> containers_by_id;
-    std::map<std::string, DoorRecord*> doors_by_id;
-    std::map<std::string, ScriptRecord*> scripts_by_id;
+    std::unordered_map<std::string, LandRecord*> lands_by_grid;
+    std::unordered_map<std::string, CellRecord*> cells_by_name;
+    std::unordered_map<std::string, StaticRecord*> statics_by_id;
+    std::unordered_map<std::string, NPCRecord*> npcs_by_id;
+    std::unordered_map<std::string, WeaponRecord*> weapons_by_id;
+    std::unordered_map<std::string, ArmorRecord*> armors_by_id;
+    std::unordered_map<std::string, CreatureRecord*> creatures_by_id;
+    std::unordered_map<std::string, ContainerRecord*> containers_by_id;
+    std::unordered_map<std::string, DoorRecord*> doors_by_id;
+    std::unordered_map<std::string, ScriptRecord*> scripts_by_id;
     std::map<std::string, std::vector<CellReference*>> refs_by_object;
     
     // Counts

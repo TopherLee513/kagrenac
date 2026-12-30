@@ -10,7 +10,10 @@ and the linked game and library checklists.
 
 - Add a separate beta launcher scene based on the supplied Godowind design. It uses signals for game, path, plugin, and launch events and calls Godowind GX to scan plugin headers and asynchronously load selected plugin data. The existing launcher remains active.
 - Build TES3 load-order indexes once after all plugin layers have been parsed, avoiding repeated full-world index passes for each selected plugin.
-- Assemble vanilla NPC body parts first, leave carried-but-unmarked gear unequipped, and support optional multi-skin NIFs such as Better Bodies by merging per-shape binds into one Godot rig. Failed skinned rigs now report diagnostics instead of falling back to misplaced static geometry. Synthetic checks and the desktop build pass; a retail visual re-test is pending.
+- Assemble vanilla NPC body parts first, leave carried-but-unmarked gear unequipped, and support optional multi-skin NIFs such as Better Bodies by merging per-shape binds into one Godot rig. Failed skinned rigs now report diagnostics instead of falling back to misplaced static geometry. Synthetic checks and headless vanilla/Better Bodies retail-data checks pass; visual inspection remains pending.
+- Avoid rebuilding effective TES3 indexes a second time after asynchronous load workers finish; the loading phase now reports its final index pass explicitly.
+- Allow intro videos to be skipped by touch press, mouse click, Enter, Escape, or controller Start; route these inputs through the same video-queue advance path.
+- Index TES3 dialogue INFO records by topic once before constructing the dialogue catalog, removing the per-topic full INFO scan when parsed DIAL records have no linked INFO list.
 - Run TES4-family starting-cell plugin parsing and archive indexing on a worker
   so the loading screen continues to update after skipping the intro. Limit
   starting-cell archive mounts to the base game and selected plugin archives,

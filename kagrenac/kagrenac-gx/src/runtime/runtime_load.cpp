@@ -5,6 +5,7 @@
 #include <keening/tes3/record_parser.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <exception>
 #include <filesystem>
@@ -130,8 +131,14 @@ bool GodowindRuntime::start_load_game_async(const godot::PackedStringArray& sele
                 ++result->loaded_plugins;
                 m_world_load_current.store(static_cast<int>(index + 1));
             }
-            if (result->error.empty() && result->loaded_plugins > 0)
+            if (result->error.empty() && result->loaded_plugins > 0) {
+                {
+                    const std::lock_guard<std::mutex> lock(m_world_load_mutex);
+                    m_world_load_item = "Building final TES3 indexes";
+                }
                 keening::tes3::RecordParser::build_indexes(result->world);
+                result->indexes_ready = true;
+            }
         } catch (const std::exception& error) {
             result->error = std::string("TES3 worker failed: ") + error.what();
         } catch (...) {
@@ -197,6 +204,7 @@ bool GodowindRuntime::finish_load_game_async() {
     m_world = std::move(result->world);
     m_plugin_load_order = std::move(result->plugin_load_order);
     m_plugin_path = std::move(result->plugin_path);
+    const auto finish_start = std::chrono::steady_clock::now();
     if (result->from_baked_cache) {
         const auto baked_order = m_plugin_load_order;
         godot::PackedStringArray archive_plugins;
@@ -210,10 +218,40 @@ bool GodowindRuntime::finish_load_game_async() {
     } else {
         mount_all_bsas();
     }
-    keening::tes3::RecordParser::build_indexes(m_world);
+    if (m_debug_mode) {
+        const auto elapsed = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - finish_start).count();
+        godot::UtilityFunctions::print("GodowindRuntime: TES3 archive mount seconds=", elapsed);
+    }
+    auto phase_start = std::chrono::steady_clock::now();
+    if (!result->indexes_ready)
+        keening::tes3::RecordParser::build_indexes(m_world);
+    if (m_debug_mode) {
+        const auto elapsed = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - phase_start).count();
+        godot::UtilityFunctions::print("GodowindRuntime: TES3 final index seconds=", elapsed);
+    }
+    phase_start = std::chrono::steady_clock::now();
     m_model_index.rebuild(m_world);
+    if (m_debug_mode) {
+        const auto elapsed = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - phase_start).count();
+        godot::UtilityFunctions::print("GodowindRuntime: Wraithguard model index seconds=", elapsed);
+    }
+    phase_start = std::chrono::steady_clock::now();
     m_tes3_item_catalog.rebuild(m_world);
+    if (m_debug_mode) {
+        const auto elapsed = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - phase_start).count();
+        godot::UtilityFunctions::print("GodowindRuntime: Wraithguard item catalog seconds=", elapsed);
+    }
+    phase_start = std::chrono::steady_clock::now();
     m_tes3_dialogue_catalog.rebuild(m_world);
+    if (m_debug_mode) {
+        const auto elapsed = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - phase_start).count();
+        godot::UtilityFunctions::print("GodowindRuntime: Wraithguard dialogue catalog seconds=", elapsed);
+    }
     if (m_bsas.empty()) mount_all_bsas();
     m_world_loaded = true;
     m_last_error.clear();

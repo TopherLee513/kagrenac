@@ -310,6 +310,20 @@ void RecordParser::build_indexes(WorldData& world) {
     world.doors_by_id.clear();
     world.scripts_by_id.clear();
 
+    // These tables are lookup-only indexes. Reserve the final effective
+    // record counts before insertion to avoid repeated bucket reallocations
+    // and rehashing on large Morrowind load orders.
+    world.lands_by_grid.reserve(world.lands.size());
+    world.cells_by_name.reserve(world.cells.size());
+    world.statics_by_id.reserve(world.statics.size());
+    world.npcs_by_id.reserve(world.npcs.size());
+    world.weapons_by_id.reserve(world.weapons.size());
+    world.armors_by_id.reserve(world.armors.size());
+    world.creatures_by_id.reserve(world.creatures.size());
+    world.containers_by_id.reserve(world.containers.size());
+    world.doors_by_id.reserve(world.doors.size());
+    world.scripts_by_id.reserve(world.scripts.size());
+
     const auto folded_id = [](std::string value) {
         std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
             return static_cast<char>(std::tolower(c));
@@ -326,6 +340,8 @@ void RecordParser::build_indexes(WorldData& world) {
     }
     std::unordered_map<std::string, size_t> dialogue_by_id;
     std::unordered_map<std::string, size_t> quest_by_id;
+    dialogue_by_id.reserve(world.dialogues.size());
+    quest_by_id.reserve(world.quests.size());
     for (size_t i = 0; i < world.dialogues.size(); ++i)
         dialogue_by_id[folded_id(world.dialogues[i].editor_id)] = i;
     for (size_t i = 0; i < world.quests.size(); ++i)

@@ -331,6 +331,7 @@ private:
         std::string error;
         int loaded_plugins = 0;
         bool from_baked_cache = false;
+        bool indexes_ready = false;
     };
 
     struct TES4CellLoadResult {

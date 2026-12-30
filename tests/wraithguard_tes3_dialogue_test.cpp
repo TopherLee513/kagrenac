@@ -83,6 +83,16 @@ int main() {
     assert(catalog.first_response_for_speaker("Greetings", context) == low_disposition_candidates.front());
     assert(catalog.first_response_for_speaker("Missing topic", context) == nullptr);
 
+    // Parsed DIAL records can lack linked INFO indices. The catalog fallback
+    // must still retain matching INFO records in source order.
+    topic.info_indices.clear();
+    context.disposition = 60;
+    catalog.rebuild(world);
+    const auto fallback_candidates = catalog.responses_for_speaker("Greetings", context);
+    assert(fallback_candidates.size() == 2);
+    assert(fallback_candidates[0] == &world.dialogue_infos[0]);
+    assert(fallback_candidates[1] == &world.dialogue_infos[2]);
+
     keening::tes3::DialogueInfoRecord result_response;
     result_response.info_id = "response_gives_key";
     result_response.result_script = "Journal \"main_quest\" 20\n"

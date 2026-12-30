@@ -128,6 +128,15 @@ void DialogueCatalog::rebuild(const keening::tes3::WorldData& world) {
     m_topics.reserve(world.dialogues.size());
     m_responses.reserve(world.dialogues.size());
 
+    // Build one source-order fallback index for unlinked DIAL records. The old
+    // fallback scanned every INFO for every DIAL without info_indices, which
+    // made retail catalog construction quadratic on topics with no link list.
+    std::unordered_map<std::string,
+        std::vector<const keening::tes3::DialogueInfoRecord*>> responses_by_topic;
+    responses_by_topic.reserve(world.dialogues.size());
+    for (const auto& info : world.dialogue_infos)
+        responses_by_topic[fold_id(info.topic_id)].push_back(&info);
+
     for (const auto& dialogue : world.dialogues) {
         const std::string key = fold_id(dialogue.topic_id.empty()
             ? dialogue.editor_id : dialogue.topic_id);
@@ -146,11 +155,9 @@ void DialogueCatalog::rebuild(const keening::tes3::WorldData& world) {
         }
 
         // Selective parsing may not run the full parser's DIAL/INFO link pass.
-        // In that case, reconstruct the topic's response view from parsed INFO
-        // topic IDs while preserving their original vector order.
-        for (const auto& info : world.dialogue_infos) {
-            if (fold_id(info.topic_id) == key) responses_for_topic.push_back(&info);
-        }
+        // Use the single-pass topic index while preserving original INFO order.
+        const auto found = responses_by_topic.find(key);
+        if (found != responses_by_topic.end()) responses_for_topic = found->second;
     }
 }
 

@@ -40,9 +40,13 @@ into one Godot Skin, and derives inverse binds in model-root space to match the
 baked vertices. Only NIFs explicitly classified as having no skin instances
 can use the static body-part path; failed skin builds now emit an actionable
 missing-asset diagnostic instead of drawing misplaced static geometry.
-Unmarked inventory items are not drawn as worn gear. This is a source-level
-correction; vanilla and Better Bodies retail re-tests are still required
-before marking realization complete.
+Unmarked inventory items are not drawn as worn gear. Headless runtime checks
+against the local retail install now stream the Census and Excise Office with
+vanilla plugins (3 actors, 6 skinned meshes, 33 static head/hair/part meshes,
+no missing meshes) and with Better Bodies enabled (3 actors, 6 skinned meshes,
+6 remaining static head/hair meshes, no missing meshes). This confirms both
+load-order variants reach the runtime renderer, but bounds/count inspection
+does not replace visual inspection or animation playback verification.
 
 ### Synthetic adapter verification
 
@@ -54,6 +58,21 @@ unskinned fixture is explicitly identified as static. It passed on Godot 4.3
 headless after the adapter rebuild. The `wraithguard_actor` and
 `keening_tes3_load_order` CTest cases passed. This synthetic check does not
 replace visual inspection of vanilla Morrowind or Better Bodies actors.
+
+### Retail-data runtime verification
+
+On 2026-12-30, a headless Godowind 4.3 run loaded Morrowind.esm, Tribunal.esm,
+and Bloodmoon.esm from the local install, then streamed the Census and Excise
+Office. The effective load order completed in 125.617 seconds and the cell in
+162.492 seconds in the local `-O0` build. The three NPCs produced six skinned
+mesh nodes and 33 static body-part nodes, with no missing meshes. A separate
+run with Better Bodies.esp appended to the selected load order produced three
+actors, six skinned mesh nodes, six static head/hair nodes, and no missing
+meshes. These are headless scene-tree and bounds checks; the stall-prone local
+build configuration and lack of visual inspection limit what they prove.
+The latest repeat with Better Bodies completed load-order construction in
+284.7 seconds but hit its 360-second cap during cell streaming, so it did not
+produce a second NPC count; the earlier completed run remains the BB evidence.
 
 ## Implementation gates
 

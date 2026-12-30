@@ -104,6 +104,13 @@ The owning snapshot change was built as part of the complete desktop
   indices, and builds inverse binds in baked model-root space. A synthetic
   Godot 4.3 adapter smoke passed, as did `wraithguard_actor`. Real vanilla
   Morrowind and optional Better Bodies visual checks remain open.
+- Retail-data profiling exposed a quadratic TES3 dialogue fallback: each DIAL
+  without linked INFO indices scanned the full 29,811-record INFO list. The
+  fallback now uses a source-order topic index. In a headless Morrowind,
+  Tribunal, and Bloodmoon run, catalog creation took 0.34 seconds, total plugin
+  load order 125.6 seconds, and the Census Office cell 162.5 seconds in the
+  local `-O0` build. This single run is not the required cold/warm desktop and
+  Android profile.
 - TES4 plugin/header/archive preparation is asynchronous and mounted BSA count
   dropped from 17 to 4 in the installed Oblivion smoke. The user-observed
   synchronous cell realization path still needs a measured retail run before

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -153,6 +154,9 @@ private:
     IdIndex<keening::tes3::BirthsignRecord> m_birthsigns;
     std::vector<const keening::tes3::BodyPartRecord*> m_body_parts;
     std::unordered_map<std::string, const keening::tes3::BodyPartRecord*> m_body_parts_by_id;
+    using BodyPartsBySlot = std::map<std::uint8_t, ActorBodyPart>;
+    std::unordered_map<std::string, BodyPartsBySlot> m_male_body_parts_by_race;
+    std::unordered_map<std::string, BodyPartsBySlot> m_female_body_parts_by_race;
     std::unordered_map<std::int32_t, const keening::tes3::SkillRecord*> m_skills;
 };
 

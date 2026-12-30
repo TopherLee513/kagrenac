@@ -2405,7 +2405,7 @@ func _build_video() -> void:
 	video_view.add_child(video_player)
 	video_view.add_child(video_art)
 	var skip := Label.new()
-	skip.text = "Click, Enter, or Esc skips"
+	skip.text = "Tap or hold, Enter, Esc, or controller Start skips"
 	skip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	skip.offset_top = -36
@@ -2698,6 +2698,20 @@ func _sync_look_from_camera() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _playing_video:
+		var skip_pressed := event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept")
+		if event is InputEventScreenTouch:
+			skip_pressed = (event as InputEventScreenTouch).pressed
+		elif event is InputEventMouseButton:
+			var mouse_event := event as InputEventMouseButton
+			skip_pressed = mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT
+		elif event is InputEventJoypadButton:
+			var joy_event := event as InputEventJoypadButton
+			skip_pressed = joy_event.pressed and joy_event.button_index == JOY_BUTTON_START
+		if skip_pressed:
+			_skip_video()
+			get_viewport().set_input_as_handled()
+			return
 	if _is_pause_event(event):
 		if _gameplay_screens != null and _gameplay_screens.visible:
 			_close_gameplay_screen()
