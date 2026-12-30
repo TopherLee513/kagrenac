@@ -118,7 +118,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 
 ## Cell area triggers
 
-- [ ] Identify the TES3 representation used by placed invisible trigger volumes (including the Seyda Neen lighthouse ring trigger) from local CELL/ACTI/STAT references and scripts; preserve trigger identity, bounds, attached script, plugin provenance, and activation semantics.
+- [ ] Identify the TES3 representation used by placed invisible trigger volumes (including the Seyda Neen lighthouse ring trigger) from local CELL/ACTI/STAT references and scripts; preserve trigger identity, bounds, attached script, plugin provenance, and activation semantics. Local Morrowind.esm inspection confirmed `CharGenCollision - extra` is an ACTI using `EditorMarker_box_01.NIF` with `CharGenDisable`, and that these references appear in Seyda Neen. The lighthouse-specific reference/script is still being identified.
 - [ ] Build enter/exit events from authored trigger bounds, filter player entry, and prevent repeated firing while the player remains inside. Prototype enter dispatch now covers script-bearing collision-marker and trigger-named references; exact retail bounds, idempotence, and attached MWScript timing still need verification.
 - [ ] Dispatch the supported MWScript event at the correct entry/exit timing and verify the Fargoth ring path from barrel item OnPCAdd through lighthouse trigger and door script.
 - [ ] Audit new-game and intro script timing so each CharGen screen appears at its authored story event; current coordinator starts after the intro video but still runs the full sequence together.
