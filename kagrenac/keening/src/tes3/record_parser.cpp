@@ -108,11 +108,12 @@ bool RecordParser::parse_load_order(const std::vector<std::string>& plugin_paths
             if (error) *error = path + ": expected a TES3 plugin";
             return false;
         }
-        if (!parse_layer(reader, world)) {
+        if (!parse_layer(reader, world, false)) {
             if (error) *error = path + ": TES3 semantic record parsing failed";
             return false;
         }
     }
+    build_indexes(world);
     if (error) error->clear();
     return true;
 }
@@ -263,7 +264,7 @@ static void merge_layer_cells(WorldData& world, size_t first, const ESMReader& r
     }
 }
 
-bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
+bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world, bool rebuild_indexes) {
     // Retain the raw plugin records and merge the semantic CELL view.
     if (world.raw_header_record.type.empty()) {
         world.raw_header_record = reader.get_header_record();
@@ -284,7 +285,7 @@ bool RecordParser::parse_layer(const ESMReader& reader, WorldData& world) {
     const size_t first_cell = world.cells.size();
     const bool ok = tes3_record_registry().dispatch_all(reader.get_records(), ctx);
     merge_layer_cells(world, first_cell, reader);
-    build_indexes(world);
+    if (rebuild_indexes) build_indexes(world);
     world.total_objects = world.statics.size() + world.containers.size() +
                           world.doors.size() + world.activators.size() + world.lights.size();
     world.total_items = world.weapons.size() + world.armors.size() + world.clothings.size() +

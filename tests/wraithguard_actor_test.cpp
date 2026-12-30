@@ -222,9 +222,8 @@ int main() {
         || parsed_body[2].model_path != R"(meshes\b_n_imperial_f_skins.nif)")
         return 10;
 
-    // NPC_ NPCO does not encode an explicit equipped bit, but armor/clothing
-    // records supply gendered slot meshes. The NPC appearance resolves those
-    // inventory outfit entries into slot overrides for the runtime adapter.
+    // NPC_ NPCO records possessions without a worn/equipped bit. Keep those
+    // items out of the visible body until runtime equipment state is explicit.
     parsed_actor_world.npcs.front().inventory.emplace_back("fixture_armor", 1);
     auto& fixture_armor = parsed_actor_world.armors.emplace_back();
     fixture_armor.editor_id = "fixture_armor";
@@ -236,11 +235,10 @@ int main() {
     ItemCatalog parsed_items;
     parsed_items.rebuild(parsed_actor_world);
     const auto equipped_body = parsed_catalog.npc_body_parts("fixture", &parsed_items);
-    if (equipped_body.size() != 4
+    if (equipped_body.size() != 3
         || equipped_body[0].model_path != R"(meshes\b_n_imperial_f_specific_head.nif)"
         || equipped_body[1].model_path != R"(meshes\b_n_imperial_f_specific_hair.nif)"
-        || equipped_body[2].model_path != "meshes\\armor_female.nif"
-        || equipped_body[3].model_path != "meshes\\robe_female.nif")
+        || equipped_body[2].model_path != R"(meshes\b_n_imperial_f_skins.nif)")
         return 12;
     const std::vector<std::string> explicitly_equipped{"fixture_robe"};
     const auto explicit_equipment_body = parsed_catalog.npc_body_parts(

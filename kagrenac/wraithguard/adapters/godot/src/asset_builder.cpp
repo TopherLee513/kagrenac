@@ -47,6 +47,8 @@ void AssetBuilder::_bind_methods() {
     godot::ClassDB::bind_method(godot::D_METHOD("last_error"), &AssetBuilder::last_error);
     godot::ClassDB::bind_method(godot::D_METHOD("build_scene_json", "json_text"), &AssetBuilder::build_scene_json);
     godot::ClassDB::bind_method(godot::D_METHOD("build_scene_json_file", "path"), &AssetBuilder::build_scene_json_file);
+    godot::ClassDB::bind_method(godot::D_METHOD("build_rigged_scene_json", "json_text"),
+        &AssetBuilder::build_rigged_scene_json);
 }
 
 godot::String AssetBuilder::last_error() const { return godot::String(m_last_error.c_str()); }
@@ -60,20 +62,6 @@ static godot::Transform3D scene_node_transform(const sunder::scene::Node& n) {
 }
 
 static godot::Vector3 nif_point_to_godot(const godot::Vector3& nif);
-
-static godot::Transform3D nif_transform_to_godot(const sunder::scene::Transform& source) {
-    const godot::Basis source_basis(
-        godot::Vector3(source.rotation[0], source.rotation[3], source.rotation[6]),
-        godot::Vector3(source.rotation[1], source.rotation[4], source.rotation[7]),
-        godot::Vector3(source.rotation[2], source.rotation[5], source.rotation[8]));
-    const godot::Basis axis_map(godot::Vector3(1, 0, 0),
-                                godot::Vector3(0, 0, -1),
-                                godot::Vector3(0, 1, 0));
-    const godot::Basis converted = axis_map * source_basis * axis_map.inverse();
-    const godot::Vector3 translated = nif_point_to_godot(godot::Vector3(
-        source.translation[0], source.translation[1], source.translation[2]));
-    return {converted.scaled(godot::Vector3(source.scale, source.scale, source.scale)), translated};
-}
 
 static godot::Transform3D nif_node_transform_to_godot(const sunder::scene::Node& source) {
     godot::Transform3D transform = scene_node_transform(source);
@@ -206,6 +194,49 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         return t;
     };
 
+    godot::Ref<godot::Skin> combined_skin;
+    std::vector<std::vector<int32_t>> skin_bind_indices;
+    if (out_skin) {
+        combined_skin.instantiate();
+        skin_bind_indices.resize(scene.skins.size());
+        std::unordered_map<int32_t, int32_t> bind_by_node;
+        const godot::Basis axis_map(godot::Vector3(1, 0, 0),
+                                    godot::Vector3(0, 0, -1),
+                                    godot::Vector3(0, 1, 0));
+        for (size_t skin_index = 0; skin_index < scene.skins.size(); ++skin_index) {
+            const auto& source_skin = scene.skins[skin_index];
+            auto& remap = skin_bind_indices[skin_index];
+            remap.reserve(source_skin.bones.size());
+            for (const auto& bone : source_skin.bones) {
+                if (bone.node < 0 || static_cast<size_t>(bone.node) >= scene.nodes.size()) {
+                    error = "NIF skin references a missing skeleton bone";
+                    return {};
+                }
+                const auto found = bind_by_node.find(bone.node);
+                if (found != bind_by_node.end()) {
+                    remap.push_back(found->second);
+                    continue;
+                }
+
+                // Mesh vertices are baked into model-root space below. Use
+                // that same space for every bind, even when the source NIF
+                // stores one NiSkinInstance per shape with its own bone order.
+                godot::Transform3D bone_bind = global_for(bone.node);
+                bone_bind.basis = axis_map * bone_bind.basis * axis_map.inverse();
+                bone_bind.origin = nif_point_to_godot(bone_bind.origin);
+                const float determinant = bone_bind.basis.determinant();
+                if (!std::isfinite(determinant) || std::abs(determinant) < 0.000001f) {
+                    error = "NIF skin bone has a singular bind-pose transform";
+                    return {};
+                }
+                const int32_t bind_index = combined_skin->get_bind_count();
+                combined_skin->add_bind(bone.node, bone_bind.affine_inverse());
+                bind_by_node.emplace(bone.node, bind_index);
+                remap.push_back(bind_index);
+            }
+        }
+    }
+
     godot::PackedVector3Array collision_faces;
     const bool has_collision_object = std::any_of(scene.nodes.begin(), scene.nodes.end(),
         [](const sunder::scene::Node& node) { return node.has_collision_object; });
@@ -257,7 +288,9 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         }
         int material_key = src.material;
         if (material_key < 0 || static_cast<size_t>(material_key) >= materials.size()) material_key = -1;
-        const int skin_key = out_skin ? src.skin : -1;
+        const bool has_skin = out_skin && src.skin >= 0
+            && static_cast<size_t>(src.skin) < skin_bind_indices.size();
+        const int skin_key = has_skin ? 0 : -1;
         auto key = std::make_pair(material_key, skin_key);
         if (static_cast<int>(batches.size()) >= k_max_surfaces && !batches.count(key)) {
             if (!out_skin) {
@@ -297,19 +330,22 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
                 std::vector<sunder::scene::SkinInfluence> influences;
                 if (static_cast<size_t>(i) < src.skin_weights.size())
                     influences = src.skin_weights[static_cast<size_t>(i)];
+                const auto& remap = skin_bind_indices[static_cast<size_t>(src.skin)];
+                std::erase_if(influences, [&remap](const auto& influence) {
+                    return influence.bone >= remap.size() || !std::isfinite(influence.weight)
+                        || influence.weight <= 0.0f;
+                });
                 std::stable_sort(influences.begin(), influences.end(), [](const auto& a, const auto& b) {
                     return a.weight > b.weight;
                 });
                 if (influences.size() > 4) influences.resize(4);
                 float total_weight = 0.0f;
-                for (const auto& influence : influences)
-                    if (std::isfinite(influence.weight) && influence.weight > 0.0f)
-                        total_weight += influence.weight;
+                for (const auto& influence : influences) total_weight += influence.weight;
                 for (size_t slot = 0; slot < 4; ++slot) {
                     if (slot < influences.size() && total_weight > 0.0f) {
                         const auto& influence = influences[slot];
-                        batch.bones.push_back(static_cast<int32_t>(influence.bone));
-                        batch.weights.push_back(std::max(0.0f, influence.weight) / total_weight);
+                        batch.bones.push_back(remap[influence.bone]);
+                        batch.weights.push_back(influence.weight / total_weight);
                     } else {
                         batch.bones.push_back(0);
                         batch.weights.push_back(0.0f);
@@ -378,38 +414,7 @@ static godot::Ref<godot::ArrayMesh> build_mesh(
         return {};
     }
     if (out_skin) {
-        std::set<int> skin_indices;
-        for (const auto& [key, batch] : batches) {
-            (void)batch;
-            if (key.second >= 0) skin_indices.insert(key.second);
-        }
-        if (skin_indices.size() > 1) {
-            error = "NIF uses multiple independent skin instances; actor rig assembly requires one shared rig";
-            return {};
-        }
-        if (!skin_indices.empty()) {
-            const int index = *skin_indices.begin();
-            if (static_cast<size_t>(index) >= scene.skins.size()) {
-                error = "NIF mesh references a missing skin description";
-                return {};
-            }
-            const auto& source_skin = scene.skins[static_cast<size_t>(index)];
-            godot::Ref<godot::Skin> skin;
-            skin.instantiate();
-            for (const auto& bone : source_skin.bones) {
-                if (bone.node < 0 || static_cast<size_t>(bone.node) >= scene.nodes.size()) {
-                    error = "NIF skin references a missing skeleton bone";
-                    return {};
-                }
-                // NiSkinData stores skin-to-bone followed by root-parent-to-skin.
-                // Vertices above are already baked into the NIF root-parent
-                // space, so the Godot inverse bind is their product in this order.
-                const auto bind = nif_transform_to_godot(bone.bind_transform)
-                    * nif_transform_to_godot(source_skin.transform);
-                skin->add_bind(bone.node, bind);
-            }
-            *out_skin = skin;
-        }
+        *out_skin = combined_skin;
     }
     return mesh;
 }
@@ -451,11 +456,37 @@ godot::Node3D* AssetBuilder::build_rigged_nif_bytes_with_textures(
         m_last_error = converter.last_error();
         return nullptr;
     }
+    return build_rigged_scene(scene, name, texture_loader);
+}
 
+godot::Node3D* AssetBuilder::build_rigged_scene_json(const godot::String& json_text) {
+    m_last_error.clear();
+    sunder::scene::Scene scene;
+    std::string error;
+    const auto json = nlohmann::json::parse(json_text.utf8().get_data(), nullptr, false);
+    if (json.is_discarded()) {
+        m_last_error = "JSON parse error";
+        return nullptr;
+    }
+    if (!sunder::scene::from_json(json, scene, error)) {
+        m_last_error = error;
+        return nullptr;
+    }
+    return build_rigged_scene(scene, "RiggedScene", {});
+}
+
+godot::Node3D* AssetBuilder::build_rigged_scene(
+        const sunder::scene::Scene& scene,
+        const godot::String& name,
+        const std::function<std::vector<uint8_t>(const std::string&)>& texture_loader) {
     godot::Ref<godot::Skin> skin;
     auto mesh = build_mesh(scene, m_last_error, texture_loader, &skin);
     if (!mesh.is_valid() || !skin.is_valid()) {
         if (m_last_error.empty()) m_last_error = "NIF has no supported skin instance";
+        return nullptr;
+    }
+    if (skin->get_bind_count() == 0) {
+        m_last_error = "NIF has no usable skin bone binds";
         return nullptr;
     }
 

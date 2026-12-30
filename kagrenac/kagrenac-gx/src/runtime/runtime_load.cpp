@@ -121,7 +121,7 @@ bool GodowindRuntime::start_load_game_async(const godot::PackedStringArray& sele
                 }
                 const size_t first_land = result->world.lands.size();
                 const size_t first_ltex = result->world.ltex.size();
-                if (!parser.parse_layer(reader, result->world)) {
+                if (!parser.parse_layer(reader, result->world, false)) {
                     result->error = "Failed to interpret TES3 records in " + name;
                     break;
                 }

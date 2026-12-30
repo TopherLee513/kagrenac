@@ -145,8 +145,10 @@ v0.1.5 rather than guessing from total load time:
   and resolution, NIF/KF parsing, image decode, collision generation, and
   Godot resource/node creation; capture bytes, allocations/resident memory,
   cache hits, and frame stalls where available.
-- [ ] Build effective load-order indexes once after applying plugin layers;
-  avoid rebuilding indexes over accumulated records after each plugin.
+- [x] Build effective TES3 load-order indexes once after applying plugin layers;
+  `RecordParser::parse_layer()` supports deferred indexing, and the TES3 parser
+  and GX load-order paths build indexes after the final plugin. The complete
+  `godot-desktop` target graph built successfully on 2026-12-30.
 - [ ] Parse each unique NIF once into Sunder's portable scene result, then reuse
   that result for visible mesh generation, collision, and later actor/resource
   work. Key cache entries by game, normalized asset path, source provenance or

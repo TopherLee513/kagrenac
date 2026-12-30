@@ -37,8 +37,12 @@ public:
     bool save_load_order(const WorldData& world, const std::string& output_dir,
                          std::string* error = nullptr) const;
 
-    /** Append one plugin layer to an existing WorldData for load-order builds. */
-    bool parse_layer(const ESMReader& reader, WorldData& world);
+    /**
+     * Append one plugin layer to an existing WorldData for load-order builds.
+     * Defer indexes while composing several layers and call build_indexes()
+     * once after the final layer has been applied.
+     */
+    bool parse_layer(const ESMReader& reader, WorldData& world, bool rebuild_indexes = true);
 
     bool parse_lands(const ESMReader& reader, std::vector<LandRecord>& out);
     bool parse_cells(const ESMReader& reader, std::vector<CellRecord>& out);

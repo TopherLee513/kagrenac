@@ -1430,7 +1430,7 @@ bool GodowindRuntime::load_game(const godot::PackedStringArray& selected_plugins
         }
         const size_t first_land = m_world.lands.size();
         const size_t first_ltex = m_world.ltex.size();
-        if (!parser.parse_layer(reader, m_world)) {
+        if (!parser.parse_layer(reader, m_world, false)) {
             m_last_error = "Failed to parse plugin: " + name;
             return false;
         }
@@ -1488,7 +1488,7 @@ bool GodowindRuntime::append_save_overlay(const godot::String& save_path) {
         return false;
     }
     keening::tes3::RecordParser parser;
-    if (!parser.parse_layer(reader, m_world)) {
+    if (!parser.parse_layer(reader, m_world, false)) {
         m_last_error = "Could not parse records in Morrowind ESS save.";
         return false;
     }
@@ -1607,7 +1607,7 @@ bool GodowindRuntime::load_terrain_data(const godot::PackedStringArray& selected
         }
         const size_t first_land = m_world.lands.size();
         const size_t first_ltex = m_world.ltex.size();
-        if (!parser.parse_layer(reader, m_world)) {
+        if (!parser.parse_layer(reader, m_world, false)) {
             m_last_error = "Failed to interpret TES3 records in " + name;
             return false;
         }

@@ -14,6 +14,8 @@
 #include <vector>
 #include <functional>
 
+namespace sunder::scene { struct Scene; }
+
 namespace wraithguard {
 
 /** Godot-facing reconstruction of Sunder's engine-neutral asset data. */
@@ -38,6 +40,8 @@ public:
         const godot::PackedByteArray& bytes,
         const godot::String& name,
         const std::function<std::vector<uint8_t>(const std::string&)>& texture_loader);
+    /** Build a rigged Godot scene from the adapter's portable scene JSON. */
+    godot::Node3D* build_rigged_scene_json(const godot::String& json_text);
     /** Attach supported TES3 KF text-key clips to a realized rig. */
     bool add_kf_animations(godot::Node3D* rigged_model,
                            const godot::PackedByteArray& bytes,
@@ -50,6 +54,10 @@ protected:
     static void _bind_methods();
 
 private:
+    godot::Node3D* build_rigged_scene(
+        const sunder::scene::Scene& scene,
+        const godot::String& name,
+        const std::function<std::vector<uint8_t>(const std::string&)>& texture_loader);
     std::string m_last_error;
 };
 

@@ -9,6 +9,8 @@ and the linked game and library checklists.
 ## Unreleased
 
 - Add a separate beta launcher scene based on the supplied Godowind design. It uses signals for game, path, plugin, and launch events and calls Godowind GX to scan plugin headers and asynchronously load selected plugin data. The existing launcher remains active.
+- Build TES3 load-order indexes once after all plugin layers have been parsed, avoiding repeated full-world index passes for each selected plugin.
+- Assemble vanilla NPC body parts first, leave carried-but-unmarked gear unequipped, and support optional multi-skin NIFs such as Better Bodies by merging per-shape binds into one Godot rig. A retail visual re-test is pending.
 - Run TES4-family starting-cell plugin parsing and archive indexing on a worker
   so the loading screen continues to update after skipping the intro. Limit
   starting-cell archive mounts to the base game and selected plugin archives,

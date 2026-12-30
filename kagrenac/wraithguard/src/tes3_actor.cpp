@@ -206,11 +206,11 @@ std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id,
     apply_body_record(npc->head_id);
     apply_body_record(npc->hair_id);
 
-    // Vanilla NPC_ records store inventory but no explicit equipped bitset.
-    // Prefer an explicit runtime equipment list when supplied. During initial
-    // world construction, use inventory armor/clothing as outfit candidates;
-    // later entries replace an earlier mesh for the same body slot.
-    if (items) {
+    // NPC_ inventory lists possessions and does not identify worn items.
+    // Never draw every carried armor/clothing mesh as if it were equipped.
+    // Runtime composition may supply a resolved equipment list once the game
+    // session has established which items are worn.
+    if (items && equipped_item_ids) {
         const auto apply_item = [&](std::string_view item_id) {
             const auto* item = items->find(item_id);
             if (!item || (item->kind != ItemKind::Armor && item->kind != ItemKind::Clothing))
@@ -224,13 +224,7 @@ std::vector<ActorBodyPart> CharacterCatalog::npc_body_parts(std::string_view id,
                 selected[slot] = {slot, item->id + "_slot_" + std::to_string(slot), model};
             }
         };
-        if (equipped_item_ids) {
-            for (const auto& item_id : *equipped_item_ids) apply_item(item_id);
-        } else {
-            for (const auto& [item_id, count] : npc->inventory) {
-                if (count > 0) apply_item(item_id);
-            }
-        }
+        for (const auto& item_id : *equipped_item_ids) apply_item(item_id);
     }
 
     std::vector<ActorBodyPart> result;

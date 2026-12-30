@@ -88,3 +88,27 @@ method names until an adapter-backed replacement has parity evidence.
 The owning snapshot change was built as part of the complete desktop
 `godot-desktop` tree. All 39 registered CTest cases passed, including
 `wraithguard_content` and the Wraithguard pipeline smoke test.
+
+## Follow-up audit — 2026-12-30
+
+- The Godowind beta launcher is a separate `export_shell` scene and remains
+  outside the default main-scene selection. Its standalone headless launch
+  initialized the extension successfully.
+- TES3 Keening and GX load-order paths now defer effective index construction
+  until all selected layers have been applied. The complete desktop target
+  graph built successfully; `keening_tes3_load_order` passed.
+- A user visual run found NPC body meshes piled at ground level with a few
+  floating parts. Better Bodies' NIFs have many per-shape skin instances; the
+  adapter's old single-skin restriction made that path fall back to static
+  geometry. The adapter now merges compatible shape skins, remaps vertex bone
+  indices, and builds inverse binds in baked model-root space. A synthetic
+  Godot 4.3 adapter smoke passed, as did `wraithguard_actor`. Real vanilla
+  Morrowind and optional Better Bodies visual checks remain open.
+- TES4 plugin/header/archive preparation is asynchronous and mounted BSA count
+  dropped from 17 to 4 in the installed Oblivion smoke. The user-observed
+  synchronous cell realization path still needs a measured retail run before
+  its frame-stall cost is considered resolved.
+
+The optimization checklist in [`DEV_V0.1.5.md`](../milestones/DEV_V0.1.5.md#load-time-and-cell-streaming-optimization)
+remains the authoritative backlog for measured cache, I/O, realization, and
+platform work. This follow-up does not close v0.1.5 or the broader NPC gate.

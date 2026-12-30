@@ -1,7 +1,7 @@
 # TES3 NPC Rendering and Animation
 
 **Status:** In progress
-**Active branch:** `dev-v0.1.5-beta`
+**Active branch:** `dev-v0.1.6-alpha`
 
 This milestone follows the planned `dev-v0.1.5` boundary: actor composition
 and asset dependencies belong in portable Wraithguard core, rig/animation
@@ -22,12 +22,35 @@ This milestone covers NPC presentation and basic locomotion animation. It does n
 - Keening parses TES3 `NPC_` and `CREA` records and CELL object references.
 - Wraithguard has portable actor definitions/state and resolves race, class, birthsign, faction, and skill data.
 - Godowind can render supported placed creature models and assemble some NPC race/gender BODY parts when assets resolve.
-- Placed TES3 NPCs now prefer resolved race/gender BODY assets over generic NPC MODL placeholders; BODY records use latest-wins selection per part slot so a later plugin can override vanilla meshes. The fallback capsule follows the assembled mesh bounds when those bounds are sane. The local Better Bodies.esp has 192 BODY overrides: each race/gender full-skin NIF is referenced from many part slots. Wraithguard now collapses identical paths to one instance. The sample `bb_skinm_br.nif` contains Bip01 and 38 skin-instance entries in Sunder's sidecar, but its glTF output is flattened to one node with no glTF skins; Godot binding, armor slot masking, and animation remain unimplemented.
+- Placed TES3 NPCs prefer resolved race/gender BODY assets over generic NPC MODL placeholders; BODY records use latest-wins selection per part slot, so the vanilla body is the baseline and later plugin overrides are applied by load order. Unmarked NPC inventory is no longer treated as equipped clothing/armor. The optional Better Bodies.esp has 192 BODY overrides: each race/gender full-skin NIF is referenced from many part slots, so Wraithguard collapses identical paths to one asset. Its `bb_skinm_br.nif` has 38 skin instances in Sunder's portable scene; the Godot adapter now merges per-shape skin binds into one rig and remaps vertex bone indices. Vanilla and Better Bodies appearance both still need a retail visual check.
 - Sunder's portable scene now retains TES3 skin transforms, skeleton/bone links, bind transforms, and per-vertex influences, verified by a synthetic Morrowind NIF fixture and JSON round-trip. This work was committed as `ac6b458`.
-- Wraithguard can decode KF clips through the mounted asset resolver and match animation channels to NIF nodes case-insensitively, reporting missing targets. The adapter does not yet realize rigged meshes or play those clips.
+- Wraithguard can decode KF clips through the mounted asset resolver and match animation channels to NIF nodes case-insensitively, reporting missing targets. The Godot adapter now builds Skeleton3D/Skin nodes and attaches KF clips, but the latest user run showed most NPC body meshes piled at ground level with a few parts floating. Multi-skin merging and model-root inverse binds are now implemented; retail appearance and clip playback are still unverified.
 - `CharacterCatalog` resolves NPC definitions, race/gender body-part choices, and player chargen profiles from parsed records. End-to-end actor composition and runtime presentation remain open.
 - Wraithguard's portable actor definition now preserves NPC inventory, spells, script/death-item links, disposition, gold, AI services and thresholds, and parsed AI package values instead of dropping those record fields. Runtime behavior remains open.
 - NPC gameplay spawning and skeletal animation are not verified as a complete runtime path.
+
+### Latest visual regression
+
+On 2026-12-30 the user reported that most NPC meshes were piled on the ground
+and a couple of parts floated. Better Bodies NIFs use many per-shape skin
+instances. The adapter rejected multiple skin instances and silently fell back
+to unskinned static geometry, which left skin-space vertices in the wrong pose.
+The adapter now merges those binds, maps every source skin's influence indices
+into one Godot Skin, and derives inverse binds in model-root space to match the
+baked vertices. Vanilla NIFs without skin binds retain the static body-part
+path. Unmarked inventory items are not drawn as worn gear. This is a
+source-level correction; vanilla and Better Bodies retail re-tests are still
+required before marking realization complete.
+
+### Synthetic adapter verification
+
+`export_shell/tests/rigged_skin_bind_smoke.gd` constructs two skinned shapes
+with separate source skin instances and one shared bone. It verifies that the
+adapter merges them to one Godot bind, remaps both shapes' vertex indices, and
+that the model-root bind pose remains identity. It passed on Godot 4.3 headless
+after the adapter rebuild. The `wraithguard_actor` and
+`keening_tes3_load_order` CTest cases passed. This synthetic check does not
+replace visual inspection of vanilla Morrowind or Better Bodies actors.
 
 ## Implementation gates
 
