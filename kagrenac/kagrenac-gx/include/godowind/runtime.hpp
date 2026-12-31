@@ -112,6 +112,9 @@ public:
     /** Return ordered TES3 INFO candidates after identity and SCVR filtering. */
     godot::Array get_tes3_dialogue_responses(const godot::String& topic_id,
         const godot::Dictionary& speaker_context = {}) const;
+    /** Return actor-specific and script-learned topics with eligible INFO responses. */
+    godot::Array get_tes3_dialogue_topics(const godot::Dictionary& speaker_context,
+        const godot::PackedStringArray& known_topics = {}) const;
     godot::Array get_tes3_player_inventory() const;
     godot::Array get_tes3_equipment() const;
     godot::Node3D* build_tes3_player_preview(const godot::String& race_id, bool female,

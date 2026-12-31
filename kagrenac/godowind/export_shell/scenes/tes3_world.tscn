@@ -1,9 +1,11 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/kagrenac_main.gd" id="1_script"]
 [ext_resource type="Script" path="res://addons/godowind/tes4/world_session.gd" id="2_tes4_world"]
 [ext_resource type="Script" path="res://addons/godowind/tes3/mwscript_runtime.gd" id="4_tes3_scripts"]
 [ext_resource type="Script" path="res://addons/godowind/tes3/actor_ai_runtime.gd" id="5_tes3_actor_ai"]
+[ext_resource type="PackedScene" path="res://scenes/tes3_dialogue_window.tscn" id="6_dialogue_window"]
+[ext_resource type="Script" path="res://scripts/tes3_dialogue_controller.gd" id="7_dialogue_controller"]
 
 [ext_resource type="Script" path="res://scripts/weather_effects.gd" id="3_weather"]
 
@@ -41,6 +43,11 @@ script = ExtResource("5_tes3_actor_ai")
 
 [node name="MWScriptDialog" type="AcceptDialog" parent="."]
 title = "Morrowind"
+
+[node name="TES3DialogueWindow" parent="." instance=ExtResource("6_dialogue_window")]
+
+[node name="TES3DialogueController" type="Node" parent="."]
+script = ExtResource("7_dialogue_controller")
 
 [node name="Terrain" type="Node3D" parent="World"]
 

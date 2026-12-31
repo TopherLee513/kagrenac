@@ -5,7 +5,8 @@ const TOUCH_MAP_ICON = preload("res://icons/touch_map.svg")
 
 signal map_requested
 
-const VIEW_RADIUS_CELLS := 3.5
+const EXTERIOR_MAP_SIZE_METERS := 180.0
+const INTERIOR_MAP_SIZE_METERS := 16.0
 
 var _player_position := Vector3.ZERO
 var _player_heading := 0.0
@@ -38,7 +39,7 @@ func _ready() -> void:
 	_interior_camera = Camera3D.new()
 	_interior_camera.name = "InteriorMapCamera"
 	_interior_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_interior_camera.size = 22.0
+	_interior_camera.size = INTERIOR_MAP_SIZE_METERS
 	_interior_camera.near = 0.1
 	_interior_camera.far = 2000.0
 	# Layer 20 contains actors and small pickup items. They remain visible in
@@ -82,9 +83,9 @@ func update_map(player_position: Vector3, player_heading: float, cell_grids: Arr
 	_cell_grids.clear()
 	_cell_grids.append_array(cell_grids)
 	_door_pois = door_pois
-	var camera_height := _cell_size_meters * VIEW_RADIUS_CELLS * 2.2
+	var camera_height := EXTERIOR_MAP_SIZE_METERS * 2.2
 	var camera_position := player_position + Vector3.UP * camera_height
-	_interior_camera.size = _cell_size_meters * VIEW_RADIUS_CELLS * 2.0
+	_interior_camera.size = EXTERIOR_MAP_SIZE_METERS
 	_interior_camera.look_at_from_position(camera_position, player_position, Vector3(0.0, 0.0, -1.0))
 	queue_redraw()
 

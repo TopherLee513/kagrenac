@@ -90,7 +90,7 @@ bool basic_executor_supports(std::string_view command) {
         || name == "enableplayerjumping" || name == "enableplayerfighting"
         || name == "enableplayermagic" || name == "aitravel" || name == "aiwander"
         || name == "forcesneak" || name == "clearforcesneak"
-        || name == "startscript" || name == "stopscript";
+        || name == "startscript" || name == "stopscript" || name == "addtopic";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -408,7 +408,10 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         }
         const auto name = lower_ascii(tokens[name_index].text);
         if (receiver.empty() && lower_ascii(context.event) == "dialogue" &&
-            (name == "additem" || name == "removeitem")) receiver = "Player";
+            (name == "additem" || name == "removeitem")) {
+            receiver = context.dialogue_speaker_id.empty()
+                ? "Player" : context.dialogue_speaker_id;
+        }
         if (name == "return") return true;
         if (name == "inc" || name == "dec" || name == "mod") {
             if (name_index + 1 >= tokens.size()) continue;
@@ -467,6 +470,11 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             action.kind = name == "startscript" ? ScriptAction::Kind::StartScript
                                                   : ScriptAction::Kind::StopScript;
             action.script_id = unquote(tokens[name_index + 1].text);
+            actions.push_back(std::move(action));
+        } else if (name == "addtopic" && name_index + 1 < tokens.size()) {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::AddTopic;
+            action.topic_id = unquote(tokens[name_index + 1].text);
             actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;

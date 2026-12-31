@@ -19,10 +19,18 @@ var _dispatch_stack: Array[String] = []
 var _reference_tick_elapsed := 0.0
 var _actor_ai_runtime: Node
 var _active_scripts: Dictionary = {}
+var _known_topics: Dictionary = {}
 
 
 func set_actor_ai_runtime(value: Node) -> void:
 	_actor_ai_runtime = value
+
+
+func known_topics() -> PackedStringArray:
+	var topics := PackedStringArray()
+	for topic_id in _known_topics.values():
+		topics.append(str(topic_id))
+	return topics
 
 
 func dispatch(runtime: Node, script_id: String, event: String, instance_id: String,
@@ -95,6 +103,10 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 					_active_scripts[started_id.to_lower()] = started_id
 			"stop_script":
 				_active_scripts.erase(str(action.get("script_id", "")).to_lower())
+			"add_topic":
+				var topic_id := str(action.get("topic_id", "")).strip_edges()
+				if not topic_id.is_empty():
+					_known_topics[topic_id.to_lower()] = topic_id
 	for followup in followup_scripts:
 		actions.append_array(dispatch(runtime, str(followup.script_id), "OnPCAdd",
 			str(followup.instance_id), menu_mode, xbox))
@@ -157,6 +169,7 @@ func reset_world() -> void:
 	journal_entries.clear()
 	_dispatch_stack.clear()
 	_active_scripts.clear()
+	_known_topics.clear()
 	_reference_tick_elapsed = 0.0
 	enabled_capabilities.clear()
 	if magic_menu_enabled:

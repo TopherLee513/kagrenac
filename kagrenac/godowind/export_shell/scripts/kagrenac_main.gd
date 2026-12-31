@@ -65,6 +65,7 @@ var launcher_menu: Node
 @onready var _tes3_script_runtime: Node = $TES3ScriptRuntime
 @onready var _tes3_actor_ai: Node = $TES3ActorAIRuntime
 @onready var _mwscript_dialog: AcceptDialog = $MWScriptDialog
+@onready var _dialogue_controller: Node = $TES3DialogueController
 
 var runtime: Node3D
 var morrowind_ini
@@ -1789,7 +1790,7 @@ func _physics_process(_delta: float) -> void:
 func _try_use() -> void:
 	if not _on_foot:
 		return
-	if _mwscript_dialog.visible:
+	if _mwscript_dialog.visible or _dialogue_controller.is_open():
 		return
 	var target := _look_target()
 	if target == null or not target.has_meta("kagrenac_inspection"):
@@ -1839,40 +1840,31 @@ func _on_actor_interacted(actor: Dictionary) -> void:
 	if str(actor.get("kind", "")) != "actor" or runtime == null \
 			or not runtime.has_method("get_tes3_dialogue_responses"):
 		return
+	_dialogue_controller.configure(runtime, _tes3_script_runtime, player,
+		_gameplay_screens != null and _gameplay_screens.visible)
+	_dialogue_controller.begin_conversation(actor, _build_dialogue_speaker_context(actor))
+
+
+func _build_dialogue_speaker_context(actor: Dictionary) -> Dictionary:
 	var speaker := actor.duplicate()
 	speaker["actor_id"] = str(actor.get("id", ""))
-	speaker["player_race_id"] = str(player.get_meta("character_race", "")) if player != null else ""
-	speaker["player_class_id"] = str(player.get_meta("character_class", "")) if player != null else ""
+	speaker["player_race_id"] = str(player.get_meta("character_race", "")) \
+		if player != null else ""
+	speaker["player_class_id"] = str(player.get_meta("character_class", "")) \
+		if player != null else ""
 	var current_cell := _current_cell_node()
 	speaker["player_cell_id"] = str(current_cell.get_meta("kagrenac_cell", "")) \
 		if current_cell != null else ""
-	var responses := _tes3_greeting_responses(speaker)
-	var response_text := ""
-	var voice_path := ""
-	var selected_response: Dictionary = {}
-	for entry in responses:
-		if not entry is Dictionary:
-			continue
-		if selected_response.is_empty():
-			selected_response = entry
-		if response_text.is_empty():
-			response_text = str(entry.get("response_text", ""))
-		if voice_path.is_empty():
-			voice_path = str(entry.get("sound", ""))
-		if not response_text.is_empty() and not voice_path.is_empty():
-			break
-	var result_script_info := str(selected_response.get("info_id", ""))
-	if not result_script_info.is_empty():
-		_tes3_script_runtime.dispatch(runtime, result_script_info, "Dialogue",
-			"dialogue::%s::%s" % [str(actor.get("id", "")).to_lower(), result_script_info.to_lower()],
-			_gameplay_screens != null and _gameplay_screens.visible)
-	if response_text.is_empty():
-		response_text = "%s has nothing to say right now." % str(actor.get("name", "The NPC"))
-	_mwscript_dialog.dialog_text = response_text
-	_mwscript_dialog.ok_button_text = "Goodbye"
-	_mwscript_dialog.popup_centered()
-	if not voice_path.is_empty() and runtime.has_method("play_tes3_dialogue_voice"):
-		runtime.call("play_tes3_dialogue_voice", voice_path, player.global_position)
+	speaker["journal_indices"] = _tes3_script_runtime.journal_indices.duplicate(true)
+	speaker["globals"] = _tes3_script_runtime.global_values.duplicate(true)
+	var item_counts := {}
+	if runtime.has_method("get_tes3_player_inventory"):
+		for item in runtime.call("get_tes3_player_inventory"):
+			var item_id := str(item.get("id", "")).to_lower()
+			if not item_id.is_empty():
+				item_counts[item_id] = int(item_counts.get(item_id, 0)) + int(item.get("count", 0))
+	speaker["player_item_counts"] = item_counts
+	return speaker
 
 
 func _on_tes3_area_triggered(body: Node3D, object_id: String, script_id: String) -> void:

@@ -312,6 +312,8 @@ void GodowindRuntime::_bind_methods() {
         DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()));
     ClassDB::bind_method(D_METHOD("get_tes3_dialogue_responses", "topic_id", "speaker_context"),
         &GodowindRuntime::get_tes3_dialogue_responses, DEFVAL(godot::Dictionary()));
+    ClassDB::bind_method(D_METHOD("get_tes3_dialogue_topics", "speaker_context", "known_topics"),
+        &GodowindRuntime::get_tes3_dialogue_topics, DEFVAL(godot::PackedStringArray()));
     ClassDB::bind_method(D_METHOD("get_tes3_player_inventory"),
         &GodowindRuntime::get_tes3_player_inventory);
     ClassDB::bind_method(D_METHOD("get_tes3_equipment"),
@@ -1088,6 +1090,10 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
     const godot::Array function_keys = function_values.keys();
     for (int64_t index = 0; index < function_keys.size(); ++index) {
         const godot::String key = function_keys[index];
+        if (lower_copy(gd_to_std(key)) == "_dialogue_speaker_id") {
+            context.dialogue_speaker_id = gd_to_std(static_cast<godot::String>(function_values[key]));
+            continue;
+        }
         context.function_values[lower_copy(gd_to_std(key))] =
             static_cast<double>(function_values[key]);
     }
@@ -1226,6 +1232,10 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
                 item["kind"] = action.kind == wraithguard::tes3::ScriptAction::Kind::StartScript
                     ? "start_script" : "stop_script";
                 item["script_id"] = std_to_gd(action.script_id);
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::AddTopic:
+                item["kind"] = "add_topic";
+                item["topic_id"] = std_to_gd(action.topic_id);
                 break;
             case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
                 item["kind"] = "journal_update";

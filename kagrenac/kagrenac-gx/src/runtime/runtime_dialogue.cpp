@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 
 namespace godowind {
 namespace {
@@ -47,13 +48,8 @@ void read_map(const godot::Dictionary& context, const char* field,
     }
 }
 
-} // namespace
-
-godot::Array GodowindRuntime::get_tes3_dialogue_responses(
-        const godot::String& topic_id, const godot::Dictionary& speaker_data) const {
-    godot::Array result;
-    if (m_game_id != "tes3" || !m_world_loaded) return result;
-
+wraithguard::tes3::DialogueSpeakerContext read_speaker_context(
+        const godot::Dictionary& speaker_data) {
     wraithguard::tes3::DialogueSpeakerContext context;
     read_string(speaker_data, "actor_id", context.actor_id);
     read_string(speaker_data, "race_id", context.race_id);
@@ -78,6 +74,17 @@ godot::Array GodowindRuntime::get_tes3_dialogue_responses(
         [](const godot::Variant& value) { return static_cast<int32_t>(value); });
     read_map(speaker_data, "dead_actor_counts", context.dead_actor_counts,
         [](const godot::Variant& value) { return static_cast<int32_t>(value); });
+    return context;
+}
+
+} // namespace
+
+godot::Array GodowindRuntime::get_tes3_dialogue_responses(
+        const godot::String& topic_id, const godot::Dictionary& speaker_data) const {
+    godot::Array result;
+    if (m_game_id != "tes3" || !m_world_loaded) return result;
+
+    const auto context = read_speaker_context(speaker_data);
 
     const auto responses = m_tes3_dialogue_catalog.responses_for_speaker(to_std(topic_id), context);
     for (const auto* response : responses) {
@@ -93,6 +100,35 @@ godot::Array GodowindRuntime::get_tes3_dialogue_responses(
         item["sound"] = to_godot(response->sound);
         item["quest_result"] = to_godot(response->quest_result);
         item["quest_stage_flags"] = response->quest_stage_flags;
+        result.push_back(item);
+    }
+    return result;
+}
+
+godot::Array GodowindRuntime::get_tes3_dialogue_topics(
+        const godot::Dictionary& speaker_data,
+        const godot::PackedStringArray& known_topics) const {
+    godot::Array result;
+    if (m_game_id != "tes3" || !m_world_loaded) return result;
+    const auto context = read_speaker_context(speaker_data);
+    std::unordered_set<std::string> known;
+    for (int64_t index = 0; index < known_topics.size(); ++index)
+        known.insert(fold(to_std(known_topics[index])));
+    for (const auto& topic : m_world.dialogues) {
+        if (topic.type != 0) continue;
+        const std::string topic_id = topic.topic_id.empty() ? topic.editor_id : topic.topic_id;
+        if (topic_id.empty()) continue;
+        const auto responses = m_tes3_dialogue_catalog.responses_for_speaker(topic_id, context);
+        if (responses.empty()) continue;
+        const bool actor_specific = std::any_of(responses.begin(), responses.end(), [&](const auto* response) {
+            return response && !response->actor.empty()
+                && fold(response->actor) == fold(context.actor_id);
+        });
+        if (!actor_specific && !known.contains(fold(topic_id))) continue;
+        godot::Dictionary item;
+        item["topic_id"] = to_godot(topic_id);
+        item["title"] = to_godot(topic_id);
+        item["response_text"] = to_godot(responses.front()->response_text);
         result.push_back(item);
     }
     return result;

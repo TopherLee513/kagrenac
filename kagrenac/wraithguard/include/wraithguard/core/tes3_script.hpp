@@ -30,6 +30,8 @@ struct ScriptAnalysis {
 
 struct ScriptContext {
     std::string event;
+    /** Dialogue INFO result scripts execute unqualified object commands on their speaker. */
+    std::string dialogue_speaker_id;
     std::unordered_map<std::string, double> globals;
     /** Caller-supplied TES3-native function results, keyed by function and argument. */
     std::unordered_map<std::string, double> function_values;
@@ -56,13 +58,14 @@ struct ScriptAction {
         MessageBox, EnableMagicMenu, DisableMagicMenu, EnableMapMenu,
         EnablePlayerJumping, EnablePlayerFighting, EnablePlayerMagic,
         JournalUpdate, AddItem, RemoveItem, AiTravel, AiWander, ForceSneak, ClearForceSneak,
-        StartScript, StopScript
+        StartScript, StopScript, AddTopic
     };
     Kind kind = Kind::MessageBox;
     std::string text;
     std::vector<std::string> buttons;
     std::string quest_id;
     std::string script_id;
+    std::string topic_id;
     int32_t journal_index = 0;
     bool adds_journal_entry = false;
     std::string receiver;
