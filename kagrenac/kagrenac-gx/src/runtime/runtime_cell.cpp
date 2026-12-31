@@ -893,6 +893,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const std::string effective_script = !ref.script_id.empty()
             ? ref.script_id : info ? info->script : std::string{};
         mi->set_meta("tes3_script_id", std_to_gd(effective_script));
+        if (!effective_script.empty()) {
+            mi->set_meta("kagrenac_reference_key", std_to_gd(reference_key));
+            mi->add_to_group("kagrenac_scripted_reference");
+        }
         const bool actor = info && (info->kind == "actor" || info->kind == "creature");
         const bool small_map_excluded = actor || (info && info->kind == "item");
         if (small_map_excluded || marker) mi->set_layer_mask(1u << 19);

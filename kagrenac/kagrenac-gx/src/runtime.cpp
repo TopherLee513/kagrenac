@@ -306,9 +306,10 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_character_creation_catalog"), &GodowindRuntime::get_character_creation_catalog);
     ClassDB::bind_method(D_METHOD("get_tes3_new_game_start"), &GodowindRuntime::get_tes3_new_game_start);
     ClassDB::bind_method(D_METHOD("execute_tes3_script", "script_id", "event", "local_state",
-        "journal_state", "menu_mode", "xbox", "global_state"), &GodowindRuntime::execute_tes3_script,
+        "journal_state", "menu_mode", "xbox", "global_state", "function_values"),
+        &GodowindRuntime::execute_tes3_script,
         DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()), DEFVAL(false), DEFVAL(false),
-        DEFVAL(godot::Dictionary()));
+        DEFVAL(godot::Dictionary()), DEFVAL(godot::Dictionary()));
     ClassDB::bind_method(D_METHOD("get_tes3_dialogue_responses", "topic_id", "speaker_context"),
         &GodowindRuntime::get_tes3_dialogue_responses, DEFVAL(godot::Dictionary()));
     ClassDB::bind_method(D_METHOD("get_tes3_player_inventory"),
@@ -1062,7 +1063,7 @@ godot::Dictionary GodowindRuntime::get_tes3_new_game_start() const {
 godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& script_id,
         const godot::String& event, const godot::Dictionary& local_state,
         const godot::Dictionary& journal_state, bool menu_mode, bool xbox,
-        const godot::Dictionary& global_state) {
+        const godot::Dictionary& global_state, const godot::Dictionary& function_values) {
     godot::Dictionary result;
     result["ok"] = false;
     if (m_game_id != "tes3" || !m_world_loaded) {
@@ -1081,6 +1082,12 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
     context.event = gd_to_std(event);
     context.menu_mode = menu_mode;
     context.xbox = xbox;
+    const godot::Array function_keys = function_values.keys();
+    for (int64_t index = 0; index < function_keys.size(); ++index) {
+        const godot::String key = function_keys[index];
+        context.function_values[lower_copy(gd_to_std(key))] =
+            static_cast<double>(function_values[key]);
+    }
     for (const auto& stack : m_tes3_player_inventory.stacks())
         context.item_counts[lower_copy(stack.item_id)] += stack.count;
     for (const auto& global : m_world.globals) {
@@ -1127,6 +1134,18 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
                 break;
             case wraithguard::tes3::ScriptAction::Kind::DisableMagicMenu:
                 item["kind"] = "disable_magic_menu";
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::EnableMapMenu:
+                item["kind"] = "enable_map_menu";
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::EnablePlayerJumping:
+                item["kind"] = "enable_player_jumping";
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::EnablePlayerFighting:
+                item["kind"] = "enable_player_fighting";
+                break;
+            case wraithguard::tes3::ScriptAction::Kind::EnablePlayerMagic:
+                item["kind"] = "enable_player_magic";
                 break;
             case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
                 item["kind"] = "journal_update";

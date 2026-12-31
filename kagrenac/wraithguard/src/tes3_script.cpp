@@ -86,7 +86,9 @@ bool basic_executor_supports(std::string_view command) {
     return name == "return" || name == "inc" || name == "dec" || name == "mod"
         || name == "enablemagicmenu" || name == "disablemagicmenu" || name == "messagebox"
         || name == "journal" || name == "setjournalindex" || name == "additem"
-        || name == "removeitem";
+        || name == "removeitem" || name == "enablemapmenu"
+        || name == "enableplayerjumping" || name == "enableplayerfighting"
+        || name == "enableplayermagic";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -218,6 +220,23 @@ private:
             return value;
         }
         const auto name = lower_ascii(m_tokens[m_index].text);
+        if (name == "getdistance" && m_index + 1 < m_end) {
+            ++m_index;
+            if (m_index < m_end && m_tokens[m_index].text == ",") ++m_index;
+            if (m_index < m_end) {
+                const auto target = lower_ascii(unquote(m_tokens[m_index++].text));
+                const auto key = "getdistance:" + target;
+                if (const auto found = m_context.function_values.find(key);
+                    found != m_context.function_values.end()) return found->second;
+            }
+            return 0.0;
+        }
+        if (name == "getsecondspassed") {
+            ++m_index;
+            if (const auto found = m_context.function_values.find(name);
+                found != m_context.function_values.end()) return found->second;
+            return 0.0;
+        }
         if ((name == "getjournalindex" || name == "getitemcount") && m_index + 1 < m_end) {
             const std::string key = lower_ascii(unquote(m_tokens[m_index + 1].text));
             m_index += 2;
@@ -389,6 +408,16 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         } else if (name == "disablemagicmenu") {
             ScriptAction action;
             action.kind = ScriptAction::Kind::DisableMagicMenu;
+            actions.push_back(std::move(action));
+        } else if (name == "enablemapmenu" || name == "enableplayerjumping"
+                   || name == "enableplayerfighting" || name == "enableplayermagic") {
+            ScriptAction action;
+            if (name == "enablemapmenu") action.kind = ScriptAction::Kind::EnableMapMenu;
+            else if (name == "enableplayerjumping")
+                action.kind = ScriptAction::Kind::EnablePlayerJumping;
+            else if (name == "enableplayerfighting")
+                action.kind = ScriptAction::Kind::EnablePlayerFighting;
+            else action.kind = ScriptAction::Kind::EnablePlayerMagic;
             actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;

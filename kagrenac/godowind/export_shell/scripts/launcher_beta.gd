@@ -7,161 +7,72 @@ signal plugins_scanned(files: PackedStringArray)
 signal plugin_selection_changed(files: PackedStringArray)
 signal launch_requested(game_id: String, master_path: String, plugins: PackedStringArray)
 signal launch_finished(success: bool, message: String)
+signal save_selected(path: String)
+signal save_load_finished(success: bool, message: String)
 
-const GAME_IDS := ["tes3", "tes4", "fo3", "fnv"]
-const MASTER_NAMES := ["Morrowind.esm", "Oblivion.esm", "Fallout3.esm", "FalloutNV.esm"]
-
-@onready var game_picker: OptionButton = %GamePicker
-@onready var master_path: LineEdit = %MasterPath
-@onready var plugin_list: ItemList = %PluginList
-@onready var status: Label = %Status
-@onready var browse_button: Button = %Browse
-@onready var scan_button: Button = %Scan
-@onready var launch_button: Button = %Launch
-@onready var file_dialog: FileDialog = %MasterDialog
+@onready var setup: LauncherBetaSetup = $Center/Panel
+@onready var save_browser: LauncherBetaSaveBrowser = $SaveBrowser
+@onready var tools_overlay: Control = $ToolsOverlay
+@onready var debug_menu: KagrenacDebugMenu = $ToolsOverlay/Center/Panel/Margin/Content/DebugMenu
+@onready var tools_panel: PanelContainer = $ToolsOverlay/Center/Panel
 
 var _runtime: Node
-var _plugin_files := PackedStringArray()
-var _headers: Dictionary = {}
 var _busy := false
 
 
 func _ready() -> void:
-	game_picker.item_selected.connect(_on_game_selected)
-	browse_button.pressed.connect(file_dialog.popup_centered)
-	file_dialog.file_selected.connect(_on_master_selected)
-	scan_button.pressed.connect(scan_game_files)
-	launch_button.pressed.connect(_launch_game)
-	plugin_list.multi_selected.connect(_on_plugin_selected)
-	master_path.text_submitted.connect(_on_path_submitted)
-	game_picker.select(0)
+	setup.game_changed.connect(game_changed.emit)
+	setup.install_path_changed.connect(install_path_changed.emit)
+	setup.plugins_scanned.connect(plugins_scanned.emit)
+	setup.plugin_selection_changed.connect(plugin_selection_changed.emit)
+	setup.launch_pressed.connect(_launch_game)
+	setup.save_browser_requested.connect(_open_save_browser)
+	setup.tools_requested.connect(_open_tools)
+	save_browser.save_selected.connect(save_selected.emit)
+	save_browser.load_requested.connect(_load_save)
+	save_browser.required_plugins_found.connect(setup.select_plugins)
 	if ClassDB.can_instantiate("GodowindRuntime"):
 		var runtime := ClassDB.instantiate("GodowindRuntime") as Node
 		if runtime != null:
 			runtime.name = "GodowindRuntime"
 			add_child(runtime)
 			set_runtime(runtime)
-	_update_controls()
+	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_responsive_layout()
 
 
 func set_runtime(value: Node) -> void:
 	_runtime = value
-	_update_controls()
-
-
-func set_master_path(path: String) -> void:
-	master_path.text = path.strip_edges()
-	install_path_changed.emit(master_path.text)
-	_update_controls()
-
-
-func scan_game_files() -> void:
-	if not is_instance_valid(_runtime):
-		_set_status("Godowind runtime is unavailable.")
-		return
-	var path := master_path.text.strip_edges()
-	if path.is_empty():
-		_set_status("Choose the game's .esm file first.")
-		return
-	var game_id := selected_game_id()
-	if not _runtime.has_method("set_game_id") or not _runtime.has_method("set_data_files"):
-		_set_status("This Godowind runtime does not expose game setup.")
-		return
-	_runtime.call("set_game_id", game_id)
-	_runtime.call("set_data_files", path.get_base_dir())
-	if _runtime.has_method("get_last_error") and not str(_runtime.call("get_last_error")).is_empty():
-		_set_status(str(_runtime.call("get_last_error")))
-		return
-	_plugin_files = _runtime.call("scan_plugins")
-	_headers.clear()
-	if _runtime.has_method("inspect_plugin_headers"):
-		for header in _runtime.call("inspect_plugin_headers"):
-			_headers[str(header.get("plugin_name", ""))] = header
-	_render_plugins()
-	plugins_scanned.emit(_plugin_files)
-	install_path_changed.emit(path)
-	_set_status("%d plugin files found." % _plugin_files.size())
-	_update_controls()
-
-
-func selected_game_id() -> String:
-	return GAME_IDS[clampi(game_picker.selected, 0, GAME_IDS.size() - 1)]
-
-
-func selected_plugins() -> PackedStringArray:
-	var selected := PackedStringArray()
-	for index in plugin_list.item_count:
-		if plugin_list.is_selected(index):
-			selected.append(_plugin_files[index])
-	return selected
-
-
-func _on_game_selected(index: int) -> void:
-	var game_id: String = GAME_IDS[clampi(index, 0, GAME_IDS.size() - 1)]
-	game_changed.emit(game_id)
-	_plugin_files = PackedStringArray()
-	_headers.clear()
-	plugin_list.clear()
-	var current := master_path.text.strip_edges()
-	if not current.is_empty():
-		var parent := current.get_base_dir()
-		var expected: String = MASTER_NAMES[clampi(index, 0, MASTER_NAMES.size() - 1)]
-		if current.get_file().to_lower() != expected.to_lower():
-			master_path.text = parent.path_join(expected)
-	_set_status("Select the %s master file." % MASTER_NAMES[clampi(index, 0, MASTER_NAMES.size() - 1)])
-	_update_controls()
-
-
-func _on_master_selected(path: String) -> void:
-	set_master_path(path)
-	scan_game_files()
-
-
-func _on_path_submitted(path: String) -> void:
-	set_master_path(path)
-	scan_game_files()
-
-
-func _on_plugin_selected(_index: int, _selected: bool) -> void:
-	plugin_selection_changed.emit(selected_plugins())
-
-
-func _render_plugins() -> void:
-	plugin_list.clear()
-	for plugin in _plugin_files:
-		var header: Dictionary = _headers.get(plugin, {})
-		var kind := "Master" if bool(header.get("is_master", false)) else "Plugin"
-		plugin_list.add_item("%s  ·  %s" % [plugin, kind])
-		plugin_list.select(plugin_list.item_count - 1)
-	plugin_selection_changed.emit(selected_plugins())
+	setup.set_runtime(value)
+	save_browser.set_runtime(value)
+	setup.set_busy(_busy)
 
 
 func _launch_game() -> void:
 	if _busy or not is_instance_valid(_runtime):
 		return
-	var game_id := selected_game_id()
-	var selected := selected_plugins()
+	var game_id := setup.selected_game_id()
+	var master_path := setup.master_path_value()
+	var selected := setup.selected_plugins()
 	if selected.is_empty():
-		_set_status("Select at least one plugin to load.")
+		setup.set_status("Select at least one plugin to load.")
 		return
-	launch_requested.emit(game_id, master_path.text.strip_edges(), selected)
+	launch_requested.emit(game_id, master_path, selected)
 	_busy = true
-	_update_controls()
-	_set_status("Loading selected plugins...")
+	setup.set_busy(true)
+	setup.set_status("Loading selected plugins…")
 	var success := false
 	if game_id == "tes3" and _runtime.has_method("start_load_game_async"):
 		success = await _load_async(selected, false)
 	elif game_id != "tes3" and _runtime.has_method("start_load_game_for_cell_async"):
-		# An empty cell id asks GX for a fast full plugin catalogue without
-		# choosing or constructing a gameplay cell.
 		success = await _load_async(selected, true)
 	else:
 		success = bool(_runtime.call("load_game", selected))
 	_busy = false
 	var message := "Plugin data loaded." if success else str(_runtime.call("get_last_error"))
-	_set_status(message)
+	setup.set_status(message)
+	setup.set_busy(false)
 	launch_finished.emit(success, message)
-	_update_controls()
 
 
 func _load_async(selected: PackedStringArray, tes4_family: bool) -> bool:
@@ -175,20 +86,45 @@ func _load_async(selected: PackedStringArray, tes4_family: bool) -> bool:
 		return false
 	while bool(_runtime.call(running_method)):
 		var progress: Dictionary = _runtime.call(status_method)
-		var detail := str(progress.get("item", progress.get("phase", "Loading plugins")))
-		_set_status("%s (%d/%d)" % [detail,
+		setup.set_status("%s (%d/%d)" % [str(progress.get("item", progress.get("phase", "Loading plugins"))),
 			int(progress.get("current", 0)), int(progress.get("total", 0))])
 		await get_tree().process_frame
 	return bool(_runtime.call(finish_method))
 
 
-func _set_status(message: String) -> void:
-	status.text = message
+func _open_save_browser() -> void:
+	if is_instance_valid(_runtime):
+		save_browser.open_for_game(setup.selected_game_id(), setup.master_path_value())
 
 
-func _update_controls() -> void:
-	if not is_node_ready():
+func _open_tools() -> void:
+	if not is_instance_valid(_runtime):
 		return
-	var available := is_instance_valid(_runtime)
-	scan_button.disabled = _busy or not available or master_path.text.strip_edges().is_empty()
-	launch_button.disabled = _busy or not available or _plugin_files.is_empty()
+	debug_menu.set_runtime(_runtime)
+	debug_menu.set_data_files_path(setup.master_path_value())
+	tools_overlay.show()
+
+
+func _close_tools() -> void:
+	tools_overlay.hide()
+
+
+func _apply_responsive_layout() -> void:
+	var viewport_size := get_viewport_rect().size
+	var setup_panel := $Center/Panel as PanelContainer
+	setup_panel.custom_minimum_size = Vector2(
+		minf(500.0, maxf(280.0, viewport_size.x - 24.0)),
+		minf(650.0, maxf(360.0, viewport_size.y - 24.0)))
+	tools_panel.custom_minimum_size = Vector2(
+		minf(900.0, maxf(300.0, viewport_size.x - 24.0)),
+		minf(640.0, maxf(320.0, viewport_size.y - 24.0)))
+
+
+func _load_save(path: String) -> void:
+	var success := false
+	var message := "Load plugin data before applying a save."
+	if is_instance_valid(_runtime) and _runtime.has_method("append_save_overlay"):
+		success = bool(_runtime.call("append_save_overlay", path))
+		message = "Save data loaded." if success else str(_runtime.call("get_last_error"))
+	save_browser.set_status(message)
+	save_load_finished.emit(success, message)

@@ -1,7 +1,11 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="res://scripts/launcher_beta.gd" id="1_beta"]
+[ext_resource type="Script" path="res://scripts/launcher_beta.gd" id="1_root"]
 [ext_resource type="Texture2D" path="res://splash.png" id="2_background"]
+[ext_resource type="Script" path="res://scripts/launcher_beta_setup.gd" id="3_setup"]
+[ext_resource type="Script" path="res://scripts/launcher_beta_plugin_info.gd" id="4_plugin_info"]
+[ext_resource type="PackedScene" path="res://scenes/launcher_beta_save_browser.tscn" id="5_save_browser"]
+[ext_resource type="Script" path="res://scripts/debug_menu.gd" id="6_debug_menu"]
 
 [node name="LauncherBeta" type="Control"]
 layout_mode = 3
@@ -10,7 +14,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1_beta")
+script = ExtResource("1_root")
 
 [node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
@@ -33,8 +37,9 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(420, 520)
+custom_minimum_size = Vector2(500, 650)
 layout_mode = 2
+script = ExtResource("3_setup")
 
 [node name="Margin" type="MarginContainer" parent="Center/Panel"]
 layout_mode = 2
@@ -45,7 +50,7 @@ theme_override_constants/margin_bottom = 20
 
 [node name="Content" type="VBoxContainer" parent="Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="Heading" type="Label" parent="Center/Panel/Margin/Content"]
 layout_mode = 2
@@ -54,8 +59,7 @@ text = "KAGRENAC  ·  BETA LAUNCHER"
 horizontal_alignment = 1
 
 [node name="GamePicker" type="OptionButton" parent="Center/Panel/Margin/Content"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 item_count = 4
 popup/item_0/text = "Morrowind"
@@ -71,16 +75,14 @@ layout_mode = 2
 theme_override_constants/separation = 8
 
 [node name="MasterPath" type="LineEdit" parent="Center/Panel/Margin/Content/PathRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Path to the game's .esm file"
 clear_button_enabled = true
 
 [node name="Browse" type="Button" parent="Center/Panel/Margin/Content/PathRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(112, 42)
+custom_minimum_size = Vector2(112, 44)
 layout_mode = 2
 text = "Browse…"
 
@@ -89,40 +91,144 @@ layout_mode = 2
 theme_override_constants/separation = 8
 
 [node name="Scan" type="Button" parent="Center/Panel/Margin/Content/Actions"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Scan plugins"
 
-[node name="Launch" type="Button" parent="Center/Panel/Margin/Content/Actions"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+[node name="Saves" type="Button" parent="Center/Panel/Margin/Content/Actions"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Load selected plugins"
+text = "Saves"
+
+[node name="Tools" type="Button" parent="Center/Panel/Margin/Content/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Tools"
+
+[node name="Launch" type="Button" parent="Center/Panel/Margin/Content/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Load plugins"
 
 [node name="PluginLabel" type="Label" parent="Center/Panel/Margin/Content"]
 layout_mode = 2
-text = "Load order · select plugins to include"
+text = "Plugin load order · select files to include"
 
 [node name="PluginList" type="ItemList" parent="Center/Panel/Margin/Content"]
-unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 select_mode = 2
 allow_reselect = true
 
+[node name="PluginInfo" type="PanelContainer" parent="Center/Panel/Margin/Content"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+script = ExtResource("4_plugin_info")
+
+[node name="Margin" type="MarginContainer" parent="Center/Panel/Margin/Content/PluginInfo"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="Content" type="VBoxContainer" parent="Center/Panel/Margin/Content/PluginInfo/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="Center/Panel/Margin/Content/PluginInfo/Margin/Content"]
+layout_mode = 2
+text = "Plugin information"
+text_overrun_behavior = 3
+
+[node name="Filename" type="Label" parent="Center/Panel/Margin/Content/PluginInfo/Margin/Content"]
+layout_mode = 2
+text = "Select a plugin to inspect its header."
+text_overrun_behavior = 3
+
+[node name="Detail" type="Label" parent="Center/Panel/Margin/Content/PluginInfo/Margin/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+text = "Plugin HEDR and master dependencies will appear here."
+autowrap_mode = 3
+
 [node name="Status" type="Label" parent="Center/Panel/Margin/Content"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "Choose a game and its master file."
 autowrap_mode = 3
 
 [node name="MasterDialog" type="FileDialog" parent="."]
-unique_name_in_owner = true
 title = "Select game master file"
 file_mode = 0
 access = 2
 filters = PackedStringArray("*.esm ; Game master files")
+
+[node name="SaveBrowser" parent="." instance=ExtResource("5_save_browser")]
+
+[node name="ToolsOverlay" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="ToolsOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.015, 0.019, 0.024, 0.9)
+
+[node name="Center" type="CenterContainer" parent="ToolsOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="ToolsOverlay/Center"]
+custom_minimum_size = Vector2(900, 640)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="ToolsOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Content" type="VBoxContainer" parent="ToolsOverlay/Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeadingRow" type="HBoxContainer" parent="ToolsOverlay/Center/Panel/Margin/Content"]
+layout_mode = 2
+
+[node name="Heading" type="Label" parent="ToolsOverlay/Center/Panel/Margin/Content/HeadingRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 24
+text = "TOOLS"
+
+[node name="Close" type="Button" parent="ToolsOverlay/Center/Panel/Margin/Content/HeadingRow"]
+custom_minimum_size = Vector2(88, 42)
+layout_mode = 2
+text = "Close"
+
+[node name="DebugMenu" type="VBoxContainer" parent="ToolsOverlay/Center/Panel/Margin/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("6_debug_menu")
+
+[connection signal="pressed" from="ToolsOverlay/Center/Panel/Margin/Content/HeadingRow/Close" to="." method="_close_tools"]

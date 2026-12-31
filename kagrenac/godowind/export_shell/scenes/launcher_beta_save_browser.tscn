@@ -1,0 +1,161 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/launcher_beta_save_browser.gd" id="1_save_browser"]
+[ext_resource type="Script" path="res://scripts/launcher_beta_save_info.gd" id="2_save_info"]
+
+[node name="SaveBrowser" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_save_browser")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.015, 0.019, 0.024, 0.9)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(640, 520)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 18
+
+[node name="Content" type="VBoxContainer" parent="Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeadingRow" type="HBoxContainer" parent="Center/Panel/Margin/Content"]
+layout_mode = 2
+
+[node name="Heading" type="Label" parent="Center/Panel/Margin/Content/HeadingRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 24
+text = "SAVE BROWSER"
+
+[node name="Close" type="Button" parent="Center/Panel/Margin/Content/HeadingRow"]
+custom_minimum_size = Vector2(88, 42)
+layout_mode = 2
+text = "Close"
+
+[node name="PathRow" type="HBoxContainer" parent="Center/Panel/Margin/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Directory" type="LineEdit" parent="Center/Panel/Margin/Content/PathRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Game Saves folder"
+clear_button_enabled = true
+
+[node name="Browse" type="Button" parent="Center/Panel/Margin/Content/PathRow"]
+custom_minimum_size = Vector2(96, 42)
+layout_mode = 2
+text = "Browse"
+
+[node name="Refresh" type="Button" parent="Center/Panel/Margin/Content/PathRow"]
+custom_minimum_size = Vector2(96, 42)
+layout_mode = 2
+text = "Refresh"
+
+[node name="Body" type="VBoxContainer" parent="Center/Panel/Margin/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SaveList" type="ItemList" parent="Center/Panel/Margin/Content/Body"]
+custom_minimum_size = Vector2(0, 150)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 1
+select_mode = 0
+allow_reselect = true
+
+[node name="SaveInfo" type="PanelContainer" parent="Center/Panel/Margin/Content/Body"]
+custom_minimum_size = Vector2(0, 200)
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("2_save_info")
+
+[node name="Margin" type="MarginContainer" parent="Center/Panel/Margin/Content/Body/SaveInfo"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Content" type="VBoxContainer" parent="Center/Panel/Margin/Content/Body/SaveInfo/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Center/Panel/Margin/Content/Body/SaveInfo/Margin/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Save information"
+autowrap_mode = 3
+
+[node name="Summary" type="Label" parent="Center/Panel/Margin/Content/Body/SaveInfo/Margin/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+text = "Select a save file to inspect its metadata."
+autowrap_mode = 3
+
+[node name="Thumbnail" type="TextureRect" parent="Center/Panel/Margin/Content/Body/SaveInfo/Margin/Content"]
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_vertical = 1
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RequiredPlugins" type="Label" parent="Center/Panel/Margin/Content/Body/SaveInfo/Margin/Content"]
+layout_mode = 2
+text = "Required plugins"
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="Center/Panel/Margin/Content"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+text = "Choose a save folder."
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Center/Panel/Margin/Content"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 8
+
+[node name="Select" type="Button" parent="Center/Panel/Margin/Content/Buttons"]
+custom_minimum_size = Vector2(112, 44)
+layout_mode = 2
+text = "Select Save"
+
+[node name="Load" type="Button" parent="Center/Panel/Margin/Content/Buttons"]
+custom_minimum_size = Vector2(128, 44)
+layout_mode = 2
+text = "Load Morrowind"
+
+[node name="DirectoryDialog" type="FileDialog" parent="."]
+title = "Choose Saves folder"
+file_mode = 2
+access = 2

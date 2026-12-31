@@ -3277,6 +3277,9 @@ func _process(delta: float) -> void:
 		if _streamed_grid != grid and not _streaming_grid:
 			_stream_exterior_grid(grid_x, grid_y)
 	_advance_world_clock(delta)
+	if game_id == "tes3" and _on_foot and runtime != null and player != null:
+		_tes3_script_runtime.tick_references(runtime, player, delta,
+			_gameplay_screens != null and _gameplay_screens.visible)
 	if (_on_foot and not _free_camera_enabled) or _playing_video or (_options_layer != null and _options_layer.visible):
 		return
 	var focus := get_viewport().gui_get_focus_owner()

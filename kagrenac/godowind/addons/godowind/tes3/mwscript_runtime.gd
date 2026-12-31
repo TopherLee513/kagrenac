@@ -1,5 +1,7 @@
 extends Node
 
+const TES3_WORLD_UNITS_PER_METER := 69.99
+
 signal message_box_requested(text: String, buttons: PackedStringArray)
 signal magic_menu_enabled_changed(enabled: bool)
 signal quest_journal_update_requested(quest_id: String, journal_index: int,
@@ -11,11 +13,14 @@ var global_values: Dictionary = {}
 var journal_indices: Dictionary = {}
 var journal_entries: Dictionary = {}
 var magic_menu_enabled := false
+var enabled_capabilities: Dictionary = {}
 var _dispatch_stack: Array[String] = []
+var _reference_tick_elapsed := 0.0
 
 
 func dispatch(runtime: Node, script_id: String, event: String, instance_id: String,
-		menu_mode: bool = false, xbox: bool = false) -> Array[Dictionary]:
+		menu_mode: bool = false, xbox: bool = false,
+		function_values: Dictionary = {}) -> Array[Dictionary]:
 	var script_key := script_id.to_lower()
 	if _dispatch_stack.size() >= 8 or _dispatch_stack.has(script_key):
 		return []
@@ -23,7 +28,8 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 	var state_key := "%s::%s" % [instance_id, script_id.to_lower()]
 	var local_state: Dictionary = _locals_by_instance.get(state_key, {})
 	var result: Dictionary = runtime.execute_tes3_script(
-		script_id, event, local_state, journal_indices, menu_mode, xbox, global_values)
+		script_id, event, local_state, journal_indices, menu_mode, xbox,
+		global_values, function_values)
 	if not bool(result.get("ok", false)):
 		script_error.emit(script_id, str(result.get("error", "Script execution failed.")))
 		_dispatch_stack.pop_back()
@@ -46,6 +52,8 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 			"disable_magic_menu":
 				magic_menu_enabled = false
 				magic_menu_enabled_changed.emit(false)
+			"enable_map_menu", "enable_player_jumping", "enable_player_fighting", "enable_player_magic":
+				enabled_capabilities[str(action.get("kind", ""))] = true
 			"journal_update":
 				var quest_id := str(action.get("quest_id", ""))
 				var journal_index := int(action.get("journal_index", 0))
@@ -77,6 +85,31 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 	return actions
 
 
+func tick_references(runtime: Node, player: Node3D, delta: float,
+		menu_mode: bool = false, xbox: bool = false) -> void:
+	_reference_tick_elapsed += delta
+	if _reference_tick_elapsed < 0.25:
+		return
+	var elapsed := _reference_tick_elapsed
+	_reference_tick_elapsed = 0.0
+	if player == null or not is_instance_valid(player):
+		return
+	for reference in get_tree().get_nodes_in_group("kagrenac_scripted_reference"):
+		if not reference is Node3D or not is_instance_valid(reference):
+			continue
+		var script_id := str(reference.get_meta("tes3_script_id", ""))
+		var instance_id := str(reference.get_meta("kagrenac_reference_key", ""))
+		if script_id.is_empty() or instance_id.is_empty():
+			continue
+		var distance_tes3: float = reference.global_position.distance_to(player.global_position) \
+			* TES3_WORLD_UNITS_PER_METER
+		var functions := {
+			"getdistance:player": distance_tes3,
+			"getsecondspassed": elapsed,
+		}
+		dispatch(runtime, script_id, "Update", instance_id, menu_mode, xbox, functions)
+
+
 func reset_instance(instance_id: String) -> void:
 	for key in _locals_by_instance.keys():
 		if str(key).begins_with(instance_id + "::"):
@@ -89,6 +122,8 @@ func reset_world() -> void:
 	journal_indices.clear()
 	journal_entries.clear()
 	_dispatch_stack.clear()
+	_reference_tick_elapsed = 0.0
+	enabled_capabilities.clear()
 	if magic_menu_enabled:
 		magic_menu_enabled = false
 		magic_menu_enabled_changed.emit(false)

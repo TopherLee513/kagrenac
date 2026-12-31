@@ -28,6 +28,8 @@ and the linked game and library checklists.
 - Start the staged Morrowind CharGen flow, search Greeting 0–9 in order for NPC activation text and voice, and use NPC AI Hello distances for proximity voice lines. Add desktop/touch sneak controls and a state badge; NPC hidden/seen perception remains unsupported.
 - Add enter-volume dispatch for script-bearing TES3 collision markers and trigger-named references. Retail lighthouse bounds, event timing, and the complete ring quest chain still need local-game verification.
 - Separate prompt targeting from NIF physical collision for solid scripted scenery and containers. Keep the authored movement collider while aiming the HUD interaction ray at render-mesh bounds; the hollow treestump needs an in-game aiming check.
+- Tick loaded TES3 reference scripts at 4 Hz with persistent locals per placed reference. Supply `GetDistance Player` in TES3 game units and `GetSecondsPassed`, and dispatch the CharGen barrel's map, jumping, fighting, and magic enable actions. Fargoth AI package commands and runtime capability policy remain open.
+- Set the Godot boot splash to fill the display, and expand the export-shell beta launcher with separate setup, plugin-info, save-browser/save-info, and debug-tools components wired through signals to Kagrenac-GX. The beta scene starts headless; interactive Android layout and save loading still need device/game verification.
 
 - Build rigged TES3 NPC body-part meshes with Godot Skeleton3D/Skin data, attach
   matching text-keyed KF clips from `meshes/xbase_anim.kf`, and open resolved

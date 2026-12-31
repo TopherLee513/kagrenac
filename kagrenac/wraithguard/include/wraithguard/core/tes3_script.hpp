@@ -31,6 +31,8 @@ struct ScriptAnalysis {
 struct ScriptContext {
     std::string event;
     std::unordered_map<std::string, double> globals;
+    /** Caller-supplied TES3-native function results, keyed by function and argument. */
+    std::unordered_map<std::string, double> function_values;
     std::unordered_map<std::string, int32_t> item_counts;
     std::unordered_map<std::string, int32_t> journal_indices;
     bool menu_mode = false;
@@ -51,7 +53,9 @@ struct ObjectScriptBinding {
 
 struct ScriptAction {
     enum class Kind {
-        MessageBox, EnableMagicMenu, DisableMagicMenu, JournalUpdate, AddItem, RemoveItem
+        MessageBox, EnableMagicMenu, DisableMagicMenu, EnableMapMenu,
+        EnablePlayerJumping, EnablePlayerFighting, EnablePlayerMagic,
+        JournalUpdate, AddItem, RemoveItem
     };
     Kind kind = Kind::MessageBox;
     std::string text;

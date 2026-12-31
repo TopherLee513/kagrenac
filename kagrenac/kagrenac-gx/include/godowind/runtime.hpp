@@ -107,7 +107,8 @@ public:
         const godot::String& event, const godot::Dictionary& local_state = {},
         const godot::Dictionary& journal_state = {},
         bool menu_mode = false, bool xbox = false,
-        const godot::Dictionary& global_state = {});
+        const godot::Dictionary& global_state = {},
+        const godot::Dictionary& function_values = {});
     /** Return ordered TES3 INFO candidates after identity and SCVR filtering. */
     godot::Array get_tes3_dialogue_responses(const godot::String& topic_id,
         const godot::Dictionary& speaker_context = {}) const;
