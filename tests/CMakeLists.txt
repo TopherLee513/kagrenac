@@ -154,6 +154,11 @@ if(KEENING_ENABLE_TES4)
     target_link_libraries(wraithguard_tes4_quest_test PRIVATE wraithguard_core)
     add_test(NAME wraithguard_tes4_quest COMMAND wraithguard_tes4_quest_test)
 
+    add_executable(wraithguard_portable_quest_test wraithguard_portable_quest_test.cpp)
+    target_link_libraries(wraithguard_portable_quest_test PRIVATE wraithguard_core)
+    target_compile_features(wraithguard_portable_quest_test PRIVATE cxx_std_20)
+    add_test(NAME wraithguard_portable_quest COMMAND wraithguard_portable_quest_test)
+
 add_executable(keening_tes4_pathgrid_test tes4_pathgrid_test.cpp)
 target_link_libraries(keening_tes4_pathgrid_test PRIVATE keening)
 target_compile_features(keening_tes4_pathgrid_test PRIVATE cxx_std_20)

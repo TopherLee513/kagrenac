@@ -1,6 +1,6 @@
 project(wraithguard VERSION 0.1.0 LANGUAGES CXX)
 
-set(WRAITHGUARD_CORE_SOURCES src/model_assets.cpp)
+set(WRAITHGUARD_CORE_SOURCES src/model_assets.cpp src/quest.cpp)
 set(WRAITHGUARD_TES3_SOURCES)
 set(WRAITHGUARD_TES4_SOURCES)
 if(KEENING_ENABLE_TES3)

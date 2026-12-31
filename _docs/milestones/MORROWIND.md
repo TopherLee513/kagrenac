@@ -97,6 +97,11 @@ migration. See [architecture](../ARCHITECTURE.md) and
 
 ## Dialogue and quests
 
+- [x] Expose TES3 QUST definitions through Wraithguard's portable quest view,
+  keeping journal INFO IDs, authored stages, and TES3 family identity. Shared
+  progress state is separate; live objective presentation and Save/Load
+  integration remain open.
+
 ### Manual quest trace: Seyda Neen opening quests
 
 - **Fargoth's Ring:** `Fargoth` Greeting INFO starts `MS_FargothRing` at stage 10 and presents two `Choice` branches. The yes branch is eligible only when the player has `ring_keley`; its INFO result advances the journal to 100, gives the ring to the dialogue speaker, removes it from the player, and changes Fargoth/Arrille disposition. The traced data confirms that dialogue result commands need speaker identity, now passed into MWScript dispatch. MWScript now returns choice labels/values and re-evaluates INFO using the selected Choice value; the retail branch still needs in-game verification.

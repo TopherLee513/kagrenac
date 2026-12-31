@@ -60,6 +60,7 @@ semantics, NIF failures, animations, and in-game validation remain open.
 - [x] Bind every Wraithguard KF clip's channels to matching portable NIF nodes and return the clip index with each binding. Synthetic two-clip coverage passes; Godot skeleton construction and runtime animation playback remain open.
 - [x] Decode Oblivion QUST's two-byte flags/priority DATA, indexed stages, QSDT/CNAM journal entries, objective indexes/labels/targets, and SCRI/ICON links in the shared synthetic fixture. Quest execution and embedded result scripts remain open. Schema cross-check: [xEdit TES4 definitions](https://raw.githubusercontent.com/TES5Edit/xedit-backup/master/wbDefinitionsTES4.pas).
 - [x] Retain unknown QUST and SCPT subrecords and resolve each loaded QUST.SCRI FormID to its SCPT record in engine-neutral Wraithguard data. Synthetic linked/missing-script cases pass; identifying the retail startup quest and executing its behavior remain open.
+- [x] Adapt TES4 QUST stage log entries, flags, objectives, and target FormIDs into Wraithguard's portable quest-definition view while retaining TES4 family identity. Quest progress storage and script execution remain open.
 
 ## World and actors
 
