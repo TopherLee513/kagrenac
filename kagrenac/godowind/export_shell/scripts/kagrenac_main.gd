@@ -1849,15 +1849,23 @@ func _on_actor_interacted(actor: Dictionary) -> void:
 	var responses := _tes3_greeting_responses(speaker)
 	var response_text := ""
 	var voice_path := ""
+	var selected_response: Dictionary = {}
 	for entry in responses:
 		if not entry is Dictionary:
 			continue
+		if selected_response.is_empty():
+			selected_response = entry
 		if response_text.is_empty():
 			response_text = str(entry.get("response_text", ""))
 		if voice_path.is_empty():
 			voice_path = str(entry.get("sound", ""))
 		if not response_text.is_empty() and not voice_path.is_empty():
 			break
+	var result_script_info := str(selected_response.get("info_id", ""))
+	if not result_script_info.is_empty():
+		_tes3_script_runtime.dispatch(runtime, result_script_info, "Dialogue",
+			"dialogue::%s::%s" % [str(actor.get("id", "")).to_lower(), result_script_info.to_lower()],
+			_gameplay_screens != null and _gameplay_screens.visible)
 	if response_text.is_empty():
 		response_text = "%s has nothing to say right now." % str(actor.get("name", "The NPC"))
 	_mwscript_dialog.dialog_text = response_text

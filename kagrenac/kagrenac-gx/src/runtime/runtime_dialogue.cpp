@@ -86,6 +86,7 @@ godot::Array GodowindRuntime::get_tes3_dialogue_responses(
         if (offset < 0 || static_cast<std::size_t>(offset) >= m_world.dialogue_infos.size()) continue;
         godot::Dictionary item;
         item["source_index"] = static_cast<int64_t>(offset);
+        item["info_id"] = to_godot(response->info_id);
         item["topic_id"] = to_godot(response->topic_id);
         item["response_text"] = to_godot(response->response_text);
         item["result_script"] = to_godot(response->result_script);

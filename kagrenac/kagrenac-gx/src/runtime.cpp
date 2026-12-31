@@ -1073,7 +1073,10 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
     const auto wanted = lower_copy(gd_to_std(script_id));
     const auto found = std::find_if(m_world.scripts.begin(), m_world.scripts.end(),
         [&](const auto& script) { return lower_copy(script.editor_id) == wanted; });
-    if (found == m_world.scripts.end()) {
+    const auto dialogue_info = std::find_if(m_world.dialogue_infos.begin(), m_world.dialogue_infos.end(),
+        [&](const auto& info) { return lower_copy(info.info_id) == wanted; });
+    if (found == m_world.scripts.end() && (dialogue_info == m_world.dialogue_infos.end()
+            || dialogue_info->result_script.empty())) {
         result["error"] = "TES3 script not found: " + script_id;
         return result;
     }
@@ -1150,8 +1153,10 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
         const godot::String key = global_keys[index];
         globals[lower_copy(gd_to_std(key))] = static_cast<double>(global_state[key]);
     }
-    const auto actions = wraithguard::tes3::execute_basic_script(
-        *found, context, locals, &journals, &globals);
+    const auto actions = found != m_world.scripts.end()
+        ? wraithguard::tes3::execute_basic_script(*found, context, locals, &journals, &globals)
+        : wraithguard::tes3::execute_dialogue_result_script(
+            *dialogue_info, context, locals, &journals, &globals);
     const auto update_inspection_inventory = [&](godot::Node3D* reference,
                                                   const std::string& reference_key) {
         if (!reference) return;

@@ -407,6 +407,8 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             name_index = 2;
         }
         const auto name = lower_ascii(tokens[name_index].text);
+        if (receiver.empty() && lower_ascii(context.event) == "dialogue" &&
+            (name == "additem" || name == "removeitem")) receiver = "Player";
         if (name == "return") return true;
         if (name == "inc" || name == "dec" || name == "mod") {
             if (name_index + 1 >= tokens.size()) continue;
