@@ -1147,6 +1147,27 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
             case wraithguard::tes3::ScriptAction::Kind::EnablePlayerMagic:
                 item["kind"] = "enable_player_magic";
                 break;
+            case wraithguard::tes3::ScriptAction::Kind::AiTravel:
+            case wraithguard::tes3::ScriptAction::Kind::AiWander:
+            case wraithguard::tes3::ScriptAction::Kind::ForceSneak:
+            case wraithguard::tes3::ScriptAction::Kind::ClearForceSneak: {
+                const auto kind = action.kind;
+                item["kind"] = kind == wraithguard::tes3::ScriptAction::Kind::AiTravel
+                    ? "ai_travel" : kind == wraithguard::tes3::ScriptAction::Kind::AiWander
+                    ? "ai_wander" : kind == wraithguard::tes3::ScriptAction::Kind::ForceSneak
+                    ? "force_sneak" : "clear_force_sneak";
+                item["receiver"] = std_to_gd(action.receiver);
+                godot::Array values;
+                for (const auto value : action.numeric_arguments) values.push_back(value);
+                item["arguments"] = values;
+                break;
+            }
+            case wraithguard::tes3::ScriptAction::Kind::StartScript:
+            case wraithguard::tes3::ScriptAction::Kind::StopScript:
+                item["kind"] = action.kind == wraithguard::tes3::ScriptAction::Kind::StartScript
+                    ? "start_script" : "stop_script";
+                item["script_id"] = std_to_gd(action.script_id);
+                break;
             case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
                 item["kind"] = "journal_update";
                 item["quest_id"] = std_to_gd(action.quest_id);

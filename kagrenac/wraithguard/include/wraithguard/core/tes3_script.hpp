@@ -55,17 +55,21 @@ struct ScriptAction {
     enum class Kind {
         MessageBox, EnableMagicMenu, DisableMagicMenu, EnableMapMenu,
         EnablePlayerJumping, EnablePlayerFighting, EnablePlayerMagic,
-        JournalUpdate, AddItem, RemoveItem
+        JournalUpdate, AddItem, RemoveItem, AiTravel, AiWander, ForceSneak, ClearForceSneak,
+        StartScript, StopScript
     };
     Kind kind = Kind::MessageBox;
     std::string text;
     std::vector<std::string> buttons;
     std::string quest_id;
+    std::string script_id;
     int32_t journal_index = 0;
     bool adds_journal_entry = false;
     std::string receiver;
     std::string item_id;
     int32_t item_count = 0;
+    /** Numeric arguments for AI package commands, in source order. */
+    std::vector<double> numeric_arguments;
 };
 
 /** Execute only the initial TES3 gameplay command subset; preserve local state. */

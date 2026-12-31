@@ -63,6 +63,7 @@ var launcher_menu: Node
 @onready var weather_effects: Node3D = $World/WeatherEffects
 @onready var _tes4_world_session: Node = $TES4WorldSession
 @onready var _tes3_script_runtime: Node = $TES3ScriptRuntime
+@onready var _tes3_actor_ai: Node = $TES3ActorAIRuntime
 @onready var _mwscript_dialog: AcceptDialog = $MWScriptDialog
 
 var runtime: Node3D
@@ -214,6 +215,8 @@ func _ready() -> void:
 	_tes4_world_session.loading_progress.connect(_on_tes4_cell_loading_progress)
 	_tes4_world_session.terrain_progress.connect(_on_terrain_region_progress)
 	_tes3_script_runtime.message_box_requested.connect(_on_mwscript_message_box_requested)
+	_tes3_script_runtime.actor_ai_action_requested.connect(_on_tes3_actor_ai_action_requested)
+	_tes3_script_runtime.set_actor_ai_runtime(_tes3_actor_ai)
 	_tes3_script_runtime.quest_journal_update_requested.connect(_on_quest_journal_update_requested)
 	_tes3_script_runtime.magic_menu_enabled_changed.connect(_on_mwscript_magic_menu_changed)
 	_tes3_script_runtime.script_error.connect(_on_mwscript_error)
@@ -2360,6 +2363,11 @@ func _tes3_position_to_godot(position: Vector3) -> Vector3:
 	return Vector3(position.x, position.z, -position.y) / TES3_WORLD_UNITS_PER_METER
 
 
+func _on_tes3_actor_ai_action_requested(receiver: String, source_instance_id: String,
+		action: Dictionary) -> void:
+	_tes3_actor_ai.execute_action(receiver, source_instance_id, action)
+
+
 func _begin_walk(pos: Vector3, yaw: float = _yaw, ground_snap_depth: float = 2.0,
 		vertical_spawn_offset: float = 0.25) -> void:
 	_on_foot = true
@@ -3279,7 +3287,7 @@ func _process(delta: float) -> void:
 	_advance_world_clock(delta)
 	if game_id == "tes3" and _on_foot and runtime != null and player != null:
 		_tes3_script_runtime.tick_references(runtime, player, delta,
-			_gameplay_screens != null and _gameplay_screens.visible)
+			_gameplay_screens != null and _gameplay_screens.visible, false, _world_clock.hour)
 	if (_on_foot and not _free_camera_enabled) or _playing_video or (_options_layer != null and _options_layer.visible):
 		return
 	var focus := get_viewport().gui_get_focus_owner()

@@ -1,8 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/kagrenac_main.gd" id="1_script"]
 [ext_resource type="Script" path="res://addons/godowind/tes4/world_session.gd" id="2_tes4_world"]
 [ext_resource type="Script" path="res://addons/godowind/tes3/mwscript_runtime.gd" id="4_tes3_scripts"]
+[ext_resource type="Script" path="res://addons/godowind/tes3/actor_ai_runtime.gd" id="5_tes3_actor_ai"]
 
 [ext_resource type="Script" path="res://scripts/weather_effects.gd" id="3_weather"]
 
@@ -34,6 +35,9 @@ script = ExtResource("2_tes4_world")
 
 [node name="TES3ScriptRuntime" type="Node" parent="."]
 script = ExtResource("4_tes3_scripts")
+
+[node name="TES3ActorAIRuntime" type="Node" parent="."]
+script = ExtResource("5_tes3_actor_ai")
 
 [node name="MWScriptDialog" type="AcceptDialog" parent="."]
 title = "Morrowind"

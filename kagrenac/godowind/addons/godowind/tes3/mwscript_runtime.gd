@@ -7,6 +7,7 @@ signal magic_menu_enabled_changed(enabled: bool)
 signal quest_journal_update_requested(quest_id: String, journal_index: int,
 		quest_title: String, journal_text: String, added_entry: bool)
 signal script_error(script_id: String, message: String)
+signal actor_ai_action_requested(receiver: String, source_instance_id: String, action: Dictionary)
 
 var _locals_by_instance: Dictionary = {}
 var global_values: Dictionary = {}
@@ -16,6 +17,12 @@ var magic_menu_enabled := false
 var enabled_capabilities: Dictionary = {}
 var _dispatch_stack: Array[String] = []
 var _reference_tick_elapsed := 0.0
+var _actor_ai_runtime: Node
+var _active_scripts: Dictionary = {}
+
+
+func set_actor_ai_runtime(value: Node) -> void:
+	_actor_ai_runtime = value
 
 
 func dispatch(runtime: Node, script_id: String, event: String, instance_id: String,
@@ -78,6 +85,15 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 							"script_id": item_script,
 							"instance_id": "player_inventory::" + str(action.get("item_id", "")).to_lower(),
 						})
+			"ai_travel", "ai_wander", "force_sneak", "clear_force_sneak":
+				actor_ai_action_requested.emit(str(action.get("receiver", "")),
+					instance_id, action)
+			"start_script":
+				var started_id := str(action.get("script_id", ""))
+				if not started_id.is_empty():
+					_active_scripts[started_id.to_lower()] = started_id
+			"stop_script":
+				_active_scripts.erase(str(action.get("script_id", "")).to_lower())
 	for followup in followup_scripts:
 		actions.append_array(dispatch(runtime, str(followup.script_id), "OnPCAdd",
 			str(followup.instance_id), menu_mode, xbox))
@@ -86,7 +102,7 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 
 
 func tick_references(runtime: Node, player: Node3D, delta: float,
-		menu_mode: bool = false, xbox: bool = false) -> void:
+		menu_mode: bool = false, xbox: bool = false, game_hour: float = 8.0) -> void:
 	_reference_tick_elapsed += delta
 	if _reference_tick_elapsed < 0.25:
 		return
@@ -94,6 +110,9 @@ func tick_references(runtime: Node, player: Node3D, delta: float,
 	_reference_tick_elapsed = 0.0
 	if player == null or not is_instance_valid(player):
 		return
+	var fargoth_distance_tes3 := 0.0
+	if is_instance_valid(_actor_ai_runtime) and _actor_ai_runtime.has_method("distance_to_actor"):
+		fargoth_distance_tes3 = float(_actor_ai_runtime.call("distance_to_actor", "Fargoth", player))
 	for reference in get_tree().get_nodes_in_group("kagrenac_scripted_reference"):
 		if not reference is Node3D or not is_instance_valid(reference):
 			continue
@@ -106,8 +125,22 @@ func tick_references(runtime: Node, player: Node3D, delta: float,
 		var functions := {
 			"getdistance:player": distance_tes3,
 			"getsecondspassed": elapsed,
+			"gamehour": game_hour,
 		}
+		if is_instance_valid(_actor_ai_runtime) and _actor_ai_runtime.has_method("package_function_values"):
+			functions.merge(_actor_ai_runtime.call("package_function_values"), true)
 		dispatch(runtime, script_id, "Update", instance_id, menu_mode, xbox, functions)
+	for script_key in _active_scripts.keys():
+		var script_id := str(_active_scripts.get(script_key, ""))
+		var functions := {
+			"getdistance:player": fargoth_distance_tes3,
+			"getsecondspassed": elapsed,
+			"gamehour": game_hour,
+		}
+		if is_instance_valid(_actor_ai_runtime) and _actor_ai_runtime.has_method("package_function_values"):
+			functions.merge(_actor_ai_runtime.call("package_function_values"), true)
+		dispatch(runtime, script_id, "Update", "global::" + str(script_key),
+			menu_mode, xbox, functions)
 
 
 func reset_instance(instance_id: String) -> void:
@@ -122,6 +155,7 @@ func reset_world() -> void:
 	journal_indices.clear()
 	journal_entries.clear()
 	_dispatch_stack.clear()
+	_active_scripts.clear()
 	_reference_tick_elapsed = 0.0
 	enabled_capabilities.clear()
 	if magic_menu_enabled:

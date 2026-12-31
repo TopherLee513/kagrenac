@@ -88,7 +88,9 @@ bool basic_executor_supports(std::string_view command) {
         || name == "journal" || name == "setjournalindex" || name == "additem"
         || name == "removeitem" || name == "enablemapmenu"
         || name == "enableplayerjumping" || name == "enableplayerfighting"
-        || name == "enableplayermagic";
+        || name == "enableplayermagic" || name == "aitravel" || name == "aiwander"
+        || name == "forcesneak" || name == "clearforcesneak"
+        || name == "startscript" || name == "stopscript";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -232,6 +234,23 @@ private:
             return 0.0;
         }
         if (name == "getsecondspassed") {
+            ++m_index;
+            if (const auto found = m_context.function_values.find(name);
+                found != m_context.function_values.end()) return found->second;
+            return 0.0;
+        }
+        if (m_index + 2 < m_end && m_tokens[m_index + 1].text == "->") {
+            const auto receiver = lower_ascii(unquote(m_tokens[m_index].text));
+            const auto method = lower_ascii(m_tokens[m_index + 2].text);
+            if (method == "getaipackagedone") {
+                m_index += 3;
+                const auto key = "getaipackagedone:" + receiver;
+                if (const auto found = m_context.function_values.find(key);
+                    found != m_context.function_values.end()) return found->second;
+                return 0.0;
+            }
+        }
+        if (name == "getaipackagedone") {
             ++m_index;
             if (const auto found = m_context.function_values.find(name);
                 found != m_context.function_values.end()) return found->second;
@@ -418,6 +437,30 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             else if (name == "enableplayerfighting")
                 action.kind = ScriptAction::Kind::EnablePlayerFighting;
             else action.kind = ScriptAction::Kind::EnablePlayerMagic;
+            actions.push_back(std::move(action));
+        } else if (name == "forcesneak" || name == "clearforcesneak") {
+            ScriptAction action;
+            action.kind = name == "forcesneak" ? ScriptAction::Kind::ForceSneak
+                                                 : ScriptAction::Kind::ClearForceSneak;
+            action.receiver = std::move(receiver);
+            actions.push_back(std::move(action));
+        } else if (name == "aitravel" || name == "aiwander") {
+            ScriptAction action;
+            action.kind = name == "aitravel" ? ScriptAction::Kind::AiTravel
+                                               : ScriptAction::Kind::AiWander;
+            action.receiver = std::move(receiver);
+            for (std::size_t index = name_index + 1; index < tokens.size(); ++index) {
+                if (tokens[index].text == ",") continue;
+                action.numeric_arguments.push_back(expression_value(
+                    tokens, index, index + 1, context, locals, journals, item_counts));
+            }
+            actions.push_back(std::move(action));
+        } else if ((name == "startscript" || name == "stopscript") &&
+                   name_index + 1 < tokens.size()) {
+            ScriptAction action;
+            action.kind = name == "startscript" ? ScriptAction::Kind::StartScript
+                                                  : ScriptAction::Kind::StopScript;
+            action.script_id = unquote(tokens[name_index + 1].text);
             actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;
