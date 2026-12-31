@@ -82,6 +82,10 @@ func _on_choice_pressed(choice_value: int) -> void:
 
 
 func _on_close_pressed() -> void:
+	close_conversation()
+
+
+func close_conversation() -> void:
 	hide()
 	close_requested.emit()
 

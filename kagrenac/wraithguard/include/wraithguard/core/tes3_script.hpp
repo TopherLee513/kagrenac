@@ -58,7 +58,7 @@ struct ScriptAction {
         MessageBox, EnableMagicMenu, DisableMagicMenu, EnableMapMenu,
         EnablePlayerJumping, EnablePlayerFighting, EnablePlayerMagic,
         JournalUpdate, AddItem, RemoveItem, AiTravel, AiWander, ForceSneak, ClearForceSneak,
-        StartScript, StopScript, AddTopic, DialogueChoice
+        StartScript, StopScript, AddTopic, DialogueChoice, Goodbye
     };
     Kind kind = Kind::MessageBox;
     std::string text;

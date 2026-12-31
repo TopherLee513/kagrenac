@@ -108,11 +108,17 @@ func _execute_result(response: Dictionary) -> Array:
 
 func _apply_choice_action(response: Dictionary, text: String, actions: Array) -> void:
 	for action_value in actions:
-		if not action_value is Dictionary or str(action_value.get("kind", "")) != "dialogue_choice":
+		if not action_value is Dictionary:
+			continue
+		var action: Dictionary = action_value
+		if str(action.get("kind", "")) == "goodbye":
+			_window.close_conversation()
+			return
+		if str(action.get("kind", "")) != "dialogue_choice":
 			continue
 		_active_choice_info_id = str(response.get("info_id", ""))
-		_window.show_choices(text, action_value.get("labels", PackedStringArray()),
-			action_value.get("values", PackedInt32Array()))
+		_window.show_choices(text, action.get("labels", PackedStringArray()),
+			action.get("values", PackedInt32Array()))
 		return
 
 

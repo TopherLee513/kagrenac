@@ -1250,6 +1250,9 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
                 item["values"] = values;
                 break;
             }
+            case wraithguard::tes3::ScriptAction::Kind::Goodbye:
+                item["kind"] = "goodbye";
+                break;
             case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
                 item["kind"] = "journal_update";
                 item["quest_id"] = std_to_gd(action.quest_id);

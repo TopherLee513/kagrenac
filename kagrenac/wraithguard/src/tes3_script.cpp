@@ -91,7 +91,7 @@ bool basic_executor_supports(std::string_view command) {
         || name == "enableplayermagic" || name == "aitravel" || name == "aiwander"
         || name == "forcesneak" || name == "clearforcesneak"
         || name == "startscript" || name == "stopscript" || name == "addtopic"
-        || name == "choice";
+        || name == "choice" || name == "goodbye";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -496,6 +496,10 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
                 ++index;
             }
             if (!action.choice_labels.empty()) actions.push_back(std::move(action));
+        } else if (name == "goodbye") {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::Goodbye;
+            actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;
             action.kind = ScriptAction::Kind::MessageBox;
