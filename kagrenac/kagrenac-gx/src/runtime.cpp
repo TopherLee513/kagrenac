@@ -1265,6 +1265,10 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
                 item["faction_id"] = std_to_gd(action.faction_id);
                 item["value"] = action.actor_value;
                 break;
+            case wraithguard::tes3::ScriptAction::Kind::ModifyPlayerReputation:
+                item["kind"] = "modify_player_reputation";
+                item["value"] = action.actor_value;
+                break;
             case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
                 item["kind"] = "journal_update";
                 item["quest_id"] = std_to_gd(action.quest_id);

@@ -8,12 +8,14 @@ signal quest_journal_update_requested(quest_id: String, journal_index: int,
 		quest_title: String, journal_text: String, added_entry: bool)
 signal script_error(script_id: String, message: String)
 signal actor_ai_action_requested(receiver: String, source_instance_id: String, action: Dictionary)
+signal player_reputation_changed(reputation: int)
 
 var _locals_by_instance: Dictionary = {}
 var global_values: Dictionary = {}
 var journal_indices: Dictionary = {}
 var journal_entries: Dictionary = {}
 var magic_menu_enabled := false
+var player_reputation := 0
 var enabled_capabilities: Dictionary = {}
 var _dispatch_stack: Array[String] = []
 var _reference_tick_elapsed := 0.0
@@ -52,6 +54,7 @@ func export_state() -> Dictionary:
 		"journal_indices": journal_indices.duplicate(true),
 		"journal_entries": journal_entries.duplicate(true),
 		"magic_menu_enabled": magic_menu_enabled,
+		"player_reputation": player_reputation,
 		"enabled_capabilities": enabled_capabilities.duplicate(true),
 		"active_scripts": _active_scripts.duplicate(true),
 		"known_topics": _known_topics.duplicate(true),
@@ -68,6 +71,7 @@ func restore_state(snapshot: Dictionary) -> bool:
 	journal_indices = _dictionary_copy(snapshot.get("journal_indices", {}))
 	journal_entries = _dictionary_copy(snapshot.get("journal_entries", {}))
 	magic_menu_enabled = bool(snapshot.get("magic_menu_enabled", false))
+	player_reputation = int(snapshot.get("player_reputation", 0))
 	enabled_capabilities = _dictionary_copy(snapshot.get("enabled_capabilities", {}))
 	_active_scripts = _dictionary_copy(snapshot.get("active_scripts", {}))
 	_known_topics = _dictionary_copy(snapshot.get("known_topics", {}))
@@ -75,6 +79,7 @@ func restore_state(snapshot: Dictionary) -> bool:
 		_faction_runtime.call("restore_reputation_state",
 			_dictionary_copy(snapshot.get("faction_reputation", {})))
 	magic_menu_enabled_changed.emit(magic_menu_enabled)
+	player_reputation_changed.emit(player_reputation)
 	return true
 
 
@@ -151,6 +156,9 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 				if is_instance_valid(_faction_runtime):
 					_faction_runtime.modify_reputation(str(action.get("faction_id", "")),
 						int(action.get("value", 0)))
+			"modify_player_reputation":
+				player_reputation += int(action.get("value", 0))
+				player_reputation_changed.emit(player_reputation)
 			"start_script":
 				var started_id := str(action.get("script_id", ""))
 				if not started_id.is_empty():
@@ -221,6 +229,7 @@ func reset_world() -> void:
 	global_values.clear()
 	journal_indices.clear()
 	journal_entries.clear()
+	player_reputation = 0
 	_dispatch_stack.clear()
 	_active_scripts.clear()
 	_known_topics.clear()
