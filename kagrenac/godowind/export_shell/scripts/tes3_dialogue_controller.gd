@@ -7,6 +7,7 @@ var _runtime: Node
 var _script_runtime: Node
 var _player: Node3D
 var _actor_ai_runtime: Node
+var _faction_runtime: Node
 var _menu_mode := false
 var _active_actor: Dictionary = {}
 var _speaker_context: Dictionary = {}
@@ -15,12 +16,14 @@ var _active_choice_info_id := ""
 
 
 func configure(runtime: Node, script_runtime: Node, player: Node3D,
-		menu_mode: bool = false, actor_ai_runtime: Node = null) -> void:
+		menu_mode: bool = false, actor_ai_runtime: Node = null,
+		faction_runtime: Node = null) -> void:
 	_runtime = runtime
 	_script_runtime = script_runtime
 	_player = player
 	_menu_mode = menu_mode
 	_actor_ai_runtime = actor_ai_runtime
+	_faction_runtime = faction_runtime
 
 
 func _ready() -> void:
@@ -160,12 +163,17 @@ func _play_voice(voice_path: String) -> void:
 
 
 func _refresh_speaker_context() -> void:
-	if _actor_ai_runtime == null or not _actor_ai_runtime.has_method("get_actor_disposition"):
-		return
-	var disposition := int(_actor_ai_runtime.call("get_actor_disposition",
-		str(_active_actor.get("id", ""))))
-	if disposition >= 0:
-		_speaker_context["disposition"] = disposition
+	if _actor_ai_runtime != null and _actor_ai_runtime.has_method("get_actor_disposition"):
+		var disposition := int(_actor_ai_runtime.call("get_actor_disposition",
+			str(_active_actor.get("id", ""))))
+		if disposition >= 0:
+			_speaker_context["disposition"] = disposition
+	if _faction_runtime != null and _faction_runtime.has_method("get_reputation"):
+		var faction_id := str(_active_actor.get("faction_id", ""))
+		if not faction_id.is_empty():
+			var functions: Dictionary = _speaker_context.get("functions", {}).duplicate(true)
+			functions["18"] = _faction_runtime.call("get_reputation", faction_id)
+			_speaker_context["functions"] = functions
 
 
 func _on_close_requested() -> void:

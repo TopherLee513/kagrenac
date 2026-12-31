@@ -1843,7 +1843,8 @@ func _on_actor_interacted(actor: Dictionary) -> void:
 			or not runtime.has_method("get_tes3_dialogue_responses"):
 		return
 	_dialogue_controller.configure(runtime, _tes3_script_runtime, player,
-		_gameplay_screens != null and _gameplay_screens.visible, _tes3_actor_ai)
+		_gameplay_screens != null and _gameplay_screens.visible, _tes3_actor_ai,
+		_tes3_faction_runtime)
 	_dialogue_controller.begin_conversation(actor, _build_dialogue_speaker_context(actor))
 
 
@@ -1923,6 +1924,9 @@ func _update_actor_greetings(delta: float) -> void:
 		speaker["player_race_id"] = str(player.get_meta("character_race", ""))
 		speaker["player_class_id"] = str(player.get_meta("character_class", ""))
 		speaker["player_cell_id"] = str(cell.get_meta("kagrenac_cell", ""))
+		if not str(speaker.get("faction_id", "")).is_empty():
+			speaker["functions"] = {"18": _tes3_faction_runtime.get_reputation(
+				str(speaker["faction_id"]))}
 		var responses := _tes3_greeting_responses(speaker)
 		for entry in responses:
 			if entry is Dictionary and not str(entry.get("sound", "")).is_empty():
