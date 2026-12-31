@@ -34,7 +34,7 @@ var _faction_runtime: Node
 var _active_scripts: Dictionary = {}
 var _known_topics: Dictionary = {}
 
-const STATE_FORMAT_VERSION := 2
+const STATE_FORMAT_VERSION := 3
 
 
 func set_actor_ai_runtime(value: Node) -> void:
@@ -84,9 +84,12 @@ func journal_history(quest_catalog: Array) -> Array[Dictionary]:
 
 ## Returns the quest and script state needed by a portable Godowind save.
 func export_state() -> Dictionary:
+	var faction_reputation := {}
 	var faction_state := {}
 	if is_instance_valid(_faction_runtime) and _faction_runtime.has_method("reputation_state"):
-		faction_state = _faction_runtime.call("reputation_state")
+		faction_reputation = _faction_runtime.call("reputation_state")
+	if is_instance_valid(_faction_runtime) and _faction_runtime.has_method("export_state"):
+		faction_state = _faction_runtime.call("export_state")
 	return {
 		"format_version": STATE_FORMAT_VERSION,
 		"locals_by_instance": _locals_by_instance.duplicate(true),
@@ -99,7 +102,8 @@ func export_state() -> Dictionary:
 		"enabled_capabilities": enabled_capabilities.duplicate(true),
 		"active_scripts": _active_scripts.duplicate(true),
 		"known_topics": _known_topics.duplicate(true),
-		"faction_reputation": faction_state.duplicate(true),
+		"faction_reputation": faction_reputation.duplicate(true),
+		"faction_state": faction_state.duplicate(true),
 	}
 
 
@@ -122,9 +126,15 @@ func restore_state(snapshot: Dictionary) -> bool:
 	enabled_capabilities = _dictionary_copy(snapshot.get("enabled_capabilities", {}))
 	_active_scripts = _dictionary_copy(snapshot.get("active_scripts", {}))
 	_known_topics = _dictionary_copy(snapshot.get("known_topics", {}))
-	if is_instance_valid(_faction_runtime) and _faction_runtime.has_method("restore_reputation_state"):
-		_faction_runtime.call("restore_reputation_state",
-			_dictionary_copy(snapshot.get("faction_reputation", {})))
+	if is_instance_valid(_faction_runtime):
+		var faction_state: Variant = snapshot.get("faction_state", {})
+		if version >= 3 and faction_state is Dictionary and not faction_state.is_empty() \
+				and _faction_runtime.has_method("restore_state"):
+			if not _faction_runtime.call("restore_state", faction_state):
+				return false
+		elif _faction_runtime.has_method("restore_reputation_state"):
+			_faction_runtime.call("restore_reputation_state",
+				_dictionary_copy(snapshot.get("faction_reputation", {})))
 	magic_menu_enabled_changed.emit(magic_menu_enabled)
 	player_reputation_changed.emit(player_reputation)
 	return true
@@ -203,6 +213,30 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 			"set_player_reputation":
 				player_reputation = int(action.get("value", 0))
 				player_reputation_changed.emit(player_reputation)
+			"join_player_faction", "leave_player_faction", \
+			"expel_player_faction", "clear_player_faction_expulsion", \
+			"raise_player_faction_rank", "lower_player_faction_rank":
+				if not is_instance_valid(_faction_runtime):
+					script_error.emit(script_id, "Faction state is unavailable.")
+					continue
+				var faction_id := str(action.get("faction_id", ""))
+				var succeeded := false
+				match str(action.get("kind", "")):
+					"join_player_faction":
+						succeeded = _faction_runtime.join_faction(faction_id)
+					"leave_player_faction":
+						succeeded = _faction_runtime.leave_faction(faction_id)
+					"expel_player_faction":
+						succeeded = _faction_runtime.expel_faction(faction_id)
+					"clear_player_faction_expulsion":
+						succeeded = _faction_runtime.clear_expelled(faction_id)
+					"raise_player_faction_rank":
+						succeeded = _faction_runtime.raise_rank(faction_id)
+					"lower_player_faction_rank":
+						succeeded = _faction_runtime.lower_rank(faction_id)
+				if not succeeded:
+					script_error.emit(script_id,
+						"Faction command failed for '%s'." % faction_id)
 			"start_script":
 				var started_id := str(action.get("script_id", ""))
 				if not started_id.is_empty():

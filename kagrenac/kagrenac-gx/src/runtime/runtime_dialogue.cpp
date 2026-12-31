@@ -74,6 +74,8 @@ wraithguard::tes3::DialogueSpeakerContext read_speaker_context(
         [](const godot::Variant& value) { return static_cast<int32_t>(value); });
     read_map(speaker_data, "dead_actor_counts", context.dead_actor_counts,
         [](const godot::Variant& value) { return static_cast<int32_t>(value); });
+    read_map(speaker_data, "player_faction_ranks", context.player_faction_ranks,
+        [](const godot::Variant& value) { return static_cast<int32_t>(value); });
     return context;
 }
 

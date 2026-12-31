@@ -187,13 +187,25 @@ DialogueCatalog::responses_for_speaker(std::string_view id,
             && matches(response->class_id, context.class_id)
             && matches(response->faction, context.faction_id)
             && matches(response->cell, context.cell_id)
-            && matches(response->player_faction, context.player_faction_id)) {
+            && (response->player_faction.empty()
+                || fold_id(response->player_faction) == fold_id(context.player_faction_id)
+                || find_folded(context.player_faction_ranks, response->player_faction) != nullptr)) {
+            int32_t player_rank = context.player_rank;
+            if (!response->player_faction.empty()) {
+                if (const auto* faction_rank = find_folded(
+                        context.player_faction_ranks, response->player_faction)) {
+                    player_rank = *faction_rank;
+                } else if (fold_id(response->player_faction)
+                        != fold_id(context.player_faction_id)) {
+                    player_rank = -1;
+                }
+            }
             const auto exact_if_known = [](int32_t required, int32_t actual) {
                 return required < 0 || (actual >= 0 && required == actual);
             };
             if (!exact_if_known(response->speaker_rank, context.actor_rank) ||
                 !exact_if_known(response->speaker_gender, context.actor_gender) ||
-                !exact_if_known(response->player_rank, context.player_rank)) continue;
+                !exact_if_known(response->player_rank, player_rank)) continue;
             if (response->disposition > 0 && context.disposition >= 0 &&
                 context.disposition < response->disposition) continue;
             if (!conditions_match(*response, context)) continue;

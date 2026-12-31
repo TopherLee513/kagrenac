@@ -31,6 +31,10 @@ func _run() -> void:
 	script_runtime._quest_state.set_variable("quest_id", "evidence_count", 2)
 	script_runtime._quest_state.set_status("quest_id", "active")
 	faction_runtime.modify_reputation("fighters guild", 5)
+	if not faction_runtime.join_faction("Fighters Guild") or not faction_runtime.raise_rank("fighters guild"):
+		_fail("player faction membership/rank could not be initialized")
+	if not faction_runtime.join_faction("Mages Guild") or not faction_runtime.expel_faction("Mages Guild"):
+		_fail("player faction expulsion could not be initialized")
 
 	var snapshot: Dictionary = script_runtime.export_state()
 	script_runtime.reset_world()
@@ -57,7 +61,14 @@ func _run() -> void:
 		_fail("learned dialogue topic did not round-trip")
 	if faction_runtime.get_reputation("Fighters Guild") != 5:
 		_fail("faction reputation did not round-trip case-insensitively")
-	if script_runtime.restore_state({"format_version": 3}):
+	if faction_runtime.get_rank("Fighters Guild") != 1 \
+			or faction_runtime.get_rank("Mages Guild") != -1 \
+			or not faction_runtime.is_expelled("Mages Guild"):
+		_fail("faction memberships, ranks, or expulsion did not round-trip")
+	if not faction_runtime.clear_expelled("Mages Guild") \
+			or faction_runtime.get_rank("Mages Guild") != 0:
+		_fail("clearing expulsion did not restore the saved faction rank")
+	if script_runtime.restore_state({"format_version": 4}):
 		_fail("unknown future snapshot version was accepted")
 	if script_runtime._quest_state.restore_state({
 			"format_version": 2,

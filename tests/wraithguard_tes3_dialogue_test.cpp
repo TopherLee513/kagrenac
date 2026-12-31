@@ -47,7 +47,12 @@ int main() {
     function_condition.has_float_value = true;
     function_condition.float_value = 40.0f;
     ranked.parsed_conditions.push_back(function_condition);
-    topic.info_indices = {0, 1, 2};
+    auto& faction_ranked = world.dialogue_infos.emplace_back();
+    faction_ranked.topic_id = "Greetings";
+    faction_ranked.player_faction = "Fighters Guild";
+    faction_ranked.player_rank = 1;
+    faction_ranked.response_text = "Guild response.";
+    topic.info_indices = {0, 1, 2, 3};
 
     wraithguard::tes3::DialogueCatalog catalog;
     catalog.rebuild(world);
@@ -92,6 +97,12 @@ int main() {
     assert(fallback_candidates.size() == 2);
     assert(fallback_candidates[0] == &world.dialogue_infos[0]);
     assert(fallback_candidates[1] == &world.dialogue_infos[2]);
+    context.player_faction_ranks["fighters guild"] = 0;
+    assert(catalog.responses_for_speaker("Greetings", context).size() == 2);
+    context.player_faction_ranks["fighters guild"] = 1;
+    const auto faction_candidates = catalog.responses_for_speaker("Greetings", context);
+    assert(faction_candidates.size() == 3);
+    assert(faction_candidates.back() == &world.dialogue_infos[3]);
 
     keening::tes3::DialogueInfoRecord result_response;
     result_response.info_id = "response_gives_key";

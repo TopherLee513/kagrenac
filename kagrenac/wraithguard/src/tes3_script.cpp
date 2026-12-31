@@ -93,7 +93,9 @@ bool basic_executor_supports(std::string_view command) {
         || name == "startscript" || name == "stopscript" || name == "addtopic"
         || name == "choice" || name == "goodbye" || name == "moddisposition"
         || name == "setfight" || name == "modpcfacrep" || name == "modreputation"
-        || name == "setreputation";
+        || name == "setreputation" || name == "pcjoinfaction" || name == "pcleavefaction"
+        || name == "pcexpell" || name == "pcclearexpelled" || name == "pcraiserank"
+        || name == "pclowerrank";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -530,6 +532,25 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             action.kind = ScriptAction::Kind::SetPlayerReputation;
             action.actor_value = static_cast<int32_t>(expression_value(tokens,
                 name_index + 1, name_index + 2, context, locals, journals, item_counts));
+            actions.push_back(std::move(action));
+        } else if ((name == "pcjoinfaction" || name == "pcleavefaction"
+                    || name == "pcexpell" || name == "pcclearexpelled"
+                    || name == "pcraiserank" || name == "pclowerrank")
+                   && name_index + 1 < tokens.size()) {
+            ScriptAction action;
+            if (name == "pcjoinfaction")
+                action.kind = ScriptAction::Kind::JoinPlayerFaction;
+            else if (name == "pcleavefaction")
+                action.kind = ScriptAction::Kind::LeavePlayerFaction;
+            else if (name == "pcexpell")
+                action.kind = ScriptAction::Kind::ExpelPlayerFaction;
+            else if (name == "pcclearexpelled")
+                action.kind = ScriptAction::Kind::ClearPlayerFactionExpulsion;
+            else if (name == "pcraiserank")
+                action.kind = ScriptAction::Kind::RaisePlayerFactionRank;
+            else
+                action.kind = ScriptAction::Kind::LowerPlayerFactionRank;
+            action.faction_id = unquote(tokens[name_index + 1].text);
             actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;

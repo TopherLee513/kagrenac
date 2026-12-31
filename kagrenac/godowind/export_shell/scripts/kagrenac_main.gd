@@ -1903,6 +1903,7 @@ func _build_dialogue_speaker_context(actor: Dictionary) -> Dictionary:
 		if current_cell != null else ""
 	speaker["journal_indices"] = _tes3_script_runtime.journal_indices.duplicate(true)
 	speaker["globals"] = _tes3_script_runtime.global_values.duplicate(true)
+	speaker["player_faction_ranks"] = _tes3_faction_runtime.member_ranks()
 	var item_counts := {}
 	if runtime.has_method("get_tes3_player_inventory"):
 		for item in runtime.call("get_tes3_player_inventory"):
@@ -1967,6 +1968,7 @@ func _update_actor_greetings(delta: float) -> void:
 		speaker["player_race_id"] = str(player.get_meta("character_race", ""))
 		speaker["player_class_id"] = str(player.get_meta("character_class", ""))
 		speaker["player_cell_id"] = str(cell.get_meta("kagrenac_cell", ""))
+		speaker["player_faction_ranks"] = _tes3_faction_runtime.member_ranks()
 		if not str(speaker.get("faction_id", "")).is_empty():
 			speaker["functions"] = {"18": _tes3_faction_runtime.get_reputation(
 				str(speaker["faction_id"]))}

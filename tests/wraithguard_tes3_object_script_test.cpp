@@ -1,6 +1,8 @@
 #include <wraithguard/core/tes3_script.hpp>
 #include <keening/tes3/world_data.hpp>
 
+#include <algorithm>
+
 int main() {
     using namespace wraithguard::tes3;
     keening::tes3::WorldData world;
@@ -51,5 +53,32 @@ int main() {
         || actions[0].actor_value != 2
         || actions[1].kind != ScriptAction::Kind::SetPlayerReputation
         || actions[1].actor_value != 35) return 6;
+
+    script.source_code = "begin faction_commands\n"
+        "PCJoinFaction \"Fighters Guild\"\n"
+        "PCRaiseRank \"Fighters Guild\"\n"
+        "PCLowerRank \"Fighters Guild\"\n"
+        "PCExpell \"Fighters Guild\"\n"
+        "PCClearExpelled \"Fighters Guild\"\n"
+        "PCLeaveFaction \"Fighters Guild\"\n"
+        "end\n";
+    const auto faction_analysis = analyze_script(script);
+    if (faction_analysis.commands.size() != 6
+        || !std::all_of(faction_analysis.commands.begin(), faction_analysis.commands.end(),
+            [](const ScriptCommand& command) { return command.basic_executor_supported; })) return 7;
+    const auto faction_actions = execute_basic_script(script, {}, locals);
+    const std::vector<ScriptAction::Kind> expected_faction_actions = {
+        ScriptAction::Kind::JoinPlayerFaction,
+        ScriptAction::Kind::RaisePlayerFactionRank,
+        ScriptAction::Kind::LowerPlayerFactionRank,
+        ScriptAction::Kind::ExpelPlayerFaction,
+        ScriptAction::Kind::ClearPlayerFactionExpulsion,
+        ScriptAction::Kind::LeavePlayerFaction,
+    };
+    if (faction_actions.size() != expected_faction_actions.size()) return 8;
+    for (std::size_t index = 0; index < faction_actions.size(); ++index) {
+        if (faction_actions[index].kind != expected_faction_actions[index]
+            || faction_actions[index].faction_id != "Fighters Guild") return 9;
+    }
     return 0;
 }

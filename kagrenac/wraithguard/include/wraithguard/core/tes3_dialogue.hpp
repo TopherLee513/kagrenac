@@ -40,6 +40,8 @@ struct DialogueSpeakerContext {
     std::unordered_map<std::string, int32_t> journal_indices;
     std::unordered_map<std::string, int32_t> player_item_counts;
     std::unordered_map<std::string, int32_t> dead_actor_counts;
+    /** Active player faction memberships, keyed case-insensitively to rank. */
+    std::unordered_map<std::string, int32_t> player_faction_ranks;
 };
 
 /**
