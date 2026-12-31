@@ -1,5 +1,6 @@
 extends Node
 
+const QuestStateStore = preload("res://addons/godowind/quest_state_store.gd")
 const TES3_WORLD_UNITS_PER_METER := 69.99
 
 signal message_box_requested(text: String, buttons: PackedStringArray)
@@ -12,8 +13,17 @@ signal player_reputation_changed(reputation: int)
 
 var _locals_by_instance: Dictionary = {}
 var global_values: Dictionary = {}
-var journal_indices: Dictionary = {}
-var journal_entries: Dictionary = {}
+var _quest_state = QuestStateStore.new()
+var journal_indices: Dictionary:
+	get:
+		return _quest_state.journal_stage_map()
+	set(value):
+		_quest_state.replace_journal_stages(value)
+var journal_entries: Dictionary:
+	get:
+		return _quest_state.journal_entry_map()
+	set(value):
+		_quest_state.replace_journal_entries(value)
 var magic_menu_enabled := false
 var player_reputation := 0
 var enabled_capabilities: Dictionary = {}
@@ -24,7 +34,7 @@ var _faction_runtime: Node
 var _active_scripts: Dictionary = {}
 var _known_topics: Dictionary = {}
 
-const STATE_FORMAT_VERSION := 1
+const STATE_FORMAT_VERSION := 2
 
 
 func set_actor_ai_runtime(value: Node) -> void:
@@ -53,6 +63,7 @@ func export_state() -> Dictionary:
 		"global_values": global_values.duplicate(true),
 		"journal_indices": journal_indices.duplicate(true),
 		"journal_entries": journal_entries.duplicate(true),
+		"quest_state": _quest_state.export_state(),
 		"magic_menu_enabled": magic_menu_enabled,
 		"player_reputation": player_reputation,
 		"enabled_capabilities": enabled_capabilities.duplicate(true),
@@ -64,12 +75,18 @@ func export_state() -> Dictionary:
 
 ## Restores a snapshot produced by export_state(). Unknown future versions are rejected.
 func restore_state(snapshot: Dictionary) -> bool:
-	if int(snapshot.get("format_version", 0)) != STATE_FORMAT_VERSION:
+	var version := int(snapshot.get("format_version", 0))
+	if version < 1 or version > STATE_FORMAT_VERSION:
 		return false
 	_locals_by_instance = _dictionary_copy(snapshot.get("locals_by_instance", {}))
 	global_values = _dictionary_copy(snapshot.get("global_values", {}))
-	journal_indices = _dictionary_copy(snapshot.get("journal_indices", {}))
-	journal_entries = _dictionary_copy(snapshot.get("journal_entries", {}))
+	if version >= 2 and snapshot.get("quest_state", {}) is Dictionary \
+			and not (snapshot.get("quest_state", {}) as Dictionary).is_empty():
+		if not _quest_state.restore_state(snapshot["quest_state"]):
+			return false
+	else:
+		journal_indices = _dictionary_copy(snapshot.get("journal_indices", {}))
+		journal_entries = _dictionary_copy(snapshot.get("journal_entries", {}))
 	magic_menu_enabled = bool(snapshot.get("magic_menu_enabled", false))
 	player_reputation = int(snapshot.get("player_reputation", 0))
 	enabled_capabilities = _dictionary_copy(snapshot.get("enabled_capabilities", {}))
@@ -126,14 +143,8 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 			"journal_update":
 				var quest_id := str(action.get("quest_id", ""))
 				var journal_index := int(action.get("journal_index", 0))
-				var added_entry := false
-				if bool(action.get("adds_journal_entry", false)):
-					var key := quest_id.to_lower()
-					var entries: Array = journal_entries.get(key, [])
-					if not entries.has(journal_index):
-						entries.append(journal_index)
-						journal_entries[key] = entries
-						added_entry = true
+				var added_entry := bool(action.get("adds_journal_entry", false)) \
+					and _quest_state.add_journal_entry(quest_id, journal_index)
 				quest_journal_update_requested.emit(quest_id, journal_index,
 					str(action.get("quest_title", quest_id)),
 					str(action.get("journal_text", "")), added_entry)
@@ -227,8 +238,7 @@ func reset_instance(instance_id: String) -> void:
 func reset_world() -> void:
 	_locals_by_instance.clear()
 	global_values.clear()
-	journal_indices.clear()
-	journal_entries.clear()
+	_quest_state.reset()
 	player_reputation = 0
 	_dispatch_stack.clear()
 	_active_scripts.clear()

@@ -64,6 +64,14 @@ reconstruction should be reusable portable operations wherever their inputs
 and outputs permit it. Engine-specific rendering, physics, audio playback, UI,
 and input remain target behavior.
 
+Quest progress follows the same separation: the Godowind `KagrenacQuestStateStore`
+holds game-neutral stage, journal-entry, objective, variable, and status data.
+Game-specific TES3 MWScript or TES4-family quest adapters interpret plugin
+conditions and commands, then update that store. TES3 currently uses the store
+for journal stages and entries; TES4/FO3/FNV integration and gameplay Save/Load
+remain open. Its state snapshot is versioned independently from each game's
+plugin and script formats.
+
 During the v0.1.5 repository reorganization, decompose the current extension
 and EditorPlugin responsibilities into three independently owned Godowind
 areas: **Gameplay Runtime**, **Gameworld Management**, and the editor-only
