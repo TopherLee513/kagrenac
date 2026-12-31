@@ -13,6 +13,7 @@ and the linked game and library checklists.
 - Zoom the exterior minimap to a 180 m world render and the interior map to 16 m for a more useful top-down view.
 - Parse MWScript `Choice` labels and values into dialogue actions, show them in the topic UI, and rerun INFO selection with the selected Choice function value so quest result branches can continue.
 - Manually trace the `MV_DeadTaxman` INFO chains from evidence discovery through Foryn's confession, Thavere's ring return, and the reward. The trace records remaining `SetFight`, `Goodbye`, faction/reputation, inventory, and save-state dependencies.
+- Trace starter Fighters, Mages, and Thieves Guild quest branches from their INFO conditions, journal changes, choices, item transfers, and faction rewards; mark their remaining runtime dependencies in the Morrowind milestone list.
 - Execute MWScript `Goodbye` from dialogue results to close the conversation UI.
 - Route MWScript `ModDisposition` and `SetFight` to the separate actor AI runtime. Disposition changes now feed back into INFO filtering; fight values are retained on the actor while combat behavior remains open.
 - Add a separate beta launcher scene based on the supplied Godowind design. It uses signals for game, path, plugin, and launch events and calls Godowind GX to scan plugin headers and asynchronously load selected plugin data. The existing launcher remains active.
