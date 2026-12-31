@@ -8,6 +8,10 @@ and the linked game and library checklists.
 
 ## Unreleased
 
+- Add the first TES3 Journal screen, backed by portable quest definitions and
+  saved journal-entry order, with keyboard and touch-HUD access. Save migration
+  preserves legacy quest snapshots; in-game retail quest verification remains
+  open.
 - Add a Wraithguard portable quest-definition view with TES3 journal-stage and
   TES4 stage/objective adapters, retaining source family and authored flags.
   Runtime progress persistence and TES4 quest execution remain open.

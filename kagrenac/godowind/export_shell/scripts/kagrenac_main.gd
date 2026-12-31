@@ -11,6 +11,7 @@ const HudScene = preload("res://scenes/hud.tscn")
 const WorldMapScene = preload("res://scenes/world_map.tscn")
 const GameplayScreens = preload("res://scripts/gameplay_screens.gd")
 const BookReaderScene = preload("res://scenes/book_reader.tscn")
+const JournalWindowScene = preload("res://scenes/journal_window.tscn")
 const HUD_ICON_ATLAS: Texture2D = preload("res://icons/hud_icons.png")
 const Launcher = preload("res://scripts/launcher.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
@@ -145,6 +146,7 @@ var _clock_hud_panel: PanelContainer
 var _hud_root: GodowindHUD
 var _world_map: GodowindWorldMap
 var _gameplay_screens: CanvasLayer
+var _journal_window: GodowindJournalWindow
 var _gameplay_screen_from_pause := false
 var _minimap: GodowindMiniMap
 var _minimap_clock := 0.0
@@ -2689,6 +2691,7 @@ func _build_touch_controls() -> void:
 	_touch_hud.inventory_requested.connect(func(): _open_gameplay_screen("Inventory"))
 	_touch_hud.player_requested.connect(func(): _open_gameplay_screen("Player"))
 	_touch_hud.spells_requested.connect(func(): _open_gameplay_screen("Spells"))
+	_touch_hud.journal_requested.connect(_open_journal)
 	_touch_hud.view_mode_requested.connect(_toggle_view_mode)
 	_touch_hud.sneak_toggle_requested.connect(func() -> void:
 		if _on_foot and not _free_camera_enabled:
@@ -2903,6 +2906,12 @@ func _input(event: InputEvent) -> void:
 			_skip_video()
 			get_viewport().set_input_as_handled()
 			return
+	if is_instance_valid(_journal_window) and _journal_window.visible:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey \
+				and event.pressed and not event.echo and event.keycode == KEY_J):
+			_close_journal()
+			get_viewport().set_input_as_handled()
+		return
 	if _is_pause_event(event):
 		if _gameplay_screens != null and _gameplay_screens.visible:
 			_close_gameplay_screen()
@@ -2990,6 +2999,42 @@ func _build_gameplay_screens() -> void:
 	_gameplay_screens.inventory_transfer_requested.connect(_transfer_inventory_item)
 	_gameplay_screens.inventory_equipment_requested.connect(_set_inventory_equipped)
 	add_child(_gameplay_screens)
+
+
+func _open_journal() -> void:
+	if game_id != "tes3" or not is_instance_valid(runtime) \
+			or not runtime.has_method("get_tes3_quest_catalog"):
+		return
+	if _tes3_script_runtime == null or not _on_foot or _playing_video \
+			or _free_camera_enabled or get_tree().paused or is_instance_valid(_journal_window):
+		return
+	_journal_window = JournalWindowScene.instantiate() as GodowindJournalWindow
+	_journal_window.closed.connect(_close_journal)
+	add_child(_journal_window)
+	var catalog: Array = runtime.call("get_tes3_quest_catalog")
+	_journal_window.open_entries(_tes3_script_runtime.journal_history(catalog))
+	_set_touch_gameplay_active(false)
+	if player != null:
+		player.active = false
+	if is_instance_valid(_hud_root):
+		_hud_root.hide()
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_journal() -> void:
+	if not is_instance_valid(_journal_window):
+		return
+	var window := _journal_window
+	_journal_window = null
+	window.queue_free()
+	get_tree().paused = false
+	if player != null:
+		player.active = true
+	if is_instance_valid(_hud_root):
+		_hud_root.visible = _hud_enabled
+	_set_touch_gameplay_active(_on_foot and not _free_camera_enabled)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _open_gameplay_screen(page: String) -> void:
@@ -3167,6 +3212,8 @@ func _take_world_item(target: CollisionObject3D, detail: Dictionary) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_journal_window) and _journal_window.visible:
+		return
 	if _options_layer != null and _options_layer.visible:
 		return
 	if event is InputEventJoypadButton:
@@ -3200,6 +3247,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				and event.button_index == JOY_BUTTON_BACK):
 			_close_world_map()
 			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_J \
+			and _on_foot and game_id == "tes3" and not _free_camera_enabled \
+			and not get_tree().paused and not _pause_menu.visible:
+		_open_journal()
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M \
 			and _on_foot and not _in_interior and not _free_camera_enabled \

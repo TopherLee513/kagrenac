@@ -305,6 +305,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("inspect_save", "path"), &GodowindRuntime::inspect_save);
     ClassDB::bind_method(D_METHOD("get_character_creation_catalog"), &GodowindRuntime::get_character_creation_catalog);
     ClassDB::bind_method(D_METHOD("get_tes3_new_game_start"), &GodowindRuntime::get_tes3_new_game_start);
+    ClassDB::bind_method(D_METHOD("get_tes3_quest_catalog"), &GodowindRuntime::get_tes3_quest_catalog);
     ClassDB::bind_method(D_METHOD("execute_tes3_script", "script_id", "event", "local_state",
         "journal_state", "menu_mode", "xbox", "global_state", "function_values"),
         &GodowindRuntime::execute_tes3_script,
@@ -1059,6 +1060,41 @@ godot::Dictionary GodowindRuntime::get_tes3_new_game_start() const {
         static_cast<real_t>(start->transform[0]), static_cast<real_t>(start->transform[1]),
         static_cast<real_t>(start->transform[2]));
     result["heading_degrees"] = start->transform[3];
+    return result;
+}
+
+godot::Array GodowindRuntime::get_tes3_quest_catalog() const {
+    godot::Array result;
+    if (m_game_id != "tes3" || !m_world_loaded) return result;
+
+    for (const auto& quest : wraithguard::core::build_quest_definitions(m_world)) {
+        godot::Dictionary quest_data;
+        quest_data["family"] = "tes3";
+        quest_data["id"] = std_to_gd(quest.id);
+        quest_data["title"] = std_to_gd(quest.title);
+        quest_data["description"] = std_to_gd(quest.description);
+        quest_data["flags"] = static_cast<int64_t>(quest.flags);
+        quest_data["priority"] = quest.priority;
+
+        godot::Array stages;
+        for (const auto& stage : quest.stages) {
+            godot::Dictionary stage_data;
+            stage_data["id"] = stage.id;
+            godot::Array entries;
+            for (const auto& entry : stage.entries) {
+                godot::Dictionary entry_data;
+                entry_data["id"] = std_to_gd(entry.id);
+                entry_data["text"] = std_to_gd(entry.text);
+                entry_data["flags"] = static_cast<int64_t>(entry.flags);
+                entries.push_back(entry_data);
+            }
+            stage_data["entries"] = entries;
+            stages.push_back(stage_data);
+        }
+        quest_data["stages"] = stages;
+        quest_data["objectives"] = godot::Array();
+        result.push_back(quest_data);
+    }
     return result;
 }
 

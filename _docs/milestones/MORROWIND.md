@@ -101,6 +101,10 @@ migration. See [architecture](../ARCHITECTURE.md) and
   keeping journal INFO IDs, authored stages, and TES3 family identity. Shared
   progress state is separate; live objective presentation and Save/Load
   integration remain open.
+- [x] Show authored TES3 journal text in the order Journal commands were
+  recorded, restoring that order with the quest-state snapshot and rebuilding
+  it for older snapshots. The Journal opens from `J` or the touch HUD; retail
+  quest UI and save/load integration remain unverified.
 
 ### Manual quest trace: Seyda Neen opening quests
 

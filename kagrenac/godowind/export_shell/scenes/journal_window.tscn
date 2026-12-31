@@ -1,0 +1,76 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/journal_window.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/journal_entry.tscn" id="2_entry"]
+[ext_resource type="Theme" path="res://themes/launcher_theme.tres" id="3_theme"]
+
+[node name="JournalWindow" type="CanvasLayer"]
+layer = 36
+script = ExtResource("1_script")
+entry_scene = ExtResource("2_entry")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.015, 0.02, 0.023, 0.88)
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -410.0
+offset_top = -330.0
+offset_right = 410.0
+offset_bottom = 330.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Layout" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="Panel/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Panel/Layout/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.88, 0.75, 0.51, 1)
+theme_override_font_sizes/font_size = 24
+text = "JOURNAL"
+vertical_alignment = 1
+
+[node name="CloseButton" type="Button" parent="Panel/Layout/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 44)
+layout_mode = 2
+text = "Close"
+
+[node name="Divider" type="HSeparator" parent="Panel/Layout"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Panel/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Entries" type="VBoxContainer" parent="Panel/Layout/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="EmptyLabel" type="Label" parent="Panel/Layout/Scroll/Entries"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.64, 0.58, 1)
+theme_override_font_sizes/font_size = 16
+text = "No journal entries have been recorded yet."

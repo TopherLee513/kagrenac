@@ -24,6 +24,7 @@
 #include <wraithguard/core/tes3_inventory.hpp>
 #include <wraithguard/core/tes3_dialogue.hpp>
 #include <wraithguard/core/tes3_startup.hpp>
+#include <wraithguard/core/quest.hpp>
 #include <sunder/stream.hpp>
 
 #include <godot_cpp/classes/array_mesh.hpp>
@@ -102,6 +103,8 @@ public:
     godot::Dictionary get_character_creation_catalog() const;
     /** Resolve the TES3 new-game cell and transform from the loaded CharGen script. */
     godot::Dictionary get_tes3_new_game_start() const;
+    /** Return loaded TES3 quest definitions and ordered journal stages. */
+    godot::Array get_tes3_quest_catalog() const;
     /** Execute the supported TES3 script subset and return actions plus updated local state. */
     godot::Dictionary execute_tes3_script(const godot::String& script_id,
         const godot::String& event, const godot::Dictionary& local_state = {},

@@ -52,6 +52,36 @@ func known_topics() -> PackedStringArray:
 	return topics
 
 
+## Resolve persisted Journal stages to authored entries in global unlock order.
+func journal_history(quest_catalog: Array) -> Array[Dictionary]:
+	var definitions := {}
+	for quest_value in quest_catalog:
+		if not quest_value is Dictionary:
+			continue
+		var quest: Dictionary = quest_value
+		definitions[str(quest.get("id", "")).strip_edges().to_lower()] = quest
+	var result: Array[Dictionary] = []
+	for order_value in _quest_state.journal_order():
+		if not order_value is Dictionary:
+			continue
+		var quest_id := str(order_value.get("quest_id", "")).strip_edges()
+		var definition: Dictionary = definitions.get(quest_id.to_lower(), {})
+		var stage_id := int(order_value.get("entry_id", -1))
+		for stage_value in definition.get("stages", []):
+			if not stage_value is Dictionary or int(stage_value.get("id", -2)) != stage_id:
+				continue
+			for entry_value in stage_value.get("entries", []):
+				if not entry_value is Dictionary:
+					continue
+				var entry: Dictionary = entry_value
+				result.append({"quest_id": quest_id,
+					"quest_title": str(definition.get("title", quest_id)),
+					"entry_id": str(entry.get("id", "")),
+					"stage": stage_id,
+					"text": str(entry.get("text", ""))})
+	return result
+
+
 ## Returns the quest and script state needed by a portable Godowind save.
 func export_state() -> Dictionary:
 	var faction_state := {}
