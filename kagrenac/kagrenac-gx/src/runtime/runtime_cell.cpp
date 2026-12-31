@@ -904,6 +904,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             mi->set_meta("kagrenac_actor_kind", std_to_gd(info->kind));
             mi->set_meta("kagrenac_actor_name", std_to_gd(info->name));
             mi->set_meta("kagrenac_model_scale", actor_scale);
+            mi->set_meta("kagrenac_disposition", info->disposition);
             mi->add_to_group("kagrenac_actor");
         }
         if (marker) {

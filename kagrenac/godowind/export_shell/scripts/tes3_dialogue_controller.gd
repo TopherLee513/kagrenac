@@ -6,6 +6,7 @@ class_name TES3DialogueController
 var _runtime: Node
 var _script_runtime: Node
 var _player: Node3D
+var _actor_ai_runtime: Node
 var _menu_mode := false
 var _active_actor: Dictionary = {}
 var _speaker_context: Dictionary = {}
@@ -14,11 +15,12 @@ var _active_choice_info_id := ""
 
 
 func configure(runtime: Node, script_runtime: Node, player: Node3D,
-		menu_mode: bool = false) -> void:
+		menu_mode: bool = false, actor_ai_runtime: Node = null) -> void:
 	_runtime = runtime
 	_script_runtime = script_runtime
 	_player = player
 	_menu_mode = menu_mode
+	_actor_ai_runtime = actor_ai_runtime
 
 
 func _ready() -> void:
@@ -62,6 +64,7 @@ func begin_conversation(actor: Dictionary, speaker_context: Dictionary) -> void:
 
 
 func _greeting_responses() -> Array:
+	_refresh_speaker_context()
 	for index in range(10):
 		var topic_id := "Greeting %d" % index
 		var responses: Array = _runtime.call("get_tes3_dialogue_responses",
@@ -73,6 +76,7 @@ func _greeting_responses() -> Array:
 
 
 func _get_topics() -> Array:
+	_refresh_speaker_context()
 	if _runtime == null or not _runtime.has_method("get_tes3_dialogue_topics"):
 		return []
 	return _runtime.call("get_tes3_dialogue_topics", _speaker_context,
@@ -83,6 +87,7 @@ func _on_topic_selected(topic_id: String) -> void:
 	if _runtime == null or topic_id.is_empty():
 		return
 	_active_topic_id = topic_id
+	_refresh_speaker_context()
 	var responses: Array = _runtime.call("get_tes3_dialogue_responses", topic_id,
 		_speaker_context)
 	if responses.is_empty():
@@ -128,6 +133,7 @@ func _on_choice_selected(choice_value: int) -> void:
 	var functions: Dictionary = _speaker_context.get("functions", {})
 	functions["50"] = choice_value
 	_speaker_context["functions"] = functions
+	_refresh_speaker_context()
 	var responses: Array = _runtime.call("get_tes3_dialogue_responses", _active_topic_id,
 		_speaker_context)
 	for response_value in responses:
@@ -151,6 +157,15 @@ func _play_voice(voice_path: String) -> void:
 	if not voice_path.is_empty() and _runtime.has_method("play_tes3_dialogue_voice") \
 			and _player != null:
 		_runtime.call("play_tes3_dialogue_voice", voice_path, _player.global_position)
+
+
+func _refresh_speaker_context() -> void:
+	if _actor_ai_runtime == null or not _actor_ai_runtime.has_method("get_actor_disposition"):
+		return
+	var disposition := int(_actor_ai_runtime.call("get_actor_disposition",
+		str(_active_actor.get("id", ""))))
+	if disposition >= 0:
+		_speaker_context["disposition"] = disposition
 
 
 func _on_close_requested() -> void:

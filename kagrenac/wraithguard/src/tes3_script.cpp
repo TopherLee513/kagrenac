@@ -91,7 +91,8 @@ bool basic_executor_supports(std::string_view command) {
         || name == "enableplayermagic" || name == "aitravel" || name == "aiwander"
         || name == "forcesneak" || name == "clearforcesneak"
         || name == "startscript" || name == "stopscript" || name == "addtopic"
-        || name == "choice" || name == "goodbye";
+        || name == "choice" || name == "goodbye" || name == "moddisposition"
+        || name == "setfight";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -409,7 +410,8 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         }
         const auto name = lower_ascii(tokens[name_index].text);
         if (receiver.empty() && lower_ascii(context.event) == "dialogue" &&
-            (name == "additem" || name == "removeitem")) {
+            (name == "additem" || name == "removeitem" || name == "moddisposition"
+                || name == "setfight")) {
             receiver = context.dialogue_speaker_id.empty()
                 ? "Player" : context.dialogue_speaker_id;
         }
@@ -499,6 +501,15 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
         } else if (name == "goodbye") {
             ScriptAction action;
             action.kind = ScriptAction::Kind::Goodbye;
+            actions.push_back(std::move(action));
+        } else if ((name == "moddisposition" || name == "setfight")
+                && name_index + 1 < tokens.size()) {
+            ScriptAction action;
+            action.kind = name == "moddisposition" ? ScriptAction::Kind::ModDisposition
+                                                     : ScriptAction::Kind::SetFight;
+            action.receiver = std::move(receiver);
+            action.actor_value = static_cast<int32_t>(expression_value(tokens,
+                name_index + 1, name_index + 2, context, locals, journals, item_counts));
             actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;

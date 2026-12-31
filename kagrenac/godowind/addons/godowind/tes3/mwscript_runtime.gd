@@ -94,7 +94,8 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 							"script_id": item_script,
 							"instance_id": "player_inventory::" + str(action.get("item_id", "")).to_lower(),
 						})
-			"ai_travel", "ai_wander", "force_sneak", "clear_force_sneak":
+			"ai_travel", "ai_wander", "force_sneak", "clear_force_sneak", \
+			"mod_disposition", "set_fight":
 				actor_ai_action_requested.emit(str(action.get("receiver", "")),
 					instance_id, action)
 			"start_script":

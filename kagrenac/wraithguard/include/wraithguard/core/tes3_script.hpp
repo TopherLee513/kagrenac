@@ -58,7 +58,8 @@ struct ScriptAction {
         MessageBox, EnableMagicMenu, DisableMagicMenu, EnableMapMenu,
         EnablePlayerJumping, EnablePlayerFighting, EnablePlayerMagic,
         JournalUpdate, AddItem, RemoveItem, AiTravel, AiWander, ForceSneak, ClearForceSneak,
-        StartScript, StopScript, AddTopic, DialogueChoice, Goodbye
+        StartScript, StopScript, AddTopic, DialogueChoice, Goodbye,
+        ModDisposition, SetFight
     };
     Kind kind = Kind::MessageBox;
     std::string text;
@@ -73,6 +74,7 @@ struct ScriptAction {
     std::string receiver;
     std::string item_id;
     int32_t item_count = 0;
+    int32_t actor_value = 0;
     /** Numeric arguments for AI package commands, in source order. */
     std::vector<double> numeric_arguments;
 };

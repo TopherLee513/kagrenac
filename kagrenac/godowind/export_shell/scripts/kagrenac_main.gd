@@ -1841,7 +1841,7 @@ func _on_actor_interacted(actor: Dictionary) -> void:
 			or not runtime.has_method("get_tes3_dialogue_responses"):
 		return
 	_dialogue_controller.configure(runtime, _tes3_script_runtime, player,
-		_gameplay_screens != null and _gameplay_screens.visible)
+		_gameplay_screens != null and _gameplay_screens.visible, _tes3_actor_ai)
 	_dialogue_controller.begin_conversation(actor, _build_dialogue_speaker_context(actor))
 
 

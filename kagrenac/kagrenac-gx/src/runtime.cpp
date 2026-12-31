@@ -1253,6 +1253,13 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
             case wraithguard::tes3::ScriptAction::Kind::Goodbye:
                 item["kind"] = "goodbye";
                 break;
+            case wraithguard::tes3::ScriptAction::Kind::ModDisposition:
+            case wraithguard::tes3::ScriptAction::Kind::SetFight:
+                item["kind"] = action.kind == wraithguard::tes3::ScriptAction::Kind::ModDisposition
+                    ? "mod_disposition" : "set_fight";
+                item["receiver"] = std_to_gd(action.receiver);
+                item["value"] = action.actor_value;
+                break;
             case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
                 item["kind"] = "journal_update";
                 item["quest_id"] = std_to_gd(action.quest_id);

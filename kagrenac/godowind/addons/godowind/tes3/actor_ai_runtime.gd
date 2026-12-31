@@ -31,6 +31,11 @@ func execute_action(receiver: String, source_instance_id: String, action: Dictio
 			actor.set_meta("kagrenac_force_sneak", true)
 		"clear_force_sneak":
 			actor.set_meta("kagrenac_force_sneak", false)
+		"mod_disposition":
+			var disposition := int(actor.get_meta("kagrenac_disposition", 50))
+			actor.set_meta("kagrenac_disposition", clampi(disposition + int(action.get("value", 0)), 0, 100))
+		"set_fight":
+			actor.set_meta("kagrenac_fight_value", clampi(int(action.get("value", 0)), 0, 100))
 
 
 func package_function_values() -> Dictionary:
@@ -50,6 +55,13 @@ func distance_to_actor(receiver: String, target: Node3D) -> float:
 	if actor == null or not is_instance_valid(target):
 		return 0.0
 	return actor.global_position.distance_to(target.global_position) * TES3_WORLD_UNITS_PER_METER
+
+
+func get_actor_disposition(receiver: String) -> int:
+	var actor := _find_actor(receiver, "")
+	if actor == null:
+		return -1
+	return int(actor.get_meta("kagrenac_disposition", -1))
 
 
 func _process(delta: float) -> void:
