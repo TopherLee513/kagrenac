@@ -14,6 +14,7 @@ and the linked game and library checklists.
 - Parse MWScript `Choice` labels and values into dialogue actions, show them in the topic UI, and rerun INFO selection with the selected Choice function value so quest result branches can continue.
 - Manually trace the `MV_DeadTaxman` INFO chains from evidence discovery through Foryn's confession, Thavere's ring return, and the reward. The trace records remaining `SetFight`, `Goodbye`, faction/reputation, inventory, and save-state dependencies.
 - Trace starter Fighters, Mages, and Thieves Guild quest branches from their INFO conditions, journal changes, choices, item transfers, and faction rewards; mark their remaining runtime dependencies in the Morrowind milestone list.
+- Trace the Fighters Guild `FG_SilenceTaxGirl` kill-bounty and nonlethal report paths from Morrowind INFO records, including the 500-gold reward, faction/disposition changes, and the later-orders consequence.
 - Execute MWScript `Goodbye` from dialogue results to close the conversation UI.
 - Route MWScript `ModDisposition` and `SetFight` to the separate actor AI runtime. Disposition changes now feed back into INFO filtering; fight values are retained on the actor while combat behavior remains open.
 - Store MWScript `ModPCFacRep` changes in a separate TES3 faction runtime, with a reset boundary for starting a new world. Faction ranks, save persistence, and rank-gated dialogue remain open.
