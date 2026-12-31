@@ -250,23 +250,47 @@ bool RecordParser::parse_races(const ESMReader& reader, std::vector<RaceRecord>&
 }
 
 bool RecordParser::ingest_faction(const ESMRecord& rec, std::vector<FactionRecord>& out) {
-        FactionRecord f;
-        f.editor_id = rec.get_string("NAME");
-        f.display_name = rec.get_string("FNAM");
-        for (const auto& sub : rec.subrecords) {
-            if (sub.type == "RNAM") {
-                FactionRank rank;
-                rank.name = sub.as_string();
-                f.ranks.push_back(std::move(rank));
+    constexpr size_t faction_data_size = 240;
+    constexpr size_t rank_data_offset = 8;
+    constexpr size_t rank_data_size = 20;
+    constexpr size_t skill_list_offset = rank_data_offset + 10 * rank_data_size;
+    constexpr size_t hidden_offset = faction_data_size - sizeof(int32_t);
+
+    FactionRecord faction;
+    faction.editor_id = rec.get_string("NAME");
+    faction.display_name = rec.get_string("FNAM");
+    std::string pending_reaction_faction;
+    for (const auto& sub : rec.subrecords) {
+        if (sub.type == "RNAM") {
+            FactionRank rank;
+            rank.name = sub.as_string();
+            faction.ranks.push_back(std::move(rank));
+        } else if (sub.type == "FADT" && sub.data.size() >= faction_data_size) {
+            faction.favored_attributes = {read_int32(&sub, 0), read_int32(&sub, 4)};
+            if (faction.ranks.size() < 10) faction.ranks.resize(10);
+            for (size_t index = 0; index < faction.ranks.size() && index < 10; ++index) {
+                const size_t offset = rank_data_offset + index * rank_data_size;
+                auto& rank = faction.ranks[index];
+                rank.attribute_requirements = {read_int32(&sub, offset),
+                                               read_int32(&sub, offset + 4)};
+                rank.skill1_requirement = read_int32(&sub, offset + 8);
+                rank.skill2_requirement = read_int32(&sub, offset + 12);
+                rank.reaction = read_int32(&sub, offset + 16);
+                rank.skill_requirements = {rank.skill1_requirement, rank.skill2_requirement};
             }
+            for (size_t index = 0; index < faction.faction_skills.size(); ++index)
+                faction.faction_skills[index] = read_int32(&sub, skill_list_offset + index * 4);
+            faction.flags = read_int32(&sub, hidden_offset);
+            faction.hidden = faction.flags;
+        } else if (sub.type == "ANAM") {
+            pending_reaction_faction = sub.as_string();
+        } else if (sub.type == "INTV" && !pending_reaction_faction.empty()
+                   && sub.data.size() >= sizeof(int32_t)) {
+            faction.faction_relations[pending_reaction_faction] = read_int32(&sub, 0);
+            pending_reaction_faction.clear();
         }
-        if (const auto* fadt = rec.find("FADT")) {
-            if (fadt->data.size() >= 4) {
-                f.flags = read_int32(fadt, 0);
-                f.hidden = read_int32(fadt, 4);
-            }
-        }
-        out.push_back(std::move(f));
+    }
+    out.push_back(std::move(faction));
     return true;
 }
 

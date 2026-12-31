@@ -510,6 +510,69 @@ bool RecordSerializer::gmst_from_json(const json& j, tes3::GMSTRecord& gmst) {
     }
 }
 
+json RecordSerializer::faction_to_json(const tes3::FactionRecord& faction) {
+    json ranks = json::array();
+    for (const auto& rank : faction.ranks) {
+        ranks.push_back({
+            {"name", rank.name},
+            {"advancement", rank.advancement},
+            {"attribute_requirements", rank.attribute_requirements},
+            {"skill_requirements", rank.skill_requirements},
+            {"skill1_requirement", rank.skill1_requirement},
+            {"skill2_requirement", rank.skill2_requirement},
+            {"reaction", rank.reaction},
+        });
+    }
+    return json{
+        {"editor_id", faction.editor_id},
+        {"display_name", faction.display_name},
+        {"ranks", std::move(ranks)},
+        {"flags", faction.flags},
+        {"hidden", faction.hidden},
+        {"favored_attributes", faction.favored_attributes},
+        {"faction_skills", faction.faction_skills},
+        {"faction_relations", faction.faction_relations},
+        {"reaction_faction", faction.reaction_faction},
+        {"reaction_value", faction.reaction_value},
+    };
+}
+
+bool RecordSerializer::faction_from_json(const json& j, tes3::FactionRecord& faction) {
+    try {
+        tes3::FactionRecord restored;
+        restored.editor_id = j.value("editor_id", "");
+        restored.display_name = j.value("display_name", "");
+        restored.flags = j.value("flags", 0);
+        restored.hidden = j.value("hidden", restored.flags);
+        restored.reaction_faction = j.value("reaction_faction", "");
+        restored.reaction_value = j.value("reaction_value", 0);
+        if (j.contains("favored_attributes"))
+            restored.favored_attributes = j.at("favored_attributes").get<std::array<int32_t, 2>>();
+        if (j.contains("faction_skills"))
+            restored.faction_skills = j.at("faction_skills").get<std::array<int32_t, 7>>();
+        if (j.contains("faction_relations"))
+            restored.faction_relations = j.at("faction_relations")
+                .get<std::map<tes3::EditorID, int32_t>>();
+        if (j.contains("ranks")) {
+            for (const auto& value : j.at("ranks")) {
+                tes3::FactionRank rank;
+                rank.name = value.value("name", "");
+                rank.advancement = value.value("advancement", 0);
+                rank.attribute_requirements = value.value("attribute_requirements", std::vector<int32_t>{});
+                rank.skill_requirements = value.value("skill_requirements", std::vector<int32_t>{});
+                rank.skill1_requirement = value.value("skill1_requirement", 0);
+                rank.skill2_requirement = value.value("skill2_requirement", 0);
+                rank.reaction = value.value("reaction", 0);
+                restored.ranks.push_back(std::move(rank));
+            }
+        }
+        faction = std::move(restored);
+        return true;
+    } catch (const json::exception&) {
+        return false;
+    }
+}
+
 // ─── WorldData ─────────────────────────────────────────────────────────────
 
 json RecordSerializer::world_to_json(const tes3::WorldData& world) {

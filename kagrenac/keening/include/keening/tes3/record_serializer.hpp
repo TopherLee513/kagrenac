@@ -98,6 +98,8 @@ private:
     static bool static_from_json(const json& j, tes3::StaticRecord& stat);
     
     static json gmst_to_json(const tes3::GMSTRecord& gmst);
+    static json faction_to_json(const tes3::FactionRecord& faction);
+    static bool faction_from_json(const json& j, tes3::FactionRecord& faction);
 
     // Additional TES3 object / world serializers (semantic plugin-json)
     static json door_to_json(const tes3::DoorRecord& r);

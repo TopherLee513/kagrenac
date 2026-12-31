@@ -88,6 +88,15 @@ inline bool RecordSerializer::from_json<tes3::GMSTRecord>(const json& j, tes3::G
     return gmst_from_json(j, r);
 }
 
+template<>
+inline json RecordSerializer::to_json<tes3::FactionRecord>(const tes3::FactionRecord& r) {
+    return faction_to_json(r);
+}
+template<>
+inline bool RecordSerializer::from_json<tes3::FactionRecord>(const json& j, tes3::FactionRecord& r) {
+    return faction_from_json(j, r);
+}
+
 template<typename T>
 json RecordSerializer::to_json_array(const std::vector<T>& records) {
     json arr = json::array();

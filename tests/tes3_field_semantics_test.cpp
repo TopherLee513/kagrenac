@@ -58,6 +58,33 @@ int main() {
     cls.subrecords.push_back(std::move(cldt));
     records.push_back(std::move(cls));
 
+    ESMRecord faction{"FACT"};
+    faction.subrecords.push_back({"NAME", {'f','_','f','i','x',0}});
+    faction.subrecords.push_back({"FNAM", {'F','i','x','t','u','r','e',' ','F','a','c','t',0}});
+    for (int32_t index = 0; index < 10; ++index) {
+        const std::string rank_name = "Rank " + std::to_string(index);
+        faction.subrecords.push_back({"RNAM", std::vector<uint8_t>(rank_name.begin(), rank_name.end())});
+    }
+    auto fadt = sub("FADT", 240);
+    put<int32_t>(fadt.data, 0, 1); put<int32_t>(fadt.data, 4, 7);
+    for (int32_t rank = 0; rank < 10; ++rank) {
+        const size_t offset = 8 + static_cast<size_t>(rank) * 20;
+        put<int32_t>(fadt.data, offset, 10 + rank);
+        put<int32_t>(fadt.data, offset + 4, 20 + rank);
+        put<int32_t>(fadt.data, offset + 8, 30 + rank);
+        put<int32_t>(fadt.data, offset + 12, 40 + rank);
+        put<int32_t>(fadt.data, offset + 16, 50 + rank);
+    }
+    for (int32_t index = 0; index < 7; ++index)
+        put<int32_t>(fadt.data, 208 + static_cast<size_t>(index) * 4, index - 1);
+    put<int32_t>(fadt.data, 236, 1);
+    faction.subrecords.push_back(std::move(fadt));
+    faction.subrecords.push_back({"ANAM", {'M','a','g','e','s',' ','G','u','i','l','d',0}});
+    auto faction_reaction = sub("INTV", 4);
+    put<int32_t>(faction_reaction.data, 0, 5);
+    faction.subrecords.push_back(std::move(faction_reaction));
+    records.push_back(std::move(faction));
+
     ESMRecord race{"RACE"};
     race.subrecords.push_back({"NAME", {'r','_','f','i','x',0}});
     auto radt = sub("RADT", 140);
@@ -232,6 +259,23 @@ int main() {
     if (c.attribute_ids != std::array<uint32_t, 2>{1, 7} || c.specialization != 2
         || c.minor_skill_ids[4] != 14 || c.major_skill_ids[4] != 24
         || c.flags != 1 || c.auto_calc_flags != 0x55 || !c.playable) return 4;
+    const auto& faction_data = world.factions.at(0);
+    if (faction_data.editor_id != "f_fix" || faction_data.ranks.size() != 10
+        || faction_data.ranks[2].name != "Rank 2"
+        || faction_data.favored_attributes != std::array<int32_t, 2>{1, 7}
+        || faction_data.ranks[2].attribute_requirements != std::vector<int32_t>{12, 22}
+        || faction_data.ranks[2].skill1_requirement != 32
+        || faction_data.ranks[2].skill2_requirement != 42
+        || faction_data.ranks[2].reaction != 52
+        || faction_data.faction_skills[0] != -1 || faction_data.faction_skills[6] != 5
+        || faction_data.hidden != 1 || faction_data.flags != 1
+        || faction_data.faction_relations.at("Mages Guild") != 5) return 26;
+    tes3::FactionRecord restored_faction;
+    if (!RecordSerializer::from_json(RecordSerializer::to_json(faction_data), restored_faction)
+        || restored_faction.ranks.size() != faction_data.ranks.size()
+        || restored_faction.ranks[2].reaction != 52
+        || restored_faction.faction_skills != faction_data.faction_skills
+        || restored_faction.faction_relations != faction_data.faction_relations) return 27;
     const auto& r = world.races.at(0);
     if (r.skill_bonuses.at(36) != 46 || r.gender_attributes.male[7] != 57
         || r.gender_attributes.female[7] != 67 || r.heights[1] != 0.9f

@@ -564,17 +564,22 @@ struct RaceRecord {
 
 struct FactionRank {
     std::string name;                   // RNAM - rank name
-    int32_t advancement = 0;            // RANK - advancement
+    int32_t advancement = 0;            // legacy field; TES3 FADT does not store advancement
     std::vector<int32_t> attribute_requirements; // RANK - requirements
     std::vector<int32_t> skill_requirements;     // RANK - requirements
+    int32_t skill1_requirement = 0;      // FADT - one faction skill must reach this
+    int32_t skill2_requirement = 0;      // FADT - two faction skills must reach this
+    int32_t reaction = 0;                // FADT - member reaction at this rank
 };
 
 struct FactionRecord {
     EditorID editor_id;                 // NAME
     std::string display_name;           // FNAM
-    std::vector<FactionRank> ranks;     // RNAM + RANK
+    std::vector<FactionRank> ranks;     // RNAM + FADT rank requirements
     int32_t flags = 0;                 // FADT
     int32_t hidden = 0;                // FADT - hidden flag
+    std::array<int32_t, 2> favored_attributes{}; // FADT
+    std::array<int32_t, 7> faction_skills{{-1, -1, -1, -1, -1, -1, -1}}; // FADT
     std::map<EditorID, int32_t> faction_relations; // PNAM - relations
     EditorID reaction_faction;          // RNAM - reaction faction
     int32_t reaction_value = 0;         // RNAM - reaction value

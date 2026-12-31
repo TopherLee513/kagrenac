@@ -45,7 +45,8 @@ All 29,811 INFO records round-tripped with zero malformed `SCVR`/value pairs.
 This milestone fixes and tests the listed high-impact layouts; it is not a claim
 that every field in every TES3 record has been independently validated. Continue
 the record-by-record audit against primary format references and real plugin
-fixtures. Faction `FADT` rank payload semantics, several legacy actor/AI packed
-fields, full TES3 semantic JSON round-tripping, and typed coverage for every
+fixtures. `FACT` `FADT` favored attributes, rank tuples, skill slots and hidden
+flag are decoded and covered by a synthetic parse/JSON round-trip fixture;
+several legacy actor/AI packed fields, full TES3 semantic JSON round-tripping, and typed coverage for every
 registered record still need dedicated fixtures and verification. Lossless raw
 records remain available while that work proceeds.
