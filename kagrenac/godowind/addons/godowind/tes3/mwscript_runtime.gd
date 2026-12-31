@@ -22,6 +22,8 @@ var _faction_runtime: Node
 var _active_scripts: Dictionary = {}
 var _known_topics: Dictionary = {}
 
+const STATE_FORMAT_VERSION := 1
+
 
 func set_actor_ai_runtime(value: Node) -> void:
 	_actor_ai_runtime = value
@@ -36,6 +38,48 @@ func known_topics() -> PackedStringArray:
 	for topic_id in _known_topics.values():
 		topics.append(str(topic_id))
 	return topics
+
+
+## Returns the quest and script state needed by a portable Godowind save.
+func export_state() -> Dictionary:
+	var faction_state := {}
+	if is_instance_valid(_faction_runtime) and _faction_runtime.has_method("reputation_state"):
+		faction_state = _faction_runtime.call("reputation_state")
+	return {
+		"format_version": STATE_FORMAT_VERSION,
+		"locals_by_instance": _locals_by_instance.duplicate(true),
+		"global_values": global_values.duplicate(true),
+		"journal_indices": journal_indices.duplicate(true),
+		"journal_entries": journal_entries.duplicate(true),
+		"magic_menu_enabled": magic_menu_enabled,
+		"enabled_capabilities": enabled_capabilities.duplicate(true),
+		"active_scripts": _active_scripts.duplicate(true),
+		"known_topics": _known_topics.duplicate(true),
+		"faction_reputation": faction_state.duplicate(true),
+	}
+
+
+## Restores a snapshot produced by export_state(). Unknown future versions are rejected.
+func restore_state(snapshot: Dictionary) -> bool:
+	if int(snapshot.get("format_version", 0)) != STATE_FORMAT_VERSION:
+		return false
+	_locals_by_instance = _dictionary_copy(snapshot.get("locals_by_instance", {}))
+	global_values = _dictionary_copy(snapshot.get("global_values", {}))
+	journal_indices = _dictionary_copy(snapshot.get("journal_indices", {}))
+	journal_entries = _dictionary_copy(snapshot.get("journal_entries", {}))
+	magic_menu_enabled = bool(snapshot.get("magic_menu_enabled", false))
+	enabled_capabilities = _dictionary_copy(snapshot.get("enabled_capabilities", {}))
+	_active_scripts = _dictionary_copy(snapshot.get("active_scripts", {}))
+	_known_topics = _dictionary_copy(snapshot.get("known_topics", {}))
+	if is_instance_valid(_faction_runtime) and _faction_runtime.has_method("restore_reputation_state"):
+		_faction_runtime.call("restore_reputation_state",
+			_dictionary_copy(snapshot.get("faction_reputation", {})))
+	magic_menu_enabled_changed.emit(magic_menu_enabled)
+	return true
+
+
+func _dictionary_copy(value: Variant) -> Dictionary:
+	return value.duplicate(true) if value is Dictionary else {}
 
 
 func dispatch(runtime: Node, script_id: String, event: String, instance_id: String,
