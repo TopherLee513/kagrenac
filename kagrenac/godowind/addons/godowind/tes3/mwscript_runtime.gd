@@ -78,7 +78,8 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 			"add_item", "remove_item":
 				if not bool(action.get("ok", false)):
 					script_error.emit(script_id, str(action.get("error", "Inventory script action failed.")))
-				elif str(action.get("kind", "")) == "add_item":
+				elif str(action.get("kind", "")) == "add_item" \
+						and bool(action.get("receiver_is_player", false)):
 					var item_script := str(action.get("item_script_id", ""))
 					if not item_script.is_empty():
 						followup_scripts.append({

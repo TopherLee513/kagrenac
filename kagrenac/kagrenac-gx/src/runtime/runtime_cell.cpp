@@ -798,6 +798,7 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         const bool marker = resolved_reference.editor_marker;
 
         mi->set_meta("object_id", std_to_gd(ref.object_id));
+        mi->set_meta("kagrenac_reference_key", std_to_gd(reference_key));
         mi->set_meta("tes3_refr_index", static_cast<int64_t>(ref.refr_index));
         mi->set_meta("tes3_master_index", ref.master_index);
         mi->set_meta("tes3_ref_flags", static_cast<int64_t>(ref.flags));
@@ -894,7 +895,6 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
             ? ref.script_id : info ? info->script : std::string{};
         mi->set_meta("tes3_script_id", std_to_gd(effective_script));
         if (!effective_script.empty()) {
-            mi->set_meta("kagrenac_reference_key", std_to_gd(reference_key));
             mi->add_to_group("kagrenac_scripted_reference");
         }
         const bool actor = info && (info->kind == "actor" || info->kind == "creature");

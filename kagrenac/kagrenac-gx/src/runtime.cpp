@@ -1088,8 +1088,44 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
         context.function_values[lower_copy(gd_to_std(key))] =
             static_cast<double>(function_values[key]);
     }
+    std::unordered_map<std::string, godot::Node3D*> script_receiver_nodes;
+    for (auto* root : m_loaded_roots) {
+        if (!root) continue;
+        std::vector<godot::Node*> pending{root};
+        while (!pending.empty()) {
+            auto* node = pending.back();
+            pending.pop_back();
+            if (!node) continue;
+            if (node->has_meta("object_id") && node->has_meta("kagrenac_reference_key")) {
+                auto* node3d = godot::Object::cast_to<godot::Node3D>(node);
+                const auto reference_key = gd_to_std(static_cast<godot::String>(
+                    node->get_meta("kagrenac_reference_key")));
+                if (node3d && !reference_key.empty()) {
+                    const auto object_id = lower_copy(gd_to_std(static_cast<godot::String>(
+                        node->get_meta("object_id"))));
+                    if (!object_id.empty()) script_receiver_nodes.try_emplace(object_id, node3d);
+                    if (node->has_meta("kagrenac_actor_name")) {
+                        const auto actor_name = lower_copy(gd_to_std(static_cast<godot::String>(
+                            node->get_meta("kagrenac_actor_name"))));
+                        if (!actor_name.empty()) script_receiver_nodes.try_emplace(actor_name, node3d);
+                    }
+                }
+            }
+            for (int64_t child_index = 0; child_index < node->get_child_count(); ++child_index)
+                pending.push_back(node->get_child(child_index));
+        }
+    }
     for (const auto& stack : m_tes3_player_inventory.stacks())
         context.item_counts[lower_copy(stack.item_id)] += stack.count;
+    for (const auto& [receiver, node] : script_receiver_nodes) {
+        if (!node || !node->has_meta("kagrenac_reference_key")) continue;
+        const auto key = gd_to_std(static_cast<godot::String>(
+            node->get_meta("kagrenac_reference_key")));
+        const auto inventory = m_tes3_container_inventories.find(key);
+        if (inventory == m_tes3_container_inventories.end()) continue;
+        for (const auto& stack : inventory->second.stacks())
+            context.item_counts[receiver + ":" + lower_copy(stack.item_id)] += stack.count;
+    }
     for (const auto& global : m_world.globals) {
         double value = global.value;
         if (global.type == 's') value = global.short_value;
@@ -1116,6 +1152,24 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
     }
     const auto actions = wraithguard::tes3::execute_basic_script(
         *found, context, locals, &journals, &globals);
+    const auto update_inspection_inventory = [&](godot::Node3D* reference,
+                                                  const std::string& reference_key) {
+        if (!reference) return;
+        const auto inventory = get_tes3_container_inventory(std_to_gd(reference_key));
+        std::function<void(godot::Node*)> update_node = [&](godot::Node* node) {
+            if (!node) return;
+            if (node->has_meta("kagrenac_inspection")) {
+                auto detail = static_cast<godot::Dictionary>(node->get_meta("kagrenac_inspection"));
+                detail["has_inventory"] = true;
+                detail["container_key"] = std_to_gd(reference_key);
+                detail["inventory"] = inventory;
+                node->set_meta("kagrenac_inspection", detail);
+            }
+            for (int64_t child_index = 0; child_index < node->get_child_count(); ++child_index)
+                update_node(node->get_child(child_index));
+        };
+        update_node(reference);
+    };
     godot::Array action_array;
     for (const auto& action : actions) {
         godot::Dictionary item;
@@ -1185,10 +1239,23 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
                 item["count"] = action.item_count;
                 std::string error;
                 const bool player_receiver = lower_copy(action.receiver) == "player";
-                const bool added = player_receiver && m_tes3_player_inventory.add(
-                    {action.item_id, action.item_count, {}, {}, {}}, m_tes3_item_catalog, error);
+                bool added = false;
+                if (player_receiver) {
+                    added = m_tes3_player_inventory.add(
+                        {action.item_id, action.item_count, {}, {}, {}}, m_tes3_item_catalog, error);
+                } else if (const auto receiver = script_receiver_nodes.find(lower_copy(action.receiver));
+                           receiver != script_receiver_nodes.end() && receiver->second) {
+                    const auto key = gd_to_std(static_cast<godot::String>(
+                        receiver->second->get_meta("kagrenac_reference_key")));
+                    auto& inventory = m_tes3_container_inventories[key];
+                    added = inventory.add({action.item_id, action.item_count, {}, {}, {}},
+                        m_tes3_item_catalog, error);
+                    if (added) update_inspection_inventory(receiver->second, key);
+                }
                 item["ok"] = added;
-                if (!player_receiver) error = "MWScript AddItem currently requires the Player receiver.";
+                item["receiver_is_player"] = player_receiver;
+                if (!player_receiver && !added && error.empty())
+                    error = "MWScript AddItem receiver is not a loaded actor or reference.";
                 if (!added) item["error"] = std_to_gd(error);
                 if (added) {
                     if (const auto* definition = m_tes3_item_catalog.find(action.item_id)) {
@@ -1206,10 +1273,25 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
                 std::string error;
                 const bool player_receiver = lower_copy(action.receiver) == "player";
                 std::vector<wraithguard::tes3::ItemStack> removed;
-                const bool did_remove = player_receiver && m_tes3_player_inventory.remove(
-                    action.item_id, action.item_count, m_tes3_item_catalog, removed, error);
+                bool did_remove = false;
+                if (player_receiver) {
+                    did_remove = m_tes3_player_inventory.remove(
+                        action.item_id, action.item_count, m_tes3_item_catalog, removed, error);
+                } else if (const auto receiver = script_receiver_nodes.find(lower_copy(action.receiver));
+                           receiver != script_receiver_nodes.end() && receiver->second) {
+                    const auto key = gd_to_std(static_cast<godot::String>(
+                        receiver->second->get_meta("kagrenac_reference_key")));
+                    const auto inventory = m_tes3_container_inventories.find(key);
+                    if (inventory != m_tes3_container_inventories.end()) {
+                        did_remove = inventory->second.remove(action.item_id, action.item_count,
+                            m_tes3_item_catalog, removed, error);
+                        if (did_remove) update_inspection_inventory(receiver->second, key);
+                    }
+                }
                 item["ok"] = did_remove;
-                if (!player_receiver) error = "MWScript RemoveItem currently requires the Player receiver.";
+                item["receiver_is_player"] = player_receiver;
+                if (!player_receiver && !did_remove && error.empty())
+                    error = "MWScript RemoveItem receiver is not a loaded inventory-bearing reference.";
                 if (!did_remove) item["error"] = std_to_gd(error);
                 break;
             }

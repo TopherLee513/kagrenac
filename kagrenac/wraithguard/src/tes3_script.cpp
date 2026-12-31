@@ -266,12 +266,16 @@ private:
             const auto found = m_item_counts.find(key);
             return found == m_item_counts.end() ? 0.0 : static_cast<double>(found->second);
         }
-        if (name == "player" && m_index + 3 < m_end && m_tokens[m_index + 1].text == "->" &&
+        if (m_index + 3 < m_end && m_tokens[m_index + 1].text == "->" &&
             lower_ascii(m_tokens[m_index + 2].text) == "getitemcount") {
+            const std::string receiver = lower_ascii(unquote(m_tokens[m_index].text));
             const std::string key = lower_ascii(unquote(m_tokens[m_index + 3].text));
             m_index += 4;
-            const auto found = m_item_counts.find(key);
-            return found == m_item_counts.end() ? 0.0 : static_cast<double>(found->second);
+            const auto found = m_item_counts.find(receiver + ":" + key);
+            if (found != m_item_counts.end()) return static_cast<double>(found->second);
+            if (receiver != "player") return 0.0;
+            const auto player_item = m_item_counts.find(key);
+            return player_item == m_item_counts.end() ? 0.0 : static_cast<double>(player_item->second);
         }
         return value_of(m_tokens[m_index++].text, m_context, m_locals);
     }
