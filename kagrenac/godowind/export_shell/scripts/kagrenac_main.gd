@@ -63,6 +63,7 @@ var launcher_menu: Node
 @onready var weather_effects: Node3D = $World/WeatherEffects
 @onready var _tes4_world_session: Node = $TES4WorldSession
 @onready var _tes3_script_runtime: Node = $TES3ScriptRuntime
+@onready var _tes3_faction_runtime: Node = $TES3FactionRuntime
 @onready var _tes3_actor_ai: Node = $TES3ActorAIRuntime
 @onready var _mwscript_dialog: AcceptDialog = $MWScriptDialog
 @onready var _dialogue_controller: Node = $TES3DialogueController
@@ -218,6 +219,7 @@ func _ready() -> void:
 	_tes3_script_runtime.message_box_requested.connect(_on_mwscript_message_box_requested)
 	_tes3_script_runtime.actor_ai_action_requested.connect(_on_tes3_actor_ai_action_requested)
 	_tes3_script_runtime.set_actor_ai_runtime(_tes3_actor_ai)
+	_tes3_script_runtime.set_faction_runtime(_tes3_faction_runtime)
 	_tes3_script_runtime.quest_journal_update_requested.connect(_on_quest_journal_update_requested)
 	_tes3_script_runtime.magic_menu_enabled_changed.connect(_on_mwscript_magic_menu_changed)
 	_tes3_script_runtime.script_error.connect(_on_mwscript_error)

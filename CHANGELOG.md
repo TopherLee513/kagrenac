@@ -16,6 +16,7 @@ and the linked game and library checklists.
 - Trace starter Fighters, Mages, and Thieves Guild quest branches from their INFO conditions, journal changes, choices, item transfers, and faction rewards; mark their remaining runtime dependencies in the Morrowind milestone list.
 - Execute MWScript `Goodbye` from dialogue results to close the conversation UI.
 - Route MWScript `ModDisposition` and `SetFight` to the separate actor AI runtime. Disposition changes now feed back into INFO filtering; fight values are retained on the actor while combat behavior remains open.
+- Store MWScript `ModPCFacRep` changes in a separate TES3 faction runtime, with a reset boundary for starting a new world. Faction ranks, save persistence, and rank-gated dialogue remain open.
 - Add a separate beta launcher scene based on the supplied Godowind design. It uses signals for game, path, plugin, and launch events and calls Godowind GX to scan plugin headers and asynchronously load selected plugin data. The existing launcher remains active.
 - Build TES3 load-order indexes once after all plugin layers have been parsed, avoiding repeated full-world index passes for each selected plugin.
 - Assemble vanilla NPC body parts first, leave carried-but-unmarked gear unequipped, and support optional multi-skin NIFs such as Better Bodies by merging per-shape binds into one Godot rig. Failed skinned rigs now report diagnostics instead of falling back to misplaced static geometry. Synthetic checks and headless vanilla/Better Bodies retail-data checks pass; visual inspection remains pending.

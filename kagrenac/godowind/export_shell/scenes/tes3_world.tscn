@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/kagrenac_main.gd" id="1_script"]
 [ext_resource type="Script" path="res://addons/godowind/tes4/world_session.gd" id="2_tes4_world"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://addons/godowind/tes3/actor_ai_runtime.gd" id="5_tes3_actor_ai"]
 [ext_resource type="PackedScene" path="res://scenes/tes3_dialogue_window.tscn" id="6_dialogue_window"]
 [ext_resource type="Script" path="res://scripts/tes3_dialogue_controller.gd" id="7_dialogue_controller"]
+[ext_resource type="Script" path="res://addons/godowind/tes3/faction_runtime.gd" id="8_factions"]
 
 [ext_resource type="Script" path="res://scripts/weather_effects.gd" id="3_weather"]
 
@@ -37,6 +38,9 @@ script = ExtResource("2_tes4_world")
 
 [node name="TES3ScriptRuntime" type="Node" parent="."]
 script = ExtResource("4_tes3_scripts")
+
+[node name="TES3FactionRuntime" type="Node" parent="."]
+script = ExtResource("8_factions")
 
 [node name="TES3ActorAIRuntime" type="Node" parent="."]
 script = ExtResource("5_tes3_actor_ai")

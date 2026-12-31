@@ -92,7 +92,7 @@ bool basic_executor_supports(std::string_view command) {
         || name == "forcesneak" || name == "clearforcesneak"
         || name == "startscript" || name == "stopscript" || name == "addtopic"
         || name == "choice" || name == "goodbye" || name == "moddisposition"
-        || name == "setfight";
+        || name == "setfight" || name == "modpcfacrep";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -510,6 +510,13 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             action.receiver = std::move(receiver);
             action.actor_value = static_cast<int32_t>(expression_value(tokens,
                 name_index + 1, name_index + 2, context, locals, journals, item_counts));
+            actions.push_back(std::move(action));
+        } else if (name == "modpcfacrep" && name_index + 2 < tokens.size()) {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::ModifyPlayerFactionReputation;
+            action.actor_value = static_cast<int32_t>(expression_value(tokens,
+                name_index + 1, name_index + 2, context, locals, journals, item_counts));
+            action.faction_id = unquote(tokens[name_index + 2].text);
             actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;

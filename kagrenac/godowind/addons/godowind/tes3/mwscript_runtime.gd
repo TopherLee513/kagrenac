@@ -18,12 +18,17 @@ var enabled_capabilities: Dictionary = {}
 var _dispatch_stack: Array[String] = []
 var _reference_tick_elapsed := 0.0
 var _actor_ai_runtime: Node
+var _faction_runtime: Node
 var _active_scripts: Dictionary = {}
 var _known_topics: Dictionary = {}
 
 
 func set_actor_ai_runtime(value: Node) -> void:
 	_actor_ai_runtime = value
+
+
+func set_faction_runtime(value: Node) -> void:
+	_faction_runtime = value
 
 
 func known_topics() -> PackedStringArray:
@@ -98,6 +103,10 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 			"mod_disposition", "set_fight":
 				actor_ai_action_requested.emit(str(action.get("receiver", "")),
 					instance_id, action)
+			"modify_player_faction_reputation":
+				if is_instance_valid(_faction_runtime):
+					_faction_runtime.modify_reputation(str(action.get("faction_id", "")),
+						int(action.get("value", 0)))
 			"start_script":
 				var started_id := str(action.get("script_id", ""))
 				if not started_id.is_empty():
@@ -171,6 +180,8 @@ func reset_world() -> void:
 	_dispatch_stack.clear()
 	_active_scripts.clear()
 	_known_topics.clear()
+	if is_instance_valid(_faction_runtime) and _faction_runtime.has_method("reset"):
+		_faction_runtime.reset()
 	_reference_tick_elapsed = 0.0
 	enabled_capabilities.clear()
 	if magic_menu_enabled:
