@@ -104,7 +104,8 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [x] Show authored TES3 journal text in the order Journal commands were
   recorded, restoring that order with the quest-state snapshot and rebuilding
   it for older snapshots. The Journal opens from `J` or the touch HUD; retail
-  quest UI and save/load integration remain unverified.
+  quest UI verification remains open. Version-2 `.kwsave` carries the quest
+  state snapshot, but the runtime round trip still needs verification.
 
 ### Manual quest trace: Seyda Neen opening quests
 
@@ -171,14 +172,14 @@ migration. See [architecture](../ARCHITECTURE.md) and
 
 - [x] Keening identifies `.ess`, `.omwsave`, and `.kwsave` containers without treating them as plugins
 - [x] Wraithguard defines a save overlay and stable append of missing save-required plugins after the selected plugin order
-- [x] Define versioned Godowind `.kwsave` JSON for clock/date/weather, player transform/cell, plugin requirements, and door states
+- [x] Define versioned Godowind `.kwsave` JSON for clock/date/weather, player transform/cell, plugin requirements, and door states; version 2 adds interior/grid location and portable quest/script plus basic player state, and the reader retains version-1 compatibility
 - [x] Read OpenMW save header metadata: player/class/level, cell, in-game date, playtime, current/maximum health, dependencies, description, and JPEG thumbnail bytes (synthetic format fixture; real-save validation remains open)
 - [x] Best-effort vanilla `.ess` metadata extraction for character name, current cell, and header dependencies (synthetic format fixture; real-save validation remains open)
 - [x] Parse vanilla `.ess` player `NPC_`/`REFR`/`ACDT` state and launch into the saved cell/grid and transform. Outdoor save restoration now uses the same center-first, per-frame terrain loading path as exterior transitions; inventory restore, save writing, and end-to-end real-save validation remain open.
 - [x] Show save metadata in the launcher through the shared Save Info panel, with an OpenMW thumbnail preview
 - [ ] Verify supported fields and thumbnail decoding against real `.ess` and `.omwsave` files; extend vanilla `.ess` stats where the format permits reliable decoding
 - [ ] Apply ESS/OMW save deltas over Keening plugin data and test against real saves
-- [ ] Connect Godowind save selection, runtime restore, and save writing; extend overlay for actors, inventories, quests, and modified references
+- [ ] Verify Godowind save selection, runtime restore, and save writing end to end; extend overlay for actor/reference deltas, inventories, equipment, and other modified world state
 
 ## Player and UI
 

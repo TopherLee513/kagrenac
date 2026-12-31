@@ -149,6 +149,11 @@ public:
     bool finish_load_game_for_cell_async();
     /** Append a TES3 ESS as the final world-data layer after selected plugins. */
     bool append_save_overlay(const godot::String& save_path);
+    /** Read versioned Godowind .kwsave state as a Godot-safe dictionary. */
+    godot::Dictionary read_godowind_save(const godot::String& save_path) const;
+    /** Write versioned Godowind .kwsave state from a JSON-encoded snapshot. */
+    bool write_godowind_save(const godot::String& save_path,
+                             const godot::String& snapshot_json);
 
     /** Bake TES3 load-order data to a Keening container. Empty output_path uses runtime user:// storage. */
     godot::String bake_keening_world_cache(const godot::String& output_path = {});

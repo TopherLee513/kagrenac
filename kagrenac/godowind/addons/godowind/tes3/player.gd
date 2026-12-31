@@ -75,6 +75,56 @@ func apply_save_state(save: Dictionary) -> void:
 	set_meta("character_birthsign_name", str(save.get("birthsign_name", "")))
 
 
+func export_portable_state() -> Dictionary:
+	return {
+		"character_name": character_name,
+		"level": level,
+		"health": health,
+		"max_health": max_health,
+		"magicka": magicka,
+		"fatigue": fatigue,
+		"attributes": attributes.duplicate(true),
+		"skills": skills.duplicate(true),
+		"race_id": str(get_meta("character_race", "")),
+		"race_name": str(get_meta("character_race_name", "")),
+		"class_id": str(get_meta("character_class", "")),
+		"class_name": str(get_meta("character_class_name", "")),
+		"birthsign_id": str(get_meta("character_birthsign", "")),
+		"birthsign_name": str(get_meta("character_birthsign_name", "")),
+		"female": bool(get_meta("character_female", false)),
+		"head_id": str(get_meta("character_head", "")),
+		"hair_id": str(get_meta("character_hair", "")),
+		"power_ids": get_meta("character_power_ids", []).duplicate(true),
+	}
+
+
+func restore_portable_state(state: Dictionary) -> void:
+	character_name = str(state.get("character_name", "Player"))
+	level = maxi(1, int(state.get("level", 1)))
+	max_health = maxf(1.0, float(state.get("max_health", max_health)))
+	health = float(state.get("health", health))
+	magicka = float(state.get("magicka", magicka))
+	fatigue = float(state.get("fatigue", fatigue))
+	var saved_attributes: Variant = state.get("attributes", {})
+	if saved_attributes is Dictionary:
+		attributes = saved_attributes.duplicate(true)
+	var saved_skills: Variant = state.get("skills", {})
+	if saved_skills is Dictionary:
+		skills = saved_skills.duplicate(true)
+	set_meta("character_name", character_name)
+	set_meta("character_race", str(state.get("race_id", "")))
+	set_meta("character_race_name", str(state.get("race_name", "")))
+	set_meta("character_class", str(state.get("class_id", "")))
+	set_meta("character_class_name", str(state.get("class_name", "")))
+	set_meta("character_birthsign", str(state.get("birthsign_id", "")))
+	set_meta("character_birthsign_name", str(state.get("birthsign_name", "")))
+	set_meta("character_female", bool(state.get("female", false)))
+	set_meta("character_head", str(state.get("head_id", "")))
+	set_meta("character_hair", str(state.get("hair_id", "")))
+	var saved_power_ids: Variant = state.get("power_ids", [])
+	set_meta("character_power_ids", saved_power_ids.duplicate(true) if saved_power_ids is Array else [])
+
+
 func apply_character_profile(profile: Dictionary) -> void:
 	character_name = str(profile.get("character_name", "Player"))
 	set_meta("character_name", character_name)

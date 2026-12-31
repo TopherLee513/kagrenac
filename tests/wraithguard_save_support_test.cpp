@@ -1,5 +1,6 @@
 #include <keening/core/save_game.hpp>
 #include <wraithguard/core/tes3_save.hpp>
+#include <nlohmann/json.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -165,6 +166,7 @@ int main() {
     wraithguard::tes3::SaveOverlay save;
     save.required_plugins = order;
     save.elapsed_game_seconds = 98765;
+    save.game_hour = 13.25f;
     save.year = 428;
     save.month = 2;
     save.day = 7;
@@ -172,6 +174,10 @@ int main() {
     save.current_cell = "Balmora, Guild of Mages";
     save.player_position = {1.0f, 2.0f, 3.0f};
     save.player_yaw = 0.5f;
+    save.is_interior = true;
+    save.grid_x = -3;
+    save.grid_y = 7;
+    save.runtime_state_json = R"({"script_state":{"player_reputation":12},"player_state":{"level":4}})";
     save.door_open_states.emplace_back("Morrowind.esm:17:Balmora, Guild of Mages", true);
     const auto custom_path = std::filesystem::temp_directory_path() / "kagrenac-test.kwsave";
     if (!wraithguard::tes3::write_godowind_save(save, custom_path.string(), error)) return 4;
@@ -183,9 +189,28 @@ int main() {
     std::filesystem::remove(custom_path);
     if (restored.required_plugins != order || restored.elapsed_game_seconds != 98765
         || restored.year != 428 || restored.month != 2 || restored.day != 7
+        || restored.game_hour != 13.25f || !restored.is_interior
+        || restored.grid_x != -3 || restored.grid_y != 7
         || restored.weather_id != 4 || restored.current_cell != save.current_cell
         || restored.player_position != save.player_position || restored.player_yaw != 0.5f
+        || nlohmann::json::parse(restored.runtime_state_json)
+            != nlohmann::json::parse(save.runtime_state_json)
         || restored.door_open_states != save.door_open_states)
         return 6;
+
+    const auto legacy_path = std::filesystem::temp_directory_path() / "kagrenac-test-v1.kwsave";
+    {
+        std::ofstream legacy(legacy_path);
+        legacy << R"({"format":"KagrenacGodowindSave","version":1,"game":"tes3",
+                      "required_plugins":["Morrowind.esm"],"current_cell":"Seyda Neen",
+                      "player_position":[1.0,2.0,3.0],"player_yaw":0.0})";
+    }
+    wraithguard::tes3::SaveOverlay legacy_save;
+    const bool legacy_read = wraithguard::tes3::read_godowind_save(
+        legacy_path.string(), legacy_save, error);
+    std::filesystem::remove(legacy_path);
+    if (!legacy_read || legacy_save.required_plugins != std::vector<std::string>{"Morrowind.esm"}
+        || legacy_save.current_cell != "Seyda Neen" || legacy_save.runtime_state_json != "{}")
+        return 7;
     return 0;
 }

@@ -358,6 +358,9 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("finish_load_game_for_cell_async"),
                          &GodowindRuntime::finish_load_game_for_cell_async);
     ClassDB::bind_method(D_METHOD("append_save_overlay", "save_path"), &GodowindRuntime::append_save_overlay);
+    ClassDB::bind_method(D_METHOD("read_godowind_save", "save_path"), &GodowindRuntime::read_godowind_save);
+    ClassDB::bind_method(D_METHOD("write_godowind_save", "save_path", "snapshot_json"),
+        &GodowindRuntime::write_godowind_save);
     ClassDB::bind_method(D_METHOD("bake_keening_world_cache", "output_path"),
                          &GodowindRuntime::bake_keening_world_cache, DEFVAL(String()));
     ClassDB::bind_method(D_METHOD("load_terrain_data", "selected_plugins"), &GodowindRuntime::load_terrain_data,
@@ -639,6 +642,24 @@ godot::Dictionary GodowindRuntime::inspect_save(const godot::String& path) const
     for (std::size_t i = 0; i < save.screenshot.size(); ++i)
         screenshot.set(static_cast<int64_t>(i), save.screenshot[i]);
     info["screenshot_jpeg"] = screenshot;
+    if (save.format == keening::SaveGameFormat::Godowind) {
+        const godot::Dictionary portable = read_godowind_save(path);
+        if (!static_cast<bool>(portable.get("readable", false)))
+            error = gd_to_std(portable.get("error", godot::String("Could not read Godowind save")));
+        for (const char* key : {"readable", "metadata_parsed", "format", "game",
+                "required_plugins", "elapsed_game_seconds", "game_hour", "year", "month",
+                "day", "weather_id", "current_cell", "player_position", "player_yaw",
+                "is_interior", "grid_x", "grid_y", "door_open_states", "runtime_state_json",
+                "has_player_transform", "time_played_seconds", "description", "character_name",
+                "class_name", "level", "current_health", "maximum_health", "current_magicka",
+                "current_fatigue"}) {
+            const godot::String field(key);
+            if (portable.has(field)) info[field] = portable[field];
+        }
+        info["position"] = portable.get("player_position", godot::Vector3());
+        info["rotation"] = godot::Vector3(0.0, 0.0,
+            -static_cast<double>(portable.get("player_yaw", 0.0)));
+    }
     info["error"] = std_to_gd(error);
     return info;
 }

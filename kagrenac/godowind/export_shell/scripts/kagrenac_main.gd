@@ -347,6 +347,19 @@ func _load_save_file(path: String) -> void:
 		return
 	_capture()
 	var save: Dictionary = runtime.call("inspect_save", path)
+	var is_godowind_save := str(save.get("format", "")) == "Godowind save"
+	var portable_state: Dictionary = {}
+	if is_godowind_save:
+		save = runtime.call("read_godowind_save", path)
+		if not bool(save.get("readable", false)):
+			menu.status_label.text = str(save.get("error", "Could not read Godowind save."))
+			return
+		var parsed_state: Variant = JSON.parse_string(str(save.get("runtime_state_json", "{}")))
+		if parsed_state is Dictionary:
+			portable_state = parsed_state
+		elif not str(save.get("runtime_state_json", "{}")).is_empty():
+			menu.status_label.text = "Godowind save contains invalid runtime state."
+			return
 	if not bool(save.get("readable", false)) or not bool(save.get("has_player_transform", false)):
 		menu.status_label.text = str(save.get("error", "Save file has no readable player location."))
 		return
@@ -384,6 +397,14 @@ func _load_save_file(path: String) -> void:
 	var save_overlay_loaded := false
 	if str(save.get("format", "")) == "Morrowind ESS":
 		save_overlay_loaded = runtime.append_save_overlay(path)
+	elif is_godowind_save:
+		_door_states = save.get("door_open_states", {}).duplicate(true)
+		var script_state: Variant = portable_state.get("script_state", {})
+		if script_state is Dictionary and not script_state.is_empty() \
+				and not _tes3_script_runtime.restore_state(script_state):
+			loading.hide()
+			menu.status_label.text = "Godowind save has unsupported script-state data."
+			return
 	runtime.unload_cells()
 	runtime.unload_terrain()
 	var cell: Node3D
@@ -411,10 +432,16 @@ func _load_save_file(path: String) -> void:
 		_apply_terrain_shaders()
 		_set_interior_mood(cell)
 		_in_interior = false
-	var saved_position: Vector3 = save.get("position", Vector3.ZERO)
-	var saved_rotation: Vector3 = save.get("rotation", Vector3.ZERO)
-	var godot_position := Vector3(saved_position.x, saved_position.z, -saved_position.y) / 69.99
-	var godot_yaw := -saved_rotation.z
+	var godot_position: Vector3
+	var godot_yaw: float
+	if is_godowind_save:
+		godot_position = save.get("player_position", Vector3.ZERO)
+		godot_yaw = float(save.get("player_yaw", 0.0))
+	else:
+		var saved_position: Vector3 = save.get("position", Vector3.ZERO)
+		var saved_rotation: Vector3 = save.get("rotation", Vector3.ZERO)
+		godot_position = Vector3(saved_position.x, saved_position.z, -saved_position.y) / 69.99
+		godot_yaw = -saved_rotation.z
 	game_hour = clampf(float(save.get("game_hour", game_hour)), 0.0, 23.999)
 	game_day = clampi(int(save.get("day", game_day)), 1, 30)
 	game_month = clampi(int(save.get("month", game_month)), 1, 12)
@@ -423,11 +450,25 @@ func _load_save_file(path: String) -> void:
 	_world_clock.day = game_day
 	_world_clock.month = game_month
 	_world_clock.year = game_year
-	player.apply_save_state(save)
+	if is_godowind_save:
+		_world_clock.elapsed_days = int(int(save.get("elapsed_game_seconds", 0)) / 86400)
+	if is_godowind_save:
+		var player_state: Variant = portable_state.get("player_state", {})
+		if player_state is Dictionary:
+			player.restore_portable_state(player_state)
+	else:
+		player.apply_save_state(save)
 	loading.hide()
 	if _sky_controller != null:
 		_sky_controller.load_game_sky_assets()
 	_begin_walk(godot_position, godot_yaw, 0.0, 0.0)
+	if is_godowind_save:
+		_active_weather = clampi(int(save.get("weather_id", 0)), 0, 9)
+		var restored_cell := _current_cell_node()
+		_weather_region = str(restored_cell.get_meta("tes3_region_name", "")) \
+			if restored_cell != null else ""
+		_weather_day = _world_clock.elapsed_days
+		weather_effects.call("set_weather", _active_weather, true, player)
 	var load_note := "Loaded %s at %s." % [str(save.get("character_name", "Player")), str(save.get("current_cell", "saved location"))]
 	if not missing_save_plugins.is_empty():
 		load_note += " Missing plugins ignored: %s." % ", ".join(missing_save_plugins)
@@ -3530,7 +3571,54 @@ func _pause_new_game() -> void:
 
 
 func _pause_save_game() -> void:
-	_pause_menu.show_message("Save writing is not available yet. Save-file metadata reading is implemented.")
+	if game_id != "tes3" or not is_instance_valid(runtime) \
+			or not runtime.has_method("write_godowind_save") or not is_instance_valid(player):
+		_pause_menu.show_message("Godowind saves are currently available for Morrowind only.")
+		return
+	var save_directory := menu.save_path().strip_edges()
+	if save_directory.is_empty():
+		save_directory = ProjectSettings.globalize_path("user://saves")
+	var make_directory := DirAccess.make_dir_recursive_absolute(save_directory)
+	if make_directory != OK and not DirAccess.dir_exists_absolute(save_directory):
+		_pause_menu.show_message("Could not create the save directory: %s" % save_directory)
+		return
+	var current_cell := _current_cell_node()
+	var cell_id := _interior_cell if _in_interior else (str(current_cell.get_meta("kagrenac_cell", "")) \
+		if current_cell != null else "")
+	var save_name := str(player.character_name).strip_edges().replace(" ", "_").validate_filename()
+	if save_name.is_empty():
+		save_name = "Player"
+	var base_name := "%s_%d" % [save_name, int(Time.get_unix_time_from_system())]
+	var save_path := save_directory.path_join(base_name + ".kwsave")
+	var suffix := 1
+	while FileAccess.file_exists(save_path):
+		save_path = save_directory.path_join("%s_%d.kwsave" % [base_name, suffix])
+		suffix += 1
+	var grid := _current_exterior_grid()
+	var snapshot := {
+		"required_plugins": menu.selected_plugins(),
+		"elapsed_game_seconds": int(_world_clock.elapsed_days * 86400.0 + game_hour * 3600.0),
+		"game_hour": game_hour,
+		"year": game_year,
+		"month": game_month,
+		"day": game_day,
+		"weather_id": int(weather_effects.get("weather_id")),
+		"current_cell": cell_id,
+		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
+		"player_yaw": player.rotation.y,
+		"is_interior": _in_interior,
+		"grid_x": grid.x,
+		"grid_y": grid.y,
+		"door_open_states": _door_states.duplicate(true),
+		"runtime_state": {
+			"script_state": _tes3_script_runtime.export_state(),
+			"player_state": player.export_portable_state(),
+		},
+	}
+	if not runtime.call("write_godowind_save", save_path, JSON.stringify(snapshot)):
+		_pause_menu.show_message("Save failed: %s" % runtime.get_last_error())
+		return
+	_pause_menu.show_message("Saved %s." % save_path.get_file())
 
 
 func _pause_load_game() -> void:

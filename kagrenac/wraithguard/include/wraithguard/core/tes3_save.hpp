@@ -14,6 +14,7 @@ namespace wraithguard::tes3 {
 struct SaveOverlay {
     std::vector<std::string> required_plugins;
     std::uint64_t elapsed_game_seconds = 0;
+    float game_hour = 8.0f;
     std::int32_t year = 427;
     std::uint8_t month = 8;
     std::uint8_t day = 16;
@@ -21,6 +22,11 @@ struct SaveOverlay {
     std::string current_cell;
     std::array<float, 3> player_position{};
     float player_yaw = 0.0f;
+    bool is_interior = false;
+    std::int32_t grid_x = 0;
+    std::int32_t grid_y = 0;
+    /** JSON object containing quest, script, actor, and other runtime state. */
+    std::string runtime_state_json = "{}";
     std::vector<std::pair<std::string, bool>> door_open_states;
 };
 
