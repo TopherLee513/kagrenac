@@ -1237,6 +1237,19 @@ godot::Dictionary GodowindRuntime::execute_tes3_script(const godot::String& scri
                 item["kind"] = "add_topic";
                 item["topic_id"] = std_to_gd(action.topic_id);
                 break;
+            case wraithguard::tes3::ScriptAction::Kind::DialogueChoice: {
+                item["kind"] = "dialogue_choice";
+                godot::PackedStringArray labels;
+                godot::PackedInt32Array values;
+                for (std::size_t index = 0; index < action.choice_labels.size(); ++index) {
+                    labels.push_back(std_to_gd(action.choice_labels[index]));
+                    if (index < action.choice_values.size())
+                        values.push_back(action.choice_values[index]);
+                }
+                item["labels"] = labels;
+                item["values"] = values;
+                break;
+            }
             case wraithguard::tes3::ScriptAction::Kind::JournalUpdate:
                 item["kind"] = "journal_update";
                 item["quest_id"] = std_to_gd(action.quest_id);

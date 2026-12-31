@@ -58,7 +58,7 @@ struct ScriptAction {
         MessageBox, EnableMagicMenu, DisableMagicMenu, EnableMapMenu,
         EnablePlayerJumping, EnablePlayerFighting, EnablePlayerMagic,
         JournalUpdate, AddItem, RemoveItem, AiTravel, AiWander, ForceSneak, ClearForceSneak,
-        StartScript, StopScript, AddTopic
+        StartScript, StopScript, AddTopic, DialogueChoice
     };
     Kind kind = Kind::MessageBox;
     std::string text;
@@ -66,6 +66,8 @@ struct ScriptAction {
     std::string quest_id;
     std::string script_id;
     std::string topic_id;
+    std::vector<std::string> choice_labels;
+    std::vector<int32_t> choice_values;
     int32_t journal_index = 0;
     bool adds_journal_entry = false;
     std::string receiver;

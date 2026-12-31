@@ -2,6 +2,7 @@ extends Control
 class_name TES3DialogueWindow
 
 signal topic_selected(topic_id: String)
+signal choice_selected(choice_value: int)
 signal close_requested
 
 @onready var _speaker: Label = $Center/Panel/Margin/Content/Heading/Speaker
@@ -27,31 +28,57 @@ func open_conversation(speaker_name: String, response_text: String, topics: Arra
 
 func show_response(response_text: String, topics: Array) -> void:
 	_response.text = response_text
-	for child in _topic_list.get_children():
-		child.queue_free()
+	_clear_topic_list()
 	for topic in topics:
 		if not topic is Dictionary:
 			continue
 		var topic_id := str(topic.get("topic_id", ""))
 		if topic_id.is_empty():
 			continue
-		var button := Button.new()
-		button.text = str(topic.get("title", topic_id))
-		button.custom_minimum_size.y = 42.0
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.pressed.connect(_on_topic_pressed.bind(topic_id))
-		_topic_list.add_child(button)
+		_add_button(str(topic.get("title", topic_id)), _on_topic_pressed.bind(topic_id))
 	if _topic_list.get_child_count() == 0:
-		var empty := Label.new()
-		empty.text = "There are no other topics to discuss."
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_topic_list.add_child(empty)
+		_add_message("There are no other topics to discuss.")
+
+
+func show_choices(response_text: String, labels: PackedStringArray,
+		values: PackedInt32Array) -> void:
+	_response.text = response_text
+	_clear_topic_list()
+	for index in mini(labels.size(), values.size()):
+		_add_button(labels[index], _on_choice_pressed.bind(values[index]))
+	if _topic_list.get_child_count() == 0:
+		_add_message("Continue")
+
+
+func _clear_topic_list() -> void:
+	for child in _topic_list.get_children():
+		child.queue_free()
+
+
+func _add_button(label: String, callback: Callable) -> void:
+	var button := Button.new()
+	button.text = label
+	button.custom_minimum_size.y = 42.0
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.pressed.connect(callback)
+	_topic_list.add_child(button)
+
+
+func _add_message(message: String) -> void:
+	var empty := Label.new()
+	empty.text = message
+	empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_topic_list.add_child(empty)
 
 
 func _on_topic_pressed(topic_id: String) -> void:
 	topic_selected.emit(topic_id)
+
+
+func _on_choice_pressed(choice_value: int) -> void:
+	choice_selected.emit(choice_value)
 
 
 func _on_close_pressed() -> void:

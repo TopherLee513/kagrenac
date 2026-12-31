@@ -90,7 +90,8 @@ bool basic_executor_supports(std::string_view command) {
         || name == "enableplayerjumping" || name == "enableplayerfighting"
         || name == "enableplayermagic" || name == "aitravel" || name == "aiwander"
         || name == "forcesneak" || name == "clearforcesneak"
-        || name == "startscript" || name == "stopscript" || name == "addtopic";
+        || name == "startscript" || name == "stopscript" || name == "addtopic"
+        || name == "choice";
 }
 
 void append_unique(std::vector<std::string>& values, const std::string& value) {
@@ -476,6 +477,25 @@ bool run_statements(const std::vector<keening::tes3::mwscript::Statement>& state
             action.kind = ScriptAction::Kind::AddTopic;
             action.topic_id = unquote(tokens[name_index + 1].text);
             actions.push_back(std::move(action));
+        } else if (name == "choice") {
+            ScriptAction action;
+            action.kind = ScriptAction::Kind::DialogueChoice;
+            for (std::size_t index = name_index + 1; index + 1 < tokens.size();) {
+                if (tokens[index].text == ",") {
+                    ++index;
+                    continue;
+                }
+                const auto label = unquote(tokens[index].text);
+                ++index;
+                if (tokens[index].text == ",") ++index;
+                if (index >= tokens.size()) break;
+                const double value = expression_value(tokens, index, index + 1,
+                    context, locals, journals, item_counts);
+                action.choice_labels.push_back(label);
+                action.choice_values.push_back(static_cast<int32_t>(value));
+                ++index;
+            }
+            if (!action.choice_labels.empty()) actions.push_back(std::move(action));
         } else if (name == "messagebox") {
             ScriptAction action;
             action.kind = ScriptAction::Kind::MessageBox;

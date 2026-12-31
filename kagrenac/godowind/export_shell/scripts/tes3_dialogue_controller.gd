@@ -9,6 +9,8 @@ var _player: Node3D
 var _menu_mode := false
 var _active_actor: Dictionary = {}
 var _speaker_context: Dictionary = {}
+var _active_topic_id := ""
+var _active_choice_info_id := ""
 
 
 func configure(runtime: Node, script_runtime: Node, player: Node3D,
@@ -21,6 +23,7 @@ func configure(runtime: Node, script_runtime: Node, player: Node3D,
 
 func _ready() -> void:
 	_window.topic_selected.connect(_on_topic_selected)
+	_window.choice_selected.connect(_on_choice_selected)
 	_window.close_requested.connect(_on_close_requested)
 
 
@@ -48,20 +51,23 @@ func begin_conversation(actor: Dictionary, speaker_context: Dictionary) -> void:
 			voice_path = str(entry.get("sound", ""))
 		if not response_text.is_empty() and not voice_path.is_empty():
 			break
-	_execute_result(selected_response)
+	var result_actions: Array = _execute_result(selected_response)
 	if response_text.is_empty():
 		response_text = "%s has nothing to say right now." % str(actor.get("name", "The NPC"))
 	_window.theme = preload("res://themes/launcher_theme.tres")
 	_window.open_conversation(str(actor.get("name", "Morrowind")), response_text,
 		_get_topics())
+	_apply_choice_action(selected_response, response_text, result_actions)
 	_play_voice(voice_path)
 
 
 func _greeting_responses() -> Array:
 	for index in range(10):
+		var topic_id := "Greeting %d" % index
 		var responses: Array = _runtime.call("get_tes3_dialogue_responses",
-			"Greeting %d" % index, _speaker_context)
+			topic_id, _speaker_context)
 		if not responses.is_empty():
+			_active_topic_id = topic_id
 			return responses
 	return []
 
@@ -76,25 +82,63 @@ func _get_topics() -> Array:
 func _on_topic_selected(topic_id: String) -> void:
 	if _runtime == null or topic_id.is_empty():
 		return
+	_active_topic_id = topic_id
 	var responses: Array = _runtime.call("get_tes3_dialogue_responses", topic_id,
 		_speaker_context)
 	if responses.is_empty():
 		_window.show_response("There is nothing more to say about that.", _get_topics())
 		return
 	var response: Dictionary = responses[0]
-	_execute_result(response)
-	_window.show_response(str(response.get("response_text", "")), _get_topics())
+	var text := str(response.get("response_text", ""))
+	var actions: Array = _execute_result(response)
+	_window.show_response(text, _get_topics())
+	_apply_choice_action(response, text, actions)
 	_play_voice(str(response.get("sound", "")))
 
 
-func _execute_result(response: Dictionary) -> void:
+func _execute_result(response: Dictionary) -> Array:
 	var info_id := str(response.get("info_id", ""))
 	if info_id.is_empty() or _script_runtime == null:
-		return
-	_script_runtime.dispatch(_runtime, info_id, "Dialogue",
+		return []
+	return _script_runtime.dispatch(_runtime, info_id, "Dialogue",
 		"dialogue::%s::%s" % [str(_active_actor.get("id", "")).to_lower(),
 		info_id.to_lower()], _menu_mode, false,
 		{"_dialogue_speaker_id": str(_active_actor.get("id", ""))})
+
+
+func _apply_choice_action(response: Dictionary, text: String, actions: Array) -> void:
+	for action_value in actions:
+		if not action_value is Dictionary or str(action_value.get("kind", "")) != "dialogue_choice":
+			continue
+		_active_choice_info_id = str(response.get("info_id", ""))
+		_window.show_choices(text, action_value.get("labels", PackedStringArray()),
+			action_value.get("values", PackedInt32Array()))
+		return
+
+
+func _on_choice_selected(choice_value: int) -> void:
+	if _runtime == null or _active_topic_id.is_empty():
+		return
+	var functions: Dictionary = _speaker_context.get("functions", {})
+	functions["50"] = choice_value
+	_speaker_context["functions"] = functions
+	var responses: Array = _runtime.call("get_tes3_dialogue_responses", _active_topic_id,
+		_speaker_context)
+	for response_value in responses:
+		if not response_value is Dictionary:
+			continue
+		var response: Dictionary = response_value
+		if str(response.get("info_id", "")) == _active_choice_info_id:
+			continue
+		_active_choice_info_id = ""
+		var text := str(response.get("response_text", ""))
+		var actions: Array = _execute_result(response)
+		_window.show_response(text, _get_topics())
+		_apply_choice_action(response, text, actions)
+		_play_voice(str(response.get("sound", "")))
+		return
+	_active_choice_info_id = ""
+	_window.show_response("Your answer has been recorded.", _get_topics())
 
 
 func _play_voice(voice_path: String) -> void:
@@ -106,3 +150,5 @@ func _play_voice(voice_path: String) -> void:
 func _on_close_requested() -> void:
 	_active_actor.clear()
 	_speaker_context.clear()
+	_active_topic_id = ""
+	_active_choice_info_id = ""
