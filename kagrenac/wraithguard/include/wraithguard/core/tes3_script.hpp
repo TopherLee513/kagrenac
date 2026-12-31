@@ -59,7 +59,8 @@ struct ScriptAction {
         EnablePlayerJumping, EnablePlayerFighting, EnablePlayerMagic,
         JournalUpdate, AddItem, RemoveItem, AiTravel, AiWander, ForceSneak, ClearForceSneak,
         StartScript, StopScript, AddTopic, DialogueChoice, Goodbye,
-        ModDisposition, SetFight, ModifyPlayerFactionReputation, ModifyPlayerReputation
+        ModDisposition, SetFight, ModifyPlayerFactionReputation, ModifyPlayerReputation,
+        SetPlayerReputation
     };
     Kind kind = Kind::MessageBox;
     std::string text;

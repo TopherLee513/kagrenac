@@ -170,6 +170,9 @@ func dispatch(runtime: Node, script_id: String, event: String, instance_id: Stri
 			"modify_player_reputation":
 				player_reputation += int(action.get("value", 0))
 				player_reputation_changed.emit(player_reputation)
+			"set_player_reputation":
+				player_reputation = int(action.get("value", 0))
+				player_reputation_changed.emit(player_reputation)
 			"start_script":
 				var started_id := str(action.get("script_id", ""))
 				if not started_id.is_empty():
