@@ -22,6 +22,8 @@ func set_stage(quest_id: String, stage: int) -> void:
 
 
 func add_journal_entry(quest_id: String, entry_id: int) -> bool:
+	if _key(quest_id).is_empty():
+		return false
 	var record := _get_or_create(quest_id)
 	var entries: Array = record.get("journal_entries", [])
 	if entries.has(entry_id):
@@ -36,6 +38,8 @@ func add_journal_entry(quest_id: String, entry_id: int) -> bool:
 
 
 func set_objective(quest_id: String, objective_id: String, state: String) -> void:
+	if _key(quest_id).is_empty() or _key(objective_id).is_empty() or state.strip_edges().is_empty():
+		return
 	var record := _get_or_create(quest_id)
 	var objectives: Dictionary = record.get("objectives", {})
 	objectives[_key(objective_id)] = {"id": objective_id, "state": state}
@@ -44,6 +48,8 @@ func set_objective(quest_id: String, objective_id: String, state: String) -> voi
 
 
 func set_variable(quest_id: String, variable_id: String, value: Variant) -> void:
+	if _key(quest_id).is_empty() or _key(variable_id).is_empty():
+		return
 	var record := _get_or_create(quest_id)
 	var variables: Dictionary = record.get("variables", {})
 	variables[_key(variable_id)] = value
@@ -52,8 +58,13 @@ func set_variable(quest_id: String, variable_id: String, value: Variant) -> void
 
 
 func set_status(quest_id: String, status: String) -> void:
+	if _key(quest_id).is_empty():
+		return
+	var normalized_status := status.strip_edges().to_lower()
+	if not _is_valid_status(normalized_status):
+		return
 	var record := _get_or_create(quest_id)
-	record["status"] = status.strip_edges().to_lower()
+	record["status"] = normalized_status
 	_write(quest_id, record)
 
 
@@ -111,46 +122,75 @@ func restore_state(snapshot: Dictionary) -> bool:
 	var version := int(snapshot.get("format_version", 0))
 	if version < 1 or version > FORMAT_VERSION:
 		return false
-	var quests: Variant = snapshot.get("quests", {})
-	if not quests is Dictionary:
+	var quests_value: Variant = snapshot.get("quests", {})
+	if not quests_value is Dictionary:
 		return false
-	_quests.clear()
-	_journal_order.clear()
-	for quest_key in quests:
-		if not quests[quest_key] is Dictionary:
-			continue
-		var record: Dictionary = quests[quest_key].duplicate(true)
+	var restored_quests: Dictionary = {}
+	for quest_key in quests_value:
+		var source_record: Variant = quests_value[quest_key]
+		if not source_record is Dictionary:
+			return false
+		var record: Dictionary = source_record.duplicate(true)
 		var quest_id := str(record.get("id", quest_key)).strip_edges()
 		if quest_id.is_empty():
-			continue
+			return false
+		var quest_key_normalized := _key(quest_id)
+		if restored_quests.has(quest_key_normalized):
+			return false
+		var stage_value: Variant = record.get("stage", 0)
+		var entries_value: Variant = record.get("journal_entries", [])
+		var objectives_value: Variant = record.get("objectives", {})
+		var variables_value: Variant = record.get("variables", {})
+		if not stage_value is int or not entries_value is Array \
+				or not objectives_value is Dictionary or not variables_value is Dictionary:
+			return false
+		var normalized_entries: Array[int] = []
+		for entry_value in entries_value:
+			if not entry_value is int:
+				return false
+			var entry_id := int(entry_value)
+			if not normalized_entries.has(entry_id):
+				normalized_entries.append(entry_id)
+		var default_status := "active" if int(stage_value) > 0 or not normalized_entries.is_empty() else "inactive"
+		var status := str(record.get("status", default_status)).strip_edges().to_lower()
+		if not _is_valid_status(status):
+			return false
 		record["id"] = quest_id
-		_quests[_key(quest_id)] = record
-	var journal_order: Variant = snapshot.get("journal_order", [])
-	if snapshot.has("journal_order") and journal_order is Array:
-		var ordered_keys := {}
-		for entry_value in journal_order:
-			if not entry_value is Dictionary:
+		record["journal_entries"] = normalized_entries
+		record["status"] = status
+		restored_quests[quest_key_normalized] = record
+	var journal_order_value: Variant = snapshot.get("journal_order", [])
+	if not journal_order_value is Array:
+		return false
+	var restored_journal_order: Array[Dictionary] = []
+	var ordered_keys: Dictionary = {}
+	for entry_value in journal_order_value:
+		if not entry_value is Dictionary:
+			return false
+		var quest_id := str(entry_value.get("quest_id", "")).strip_edges()
+		var entry_id_value: Variant = entry_value.get("entry_id", -1)
+		if quest_id.is_empty() or not entry_id_value is int:
+			return false
+		var normalized_quest_id := _key(quest_id)
+		var record: Dictionary = restored_quests.get(normalized_quest_id, {})
+		var entries: Array = record.get("journal_entries", [])
+		var entry_id := int(entry_id_value)
+		var order_key := "%s::%d" % [normalized_quest_id, entry_id]
+		if entries.has(entry_id) and not ordered_keys.has(order_key):
+			restored_journal_order.append({"quest_id": str(record.get("id", quest_id)),
+				"entry_id": entry_id})
+			ordered_keys[order_key] = true
+	for quest_key in restored_quests:
+		var record: Dictionary = restored_quests[quest_key]
+		for entry_id in record.get("journal_entries", []):
+			var order_key := "%s::%d" % [quest_key, int(entry_id)]
+			if ordered_keys.has(order_key):
 				continue
-			var quest_id := str(entry_value.get("quest_id", "")).strip_edges()
-			var entry_id := int(entry_value.get("entry_id", -1))
-			var record: Dictionary = _quests.get(_key(quest_id), {})
-			var entries: Array = record.get("journal_entries", [])
-			var order_key := "%s::%d" % [_key(quest_id), entry_id]
-			if entries.has(entry_id) and not ordered_keys.has(order_key):
-				_journal_order.append({"quest_id": str(record.get("id", quest_id)),
-					"entry_id": entry_id})
-				ordered_keys[order_key] = true
-		for quest_key in _quests:
-			var record: Dictionary = _quests[quest_key]
-			for entry_id in record.get("journal_entries", []):
-				var order_key := "%s::%d" % [quest_key, int(entry_id)]
-				if ordered_keys.has(order_key):
-					continue
-				_journal_order.append({"quest_id": str(record.get("id", quest_key)),
-					"entry_id": int(entry_id)})
-				ordered_keys[order_key] = true
-	else:
-		_rebuild_journal_order()
+			restored_journal_order.append({"quest_id": str(record.get("id", quest_key)),
+				"entry_id": int(entry_id)})
+			ordered_keys[order_key] = true
+	_quests = restored_quests
+	_journal_order = restored_journal_order
 	return true
 
 
@@ -190,3 +230,7 @@ func _rebuild_journal_order() -> void:
 
 func _key(value: String) -> String:
 	return value.strip_edges().to_lower()
+
+
+func _is_valid_status(value: String) -> bool:
+	return value in ["inactive", "active", "completed", "failed", "suspended"]

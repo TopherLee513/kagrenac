@@ -1,0 +1,98 @@
+extends SceneTree
+
+const ScriptRuntime = preload("res://addons/godowind/tes3/mwscript_runtime.gd")
+const FactionRuntime = preload("res://addons/godowind/tes3/faction_runtime.gd")
+
+var _failures := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var faction_runtime := FactionRuntime.new()
+	var script_runtime := ScriptRuntime.new()
+	root.add_child(faction_runtime)
+	root.add_child(script_runtime)
+	script_runtime.set_faction_runtime(faction_runtime)
+	script_runtime._locals_by_instance["ref::quest_script"] = {"stage": 4.0}
+	script_runtime.global_values["quest_global"] = 1.0
+	var journal_indices: Dictionary = script_runtime.journal_indices
+	journal_indices["quest_id"] = 20
+	script_runtime.journal_indices = journal_indices
+	var journal_entries: Dictionary = script_runtime.journal_entries
+	journal_entries["quest_id"] = [10, 20]
+	script_runtime.journal_entries = journal_entries
+	script_runtime.enabled_capabilities["enable_player_fighting"] = true
+	script_runtime._active_scripts["world_script"] = "World_Script"
+	script_runtime._known_topics["latest_topic"] = "Latest Topic"
+	script_runtime._quest_state.set_objective("quest_id", "collect_evidence", "active")
+	script_runtime._quest_state.set_variable("quest_id", "evidence_count", 2)
+	script_runtime._quest_state.set_status("quest_id", "active")
+	faction_runtime.modify_reputation("fighters guild", 5)
+
+	var snapshot: Dictionary = script_runtime.export_state()
+	script_runtime.reset_world()
+	if not script_runtime.restore_state(snapshot):
+		_fail("valid TES3 script-state snapshot was rejected")
+	if script_runtime._locals_by_instance.get("ref::quest_script", {}).get("stage") != 4.0:
+		_fail("object script locals did not round-trip")
+	if script_runtime.global_values.get("quest_global") != 1.0:
+		_fail("global values did not round-trip")
+	if script_runtime.journal_indices.get("quest_id") != 20 \
+			or script_runtime.journal_entries.get("quest_id") != [10, 20]:
+		_fail("journal stages or displayed entries did not round-trip: %s / %s" % [
+			str(script_runtime.journal_indices), str(script_runtime.journal_entries)])
+	var portable_quest: Dictionary = script_runtime._quest_state.get_quest("quest_id")
+	if portable_quest.get("status") != "active" \
+			or portable_quest.get("objectives", {}).get("collect_evidence", {}).get("state") != "active" \
+			or portable_quest.get("variables", {}).get("evidence_count") != 2:
+		_fail("portable objective, quest variable, or lifecycle state did not round-trip")
+	if not script_runtime.enabled_capabilities.get("enable_player_fighting", false):
+		_fail("enabled gameplay capability did not round-trip")
+	if script_runtime._active_scripts.get("world_script") != "World_Script":
+		_fail("active script did not round-trip")
+	if not script_runtime.known_topics().has("Latest Topic"):
+		_fail("learned dialogue topic did not round-trip")
+	if faction_runtime.get_reputation("Fighters Guild") != 5:
+		_fail("faction reputation did not round-trip case-insensitively")
+	if script_runtime.restore_state({"format_version": 3}):
+		_fail("unknown future snapshot version was accepted")
+	if script_runtime._quest_state.restore_state({
+			"format_version": 2,
+			"quests": {"broken_quest": "invalid record"},
+			"journal_order": [],
+		}):
+		_fail("malformed quest state was accepted")
+	var preserved_quest: Dictionary = script_runtime._quest_state.get_quest("quest_id")
+	if preserved_quest.get("stage") != 20 or preserved_quest.get("variables", {}).get("evidence_count") != 2:
+		_fail("rejected quest state changed the existing quest snapshot")
+	var journal_order_count := script_runtime._quest_state.journal_order().size()
+	if script_runtime._quest_state.add_journal_entry("", 99) \
+			or script_runtime._quest_state.journal_order().size() != journal_order_count:
+		_fail("empty quest ID added a journal entry")
+	script_runtime._quest_state.set_status("quest_id", "unknown")
+	if script_runtime._quest_state.get_quest("quest_id").get("status") != "active":
+		_fail("unknown lifecycle status changed quest state")
+	if not script_runtime._quest_state.restore_state({
+			"format_version": 1,
+			"quests": {"legacy_quest": {"id": "Legacy Quest", "stage": 10,
+				"journal_entries": [5]}},
+		}):
+		_fail("legacy quest-state snapshot was rejected")
+	var legacy_quest: Dictionary = script_runtime._quest_state.get_quest("Legacy Quest")
+	var legacy_order: Array[Dictionary] = script_runtime._quest_state.journal_order()
+	if legacy_quest.get("status") != "active" or legacy_order.size() != 1 \
+			or int(legacy_order[0].get("entry_id", -1)) != 5:
+		_fail("legacy quest-state snapshot did not rebuild lifecycle and journal order")
+	if _failures > 0:
+		quit(1)
+		return
+	print("MWSCRIPT_STATE_PASS")
+	quit(0)
+
+
+func _fail(message: String) -> void:
+	_failures += 1
+	printerr("FAIL: " + message)

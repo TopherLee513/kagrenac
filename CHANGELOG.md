@@ -19,6 +19,11 @@ and the linked game and library checklists.
   and portable quest/script plus basic player state; retain version-1 reading.
   In-game save/restore, inventory/equipment, actor/reference deltas, and real
   save validation remain open.
+- Extend the TES3 script-state smoke check across the shared quest store's
+  lifecycle status, objective, and quest-variable values. Reject malformed
+  quest snapshots without replacing the current state, and ignore invalid
+  lifecycle updates and empty quest IDs. TES4-family runtime integration
+  remains open.
 
 - Add a signal-driven TES3 conversation window and a separate dialogue controller for greeting and topic responses. `AddTopic` state now feeds the topic list; the Fargoth `Choice` flow and retail quest validation remain open.
 - Preserve dialogue-speaker context in TES3 INFO result scripts so unqualified `AddItem`/`RemoveItem` actions affect the NPC speaker while explicit `Player->` commands affect player inventory; this enables the Ring of Healing handoff path.
