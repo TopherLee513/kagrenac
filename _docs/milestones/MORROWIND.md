@@ -219,7 +219,7 @@ migration. See [architecture](../ARCHITECTURE.md) and
 - [ ] Stealth and crime
 - [ ] NPC AI and pathgrids
 - [ ] Dialogue and persuasion
-- [ ] Factions and reputation (reputation actions and GetPCFacRep dialogue evaluation exist; faction membership/ranks and Save/Load integration remain open)
+- [ ] Factions and reputation (reputation actions, GetPCFacRep dialogue evaluation, and saved player membership/rank/expulsion exist; loaded FACT rank caps now constrain faction rank changes. Attribute/skill promotion eligibility, faction services, complete faction-aware Save/Load, and in-game validation remain open)
 - [ ] Merchant and travel services
 - [ ] TES3 scripts and opcode coverage beyond the documented basic command/condition subset; only supported commands execute, and general object event dispatch remains pending
 - [ ] Quests and journal
