@@ -58,11 +58,13 @@ func _run() -> void:
 		"level": 4, "health": 36.0, "max_health": 40.0, "magicka": 25.0,
 		"fatigue": 17.0, "female": true, "race_id": "dark elf"}
 	var dialogue_speaker := {"faction_id": "Fighters Guild", "actor_rank": 1,
-		"female": true, "race_id": "dark elf"}
+		"actor_gender": 1, "actor_reputation": 8, "actor_level": 7,
+		"race_id": "dark elf"}
 	DialogueFunctionResolver.apply(dialogue_speaker, dialogue_state,
 		script_runtime.player_reputation, faction_runtime)
 	var dialogue_functions: Dictionary = dialogue_speaker["functions"]
 	if int(dialogue_functions.get("02", -1)) != 3 \
+			or int(dialogue_functions.get("03", -1)) != 8 \
 			or int(dialogue_functions.get("05", -1)) != 42 \
 			or int(dialogue_functions.get("06", -1)) != 4 \
 			or not is_equal_approx(float(dialogue_functions.get("07", -1.0)), 90.0) \
@@ -76,6 +78,7 @@ func _run() -> void:
 			or int(dialogue_functions.get("44", 0)) != -1 \
 			or int(dialogue_functions.get("48", -1)) != 51 \
 			or int(dialogue_functions.get("54", -1)) != 56 \
+			or int(dialogue_functions.get("58", -1)) != 7 \
 			or not is_equal_approx(float(dialogue_functions.get("61", -1.0)), 36.0):
 		_fail("TES3 dialogue player/stat/faction function values are incomplete: %s" % str(dialogue_functions))
 	var low_attributes := promotion_attributes.duplicate()
@@ -110,7 +113,8 @@ func _run() -> void:
 		_fail("player faction rank ignored the loaded faction rank cap")
 	if not faction_runtime.join_faction("Mages Guild") or not faction_runtime.expel_faction("Mages Guild"):
 		_fail("player faction expulsion could not be initialized")
-	var expelled_speaker := {"faction_id": "Mages Guild", "actor_rank": 0}
+	var expelled_speaker := {"faction_id": "Mages Guild", "actor_rank": 0,
+		"actor_gender": 0, "race_id": "dark elf"}
 	DialogueFunctionResolver.apply(expelled_speaker, dialogue_state,
 		script_runtime.player_reputation, faction_runtime)
 	var expelled_functions: Dictionary = expelled_speaker["functions"]

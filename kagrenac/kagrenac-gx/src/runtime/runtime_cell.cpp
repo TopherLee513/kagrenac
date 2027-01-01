@@ -681,6 +681,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
         std::int32_t disposition = -1;
         std::int32_t faction_rank = -1;
         std::int32_t gender = -1;
+        std::int32_t level = 1;
+        std::int32_t reputation = 0;
         std::vector<std::pair<std::string, int32_t>> inventory;
         std::vector<keening::tes3::ContainerItem> container_items;
         bool organic_container = false;
@@ -723,6 +725,10 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 target.disposition = record.attributes.disposition;
                 target.faction_rank = record.faction_rank;
                 target.gender = record.female ? 1 : 0;
+            }
+            if constexpr (requires { record.attributes.level; record.attributes.reputation; }) {
+                target.level = record.attributes.level;
+                target.reputation = record.attributes.reputation;
             }
         }
     };
@@ -1332,6 +1338,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                 target["disposition"] = info->disposition;
                 target["actor_rank"] = info->faction_rank;
                 target["actor_gender"] = info->gender;
+                target["actor_level"] = info->level;
+                target["actor_reputation"] = info->reputation;
             }
             target["icon_path"] = info ? std_to_gd(info->icon_path) : godot::String();
             if (info && !info->book_text.empty()) target["book_text"] = std_to_gd(info->book_text);

@@ -18,6 +18,8 @@ static func apply(speaker: Dictionary, player_state: Dictionary,
 	var faction_id := str(speaker.get("faction_id", ""))
 	functions["05"] = player_reputation
 	functions["06"] = int(player_state.get("level", 1))
+	functions["03"] = int(speaker.get("actor_reputation", 0))
+	functions["58"] = int(speaker.get("actor_level", 1))
 	var maximum_health := maxf(1.0, float(player_state.get("max_health", 1.0)))
 	var current_health := float(player_state.get("health", maximum_health))
 	functions["07"] = current_health * 100.0 / maximum_health
@@ -35,8 +37,9 @@ static func apply(speaker: Dictionary, player_state: Dictionary,
 	functions["53"] = int(attributes.get("Personality", 0))
 	functions["54"] = int(attributes.get("Luck", 0))
 	functions["61"] = current_health
-	var player_female := bool(player_state.get("female", false))
-	functions["41"] = 1 if player_female == bool(speaker.get("female", false)) else 0
+	var player_gender := 1 if bool(player_state.get("female", false)) else 0
+	var speaker_gender := int(speaker.get("actor_gender", -1))
+	functions["41"] = 1 if speaker_gender >= 0 and player_gender == speaker_gender else 0
 	var player_race := str(player_state.get("race_id", "")).to_lower()
 	var speaker_race := str(speaker.get("race_id", "")).to_lower()
 	functions["42"] = 1 if not player_race.is_empty() and player_race == speaker_race else 0
