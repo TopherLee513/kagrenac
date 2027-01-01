@@ -122,7 +122,8 @@ func promotion_status(faction_id: String, attributes: Dictionary,
 	var reasons: Array[String] = []
 	var result := {"eligible": false, "faction_id": key,
 		"current_rank": current_rank, "target_rank": current_rank + 1,
-		"reasons": reasons}
+		"skill_requirements_met": false, "reputation_requirement_met": false,
+		"rank_requirement_value": 0, "reasons": reasons}
 	if current_rank < 0:
 		reasons.append("not a current member")
 		return result
@@ -166,10 +167,16 @@ func promotion_status(faction_id: String, attributes: Dictionary,
 		reasons.append("at least one faction skill must be %d or higher" % skill1_requirement)
 	if skill2_requirement > 0 and skill2_count < 2:
 		reasons.append("at least two faction skills must be %d or higher" % skill2_requirement)
+	var skill_requirements_met := reasons.is_empty()
 	var reputation_requirement := int(rank_data.get("faction_reputation_requirement",
 		rank_data.get("reaction", 0)))
-	if get_reputation(key) < reputation_requirement:
+	var reputation_requirement_met := get_reputation(key) >= reputation_requirement
+	if not reputation_requirement_met:
 		reasons.append("faction reputation must be at least %d" % reputation_requirement)
+	result["skill_requirements_met"] = skill_requirements_met
+	result["reputation_requirement_met"] = reputation_requirement_met
+	result["rank_requirement_value"] = 3 if skill_requirements_met and reputation_requirement_met \
+		else (1 if skill_requirements_met else (2 if reputation_requirement_met else 0))
 	result["eligible"] = reasons.is_empty()
 	return result
 

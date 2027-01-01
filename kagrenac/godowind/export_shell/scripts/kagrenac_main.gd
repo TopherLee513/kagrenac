@@ -1910,6 +1910,7 @@ func _build_dialogue_speaker_context(actor: Dictionary) -> Dictionary:
 	speaker["journal_indices"] = _tes3_script_runtime.journal_indices.duplicate(true)
 	speaker["globals"] = _tes3_script_runtime.global_values.duplicate(true)
 	speaker["player_faction_ranks"] = _tes3_faction_runtime.member_ranks()
+	_set_rank_requirement_function(speaker)
 	var item_counts := {}
 	if runtime.has_method("get_tes3_player_inventory"):
 		for item in runtime.call("get_tes3_player_inventory"):
@@ -1918,6 +1919,17 @@ func _build_dialogue_speaker_context(actor: Dictionary) -> Dictionary:
 				item_counts[item_id] = int(item_counts.get(item_id, 0)) + int(item.get("count", 0))
 	speaker["player_item_counts"] = item_counts
 	return speaker
+
+
+func _set_rank_requirement_function(speaker: Dictionary) -> void:
+	var faction_id := str(speaker.get("faction_id", ""))
+	if faction_id.is_empty() or player == null:
+		return
+	var status: Dictionary = _tes3_faction_runtime.promotion_status(faction_id,
+		player.attributes, player.skills)
+	var functions: Dictionary = speaker.get("functions", {}).duplicate(true)
+	functions["02"] = int(status.get("rank_requirement_value", 0))
+	speaker["functions"] = functions
 
 
 func _on_tes3_area_triggered(body: Node3D, object_id: String, script_id: String) -> void:
@@ -1975,9 +1987,7 @@ func _update_actor_greetings(delta: float) -> void:
 		speaker["player_class_id"] = str(player.get_meta("character_class", ""))
 		speaker["player_cell_id"] = str(cell.get_meta("kagrenac_cell", ""))
 		speaker["player_faction_ranks"] = _tes3_faction_runtime.member_ranks()
-		if not str(speaker.get("faction_id", "")).is_empty():
-			speaker["functions"] = {"18": _tes3_faction_runtime.get_reputation(
-				str(speaker["faction_id"]))}
+		_set_rank_requirement_function(speaker)
 		var responses := _tes3_greeting_responses(speaker)
 		for entry in responses:
 			if entry is Dictionary and not str(entry.get("sound", "")).is_empty():

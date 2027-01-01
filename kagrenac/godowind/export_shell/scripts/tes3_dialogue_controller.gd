@@ -134,7 +134,7 @@ func _on_choice_selected(choice_value: int) -> void:
 	if _runtime == null or _active_topic_id.is_empty():
 		return
 	var functions: Dictionary = _speaker_context.get("functions", {})
-	functions["50"] = choice_value
+	functions["47"] = choice_value
 	_speaker_context["functions"] = functions
 	_refresh_speaker_context()
 	var responses: Array = _runtime.call("get_tes3_dialogue_responses", _active_topic_id,
@@ -168,11 +168,14 @@ func _refresh_speaker_context() -> void:
 			str(_active_actor.get("id", ""))))
 		if disposition >= 0:
 			_speaker_context["disposition"] = disposition
-	if _faction_runtime != null and _faction_runtime.has_method("get_reputation"):
+	if _faction_runtime != null and _faction_runtime.has_method("promotion_status") \
+			and _player != null:
 		var faction_id := str(_active_actor.get("faction_id", ""))
 		if not faction_id.is_empty():
 			var functions: Dictionary = _speaker_context.get("functions", {}).duplicate(true)
-			functions["18"] = _faction_runtime.call("get_reputation", faction_id)
+			var status: Dictionary = _faction_runtime.call("promotion_status", faction_id,
+				_player.get("attributes"), _player.get("skills"))
+			functions["02"] = int(status.get("rank_requirement_value", 0))
 			_speaker_context["functions"] = functions
 
 

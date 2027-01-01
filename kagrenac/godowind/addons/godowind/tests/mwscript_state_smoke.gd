@@ -46,21 +46,28 @@ func _run() -> void:
 		_fail("player could not join Fighters Guild")
 	var promotion := faction_runtime.promotion_status("Fighters Guild",
 		promotion_attributes, promotion_skills)
-	if not promotion.get("eligible", false) or int(promotion.get("target_rank", -1)) != 1:
+	if not promotion.get("eligible", false) or int(promotion.get("target_rank", -1)) != 1 \
+			or int(promotion.get("rank_requirement_value", -1)) != 3:
 		_fail("valid faction promotion requirements were rejected: %s" % str(promotion))
 	var low_attributes := promotion_attributes.duplicate()
 	low_attributes["Endurance"] = 44
-	if faction_runtime.promotion_status("Fighters Guild", low_attributes,
-		promotion_skills).get("eligible", true):
+	var low_attribute_status := faction_runtime.promotion_status("Fighters Guild",
+		low_attributes, promotion_skills)
+	if low_attribute_status.get("eligible", true) \
+			or int(low_attribute_status.get("rank_requirement_value", -1)) != 2:
 		_fail("promotion ignored a favored attribute requirement")
 	var low_skills := promotion_skills.duplicate()
 	low_skills["Heavy Armor"] = 19
-	if faction_runtime.promotion_status("Fighters Guild", promotion_attributes,
-		low_skills).get("eligible", true):
+	var low_skill_status := faction_runtime.promotion_status("Fighters Guild",
+		promotion_attributes, low_skills)
+	if low_skill_status.get("eligible", true) \
+			or int(low_skill_status.get("rank_requirement_value", -1)) != 2:
 		_fail("promotion ignored the two-skill requirement")
 	faction_runtime.modify_reputation("Fighters Guild", -1)
-	if faction_runtime.promotion_status("Fighters Guild", promotion_attributes,
-		promotion_skills).get("eligible", true):
+	var low_reputation_status := faction_runtime.promotion_status("Fighters Guild",
+		promotion_attributes, promotion_skills)
+	if low_reputation_status.get("eligible", true) \
+			or int(low_reputation_status.get("rank_requirement_value", -1)) != 1:
 		_fail("promotion ignored the faction reputation requirement")
 	faction_runtime.modify_reputation("Fighters Guild", 1)
 	if not faction_runtime.promote_if_eligible("Fighters Guild", promotion_attributes,

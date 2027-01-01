@@ -42,10 +42,10 @@ int main() {
     ranked.parsed_conditions.push_back(journal_condition);
     keening::tes3::DialogueCondition function_condition;
     function_condition.type_code = '1';
-    function_condition.function_code = "46";
+    function_condition.function_code = "02";
     function_condition.comparison_code = '2';
-    function_condition.has_float_value = true;
-    function_condition.float_value = 40.0f;
+    function_condition.has_int_value = true;
+    function_condition.int_value = 1;
     ranked.parsed_conditions.push_back(function_condition);
     auto& faction_ranked = world.dialogue_infos.emplace_back();
     faction_ranked.topic_id = "Greetings";
@@ -75,7 +75,7 @@ int main() {
     context.player_rank = 2;
     context.disposition = 60;
     context.journal_indices["main_quest"] = 9;
-    context.function_values["46"] = 45.0;
+    context.function_values["02"] = 2.0;
     assert(catalog.responses_for_speaker("Greetings", context).size() == 1);
     context.journal_indices["main_quest"] = 10;
     const auto ranked_candidates = catalog.responses_for_speaker("Greetings", context);
