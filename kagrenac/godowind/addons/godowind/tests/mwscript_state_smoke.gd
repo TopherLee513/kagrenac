@@ -2,6 +2,7 @@ extends SceneTree
 
 const ScriptRuntime = preload("res://addons/godowind/tes3/mwscript_runtime.gd")
 const FactionRuntime = preload("res://addons/godowind/tes3/faction_runtime.gd")
+const DialogueFunctionResolver = preload("res://addons/godowind/tes3/dialogue_function_resolver.gd")
 
 var _failures := 0
 
@@ -49,6 +50,34 @@ func _run() -> void:
 	if not promotion.get("eligible", false) or int(promotion.get("target_rank", -1)) != 1 \
 			or int(promotion.get("rank_requirement_value", -1)) != 3:
 		_fail("valid faction promotion requirements were rejected: %s" % str(promotion))
+	script_runtime.player_reputation = 42
+	var dialogue_state := {"attributes": {"Strength": 40, "Intelligence": 51,
+		"Willpower": 52, "Agility": 53, "Speed": 54, "Endurance": 45,
+		"Personality": 55, "Luck": 56}, "skills": {"Block": 7, "Long Blade": 30,
+		"Heavy Armor": 20},
+		"level": 4, "health": 36.0, "max_health": 40.0, "magicka": 25.0,
+		"fatigue": 17.0, "female": true, "race_id": "dark elf"}
+	var dialogue_speaker := {"faction_id": "Fighters Guild", "actor_rank": 1,
+		"female": true, "race_id": "dark elf"}
+	DialogueFunctionResolver.apply(dialogue_speaker, dialogue_state,
+		script_runtime.player_reputation, faction_runtime)
+	var dialogue_functions: Dictionary = dialogue_speaker["functions"]
+	if int(dialogue_functions.get("02", -1)) != 3 \
+			or int(dialogue_functions.get("05", -1)) != 42 \
+			or int(dialogue_functions.get("06", -1)) != 4 \
+			or not is_equal_approx(float(dialogue_functions.get("07", -1.0)), 90.0) \
+			or int(dialogue_functions.get("10", -1)) != 40 \
+			or int(dialogue_functions.get("11", -1)) != 7 \
+			or int(dialogue_functions.get("16", -1)) != 30 \
+			or int(dialogue_functions.get("38", -1)) != 1 \
+			or int(dialogue_functions.get("41", -1)) != 1 \
+			or int(dialogue_functions.get("42", -1)) != 1 \
+			or int(dialogue_functions.get("43", -1)) != 1 \
+			or int(dialogue_functions.get("44", 0)) != -1 \
+			or int(dialogue_functions.get("48", -1)) != 51 \
+			or int(dialogue_functions.get("54", -1)) != 56 \
+			or not is_equal_approx(float(dialogue_functions.get("61", -1.0)), 36.0):
+		_fail("TES3 dialogue player/stat/faction function values are incomplete: %s" % str(dialogue_functions))
 	var low_attributes := promotion_attributes.duplicate()
 	low_attributes["Endurance"] = 44
 	var low_attribute_status := faction_runtime.promotion_status("Fighters Guild",

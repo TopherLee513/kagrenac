@@ -1,6 +1,8 @@
 extends Node
 class_name TES3DialogueController
 
+const DialogueFunctionResolver = preload("res://addons/godowind/tes3/dialogue_function_resolver.gd")
+
 @onready var _window: Control = $"../TES3DialogueWindow"
 
 var _runtime: Node
@@ -168,15 +170,10 @@ func _refresh_speaker_context() -> void:
 			str(_active_actor.get("id", ""))))
 		if disposition >= 0:
 			_speaker_context["disposition"] = disposition
-	if _faction_runtime != null and _faction_runtime.has_method("promotion_status") \
-			and _player != null:
-		var faction_id := str(_active_actor.get("faction_id", ""))
-		if not faction_id.is_empty():
-			var functions: Dictionary = _speaker_context.get("functions", {}).duplicate(true)
-			var status: Dictionary = _faction_runtime.call("promotion_status", faction_id,
-				_player.get("attributes"), _player.get("skills"))
-			functions["02"] = int(status.get("rank_requirement_value", 0))
-			_speaker_context["functions"] = functions
+	if _player != null and _script_runtime != null:
+		DialogueFunctionResolver.apply(_speaker_context,
+			_player.call("export_portable_state"),
+			int(_script_runtime.get("player_reputation")), _faction_runtime)
 
 
 func _on_close_requested() -> void:
