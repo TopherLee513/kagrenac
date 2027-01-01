@@ -791,18 +791,24 @@ func _selected_plugins() -> PackedStringArray:
 
 
 func _load_selected_game(plugins: PackedStringArray) -> bool:
+	var loaded := false
 	if runtime.get_game_id() != "tes3" or not runtime.has_method("start_load_game_async"):
-		return runtime.load_game(plugins)
-	if not runtime.start_load_game_async(plugins):
-		return false
-	while runtime.is_load_game_async_running():
-		var progress: Dictionary = runtime.get_load_game_async_status()
-		if loading.visible:
-			loading.set_status(str(progress.get("phase", "Reading plugins")),
-				int(progress.get("current", 0)), int(progress.get("total", 0)),
-				str(progress.get("item", "")))
-		await get_tree().process_frame
-	return runtime.finish_load_game_async()
+		loaded = runtime.load_game(plugins)
+	else:
+		if not runtime.start_load_game_async(plugins):
+			return false
+		while runtime.is_load_game_async_running():
+			var progress: Dictionary = runtime.get_load_game_async_status()
+			if loading.visible:
+				loading.set_status(str(progress.get("phase", "Reading plugins")),
+					int(progress.get("current", 0)), int(progress.get("total", 0)),
+					str(progress.get("item", "")))
+			await get_tree().process_frame
+		loaded = runtime.finish_load_game_async()
+	if loaded and runtime.get_game_id() == "tes3" \
+			and runtime.has_method("get_tes3_faction_catalog"):
+		_tes3_faction_runtime.set_faction_catalog(runtime.call("get_tes3_faction_catalog"))
+	return loaded
 
 
 func _contains_plugin_case_insensitive(plugins: PackedStringArray, wanted: String) -> bool:

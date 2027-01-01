@@ -306,6 +306,7 @@ void GodowindRuntime::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_character_creation_catalog"), &GodowindRuntime::get_character_creation_catalog);
     ClassDB::bind_method(D_METHOD("get_tes3_new_game_start"), &GodowindRuntime::get_tes3_new_game_start);
     ClassDB::bind_method(D_METHOD("get_tes3_quest_catalog"), &GodowindRuntime::get_tes3_quest_catalog);
+    ClassDB::bind_method(D_METHOD("get_tes3_faction_catalog"), &GodowindRuntime::get_tes3_faction_catalog);
     ClassDB::bind_method(D_METHOD("execute_tes3_script", "script_id", "event", "local_state",
         "journal_state", "menu_mode", "xbox", "global_state", "function_values"),
         &GodowindRuntime::execute_tes3_script,
@@ -1115,6 +1116,48 @@ godot::Array GodowindRuntime::get_tes3_quest_catalog() const {
         quest_data["stages"] = stages;
         quest_data["objectives"] = godot::Array();
         result.push_back(quest_data);
+    }
+    return result;
+}
+
+godot::Array GodowindRuntime::get_tes3_faction_catalog() const {
+    godot::Array result;
+    if (m_game_id != "tes3" || !m_world_loaded) return result;
+
+    for (const auto& faction : m_world.factions) {
+        godot::Dictionary faction_data;
+        faction_data["id"] = std_to_gd(faction.editor_id);
+        faction_data["name"] = std_to_gd(faction.display_name.empty()
+            ? faction.editor_id : faction.display_name);
+        faction_data["hidden"] = faction.hidden != 0;
+        godot::PackedInt32Array favored_attributes;
+        for (const auto value : faction.favored_attributes) favored_attributes.push_back(value);
+        faction_data["favored_attributes"] = favored_attributes;
+        godot::PackedInt32Array faction_skills;
+        for (const auto value : faction.faction_skills) faction_skills.push_back(value);
+        faction_data["faction_skills"] = faction_skills;
+
+        godot::Array ranks;
+        for (const auto& rank : faction.ranks) {
+            godot::Dictionary rank_data;
+            rank_data["name"] = std_to_gd(rank.name);
+            godot::PackedInt32Array attribute_requirements;
+            for (const auto value : rank.attribute_requirements)
+                attribute_requirements.push_back(value);
+            rank_data["attribute_requirements"] = attribute_requirements;
+            rank_data["skill1_requirement"] = rank.skill1_requirement;
+            rank_data["skill2_requirement"] = rank.skill2_requirement;
+            rank_data["reaction"] = rank.reaction;
+            ranks.push_back(rank_data);
+        }
+        faction_data["ranks"] = ranks;
+        faction_data["rank_count"] = static_cast<int64_t>(ranks.size());
+
+        godot::Dictionary reactions;
+        for (const auto& [other_faction, value] : faction.faction_relations)
+            reactions[std_to_gd(other_faction)] = value;
+        faction_data["reactions"] = reactions;
+        result.push_back(faction_data);
     }
     return result;
 }

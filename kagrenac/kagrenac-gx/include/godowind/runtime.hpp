@@ -105,6 +105,8 @@ public:
     godot::Dictionary get_tes3_new_game_start() const;
     /** Return loaded TES3 quest definitions and ordered journal stages. */
     godot::Array get_tes3_quest_catalog() const;
+    /** Return loaded TES3 faction rank definitions for gameplay state and eligibility checks. */
+    godot::Array get_tes3_faction_catalog() const;
     /** Execute the supported TES3 script subset and return actions plus updated local state. */
     godot::Dictionary execute_tes3_script(const godot::String& script_id,
         const godot::String& event, const godot::Dictionary& local_state = {},

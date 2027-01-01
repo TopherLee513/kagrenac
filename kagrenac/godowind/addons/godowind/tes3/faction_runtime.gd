@@ -7,6 +7,35 @@ signal membership_changed(faction_id: String, rank: int, expelled: bool)
 var _reputation_by_faction: Dictionary = {}
 var _rank_by_faction: Dictionary = {}
 var _expelled_factions: Dictionary = {}
+var _definitions_by_faction: Dictionary = {}
+
+
+func set_faction_catalog(catalog: Array) -> void:
+	var definitions: Dictionary = {}
+	for value in catalog:
+		if not value is Dictionary:
+			continue
+		var faction_id := _key(str(value.get("id", "")))
+		var ranks: Variant = value.get("ranks", [])
+		if faction_id.is_empty() or not ranks is Array:
+			continue
+		definitions[faction_id] = {"name": str(value.get("name", faction_id)),
+			"ranks": ranks.duplicate(true), "rank_count": mini(ranks.size(), 10)}
+	_definitions_by_faction = definitions
+
+
+func faction_definition(faction_id: String) -> Dictionary:
+	return _definitions_by_faction.get(_key(faction_id), {}).duplicate(true)
+
+
+func max_rank(faction_id: String) -> int:
+	var key := _key(faction_id)
+	if key.is_empty():
+		return -1
+	var definition: Dictionary = _definitions_by_faction.get(key, {})
+	if not definition.is_empty():
+		return int(definition.get("rank_count", 0)) - 1
+	return 9
 
 
 func modify_reputation(faction_id: String, amount: int) -> int:
@@ -25,7 +54,9 @@ func get_reputation(faction_id: String) -> int:
 
 func join_faction(faction_id: String, rank: int = 0) -> bool:
 	var key := _key(faction_id)
-	if key.is_empty() or rank < 0 or _expelled_factions.has(key):
+	if key.is_empty() or rank < 0 or rank > max_rank(faction_id) \
+			or (_definitions_by_faction.size() > 0 and not _definitions_by_faction.has(key)) \
+			or _expelled_factions.has(key):
 		return false
 	_rank_by_faction[key] = rank
 	membership_changed.emit(faction_id, rank, false)
@@ -61,7 +92,7 @@ func get_rank(faction_id: String) -> int:
 
 func set_rank(faction_id: String, rank: int) -> bool:
 	var key := _key(faction_id)
-	if key.is_empty() or rank < 0 or not has_faction(faction_id):
+	if key.is_empty() or rank < 0 or rank > max_rank(faction_id) or not has_faction(faction_id):
 		return false
 	_rank_by_faction[key] = rank
 	membership_changed.emit(faction_id, rank, false)
@@ -141,6 +172,9 @@ func restore_state(state: Dictionary) -> bool:
 	for faction_id in ranks:
 		var key := _key(str(faction_id))
 		if key.is_empty() or not ranks[faction_id] is int or int(ranks[faction_id]) < 0:
+			return false
+		if int(ranks[faction_id]) > max_rank(key) \
+				or (_definitions_by_faction.size() > 0 and not _definitions_by_faction.has(key)):
 			return false
 		restored_ranks[key] = int(ranks[faction_id])
 	var restored_expelled: Dictionary = {}

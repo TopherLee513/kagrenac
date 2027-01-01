@@ -15,6 +15,11 @@ func _run() -> void:
 	var script_runtime := ScriptRuntime.new()
 	root.add_child(faction_runtime)
 	root.add_child(script_runtime)
+	faction_runtime.set_faction_catalog([
+		{"id": "Fighters Guild", "name": "Fighters Guild", "ranks": [
+			{"name": "Associate"}, {"name": "Protector"}]},
+		{"id": "Mages Guild", "name": "Mages Guild", "ranks": [{"name": "Associate"}]},
+	])
 	script_runtime.set_faction_runtime(faction_runtime)
 	script_runtime._locals_by_instance["ref::quest_script"] = {"stage": 4.0}
 	script_runtime.global_values["quest_global"] = 1.0
@@ -33,6 +38,10 @@ func _run() -> void:
 	faction_runtime.modify_reputation("fighters guild", 5)
 	if not faction_runtime.join_faction("Fighters Guild") or not faction_runtime.raise_rank("fighters guild"):
 		_fail("player faction membership/rank could not be initialized")
+	if faction_runtime.max_rank("Fighters Guild") != 1 \
+			or faction_runtime.raise_rank("Fighters Guild") \
+			or faction_runtime.set_rank("Fighters Guild", 2):
+		_fail("player faction rank ignored the loaded faction rank cap")
 	if not faction_runtime.join_faction("Mages Guild") or not faction_runtime.expel_faction("Mages Guild"):
 		_fail("player faction expulsion could not be initialized")
 
