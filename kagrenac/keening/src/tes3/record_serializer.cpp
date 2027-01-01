@@ -520,7 +520,7 @@ json RecordSerializer::faction_to_json(const tes3::FactionRecord& faction) {
             {"skill_requirements", rank.skill_requirements},
             {"skill1_requirement", rank.skill1_requirement},
             {"skill2_requirement", rank.skill2_requirement},
-            {"reaction", rank.reaction},
+            {"faction_reputation_requirement", rank.faction_reputation_requirement},
         });
     }
     return json{
@@ -562,7 +562,8 @@ bool RecordSerializer::faction_from_json(const json& j, tes3::FactionRecord& fac
                 rank.skill_requirements = value.value("skill_requirements", std::vector<int32_t>{});
                 rank.skill1_requirement = value.value("skill1_requirement", 0);
                 rank.skill2_requirement = value.value("skill2_requirement", 0);
-                rank.reaction = value.value("reaction", 0);
+                rank.faction_reputation_requirement = value.value(
+                    "faction_reputation_requirement", value.value("reaction", 0));
                 restored.ranks.push_back(std::move(rank));
             }
         }

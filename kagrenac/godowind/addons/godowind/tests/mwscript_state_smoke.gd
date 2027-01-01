@@ -17,7 +17,11 @@ func _run() -> void:
 	root.add_child(script_runtime)
 	faction_runtime.set_faction_catalog([
 		{"id": "Fighters Guild", "name": "Fighters Guild", "ranks": [
-			{"name": "Associate"}, {"name": "Protector"}]},
+			{"name": "Associate"}, {"name": "Protector",
+				"attribute_requirements": PackedInt32Array([40, 45]), "skill1_requirement": 30,
+				"skill2_requirement": 20, "faction_reputation_requirement": 5}],
+			"favored_attributes": PackedInt32Array([0, 5]),
+			"faction_skills": PackedInt32Array([5, 3, 6, -1, -1, -1, -1])},
 		{"id": "Mages Guild", "name": "Mages Guild", "ranks": [{"name": "Associate"}]},
 	])
 	script_runtime.set_faction_runtime(faction_runtime)
@@ -36,8 +40,34 @@ func _run() -> void:
 	script_runtime._quest_state.set_variable("quest_id", "evidence_count", 2)
 	script_runtime._quest_state.set_status("quest_id", "active")
 	faction_runtime.modify_reputation("fighters guild", 5)
+	var promotion_attributes := {"Strength": 40, "Endurance": 45}
+	var promotion_skills := {"Long Blade": 30, "Heavy Armor": 20, "Axe": 10}
+	if not faction_runtime.join_faction("Fighters Guild"):
+		_fail("player could not join Fighters Guild")
+	var promotion := faction_runtime.promotion_status("Fighters Guild",
+		promotion_attributes, promotion_skills)
+	if not promotion.get("eligible", false) or int(promotion.get("target_rank", -1)) != 1:
+		_fail("valid faction promotion requirements were rejected: %s" % str(promotion))
+	var low_attributes := promotion_attributes.duplicate()
+	low_attributes["Endurance"] = 44
+	if faction_runtime.promotion_status("Fighters Guild", low_attributes,
+		promotion_skills).get("eligible", true):
+		_fail("promotion ignored a favored attribute requirement")
+	var low_skills := promotion_skills.duplicate()
+	low_skills["Heavy Armor"] = 19
+	if faction_runtime.promotion_status("Fighters Guild", promotion_attributes,
+		low_skills).get("eligible", true):
+		_fail("promotion ignored the two-skill requirement")
+	faction_runtime.modify_reputation("Fighters Guild", -1)
+	if faction_runtime.promotion_status("Fighters Guild", promotion_attributes,
+		promotion_skills).get("eligible", true):
+		_fail("promotion ignored the faction reputation requirement")
+	faction_runtime.modify_reputation("Fighters Guild", 1)
+	if not faction_runtime.promote_if_eligible("Fighters Guild", promotion_attributes,
+		promotion_skills) or faction_runtime.get_rank("Fighters Guild") != 1:
+		_fail("eligible promotion did not update the faction rank")
 	if not faction_runtime.join_faction("Fighters Guild") or not faction_runtime.raise_rank("fighters guild"):
-		_fail("player faction membership/rank could not be initialized")
+		_fail("scripted faction rank command could not set an explicit rank")
 	if faction_runtime.max_rank("Fighters Guild") != 1 \
 			or faction_runtime.raise_rank("Fighters Guild") \
 			or faction_runtime.set_rank("Fighters Guild", 2):

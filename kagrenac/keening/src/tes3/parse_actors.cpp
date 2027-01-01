@@ -275,7 +275,7 @@ bool RecordParser::ingest_faction(const ESMRecord& rec, std::vector<FactionRecor
                                                read_int32(&sub, offset + 4)};
                 rank.skill1_requirement = read_int32(&sub, offset + 8);
                 rank.skill2_requirement = read_int32(&sub, offset + 12);
-                rank.reaction = read_int32(&sub, offset + 16);
+                rank.faction_reputation_requirement = read_int32(&sub, offset + 16);
                 rank.skill_requirements = {rank.skill1_requirement, rank.skill2_requirement};
             }
             for (size_t index = 0; index < faction.faction_skills.size(); ++index)

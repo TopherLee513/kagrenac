@@ -569,7 +569,7 @@ struct FactionRank {
     std::vector<int32_t> skill_requirements;     // RANK - requirements
     int32_t skill1_requirement = 0;      // FADT - one faction skill must reach this
     int32_t skill2_requirement = 0;      // FADT - two faction skills must reach this
-    int32_t reaction = 0;                // FADT - member reaction at this rank
+    int32_t faction_reputation_requirement = 0; // FADT - reputation required for this rank
 };
 
 struct FactionRecord {

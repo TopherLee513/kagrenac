@@ -9,6 +9,14 @@ var _rank_by_faction: Dictionary = {}
 var _expelled_factions: Dictionary = {}
 var _definitions_by_faction: Dictionary = {}
 
+const ATTRIBUTE_NAMES := ["Strength", "Intelligence", "Willpower", "Agility",
+	"Speed", "Endurance", "Personality", "Luck"]
+const SKILL_NAMES := ["Block", "Armorer", "Medium Armor", "Heavy Armor", "Blunt Weapon",
+	"Long Blade", "Axe", "Spear", "Athletics", "Enchant", "Destruction", "Alteration",
+	"Illusion", "Conjuration", "Mysticism", "Restoration", "Alchemy", "Unarmored",
+	"Security", "Sneak", "Acrobatics", "Light Armor", "Short Blade", "Marksman",
+	"Mercantile", "Speechcraft", "Hand-to-hand"]
+
 
 func set_faction_catalog(catalog: Array) -> void:
 	var definitions: Dictionary = {}
@@ -20,7 +28,9 @@ func set_faction_catalog(catalog: Array) -> void:
 		if faction_id.is_empty() or not ranks is Array:
 			continue
 		definitions[faction_id] = {"name": str(value.get("name", faction_id)),
-			"ranks": ranks.duplicate(true), "rank_count": mini(ranks.size(), 10)}
+			"ranks": ranks.duplicate(true), "rank_count": mini(ranks.size(), 10),
+			"faction_skills": value.get("faction_skills", PackedInt32Array()).duplicate(),
+			"favored_attributes": value.get("favored_attributes", PackedInt32Array()).duplicate()}
 	_definitions_by_faction = definitions
 
 
@@ -102,6 +112,72 @@ func set_rank(faction_id: String, rank: int) -> bool:
 func raise_rank(faction_id: String) -> bool:
 	var rank := get_rank(faction_id)
 	return rank >= 0 and set_rank(faction_id, rank + 1)
+
+
+func promotion_status(faction_id: String, attributes: Dictionary,
+		skills: Dictionary) -> Dictionary:
+	var key := _key(faction_id)
+	var current_rank := get_rank(key)
+	var definition: Dictionary = _definitions_by_faction.get(key, {})
+	var reasons: Array[String] = []
+	var result := {"eligible": false, "faction_id": key,
+		"current_rank": current_rank, "target_rank": current_rank + 1,
+		"reasons": reasons}
+	if current_rank < 0:
+		reasons.append("not a current member")
+		return result
+	if definition.is_empty():
+		reasons.append("faction definition is unavailable")
+		return result
+	var ranks: Array = definition.get("ranks", [])
+	var next_rank := current_rank + 1
+	if next_rank >= ranks.size():
+		reasons.append("already at the highest defined rank")
+		return result
+	var rank_data: Dictionary = ranks[next_rank]
+	var favored_attributes: Array = definition.get("favored_attributes", [])
+	var attribute_requirements: Variant = rank_data.get("attribute_requirements", [])
+	for index in mini(favored_attributes.size(), attribute_requirements.size()):
+		var attribute_id := int(favored_attributes[index])
+		var required := int(attribute_requirements[index])
+		if required <= 0:
+			continue
+		if attribute_id < 0 or attribute_id >= ATTRIBUTE_NAMES.size():
+			reasons.append("faction has an invalid favored attribute")
+			continue
+		var attribute_name: String = ATTRIBUTE_NAMES[attribute_id]
+		if int(attributes.get(attribute_name, -1)) < required:
+			reasons.append("%s must be at least %d" % [attribute_name, required])
+	var faction_skills: Variant = definition.get("faction_skills", [])
+	var skill1_requirement := int(rank_data.get("skill1_requirement", 0))
+	var skill2_requirement := int(rank_data.get("skill2_requirement", 0))
+	var skill1_count := 0
+	var skill2_count := 0
+	for skill_id in faction_skills:
+		var index := int(skill_id)
+		if index < 0 or index >= SKILL_NAMES.size():
+			continue
+		var skill_value := int(skills.get(SKILL_NAMES[index], -1))
+		if skill_value >= skill1_requirement:
+			skill1_count += 1
+		if skill_value >= skill2_requirement:
+			skill2_count += 1
+	if skill1_requirement > 0 and skill1_count < 1:
+		reasons.append("at least one faction skill must be %d or higher" % skill1_requirement)
+	if skill2_requirement > 0 and skill2_count < 2:
+		reasons.append("at least two faction skills must be %d or higher" % skill2_requirement)
+	var reputation_requirement := int(rank_data.get("faction_reputation_requirement",
+		rank_data.get("reaction", 0)))
+	if get_reputation(key) < reputation_requirement:
+		reasons.append("faction reputation must be at least %d" % reputation_requirement)
+	result["eligible"] = reasons.is_empty()
+	return result
+
+
+func promote_if_eligible(faction_id: String, attributes: Dictionary,
+		skills: Dictionary) -> bool:
+	var status := promotion_status(faction_id, attributes, skills)
+	return bool(status["eligible"]) and set_rank(faction_id, int(status["target_rank"]))
 
 
 func lower_rank(faction_id: String) -> bool:

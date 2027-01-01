@@ -1147,7 +1147,8 @@ godot::Array GodowindRuntime::get_tes3_faction_catalog() const {
             rank_data["attribute_requirements"] = attribute_requirements;
             rank_data["skill1_requirement"] = rank.skill1_requirement;
             rank_data["skill2_requirement"] = rank.skill2_requirement;
-            rank_data["reaction"] = rank.reaction;
+            rank_data["faction_reputation_requirement"] =
+                rank.faction_reputation_requirement;
             ranks.push_back(rank_data);
         }
         faction_data["ranks"] = ranks;

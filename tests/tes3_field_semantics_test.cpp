@@ -266,16 +266,22 @@ int main() {
         || faction_data.ranks[2].attribute_requirements != std::vector<int32_t>{12, 22}
         || faction_data.ranks[2].skill1_requirement != 32
         || faction_data.ranks[2].skill2_requirement != 42
-        || faction_data.ranks[2].reaction != 52
+        || faction_data.ranks[2].faction_reputation_requirement != 52
         || faction_data.faction_skills[0] != -1 || faction_data.faction_skills[6] != 5
         || faction_data.hidden != 1 || faction_data.flags != 1
         || faction_data.faction_relations.at("Mages Guild") != 5) return 26;
     tes3::FactionRecord restored_faction;
     if (!RecordSerializer::from_json(RecordSerializer::to_json(faction_data), restored_faction)
         || restored_faction.ranks.size() != faction_data.ranks.size()
-        || restored_faction.ranks[2].reaction != 52
+        || restored_faction.ranks[2].faction_reputation_requirement != 52
         || restored_faction.faction_skills != faction_data.faction_skills
         || restored_faction.faction_relations != faction_data.faction_relations) return 27;
+    tes3::FactionRecord legacy_faction;
+    if (!RecordSerializer::from_json(json{{"editor_id", "legacy_faction"},
+            {"ranks", json::array({json{{"name", "Legacy Rank"}, {"reaction", 17}}})}},
+            legacy_faction)
+        || legacy_faction.ranks.size() != 1
+        || legacy_faction.ranks[0].faction_reputation_requirement != 17) return 28;
     const auto& r = world.races.at(0);
     if (r.skill_bonuses.at(36) != 46 || r.gender_attributes.male[7] != 57
         || r.gender_attributes.female[7] != 67 || r.heights[1] != 0.9f
