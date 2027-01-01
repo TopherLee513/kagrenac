@@ -41,12 +41,19 @@ static func apply(speaker: Dictionary, player_state: Dictionary,
 	var speaker_race := str(speaker.get("race_id", "")).to_lower()
 	functions["42"] = 1 if not player_race.is_empty() and player_race == speaker_race else 0
 	if faction_runtime != null:
+		var rank_requirement_value := 0
+		var faction_rank := -1
+		var expelled := false
+		var member := false
 		if not faction_id.is_empty():
 			var status: Dictionary = faction_runtime.call("promotion_status", faction_id,
 				attributes, skills)
-			functions["02"] = int(status.get("rank_requirement_value", 0))
-			functions["39"] = 1 if faction_runtime.call("is_expelled", faction_id) else 0
-			functions["43"] = 1 if faction_runtime.call("has_faction", faction_id) else 0
-			functions["44"] = faction_runtime.call("get_rank", faction_id) \
-				- int(speaker.get("actor_rank", -1))
+			rank_requirement_value = int(status.get("rank_requirement_value", 0))
+			faction_rank = int(faction_runtime.call("get_rank", faction_id))
+			expelled = bool(faction_runtime.call("is_expelled", faction_id))
+			member = bool(faction_runtime.call("has_faction", faction_id))
+		functions["02"] = rank_requirement_value
+		functions["39"] = 1 if expelled else 0
+		functions["43"] = 1 if member else 0
+		functions["44"] = faction_rank - int(speaker.get("actor_rank", -1))
 	speaker["functions"] = functions

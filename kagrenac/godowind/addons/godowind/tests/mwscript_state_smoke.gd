@@ -110,6 +110,13 @@ func _run() -> void:
 		_fail("player faction rank ignored the loaded faction rank cap")
 	if not faction_runtime.join_faction("Mages Guild") or not faction_runtime.expel_faction("Mages Guild"):
 		_fail("player faction expulsion could not be initialized")
+	var expelled_speaker := {"faction_id": "Mages Guild", "actor_rank": 0}
+	DialogueFunctionResolver.apply(expelled_speaker, dialogue_state,
+		script_runtime.player_reputation, faction_runtime)
+	var expelled_functions: Dictionary = expelled_speaker["functions"]
+	if int(expelled_functions.get("39", 0)) != 1 \
+			or int(expelled_functions.get("43", 1)) != 0:
+		_fail("dialogue conditions did not observe faction expulsion")
 
 	var snapshot: Dictionary = script_runtime.export_state()
 	script_runtime.reset_world()
