@@ -1049,7 +1049,8 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                         auto attachment_it = actor_attachments.find(body_part.attachment_bone);
                         if (attachment_it == actor_attachments.end()) {
                             const godot::String bone_name = std_to_gd(body_part.attachment_bone);
-                            if (actor_skeleton->find_bone(bone_name) >= 0) {
+                            const int32_t bone_index = actor_skeleton->find_bone(bone_name);
+                            if (bone_index >= 0) {
                                 auto* attachment = memnew(godot::BoneAttachment3D);
                                 attachment->set_name(std_to_gd("Attach_" + sanitize_node_name(body_part.attachment_bone)));
                                 attachment->set_bone_name(bone_name);
@@ -1057,7 +1058,22 @@ godot::Node3D* GodowindRuntime::load_cell_into(const godot::String& cell_id, god
                                 attachment_it = actor_attachments.emplace(body_part.attachment_bone, attachment).first;
                             }
                         }
-                        if (attachment_it != actor_attachments.end()) part_parent = attachment_it->second;
+                        if (attachment_it != actor_attachments.end()) {
+                            part_parent = attachment_it->second;
+                            const int32_t bone_index = actor_skeleton->find_bone(
+                                std_to_gd(body_part.attachment_bone));
+                            if (bone_index >= 0) {
+                                // build_mesh() has already baked the BODY NIF's
+                                // node hierarchy into model-root coordinates.
+                                // BoneAttachment3D contributes the target bone's
+                                // pose, so cancel its rest transform here. At rest
+                                // the vertices stay in the actor's model space;
+                                // subsequent animation then moves them with the
+                                // correct bone instead of adding its offset twice.
+                                part_instance->set_transform(
+                                    actor_skeleton->get_bone_global_rest(bone_index).affine_inverse());
+                            }
+                        }
                     }
                 }
                 part_parent->add_child(part_instance);
